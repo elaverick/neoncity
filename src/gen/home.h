@@ -35,7 +35,7 @@
 #define HG_ROW_WIDE  0xFF   /* HVol.unit of a pair's or a row's main: every unit's */
 
 /* The house styles: each region's palette (docs/residential-target.md, "Regions"). */
-enum { HS_CRAFTSMAN = 0, HS_SPANISH, HS_RANCH, HS_TRACT, HS_ROWHOUSE, HS_TRIPLEDECKER,   /* na */
+enum { HS_CRAFTSMAN = 0, HS_SPANISH, HS_MIDCENTURY, HS_BUILDERCOLONIAL, HS_ROWHOUSE, HS_TRIPLEDECKER,   /* na */
        HS_VICTORIAN, HS_GEORGIAN, HS_INTERWAR, HS_POSTWAR, HS_MODERN,                    /* uk */
        HS_SEU_VILLA, HS_TOWNHOUSE,                                                       /* seu */
        HS_JAPAN, HS_CHINA, HS_KOREA,                                                     /* eas */
@@ -468,7 +468,7 @@ int         home_style_storeys(int style, int arch, uint32_t h);   /* 1-4 (HOME_
 /* The styles whose fronts stand on the street line (no front yard: the townhouse, shophouse, courtyard house,
  * colonial and self-built sheets), the plots' front 0 for them. */
 int         home_style_street(int s);
-/* The least pitch a style's roofs take (degrees): section 13.5's 25, a ranch's 18 (docs/residential-target.md). */
+/* The least pitch a style's roofs take (degrees): section 13.5's 25, a mid-century low house's 18 (docs/residential-target.md). */
 float       home_style_min_pitch(int s);
 const char *home_role_name(int role);
 const char *home_roof_name(int roof);

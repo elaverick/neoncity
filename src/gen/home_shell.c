@@ -46,8 +46,8 @@ typedef struct FinishDef {
 static const FinishDef FIN[HS_COUNT] = {
     [HS_CRAFTSMAN]    = { { 0.15f, 0.15f, 0.70f, 0, 0 }, { "014", "125f", "34ab9017", "", "" }, { [HRM_SHINGLE] = 0.8f, [HRM_METAL] = 0.1f, [HRM_CLAY] = 0.1f }, "0153", HG_GRID, HST_TIMBER, 1.0f, 1.4f },
     [HS_SPANISH]      = { { 0, 1, 0, 0, 0 }, { "", "01285", "", "", "" }, { [HRM_BARREL] = 0.9f, [HRM_CLAY] = 0.1f }, "503", HG_CASEMENT, HST_TILE, 1.0f, 1.3f },
-    [HS_RANCH]        = { { 0.40f, 0.25f, 0.35f, 0, 0 }, { "0143", "01235", "05961", "", "" }, { [HRM_SHINGLE] = 0.6f, [HRM_CONCRETE] = 0.25f, [HRM_METAL] = 0.15f }, "015", HG_PLAIN, HST_CONCRETE, 1.5f, 1.1f },
-    [HS_TRACT]        = { { 0.20f, 0.30f, 0.50f, 0, 0 }, { "043", "1235", "015689", "", "" }, { [HRM_SHINGLE] = 0.8f, [HRM_CONCRETE] = 0.2f }, "01", HG_PLAIN, HST_CONCRETE, 1.2f, 1.3f },
+    [HS_MIDCENTURY]   = { { 0.40f, 0.25f, 0.35f, 0, 0 }, { "0143", "01235", "05961", "", "" }, { [HRM_SHINGLE] = 0.6f, [HRM_CONCRETE] = 0.25f, [HRM_METAL] = 0.15f }, "015", HG_PLAIN, HST_CONCRETE, 1.5f, 1.1f },
+    [HS_BUILDERCOLONIAL] = { { 0.20f, 0.30f, 0.50f, 0, 0 }, { "043", "1235", "015689", "", "" }, { [HRM_SHINGLE] = 0.8f, [HRM_CONCRETE] = 0.2f }, "01", HG_PLAIN, HST_CONCRETE, 1.2f, 1.3f },
     [HS_ROWHOUSE]     = { { 0.70f, 0, 0, 0.30f, 0 }, { "0124", "", "", "220", "" }, { [HRM_SLATE] = 0.6f, [HRM_SHINGLE] = 0.4f }, "22536", HG_SASH, HST_STONE, 0.95f, 1.7f },
     [HS_TRIPLEDECKER] = { { 0, 0, 1, 0, 0 }, { "", "", "01234589", "", "" }, { [HRM_SHINGLE] = 1.0f }, "01", HG_SASH, HST_TIMBER, 0.9f, 1.5f },
     [HS_VICTORIAN]    = { { 0.75f, 0.25f, 0, 0, 0 }, { "01342", "013", "", "", "" }, { [HRM_SLATE] = 0.65f, [HRM_CONCRETE] = 0.25f, [HRM_CLAY] = 0.1f }, "00011", HG_SASH, HST_STONE, 0.95f, 1.6f },
@@ -159,7 +159,7 @@ static void finish_zones(const HGraph *g, int unit, uint32_t own, HFinish *f) {
 }
 
 void home_finish(const HGraph *g, int unit, HFinish *f) {
-    const FinishDef *D = &FIN[g->style < HS_COUNT ? g->style : HS_TRACT];
+    const FinishDef *D = &FIN[g->style < HS_COUNT ? g->style : HS_BUILDERCOLONIAL];
     const uint32_t row = hash_combine(g->seed, 0xF1A1u);
     const uint32_t own = hash_combine(unit >= 0 && unit < g->nunit ? g->unit[unit].seed : g->seed, 0xF1A2u);
     memset(f, 0, sizeof(*f));

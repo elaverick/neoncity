@@ -1216,11 +1216,11 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
     check the fingerprint.
   - `city_test --home`'s insertion views pick the first insertions near the slice with a line of sight; one may repeat.
 - **The boundaries' leftovers** (HM5e3, `docs/residential-target.md` "Boundaries and gates"):
-  - China's gatehouse piers are the wall's own grey brick: they barely read as piers. The sheet's has a plinth (its
+  - (HM7b) China's gatehouse piers are the wall's own grey brick: they barely read as piers. The sheet's has a plinth (its
     couplets, lanterns, drum stones and ridge ends are HM5b2a's).
   - Hedges (the council estate's and inter-war sheets show them behind the low walls) are HM7's; bins by the gates too.
-  - A compound's side and rear walls are built plain (no piers, breeze band or razor wire): the street never sees them.
-  - Gates are shut and the walker can't pass them: front yards behind a gate are out of reach.
+  - (HM7b) A compound's side and rear walls are built plain (no piers, breeze band or razor wire): the street never sees them.
+  - (HM7b) Gates are shut and the walker can't pass them: front yards behind a gate are out of reach.
   - Railings' spearheads squash on a dwarf wall's shorter railing (the module is stretched in height).
   - Bottle glass on a wall's coping (the plan offered it beside razor wire) is not built.
   - The far shell (past 220 m) keeps only walls 1.5 m and taller, without copings or piers.
@@ -1279,7 +1279,7 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
     in HM2b's tight yards. A gabled bay (the inter-war and Victorian street gable) would also give bargeboards and
     half-timbering a gable on the front; it is a grammar change (HM2's bay roofs are lean-tos).
   - Dormers are rare (0.025-0.06 a house): most slopes are too short or steep for a dormer under the ridge. Fine for
-    now (loft conversions are the owners'); a shallow-pitch variant would let ranch and tract roofs take one.
+    now (loft conversions are the owners'); a shallow-pitch variant would let mid-century low house and builder's colonial roofs take one.
   - The other regions' sets are first drafts (South-East Asia, South Asia, MENA, Sub-Saharan Africa, Latin America:
     plain frames, grilles, flat canopies); HM5b (the other regions' kit and grammar breadth) refines them.
 - **The houses get no ray-traced lamp shadows or sky trace** (found at HM4): `prepass.frag` leaves `MAT_HOUSE` out
@@ -1291,7 +1291,7 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
 - **The kit's L0 has no support loops** (HM4, `quiet` in `pmodel_house.c`): baked occlusion and wear smear across a
   part's faces. Fine for parts seen from the street (the house shader barely uses wear); add loops to the few
   that look flat close up.
-- **Dormers are built for 30-degree roofs** and bury their backs in steeper ones; a ranch's 18-25 degree roof
+- **Dormers are built for 30-degree roofs** and bury their backs in steeper ones; a mid-century low house's 18-25 degree roof
   would show the back. The character layer only sets them on 30-52 degree slopes (HM5).
 - **The houses' grime is a stand-in for upkeep** (HM3b): the rain's runs and splashback on the walls take an amount
   each unit draws from its seed (`shadeHouse`). HM6 sets it from the upkeep spread (kept, tired, run-down), and gives
@@ -1327,7 +1327,7 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
   shorter side"); the 4 m between detached houses is between the houses, a garage wing keeping its own metre to
   the boundary; front projections keep 1 m to the street boundary (§13.5 gives no figure). In
   docs/residential-target.md, "The graph and rules"; revisit if the look says otherwise.
-- **Repairs are common on one-storey houses (HM2).** A ranch's or bungalow's porch, extension and garage lean-tos
+- **Repairs are common on one-storey houses (HM2).** A mid-century low house's or bungalow's porch, extension and garage lean-tos
   rarely fit under its low eaves and are made flat (`home_lab`: ~0.2 "lean" repairs a house). HM3's intersecting
   roofs could tuck them into the main roof instead.
 - **Semis' garages rarely fit (HM2).** 7-10 m halves leave no room for a garage beside a 5 m house: ~0.2 "garage"

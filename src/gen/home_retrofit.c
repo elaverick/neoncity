@@ -31,7 +31,7 @@ static double clampd(double x, double a, double b) { return x < a ? a : x > b ? 
 
 int home_retrofit_style(int s) {
     switch (s) {
-    case HS_CRAFTSMAN: case HS_SPANISH: case HS_RANCH: case HS_TRACT: case HS_TRIPLEDECKER: case HS_MODERN: return 0;   /* no sheet */
+    case HS_CRAFTSMAN: case HS_SPANISH: case HS_MIDCENTURY: case HS_BUILDERCOLONIAL: case HS_TRIPLEDECKER: case HS_MODERN: return 0;   /* no sheet */
     default: return s >= 0 && s < HS_COUNT;
     }
 }

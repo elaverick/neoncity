@@ -9,12 +9,12 @@ All images from Wikimedia Commons, resized to 900 px.
 | na_craftsman_2.jpg | na / Craftsman bungalow | C.C. Pierce &amp; Co. | Public domain | https://commons.wikimedia.org/wiki/File:A_row_of_craftsman-styled_bungalows_on_Harvard_Boulevard,_from_30th_Street_to_29th_Street,_ca.1915_(CHS-5656).jpg |
 | na_mission_0.jpg | na / Spanish Revival | Los Angeles | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:Durham_House_(West_Los_Angeles).jpg |
 | na_mission2_0.jpg | na / Spanish Revival | Downtowngal | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:Miracle_Mile_area_houses.jpg |
-| na_ranch_1.jpg | na / Ranch | Mcheath at English Wikipedia | Public domain | https://commons.wikimedia.org/wiki/File:NEWRANCHTRACT.JPG |
-| na_ranch_3.jpg | na / Ranch | The original uploader was Mcheath at English Wikipedia. | Public domain | https://commons.wikimedia.org/wiki/File:HouseII2007.jpg |
-| na_tract_2.jpg | na / Tract home | Salinas_mcMansion.jpg: Brendel
+| na_ranch_1.jpg | na / Mid-century low house (ranch) | Mcheath at English Wikipedia | Public domain | https://commons.wikimedia.org/wiki/File:NEWRANCHTRACT.JPG |
+| na_ranch_3.jpg | na / Mid-century low house (ranch) | The original uploader was Mcheath at English Wikipedia. | Public domain | https://commons.wikimedia.org/wiki/File:HouseII2007.jpg |
+| na_tract_2.jpg | na / Builder's colonial (tract home) | Salinas_mcMansion.jpg: Brendel
 derivative work: NVO (talk) | CC BY-SA 2.5 | https://commons.wikimedia.org/wiki/File:Salinas_California_Residential_Area.jpg |
-| na_tract_3.jpg | na / Tract home | Brendel | CC BY-SA 2.5 | https://commons.wikimedia.org/wiki/File:Salinas_Houses.jpg |
-| na_tract2_0.jpg | na / Tract home | Photo by Derek Jensen (Tysto) | Public domain | https://commons.wikimedia.org/wiki/File:Cincinnati-suburbs-tract-housing.jpg |
+| na_tract_3.jpg | na / Builder's colonial (tract home) | Brendel | CC BY-SA 2.5 | https://commons.wikimedia.org/wiki/File:Salinas_Houses.jpg |
+| na_tract2_0.jpg | na / Builder's colonial (tract home) | Photo by Derek Jensen (Tysto) | Public domain | https://commons.wikimedia.org/wiki/File:Cincinnati-suburbs-tract-housing.jpg |
 | na_row2_0.jpg | na / Rowhouse | Baltimore Heritage from Baltimore, MD, USA | CC0 | https://commons.wikimedia.org/wiki/File:Rowhouses,_West_North_Avenue,_Baltimore,_MD_(33199682691).jpg |
 | na_row2_2.jpg | na / Rowhouse | Baltimore Heritage | CC0 | https://commons.wikimedia.org/wiki/File:Rowhouses,_1126-1130_N._Fulton_Avenue_(west_side),_Baltimore,_MD_21217.jpg |
 | na_row_0.jpg | na / Rowhouse | Beyond My Ken | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:206_-_224_Kane_Street_Brooklyn.jpg |

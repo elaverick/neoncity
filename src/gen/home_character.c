@@ -55,12 +55,12 @@ static void row_set(const HGraph *g, HCharSet *s) {
         s->boxes = ch(h, 3, 0.3f);   /* iron-bracketed planters under the street's windows */
         s->post = HK_POST_SQUARE; s->canopy = HCC_FLAT;
         break;
-    case HS_RANCH:
+    case HS_MIDCENTURY:
         s->frame = HK_FRAME_PICTURE; s->frameBack = HK_FRAME_UPVC; s->sill = HK_SILL_TIMBER;
         s->door = ch(h, 1, 0.5f) ? HK_DOOR_6P : HK_DOOR_HALF; s->gutter = HK_GUTTER_OGEE; s->rain = ch(h, 2, 0.6f) ? HKR_WHITE : HKR_BROWN;
         s->shutters = ch(h, 3, 0.3f) ? HK_SHUT_PANEL : 0; s->canopy = HCC_FLAT;
         break;
-    case HS_TRACT:
+    case HS_BUILDERCOLONIAL:
         s->frame = s->frameBack = ch(h, 1, 0.45f) ? HK_FRAME_UPVC : HK_FRAME_GRID; s->sill = HK_SILL_TIMBER;
         s->head = s->headBack = ch(h, 2, 0.4f) ? HK_HEAD_CASING : HK_HEAD_NONE;
         s->door = HK_DOOR_6P; s->gutter = HK_GUTTER_OGEE; s->rain = HKR_WHITE;
@@ -241,7 +241,7 @@ void home_char_set(const HGraph *g, int unit, HCharSet *s) {
     case HS_POSTWAR: rep = 0.2f; break;
     case HS_ROWHOUSE: case HS_TRIPLEDECKER: rep = 0.18f; break;
     case HS_CRAFTSMAN: rep = 0.1f; break;
-    case HS_TRACT: case HS_RANCH: rep = 0.15f; break;
+    case HS_BUILDERCOLONIAL: case HS_MIDCENTURY: rep = 0.15f; break;
     case HS_SEU_VILLA: case HS_TOWNHOUSE: case HS_COLONIAL: rep = 0.12f; break;
     default: rep = 0.1f; break;
     }
@@ -282,10 +282,10 @@ void home_char_set(const HGraph *g, int unit, HCharSet *s) {
     /* the roof: a dormer on the street's slope by the row's own pattern (craftsman), loft conversions at the back,
      * rooflights and a soil vent */
     if (uk && ch(o, 16u, 0.2f + 0.15f * aff)) s->dormerBack = 1 + HK_DORMER_FLAT;
-    else if ((g->style == HS_CRAFTSMAN || g->style == HS_TRACT) && ch(o, 17u, 0.1f)) s->dormerBack = 1 + HK_DORMER_GABLE;
+    else if ((g->style == HS_CRAFTSMAN || g->style == HS_BUILDERCOLONIAL) && ch(o, 17u, 0.1f)) s->dormerBack = 1 + HK_DORMER_GABLE;
     if (!s->dormer && (g->style == HS_VICTORIAN || g->style == HS_INTERWAR) && ch(o, 18u, 0.2f))
         s->dormer = 1 + (g->style == HS_VICTORIAN ? HK_DORMER_GABLE : HK_DORMER_HIP);
-    if (!s->dormer && g->style == HS_TRACT && ch(o, 24u, 0.15f)) s->dormer = 1 + HK_DORMER_GABLE;   /* a Cape Cod's */
+    if (!s->dormer && g->style == HS_BUILDERCOLONIAL && ch(o, 24u, 0.15f)) s->dormer = 1 + HK_DORMER_GABLE;   /* a Cape Cod's */
     s->rooflight = !s->dormerBack && ch(o, 19u, g->style == HS_MODERN ? 0.4f : uk || g->region == PLAN_REGION_SEU ? 0.2f : 0.05f);
     s->vent = (uk || na) && ch(o, 20u, 0.5f);
 }

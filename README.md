@@ -456,7 +456,7 @@ by the rain, pebbledash and concrete block roughcast, siding painted and grimed 
 slate, sooted concrete tiles, lichened shingles and old clay, corrugated sheet scuffed down its fall. Painted
 colours are a little dulled (`houseSoot`), every wall carries the rain's runs and splashback, by an amount each
 unit draws (upkeep sets it from HM6). The setting also moved some roofs: a quarter of Victorian and a fifth of
-Georgian and tract houses re-roofed in concrete tiles, ranches partly in tiles and sheet. Slate, shingles,
+Georgian and builder's colonial houses re-roofed in concrete tiles, mid-century low houses partly in tiles and sheet. Slate, shingles,
 siding's boards and corrugated ribs come from the sets now; the shader's drawn courses stay only for a set
 that fails to load.
 
@@ -478,7 +478,7 @@ brackets, scalloped and gothic bargeboards, finials; half-round and ogee gutters
 (two reaches), downpipes, clips, shoes and hopper heads; plain and crested ridge tiles on their bedding; stone
 string courses, plinths, quoins, soldier courses, mock-Tudor timbers, hung tiles; stone, timber and concrete sills,
 stone and concrete lintels, keystones, segmental brick arches, hood moulds and craftsman casings; sash (two over
-two, horned), Georgian six over six, inter-war casement, craftsman grid, ranch picture and plastic replacement
+two, horned), Georgian six over six, inter-war casement, craftsman grid, mid-century low house picture and plastic replacement
 frames; louvred and panelled shutters, security grilles, window boxes; four-panel, six-panel, craftsman,
 half-glazed and plastic doors with their furniture, sunburst fanlights, doorcases flat or pedimented; turned,
 craftsman (tapered on a brick pier) and square porch posts, spandrels, balustrades; flat and gabled door canopies

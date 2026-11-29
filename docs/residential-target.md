@@ -18,7 +18,7 @@ America and Britain are built to final quality first (HM3-HM5); the other region
 
 | Code | Region | Where (the city's centre) | Cities | Styles | Archetypes |
 |---|---|---|---|---|---|
-| na | North America | west of 30° W, north of 24° N | 17 (Los Angeles, home) | craftsman, spanish, ranch, tract; rowhouse and tripledecker in the north-east | detached most, rowhouse terraces in the north-east, no semis |
+| na | North America | west of 30° W, north of 24° N | 17 (Los Angeles, home) | craftsman, spanish, midcentury (mid-century low house, formerly ranch), buildercolonial (builder's colonial, formerly tract); rowhouse and tripledecker in the north-east | detached most, rowhouse terraces in the north-east, no semis |
 | uk | Britain and NW Europe | 45° N and north, 30° W to 60° E; Australia and New Zealand | 42 | victorian, georgian, interwar, postwar, modern | §13.9's weights: terraces, semis, detached |
 | seu | Southern Europe | 36° to 45° N | 15 | villa, townhouse | terraced townhouses, detached villas |
 | eas | East Asia | east of 92° E, 22° N and north | 33 | japan, china, korea | detached (japan), low-rise rows and courtyards (china), walk-up villas (korea) |
@@ -100,7 +100,7 @@ Local streets are laid before busier ones, the longest first; a later strip keep
 a corner plot fronts one street and the side street's first plot starts behind its rear garden. What a row leaves at
 the end of a strip takes a detached house if it fits. A row's units share its style, storeys and front garden; three rows
 in four take the street's style and storeys (a street was mostly built at once). Since HM2 the storeys follow the
-style (`home_style_storeys`: a ranch one, a triple-decker three, a Victorian terrace two or three). The plot's planned height (`city_home_height`)
+style (`home_style_storeys`: a mid-century low house one, a triple-decker three, a Victorian terrace two or three). The plot's planned height (`city_home_height`)
 stands in the skyline check until HM3 builds the houses; until then their plots are open ground.
 
 ## Plots (§13.5, loosened for a megacity: HM2b)
@@ -194,7 +194,7 @@ Departures, written here as the code has them:
 - **Since HM2b the main is no deeper than its plot leaves** between the front yard and the least rear yard, and an
   extension or outrigger no deeper than the rear yard spares (none under 2 m), so tight plots are planned, not
   repaired.
-- **A ranch's roof pitches from 18°** (the target's departure above); every other style keeps §13.5's 25°.
+- **A mid-century low house's roof pitches from 18°** (the target's departure above); every other style keeps §13.5's 25°.
 
 Measured at HM2 (2026-11-16, HM1's large plots): `home_lab` builds 10,000 rows an archetype over every style: all accepted at level 0 (no
 rejects), none empty, invalid or different twice; levels 1, 2 and the simplest built on their own on every fourth
@@ -232,7 +232,7 @@ the materials (ambientCG sets per covering, "Materials" below) and the proxies' 
 | Joining | every face clipped against every solid it meets (CSG): a gabled outrigger's or porch's roof runs on into the main's to its ridge and meets it in valleys; a lean-to stops 0.15 m inside its parent's wall; a stack comes up through the tiles; faces looking into another solid go, and of two coplanar faces looking the same way the earlier solid's stays (a face-less plane never wins) |
 | Rows | a pair's or row's main is cut into a slice a unit, each from the whole main's roof (a hipped row's hips at its ends); units stand on their own ground (the highest under what they cover), neighbours within 0.25 m at one height, so a row steps where the ground does; party walls rise 0.25 m through the roof where it steps or the style shows them (Victorian, Georgian, rowhouse, townhouse, shophouse, China), as dividing parapets on flat rows |
 | Openings | carved out of a body: windows (glass set back 0.10 m, 0.14 m on Victorian, Georgian and rowhouse fronts; reveals the wall's finish), front doors (0.12 m back, panelled by the unit), garage doors, recessed porches (tiled floor, a ceiling); an opening's faces stay inside its host |
-| Windows | each wall facing out, each storey: a window in each bay of about 2.7 m (section 13.7), the style's size (a Georgian sash 0.95 x 1.6 m, an inter-war casement 1.5 x 1.2, a ranch's picture window 1.5 x 1.1), sill 0.75-0.85 m over the floor, head at most 2.15 m and 0.25 m under the eaves; none where a porch, bay, wing, stack or post stands within 0.35 m of it or a door is; side walls (square to the street) wider bays and four in ten left blank |
+| Windows | each wall facing out, each storey: a window in each bay of about 2.7 m (section 13.7), the style's size (a Georgian sash 0.95 x 1.6 m, an inter-war casement 1.5 x 1.2, a mid-century low house's picture window 1.5 x 1.1), sill 0.75-0.85 m over the floor, head at most 2.15 m and 0.25 m under the eaves; none where a porch, bay, wing, stack or post stands within 0.35 m of it or a door is; side walls (square to the street) wider bays and four in ten left blank |
 | Finishes | `home_finish`: the row's walls and roof by its style (brick, render, siding, stone, block; clay, slate, concrete tile, shingle, metal, barrel, glazed), owners repainting render and siding (three in ten), a brick front painted over (one in twelve), the trim their own (one in five), the door always; stacks brick in Britain and North America |
 | Near / far | the near shell (a layer of its own within 220 m, `HOME_NEAR_DISTANCE`), the far shell in the base layer (bodies with their roof planes, stacks; windows painted in the walls' rhythm), dropped while the near layer is drawn; the far walls cast no ray-traced shadows (they stand over the near shell's set-back windows), the far roofs and stacks do |
 | Shading | each finish's palette colour under an authored grain (brick, plaster, stone, concrete; roof tiles; gravel and concrete decks; the kit's paint on trim); slate, shingles, siding's boards and corrugated sheet drawn here until HM3b; past 170 m the palette colour and the lights alone; glass reflects the sky, and by the homes' hours (`cityHours`) a share is lit behind a blind (HM6 gives them rooms) |
@@ -273,7 +273,7 @@ shells). Every part is the vocabulary of "The character layer" in the roadmap:
 |---|---|
 | Roof edges | rafter tail (craftsman, notched end), knee brace, eaves bracket (Victorian console with scrolls and a drop), bargeboards (scalloped, gothic cusps), finial (turned, with a pendant), half-round and ogee gutters, stop end, swan necks (0.3 and 0.6 m reach), downpipe, clip, shoe, hopper head, ridge tiles (rolls on their bedding; crested) |
 | Walls | string course, plinth, quoins (two courses, long and short), soldier course, timber (half-timbering), hung tiles |
-| Openings | sills (stone with a drip, timber, concrete), lintels (stone, concrete), keystone, segmental brick arch, hood mould with its stops, craftsman casing; frames: sash (two over two, horned), Georgian six over six, inter-war casement (bars in the top lights and across the leaves), craftsman grid (four over one), ranch picture, plastic replacement |
+| Openings | sills (stone with a drip, timber, concrete), lintels (stone, concrete), keystone, segmental brick arch, hood mould with its stops, craftsman casing; frames: sash (two over two, horned), Georgian six over six, inter-war casement (bars in the top lights and across the leaves), craftsman grid (four over one), mid-century low house picture, plastic replacement |
 | Dressings | louvred and panelled shutters, security grille, window box with plants |
 | Doors | four-panel, six-panel, craftsman (three lights over a dentil shelf), half-glazed, plastic; knob, letterbox, knocker at L0; sunburst fanlight; doorcases (pilasters, frieze, cornice; pedimented), each with its fanlight |
 | Porches | turned post, craftsman column (tapered on a brick pier with a stone cap), square post, spandrel, balustrade, flat canopy (lead top) and gabled canopy on brackets |
@@ -334,12 +334,12 @@ pair is built as one and shares it; each unit then draws its upkeep and its owne
 
 | Owners' changes | How often |
 |---|---|
-| replacement windows (plastic in Britain, vinyl in North America; the ranch's picture window kept) | Victorian 15%, Georgian 6%, inter-war 25%, post-war 20%, rowhouse and triple-decker 18%, tract and ranch 15%, craftsman 10%, southern Europe 12%, elsewhere 10%; times the upkeep's factor; otherwise the back alone 12% |
+| replacement windows (plastic in Britain, vinyl in North America; the mid-century low house's picture window kept) | Victorian 15%, Georgian 6%, inter-war 25%, post-war 20%, rowhouse and triple-decker 18%, builder's colonial and mid-century low house 15%, craftsman 10%, southern Europe 12%, elsewhere 10%; times the upkeep's factor; otherwise the back alone 12% |
 | a door of their own (plastic in Britain, a steel six-panel in North America) | 18%, times the upkeep's factor |
 | plastic gutters where the row's were iron, or a colour of their own | 30% (times upkeep), 12% |
 | a canopy of their own (flat for gabled, gabled for flat) | 12% |
-| a loft conversion's flat dormer at the back (Britain); a gabled one (craftsman, tract) | 20-35% by affluence; 10% |
-| a dormer on the street's slope (Victorian gabled, inter-war hipped, a tract house's Cape Cod gabled; a craftsman row's flat ones as built) | 20%, 20%, 15% |
+| a loft conversion's flat dormer at the back (Britain); a gabled one (craftsman, builder's colonial) | 20-35% by affluence; 10% |
+| a dormer on the street's slope (Victorian gabled, inter-war hipped, a builder's colonial's Cape Cod gabled; a craftsman row's flat ones as built) | 20%, 20%, 15% |
 | window boxes on a kept house's upper street windows (Britain, North America) | 12% |
 | porch posts their own (turned for plain or the other way; spandrels with turned posts, half the time) | 15% |
 | rooflights on the back slope; a soil vent | modern 40%, Britain and southern Europe 20%, else 5%; Britain and North America 50% |
@@ -420,7 +420,7 @@ included: black tanks and steel ones on the roof or on tall stands, solar panels
 downlights under them, copper and steel pipes up the walls, meter boxes, a lantern or a bulkhead by the door,
 aerials, railings round flat roofs, breeze-block screens, pots, vines and plants trailing over parapets, gates
 over doors and razor wire. HM5c1 is that kit, on **every house of a style with a sheet, retrofitted or not** (the
-user); the six North American and British styles without one (craftsman, Spanish, ranch, tract, triple-decker,
+user); the six North American and British styles without one (craftsman, Spanish, mid-century low house, builder's colonial, triple-decker,
 modern) keep HM5's look. The insertions of panels 2-6 (box bays, cantilevers, struts, stair towers) are HM5c2's.
 
 **The modules** (`src/gen/pmodel_retrofit.c`, `PMK_R_*`, 33 at three levels, frames in `pmodel_retrofit.h`; houses'
@@ -1204,9 +1204,9 @@ clean white glaze is brought to the city's palette (params z, 0.82); the far she
 | Part | Size | Notes |
 |---|---|---|
 | Storey | 2.7-3.0 m floor to floor (old houses' tall rooms more: courtyard 3.2-3.6, colonial 3.3-3.8, shophouse 3.1-3.5, Middle East villa 3.0-3.3); 1-4 storeys (HM5e1) | ground floor 0.15-0.45 m above the garden (a step or a stoop; rowhouse stoops to 1.5 m; on the street line 0.05-0.15) |
-| Storeys | 1 (ranch, bungalows) to 3 (rowhouses, Georgian); 2 most | |
-| Main volume | a rectangle, depth 7-10 m (terraces 8-11, ranch 9-12) | |
-| Roof | gable, hip or lean-to spanning the short side; pitch 25-50° (§13.5's 25° floor); span at most 12 m | ranch 18-25°, a departure: real ranches are shallower than §13's floor; they are hips over short spans so they drain |
+| Storeys | 1 (mid-century low house, bungalows) to 3 (rowhouses, Georgian); 2 most | |
+| Main volume | a rectangle, depth 7-10 m (terraces 8-11, mid-century low house 9-12) | |
+| Roof | gable, hip or lean-to spanning the short side; pitch 25-50° (§13.5's 25° floor); span at most 12 m | mid-century low house 18-25°, a departure: real mid-century low houses are shallower than §13's floor; they are hips over short spans so they drain |
 | Intersecting roofs | a wing's, outrigger's or rear extension's roof meets the main one: valleys, a lower ridge running in, a lean-to against a wall | HM3's hard geometry |
 | Eaves | overhang 0.2-0.6 m (craftsman 0.6-0.9, georgian 0 behind a parapet) | soffit, fascia; rafter tails or brackets by style |
 | Chimneys | stack 0.6-1.2 m wide, 0.45-0.6 m deep, 0.9-1.5 m over the ridge; a pot a flue | on a ridge, a gable end or a party wall, never mid-slope (§13.4) |
@@ -1230,7 +1230,7 @@ weathered that still reads as kept (the upkeep spread above: no derelict, few ru
 lichened, scuffed, never broken. Over the sets, painted colours are dulled a little (`houseSoot`: 18% towards
 grey, 8% darker), and every wall carries the rain's runs and splashback by an amount each unit draws (a stand-in
 for upkeep, which HM6 sets). The setting also moved the roofs a little towards the cheap: a quarter of Victorian
-and a fifth of Georgian and tract roofs re-laid in concrete tiles, ranches partly tiles and sheet, a tenth of
+and a fifth of Georgian and builder's colonial roofs re-laid in concrete tiles, mid-century low houses partly tiles and sheet, a tenth of
 craftsman roofs sheet.
 
 | Surface | Set | Chosen for | Where |
@@ -1239,7 +1239,7 @@ craftsman roofs sheet.
 | Wire-cut brick | `facade_brick` (Bricks085, the city's) | cleaner, later | post-war, modern, North American and the rest |
 | Render and stucco | `house_render` ([Plaster007](https://ambientcg.com/view?id=Plaster007)) | rain-stained, blotched | everywhere |
 | Pebbledash, roughcast, concrete block | `house_roughcast` ([Concrete035](https://ambientcg.com/view?id=Concrete035)) | mottled, dark | render colour f, every block wall |
-| Painted lap siding | `house_siding` ([WoodSiding009](https://ambientcg.com/view?id=WoodSiding009)) | paint dulled, boards' edges grimed | na craftsman, tract, ranch, tripledecker; uk modern; Japan |
+| Painted lap siding | `house_siding` ([WoodSiding009](https://ambientcg.com/view?id=WoodSiding009)) | paint dulled, boards' edges grimed | na craftsman, builder's colonial, mid-century low house, tripledecker; uk modern; Japan |
 | Stone (ashlar, brownstone) | `facade_stone` (Tiles143, the city's) | stained limestone | rowhouse, seu, mena |
 | Slate | `house_slate` ([RoofingTiles003](https://ambientcg.com/view?id=RoofingTiles003)) | streaked dark grey | uk, rowhouse, Japan |
 | Concrete tiles | `house_concrete_tile` ([RoofingTiles009](https://ambientcg.com/view?id=RoofingTiles009)) | blackened, moss down the joints | uk post-war and modern, re-roofed Victorian and Georgian, na tract and ranch, sea, sas, ssa |

@@ -19,7 +19,7 @@
 /* The styles' grammar weights. Values are shares or chances unless a unit is named. */
 static const HStyleDef STYLES[HS_COUNT] = {
     /* North America: craftsman bungalows with deep verandas, Spanish revival in stucco and clay,
-     * ranches (the departure: 18-25 degree hips), tract houses with garages; the north-east's
+     * mid-century low houses (the departure: 18-25 degree hips), builder's colonials with garages; the north-east's
      * rowhouses on stoops and triple-deckers with stacked porches */
     [HS_CRAFTSMAN] = { .name = "craftsman", .region = PLAN_REGION_NA, .arch = { 0.30f, 0.30f, 0.00f }, .storeys = { 0.45f, 0.55f, 0.0f },
         .roof = { 0.8f, 0.2f, 0, 0 }, .pitch0 = 25, .pitch1 = 35, .minPitch = 25, .eave0 = 0.6f, .eave1 = 0.9f, .depth0 = 8.5f, .depth1 = 11.0f,
@@ -29,11 +29,11 @@ static const HStyleDef STYLES[HS_COUNT] = {
         .roof = { 0.4f, 0.3f, 0, 0.3f }, .pitch0 = 25, .pitch1 = 30, .minPitch = 25, .eave0 = 0.2f, .eave1 = 0.4f, .depth0 = 9.0f, .depth1 = 12.0f,
         .bay = 0.05f, .garage = 0.35f, .extension = 0.2f,
         .porch = { 0.3f, 0, 0, 0.4f, 0.3f, 0 }, .chimney = 0.5f, .bound = { 0.5f, 0.5f, 0, 0 }, .plinth0 = 0.15f, .plinth1 = 0.3f },
-    [HS_RANCH] = { .name = "ranch", .region = PLAN_REGION_NA, .arch = { 0.25f, 0.30f, 0.0f }, .storeys = { 1.0f, 0.0f, 0.0f },
+    [HS_MIDCENTURY] = { .name = "midcentury", .region = PLAN_REGION_NA, .arch = { 0.25f, 0.30f, 0.0f }, .storeys = { 1.0f, 0.0f, 0.0f },
         .roof = { 0.3f, 0.7f, 0, 0 }, .pitch0 = 18, .pitch1 = 25, .minPitch = 18, .eave0 = 0.4f, .eave1 = 0.7f, .depth0 = 9.0f, .depth1 = 12.0f,
         .bay = 0.1f, .canted = 0.3f, .garage = 0.7f, .extension = 0.25f,
         .porch = { 0.2f, 0.3f, 0, 0.3f, 0.2f, 0 }, .chimney = 0.5f, .bound = { 0.85f, 0, 0.1f, 0.05f }, .plinth0 = 0.15f, .plinth1 = 0.3f },
-    [HS_TRACT] = { .name = "tract", .region = PLAN_REGION_NA, .arch = { 0.20f, 0.20f, 0.10f }, .storeys = { 0.25f, 0.75f, 0.0f },
+    [HS_BUILDERCOLONIAL] = { .name = "buildercolonial", .region = PLAN_REGION_NA, .arch = { 0.20f, 0.20f, 0.10f }, .storeys = { 0.25f, 0.75f, 0.0f },
         .roof = { 0.6f, 0.4f, 0, 0 }, .pitch0 = 25, .pitch1 = 35, .minPitch = 25, .eave0 = 0.3f, .eave1 = 0.5f, .depth0 = 8.0f, .depth1 = 11.0f,
         .bay = 0.1f, .canted = 0.4f, .garage = 0.8f, .extension = 0.25f,
         .porch = { 0.3f, 0.2f, 0, 0.2f, 0.3f, 0 }, .chimney = 0.3f, .bound = { 0.9f, 0, 0, 0.1f }, .plinth0 = 0.15f, .plinth1 = 0.3f },
@@ -147,7 +147,7 @@ static const HStyleDef STYLES[HS_COUNT] = {
         .street = 1, .arched = 0.7f, .doorW0 = 1.2f, .doorW1 = 1.5f, .storeyH0 = 3.3f, .storeyH1 = 3.8f },
 };
 
-const HStyleDef *home_style_def(int s) { return &STYLES[s >= 0 && s < HS_COUNT ? s : HS_TRACT]; }
+const HStyleDef *home_style_def(int s) { return &STYLES[s >= 0 && s < HS_COUNT ? s : HS_BUILDERCOLONIAL]; }
 int home_style_street(int s) { return home_style_def(s)->street; }
 
 /* The yards by region (HM2b): see HomeYard. Britain the largest (a terraced street's 6-10 m back yards),
@@ -238,7 +238,7 @@ int home_style_pick(int region, int arch, double lat, double lon, uint32_t h) {
     if (sum <= 0.0f) {   /* an archetype the region doesn't build (forced): its first style that builds houses at all */
         for (int s = 0; s < HS_COUNT; ++s)
             if (STYLES[s].region == region) return s;
-        return HS_TRACT;
+        return HS_BUILDERCOLONIAL;
     }
     float x = hash_float(h) * sum;
     for (int s = 0; s < HS_COUNT; ++s) {
@@ -247,7 +247,7 @@ int home_style_pick(int region, int arch, double lat, double lon, uint32_t h) {
     }
     for (int s = HS_COUNT - 1; s >= 0; --s)
         if (w[s] > 0.0f) return s;
-    return HS_TRACT;
+    return HS_BUILDERCOLONIAL;
 }
 
 int home_style_storeys(int style, int arch, uint32_t h) {
@@ -732,7 +732,7 @@ static int build_detached(HCtx *c) {
     float gw = rng_range(&c->r, 3.0f, 3.6f);
     const float gclr = home_garage_clear(c->Y) + rng_range(&c->r, 0.0f, 0.6f);
     if (chance(&c->r, 0.4f * c->aff)) gw = rng_range(&c->r, 5.4f, 6.0f);   /* a double garage */
-    float maxW = c->g->style == HS_RANCH ? 16.0f : 13.0f;
+    float maxW = c->g->style == HS_MIDCENTURY ? 16.0f : 13.0f;
     if (garage) { if (gside) cr = gclr + gw; else cl = gclr + gw; }
     if (garage && W - cl - cr < MIN_MAIN_W + 1.0f) {
         home_repair(g, c->log, "garage", "plot %.1f m wide: no room for a %.1f m garage", W, gw);

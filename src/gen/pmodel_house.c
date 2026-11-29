@@ -647,7 +647,7 @@ static void casements(Pm *pm, float W, float H, int bars, int mat) {
         }
 }
 void m_h_win_casement(Pm *pm) { quiet(pm); casements(pm, HK_CASE_W, HK_CASE_H, 1, PMAT_HTRIM); }
-/* A ranch's picture window HK_PICT_W x HK_PICT_H: a heavy frame, a fixed light between two narrow opening lights. */
+/* A mid-century low house's picture window HK_PICT_W x HK_PICT_H: a heavy frame, a fixed light between two narrow opening lights. */
 void m_h_win_picture(Pm *pm) { quiet(pm);
     pm_mat(pm, PMAT_HTRIM);
     const float W = HK_PICT_W, H = HK_PICT_H, x0 = -0.5f * W, x1 = 0.5f * W, fw = 0.07f, m = 0.5f * W - 0.38f;
