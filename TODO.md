@@ -1150,12 +1150,13 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
   openings), split in four (the plan's section "HM5b2"): **HM5b2a** East and South-East Asia (signed off and pushed, 9786f38,
   2026-11-24), **HM5b2b** South Asia, the Middle East and Africa with pointed openings and the bungalow's Art Deco
   variant (signed off and pushed 2026-11-29, 9c85c15), **HM5b2c** Southern Europe and Latin America with the
-  colonial's second storey (signed off and pushed 2026-11-29, 6ac006f); next HM5d. **HM5b2d** the wall
+  colonial's second storey (signed off and pushed 2026-11-29, 6ac006f). **HM5d** re-scoped 2026-11-29 (the brownstone to HM5n, the
+  Glasgow tenement in): **HM5d1** inter-war gabled bays, leaded lights, the Georgian balustrade (signed off and pushed
+  2026-11-29, d54e017); next **HM5d2** the tenement. **HM5b2d** the wall
   finishes signed off and pushed 2026-11-24 (465ceb7); the user's tiles pushed 2026-11-25 (21d14b3, tools/tile_pack.py). HM5b1 is done: HM5b1a (East and South-East Asia) pushed 2026-11-24 (0f306ff), HM5b1b (South Asia, the
   Middle East, Africa) (e78a847), HM5b1c (Southern Europe, Latin America) (7b1d519). HM5c2 is done:
   HM5c2a (6e73b64), HM5c2b (8bfedeb) pushed 2026-11-23, HM5c2c1 (stairs, stair towers) 2026-11-23, HM5c2c2 (unfinished
-  storeys, stubs, roof rooms) 2026-11-24. Then HM5d (the existing styles to their
-  sheets), HM6 (the rest of the lived-in layer and the lights). Every step checked against its sheets' panels.
+  storeys, stubs, roof rooms) 2026-11-24. Then HM5d2, HM5n (North America with the brownstone), HM6 (the rest of the lived-in layer and the lights). Every step checked against its sheets' panels.
 - **HM5b2d's leftovers** (`docs/residential-target.md` "Finishes (HM5b2d)"):
   - Tiles wrap no reveals (a door through a tiled dado shows render at its sides); a dado runs the whole front, not panels
     either side of the door (townhouse panel 4).
