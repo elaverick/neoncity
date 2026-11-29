@@ -1149,8 +1149,8 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
 - **Now: HM5b2** (the other regions' grammar: placing HM5b1's three kits by style, finishes from asset files, pointed
   openings), split in four (the plan's section "HM5b2"): **HM5b2a** East and South-East Asia (signed off and pushed, 9786f38,
   2026-11-24), **HM5b2b** South Asia, the Middle East and Africa with pointed openings and the bungalow's Art Deco
-  variant (signed off and pushed 2026-11-29, 9c85c15), next **HM5b2c** Southern Europe and Latin America with the
-  colonial's second storey (high). **HM5b2d** the wall
+  variant (signed off and pushed 2026-11-29, 9c85c15), **HM5b2c** Southern Europe and Latin America with the
+  colonial's second storey (signed off and pushed 2026-11-29, 6ac006f); next HM5d. **HM5b2d** the wall
   finishes signed off and pushed 2026-11-24 (465ceb7); the user's tiles pushed 2026-11-25 (21d14b3, tools/tile_pack.py). HM5b1 is done: HM5b1a (East and South-East Asia) pushed 2026-11-24 (0f306ff), HM5b1b (South Asia, the
   Middle East, Africa) (e78a847), HM5b1c (Southern Europe, Latin America) (7b1d519). HM5c2 is done:
   HM5c2a (6e73b64), HM5c2b (8bfedeb) pushed 2026-11-23, HM5c2c1 (stairs, stair towers) 2026-11-23, HM5c2c2 (unfinished
@@ -1161,6 +1161,18 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
     either side of the door (townhouse panel 4).
   - RCC's plinths mostly stand behind its 1.3 m front walls (left as they are, the user 2026-11-24).
   - The zellige stays a dado: the pointed arches (HM5b2b) carry the kit's carved stone spandrels, not tiles.
+- **HM5b2c's leftovers** (`docs/residential-target.md` "HM5b2c, Southern Europe and Latin America"):
+  - The self-built's frame strips are the kit's mid-grey concrete (0.34): at 10 m they read as pale bands, weaker than the
+    sheet's bold frame; never painted by owners.
+  - The colonial's balcony stands on two-storey rows only where HM5c2's boxes leave the upper front free (0.44 of their
+    units); its slab is the shell's concrete-topped one, not boards. Panel 3's arcade of round arches is not built.
+  - The townhouse's arches stay circles: its transom door stands to the springing under the shell's boards (panel 1's glazed
+    fan over the leaves is not built).
+  - The villa's pergola stands on the ground floor's front only (0.10; panel 4's over an upper terrace is not built); urns go
+    by the door, not on the gate's piers.
+  - Architraves and crests give way to lintels round narrow windows (0.9 m) with neighbours close: the commonest of the
+    region repairs in home_lab (0.04-0.11 a house, by archetype).
+  - Corbels follow the eaves only (none under a gable's verge).
 - **HM5b2b's leftovers** (`docs/residential-target.md` "HM5b2b, South Asia, the Middle East and Africa"):
   - The villa's great arch frames its loggia alone; panel 5's arch running up two storeys over a glazed recess is not built.
   - A pointed window's frame is the kit's rectangle stood in the opening whole (its corners hidden in the wall), not an
