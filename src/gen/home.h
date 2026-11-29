@@ -475,6 +475,8 @@ static inline int home_veranda_bays(const HBalcony *b, float *w) {
 }
 /* A volume's outline in the row's frame (a canted bay's is its trapezoid); returns its corner count. */
 int         hvol_outline(const HVol *v, float (*p)[2]);
+/* HM5d1: a bay under a front gable (the inter-war's): its canted walls under a square gable (home_shell.c) */
+int         home_bay_gabled(const HVol *v);
 /* The row's frame to the world. */
 void        home_to_world(const HGraph *g, float x, float z, double *wx, double *wz);
 

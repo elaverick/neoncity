@@ -193,6 +193,11 @@ void hk_chimney_top(Pm *pm, float w, float d, int pots, uint32_t seed);
 
 /* A porch balustrade from x 0 to len (balusters every ~0.11 m, rails), centred on z 0. */
 void hk_balustrade(Pm *pm, float len);
+/* HM5d1: a Georgian roof balustrade in stone along x from 0 to len (whole metres), standing on y 0, centred on z 0,
+ * HK_BALS_H high (0.24 m deep at its plinth) */
+#define HK_BALS_H 0.68f
+void m_h_balustrade_stone(Pm *pm);
+void hk_balustrade_stone(Pm *pm, float len);
 /* HM5e2: an iron railing along x from 0 to len (whole metres), its end post at len if endPost; an enclosed balcony's
  * glazing, len along x by h up from the origin (panes of about 1.2 m). */
 void hk_rail(Pm *pm, int ornate, float len, int endPost);

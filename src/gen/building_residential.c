@@ -57,7 +57,7 @@ static const HStyleDef STYLES[HS_COUNT] = {
         .porch = { 0, 0, 0, 0, 1.0f, 0 }, .chimney = 2.0f, .bound = { 0, 0, 0, 0, 1.0f }, .plinth0 = 0.4f, .plinth1 = 0.9f, .parapet = 1, .handed = 1 },
     [HS_INTERWAR] = { .name = "interwar", .region = PLAN_REGION_UK, .arch = { 0.30f, 0.45f, 0.05f }, .storeys = { 0.0f, 1.0f, 0.0f },
         .roof = { 0.4f, 0.6f, 0, 0 }, .pitch0 = 35, .pitch1 = 45, .minPitch = 25, .eave0 = 0.3f, .eave1 = 0.5f, .depth0 = 7.5f, .depth1 = 9.5f,
-        .bay = 0.9f, .bay2 = 0.8f, .canted = 0.5f, .garage = 0.3f, .extension = 0.3f,
+        .bay = 0.9f, .bay2 = 0.8f, .canted = 0.5f, .bayGable = 0.85f, .garage = 0.3f, .extension = 0.3f,
         .porch = { 0.2f, 0.1f, 0.3f, 0.3f, 0.1f, 0 }, .chimney = 1.0f, .bound = { 0, 1.0f, 0, 0 }, .plinth0 = 0.2f, .plinth1 = 0.4f },
     [HS_POSTWAR] = { .name = "postwar", .region = PLAN_REGION_UK, .arch = { 0.20f, 0.25f, 0.20f }, .storeys = { 0.1f, 0.9f, 0.0f },
         .roof = { 0.7f, 0.3f, 0, 0 }, .pitch0 = 30, .pitch1 = 40, .minPitch = 25, .eave0 = 0.2f, .eave1 = 0.3f, .depth0 = 7.0f, .depth1 = 9.0f,
@@ -382,6 +382,7 @@ typedef struct HCtx {
     Rng              r;
     /* the row's choices, shared by its units */
     int              roof, porch, bay, bay2, canted, outrig, outrigGable, garage, front, pad;
+    int              bayGable;    /* HM5d1: its two-storey bays under front gables (the inter-war's), from r5 */
     float            pitch, eave, depth, wallH, frontH;
     /* HM5e1's, drawn from a stream of their own (r5) so the styles it left alone keep their houses */
     Rng              r5;
@@ -644,6 +645,17 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
         return;
     }
     b->storeys = (uint8_t)(c->bay2 && m->storeys >= 2 ? 2 : 1);
+    if (c->bayGable && b->storeys == 2 && m->storeys == 2 && m->roof != HR_FLAT) {
+        /* HM5d1: the inter-war sheet's panel 1: a front gable over the two-storey bay, its wall plate the main's, its
+         * ridge running back into the main's roof (roof_of), the gable square over the canted bay's corners */
+        b->roof = HR_GABLE;
+        b->ridgeX = 0;
+        b->pitch = fmaxf(c->S->minPitch, c->pitch);
+        b->overhang = fminf(c->eave, 0.35f);
+        b->eaves = m->eaves;
+        home_vol_top(b);
+        return;
+    }
     lean_against(b, m, fmaxf(c->S->minPitch, c->pitch));
     /* its roof tucked under the main's eaves */
     b->eaves = fminf(g->plinth + b->storeys * g->storeyH - 0.3f, m->eaves - 0.05f - tanf(b->pitch * 0.0174532925f) * proj);
@@ -1137,6 +1149,7 @@ static void choose_row_hm5e(HCtx *c) {
     HGraph *g = c->g;
     if (S->storeyH0 > 0.0f) g->storeyH = rng_range(&c->r5, S->storeyH0, S->storeyH1);
     c->arched = chance(&c->r5, S->arched);
+    c->bayGable = S->bayGable > 0.0f && chance(&c->r5, S->bayGable);   /* (only a style with them draws: the rest's streams untouched) */
     c->ground = -1;
     c->groundD = 0.0f;
     const float x = rng_float(&c->r5);

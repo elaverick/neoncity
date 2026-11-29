@@ -11,6 +11,14 @@
 #define PV      40
 #define NOFACE  255
 #define SLAB_T  0.2f      /* a pitched roof's depth at its eaves: the fascia (m) */
+/* HM5d1: a Georgian front's parapet, dressed by the kit: a base BAL_BASE over the eaves, the stone balustrade on it to the
+ * old parapet's 0.8 m (HK_BALS_H), piers at its ends, BAL_PIER wide at a party wall (each unit's half), BAL_PIER_END at a
+ * row's end, their caps BAL_CAP over the balustrade */
+#define PARAPET_W    0.25f   /* a parapet's thickness */
+#define BAL_BASE     0.12
+#define BAL_PIER     0.2
+#define BAL_PIER_END 0.32
+#define BAL_CAP      0.07
 
 enum { SK_OTHER = 0, SK_BODY, SK_SLAB, SK_BALC, SK_INS };   /* SK_BALC: a balcony's slab, upstand or cap (HM5e2); SK_INS an
                                                                insertion's solids (HM5c2) */
@@ -110,6 +118,7 @@ void hs_eaves_plane(const Roof *R, int e, double off, double out[4]);
 /* The solids' makings, for the files that add their own (home_shell_ins.c): a new solid (an opening if neg) of a unit's
  * finishes; a half-space n.p <= n.q with its face's surface; a solid lifted by its unit's dy; an opening carved into host
  * (home_shell.c's add_opening) and an opening's size and pattern. */
+int      hs_balustraded(const Ctx *C, const HVol *v);   /* HM5d1: a front parapet the kit's balustrade stands on */
 Solid   *hs_solid_new(Ctx *C, int unit, int vol, int neg);
 void     hs_plane(Solid *s, double nx, double ny, double nz, double qx, double qy, double qz, int surf);
 void     hs_lift(Solid *s, double dy);

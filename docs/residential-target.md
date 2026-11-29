@@ -1308,6 +1308,44 @@ their ids run in `HWT_*` order (a `_Static_assert` in `src/core/common.h`), whic
 clean white glaze is brought to the city's palette (params z, 0.82); the far shells and proxies take each set's mean
 (`H_TILE`). The dado's bullnose cap stays drawn, in each set's dark colour.
 
+## Britain to its sheets (HM5d)
+
+Re-scoped by the user on 2026-11-29: the brownstone went to North America's step (HM5n) and the Glasgow tenements came
+here, a British style of their own (HM5d2). Area railings, stoop rails and the Victorian front walls were HM5e3's.
+Baselines `build/home/hm5d0_<style>`.
+
+### Inter-war gables and the Georgian balustrade (HM5d1)
+
+| Style | Its sheet's panel 1 | What HM5d1 built |
+|---|---|---|
+| interwar | a front gable over each two-storey canted bay, half-timbered, square over the bay's corners; leaded lights in the top lights | the gabled bay; its timbers; leaded lights (below) |
+| georgian | a stone balustrade on the cornice along the front | the balustrade between piers (below) |
+| victorian, postwar | (close already: canted bays, low walls with piers and railings; the council terraces' flat canopies) | nothing; re-checked on the board |
+
+**The inter-war gabled bay.** A row draws `bayGable` (0.85 of inter-war rows, from the HM5e1 stream so no other style's
+houses change). Its two-storey bays then take a gable (`HR_GABLE`, the ridge along z) whose wall plate is the main's, its
+pitch the main's; `roof_of` runs its ridge on into the main's roof as a gabled porch's does, so a hipped or gabled main
+gets its valleys from the solids' union. The shell (`add_gabled_bay`) draws the canted bay's walls up to the gable's
+foot, 0.35 m under the wall plate (`BAYG_DROP`), and the gable as a body of its own on the bay's square, its underside a
+soffit where it oversails the canted corners, its faces rendered white or cream (the row's) whatever the walls are, as
+the sheet's brick house has them; the top storey's window heads come down to clear it. The rules let a bay's gable span
+its longer side (its ridge runs back into the main: the `span side` rule's exception, as a porch's). The kit's mock-Tudor
+half-timbering (`hk_tudor_gable`) goes in the street's gables of 0.75 of rows (0.6 before), the bays' close-studded at 0.3 m;
+bargeboards and finials as before; ridge rolls along the bay's ridge. **Leaded lights** (`HCharSet.leaded`, 0.8 of rows):
+the street's and the bays' casements (not plastic replacements) take glazing `HG_LEADED`, whose diamond cames
+(0.11 x 0.16 m) the shader paints over the top lights, above the kit frame's transom, near and far (`houseCames`).
+
+**The Georgian balustrade.** Where the kit dresses a Georgian row (`hs_balustraded`), its front parapet is a base 0.12 m
+over the eaves with piers at the slice's ends (0.2 m each side of a party wall, 0.32 at a row's end, capped 0.07 m over
+the balustrade), and the kit's new `PMK_H_BALUSTRADE_STONE` stands between them: a plinth rail, four turned stone
+balusters a metre, a moulded coping, 0.68 m (the parapet's old 0.8 m in all). The far shell keeps the parapet solid. Kit
+instances are drawn to 120 m but the near shell to 220 m, so this module, standing in for part of the shell, is drawn as
+far as the near shell and never shrinks out (`kit_stands_in`, `kit_gpu.c`).
+
+**Checks.** home_lab 10,000 rows of each archetype: no failures, no z-fighting, 136 signature pieces covered (Georgian's
+balustrade wanted on 0.8 of its units). The semis' near shell went from 720.9 to 725.2 triangles a unit (budget 735, was
+725).
+
 ## Massing and parts
 
 | Part | Size | Notes |
@@ -1386,7 +1424,7 @@ view is proxies.
 
 | What | Budget | Why |
 |---|---|---|
-| Near shell (walls, roofs, reveals, merged; a near layer within ~150 m) | **1,000 triangles a detached house, 725 a semi half or terrace unit** (shared walls, narrower fronts); 1,200 before HM2b; 700 before HM5b2b drew the boundary copings' and pier caps' undersides | 60 houses a chunk at ~850 = 51k triangles, 6.1 MB; ~12 chunks near = ~75 MB of the 504 MB pool |
+| Near shell (walls, roofs, reveals, merged; a near layer within ~150 m) | **1,000 triangles a detached house, 735 a semi half or terrace unit** (shared walls, narrower fronts); 1,200 before HM2b; 700 before HM5b2b drew the boundary copings' and pier caps' undersides; 725 before HM5d1's inter-war bay gables and Georgian balustrade piers (the semis' average 720.9 to 725.2) | 60 houses a chunk at ~850 = 51k triangles, 6.1 MB; ~12 chunks near = ~75 MB of the 504 MB pool |
 | Character kit (eaves parts, porches, bays, chimney pots, gutters, frames: instances of shared modules) | **150 instances a house** within 60 m; the module library under 20 MB over its levels, indexed | NB2's instancing; detail without the pool |
 | Far shell (base layer, to the 1.9 km view distance) | **60 triangles a house** (walls, a roof prism, chimney boxes) | ~900 chunks in view: 60 x 60 x 3 x 40 B = 0.43 MB a chunk |
 | A street of 40 houses | 34k merged triangles, 6,000 instances | the slice's street, HM5 |

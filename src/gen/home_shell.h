@@ -122,6 +122,8 @@ typedef struct HCharSet {
     uint8_t strips;                                  /* the self-built's concrete frame bare on its front */
     uint8_t stoneArch, doorCrest;                    /* a round arched door's stone surround; a stucco crest over a square
                                                         door's reveal (the colonial's) */
+    uint8_t leaded;                                  /* HM5d1: diamond leaded lights in the street's casements' top lights
+                                                        (the inter-war's; HG_LEADED) */
     uint8_t region;                                  /* the style's PLAN_REGION_* */
 } HCharSet;
 enum { HK_POST_SQUARE = 0, HK_POST_TURNED, HK_POST_CRAFT, HK_POST_ROUND };

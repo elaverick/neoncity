@@ -1160,8 +1160,9 @@ static int shell_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
     printf("  shells: near %.1f triangles a %s (most %d), far %.1f (most %d); %.2f windows a unit; %.3f ms a unit (both levels); %d bad, %d not deterministic, %d z-fighting\n",
            S.nearTris / (per ? per : 1), a == HOME_DETACHED ? "house" : "unit", S.nearMax, S.farTris / (per ? per : 1), S.farMax,
            (double)S.windows / (S.units ? S.units : 1), S.ms / (S.units ? S.units : 1), S.bad, S.nondet, S.zfight);
-    /* the budgets (docs/residential-target.md): near 1,000 a detached house, 725 a unit (700 until HM5b2b drew the boundary
-     * copings' and pier caps' undersides, the sky having shown through them from below); far 60 a unit, 61 a detached house
+    /* the budgets (docs/residential-target.md): near 1,000 a detached house, 735 a unit (700 until HM5b2b drew the boundary
+     * copings' and pier caps' undersides, the sky having shown through them from below; 725 until HM5d1's inter-war bay
+     * gables and Georgian balustrade piers took the semis' average from 720.9 to 725.2); far 60 a unit, 61 a detached house
      * (HM5b2c: the colonial's two-storey rows and the villa's recessed doorways took the detached average from 59.9 to 60.0) */
     if (g_coverage) {
         printf("  by style (near / far):");
@@ -1169,7 +1170,7 @@ static int shell_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
             if (styleN[st]) printf(" %s %.0f/%.0f", home_style_name(st), styleTris[st][0] / styleN[st], styleTris[st][1] / styleN[st]);
         printf("\n");
     }
-    const float nearBudget = a == HOME_DETACHED ? 1000.0f : 725.0f;
+    const float nearBudget = a == HOME_DETACHED ? 1000.0f : 735.0f;
     if (S.nearTris / (per ? per : 1) > nearBudget) { printf("FAIL: %s: near shells over budget\n", ARCH[a]); failures++; }
     if (S.farTris / (per ? per : 1) > (a == HOME_DETACHED ? 61.0f : 60.0f)) { printf("FAIL: %s: far shells over budget\n", ARCH[a]); failures++; }
     if (out) {
@@ -1648,6 +1649,7 @@ int main(int argc, char **argv) {
             { "victorian", "h_ridge_crest", 0.2f },
             { "georgian", "h_win_georgian", 0.75f }, { "georgian", "h_keystone", 0.8f }, { "georgian", "h_doorcase", 0.3f },
             { "georgian", "h_doorcase_ped", 0.2f }, { "georgian", "h_string_course", 0.8f }, { "georgian", "h_quoin", 0.15f },
+            { "georgian", "h_balustrade_stone", 0.8f },   /* (HM5d1: its sheet's roof balustrade) */
             { "interwar", "h_win_casement", 0.6f }, { "interwar", "h_barge_scallop", 0.25f }, { "interwar", "h_timber", 0.12f },
             /* (HM5c2: panels 2, 4 and 6 rebuild the inter-war bays, about a quarter of the units' since, so fewer keep the posts) */
             { "interwar", "h_hung_tiles", 0.3f }, { "interwar", "h_bay_post", 0.4f }, { "interwar", "h_soldier", 0.3f },

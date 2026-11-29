@@ -99,8 +99,9 @@ static void row_set(const HGraph *g, HCharSet *s) {
         s->head = s->headBack = f.wall == HW_BRICK ? HK_HEAD_SOLDIER : HK_HEAD_NONE;
         s->door = HK_DOOR_HALF; s->gutter = HK_GUTTER_HALF; s->rain = ch(h, 2, 0.5f) ? HKR_IRON : HKR_GREY;
         s->barge = ch(h, 3, 0.7f) ? 1 + HK_BARGE_SCALLOP : 0; s->finial = s->barge && ch(h, 4, 0.5f);
-        s->tudor = ch(h, 5, 0.5f); s->hung = ch(h, 6, 0.4f);
-        if (s->tudor == 0) s->tudor = ch(h, 7, 0.2f);
+        /* (HM5d1: the sheet's panel 1 half-timbers its gables, the bays' gables most; leaded top lights) */
+        s->tudor = ch(h, 5, 0.75f); s->hung = ch(h, 6, 0.4f);
+        s->leaded = ch(h, 8, 0.8f);
         s->post = HK_POST_SQUARE; s->canopy = HCC_GABLE;
         break;
     case HS_POSTWAR:
@@ -1331,12 +1332,12 @@ static void dress_verges(DC *d, const HsRoof *hr) {
                 pop(d);
             } else repair(d, HDR_BARGE, "a gable's verge meets another roof: no bargeboards (%.1f m)", u, L);
         }
-        if (seen && cs->tudor && half > 1.2) {
+        if (seen && cs->tudor && half > (v->role == HV_BAY ? 0.9 : 1.2)) {
             const double q[3] = { mx, R->E + hr->dy, mz };
             const double t[3] = { mx + m[0] * 0.06, R->E + hr->dy + 0.4 * R->t * half, mz + m[1] * 0.06 };
             if (hs_inside(d->C, t, -1, 0.003) < 0) {
                 push_wall(d, q, m[0], m[1]);
-                hk_tudor_gable(d->pm, (float)half, (float)pitch, 0.45f);
+                hk_tudor_gable(d->pm, (float)half, (float)pitch, v->role == HV_BAY ? 0.3f : 0.45f);   /* (HM5d1: a bay's small gable close-studded) */
                 pop(d);
             }
         }
@@ -1407,7 +1408,7 @@ static void dress_ridges(DC *d, const HsRoof *hr) {
     const HVol *v = &d->g->vol[hr->vol];
     const int u = hr->unit;
     const HCharSet *cs = &d->C->cs[u];
-    if (!cs->ridge || R->F.n != 4 || (R->kind != HR_GABLE && R->kind != HR_HIP) || v->role == HV_BAY) return;
+    if (!cs->ridge || R->F.n != 4 || (R->kind != HR_GABLE && R->kind != HR_HIP) || (v->role == HV_BAY && !home_bay_gabled(v))) return;
     begin(d, u);
     const int crest = cs->ridge == 2 && !cs->lean && is_house_body(v->role);
     if (R->kind == HR_GABLE) {
@@ -1713,6 +1714,24 @@ static void dress_front(DC *d, const HsRoof *hr) {
             push_wall(d, q, m[0], m[1]);
             pm_scale(d->pm, (float)sc, (float)fmax(0.75, sc), 1.0f);
             pm_place(d->pm, PMK_H_CREST);
+            pop(d);
+        }
+    }
+    /* HM5d1: the Georgian balustrade on its parapet's base, between the piers the shell stood at the slice's ends (its
+     * sheet's panel 1); placed even when dressed lean: the shell left the parapet open for it */
+    if (hs_balustraded(d->C, v)) {
+        const double *pa = R->W.p[e], *pb = R->W.p[(e + 1) % 4];
+        const double sa = e2[0] * pa[0] + e2[1] * pa[1], sb = e2[0] * pb[0] + e2[1] * pb[1];
+        /* each end's pier: the side edge of W that meets that end */
+        double lo = fmin(sa, sb), hi = fmax(sa, sb);
+        for (int f = 0; f < 4; ++f) {
+            if (f == e || fabs(R->W.m[f][0] * m[0] + R->W.m[f][1] * m[1]) >= 0.5) continue;
+            const double w = R->cut[f] ? BAL_PIER : BAL_PIER_END;
+            if (R->W.m[f][0] * e2[0] + R->W.m[f][1] * e2[1] < 0.0) lo += w; else hi -= w;
+        }
+        if (hi - lo > 0.4) {
+            const double L = push_run_wall(d, m, e2, at, lo, hi, dy + R->E + BAL_BASE, -0.5 * PARAPET_W);
+            hk_balustrade_stone(d->pm, (float)L);
             pop(d);
         }
     }

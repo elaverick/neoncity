@@ -397,7 +397,9 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
         /* roofs: a pitched span at most 12 m across the shorter side, at the style's least pitch */
         if (v->roof == HR_GABLE || v->roof == HR_HIP) {
             const float span = v->ridgeX ? v->z1 - v->z0 : v->x1 - v->x0, along = v->ridgeX ? v->x1 - v->x0 : v->z1 - v->z0;
-            if (v->role != HV_PORCH) {   /* a gabled porch faces the street whatever its shape (a departure, docs/residential-target.md) */
+            /* a gabled porch faces the street whatever its shape (a departure, docs/residential-target.md); so does an inter-war
+             * bay's gable, its ridge run back into the main's roof (HM5d1) */
+            if (v->role != HV_PORCH && !home_bay_gabled(v)) {
                 if (span > SPAN_MAX + 1e-3f) REJECT("span", "%s %d spans %.1f m", nm, i, span);
                 if (span > along + HEPS) REJECT("span side", "%s %d spans its longer side (%.1f of %.1f m)", nm, i, span, along);
             }

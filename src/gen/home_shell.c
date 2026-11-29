@@ -219,7 +219,6 @@ void home_finish(const HGraph *g, int unit, HFinish *f) {
 #define EPS_N   0.008     /* coplanar: how near a face must lie to another solid's plane to count as on it */
 #define ON_TOL  1e-3
 #define BIG     400.0
-#define PARAPET_W 0.25f
 #define UPSTAND   0.25f   /* a party wall's rise over the roof */
 
 static double dot3(const double *a, const double *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -750,8 +749,10 @@ static int style_crenellated(int style) { return style == HS_COURTYARD || style 
 
 /* Parapets round a flat roof's deck (and a georgian front's), their copings on top. sliced: a row's main cut to a
  * unit (its cut edges over a lower neighbour take a parapet too). */
+int hs_balustraded(const Ctx *C, const HVol *v) { return C->kit && v->parapet == 1 && C->g->style == HS_GEORGIAN; }
 static void add_parapets(Ctx *C, const HVol *v, int vi, int unit, const Roof *R, int sliced) {
     if (C->lod == HSH_FAR) return;
+    const int bal = hs_balustraded(C, v);   /* HM5d1: the kit's balustrade on a base, between piers */
     for (int e = 0; e < R->W.n; ++e) {
         if (v->parapet == 1 && side_of(&R->W, e) != HSIDE_S) continue;
         if (v->parapet != 1 && (v->roof != HR_FLAT || v->parapet != 2)) return;
@@ -767,8 +768,41 @@ static void add_parapets(Ctx *C, const HVol *v, int vi, int unit, const Roof *R,
             edge_plane(s, &R->W, f, 0.0, HF_WALL);
             s->noWin[s->np - 1] = 1;
         }
-        const double top = v->parapet == 1 ? R->E + 0.8 : v->top;
+        const double top = v->parapet == 1 ? R->E + (bal ? BAL_BASE : 0.8) : v->top;
         plane_at(s, 0, 1, 0, 0, top, 0, HF_COPING);
+        if (bal) {
+            plane_at(s, 0, -1, 0, 0, R->E - 0.3, 0, NOFACE);   /* (s is not touched past here: the piers may move the array) */
+            /* its piers, at the slice's ends (half a pier each side of a party wall), capped */
+            for (int f = 0; f < R->W.n; ++f) {
+                if (f == e || fabs(R->W.m[f][0] * mx + R->W.m[f][1] * mz) >= 0.5) continue;
+                const double w = R->cut[f] ? BAL_PIER : BAL_PIER_END;
+                const double fx = R->W.m[f][0], fz = R->W.m[f][1], fat = fx * R->W.p[f][0] + fz * R->W.p[f][1];
+                for (int c = 0; c < 2; ++c) {
+                    Solid *p = solid_new(C, unit, vi, 0);
+                    edge_plane(p, &R->W, e, 0.0, HF_WALL);
+                    p->noWin[p->np - 1] = 1;
+                    plane_at(p, -mx, 0.0, -mz, R->W.p[e][0] - mx * PARAPET_W, 0.0, R->W.p[e][1] - mz * PARAPET_W, HF_WALL);
+                    p->noWin[p->np - 1] = 1;
+                    edge_plane(p, &R->W, f, 0.0, R->cut[f] ? NOFACE : HF_WALL);
+                    p->noWin[p->np - 1] = 1;
+                    plane_at(p, -fx, 0.0, -fz, fx * (fat - w), 0.0, fz * (fat - w), HF_WALL);
+                    p->noWin[p->np - 1] = 1;
+                    if (c == 0) {   /* the pier */
+                        plane_at(p, 0, 1, 0, 0, R->E + 0.8, 0, NOFACE);
+                        plane_at(p, 0, -1, 0, 0, top - 0.01, 0, NOFACE);
+                    } else {        /* its cap, 3 cm proud all round but the party wall */
+                        p->np = 0;
+                        edge_plane(p, &R->W, e, 0.03, HF_COPING);
+                        plane_at(p, -mx, 0.0, -mz, R->W.p[e][0] - mx * (PARAPET_W + 0.03), 0.0, R->W.p[e][1] - mz * (PARAPET_W + 0.03), HF_COPING);
+                        edge_plane(p, &R->W, f, R->cut[f] ? 0.0 : 0.03, R->cut[f] ? NOFACE : HF_COPING);
+                        plane_at(p, -fx, 0.0, -fz, fx * (fat - w - 0.03), 0.0, fz * (fat - w - 0.03), HF_COPING);
+                        plane_at(p, 0, 1, 0, 0, R->E + 0.8 + BAL_CAP, 0, HF_COPING);
+                        plane_at(p, 0, -1, 0, 0, R->E + 0.8, 0, HF_COPING);
+                    }
+                }
+            }
+            continue;
+        }
         plane_at(s, 0, -1, 0, 0, v->parapet == 1 ? R->E - 0.3 : R->E, 0, NOFACE);
         /* the street's front and its returns crenellated; the back plain */
         if (v->parapet == 2 && style_crenellated(C->g->style) && (v->role <= HV_ROW) && side_of(&R->W, e) != HSIDE_N && !R->cut[e])
@@ -849,6 +883,43 @@ static void foot_rect(double x0, double z0, double x1, double z1, Foot *F) {
     foot_of(q, 4, F);
 }
 
+/* HM5d1: an inter-war bay under its front gable (building_residential.c): the canted bay's walls up to the gable's
+ * foot, BAYG_DROP under the wall plate, then the gable as a body of its own, square over the bay's corners (its
+ * underside a soffit there), rendered, run on into the main's roof with the roof's slabs. */
+#define BAYG_DROP 0.35
+int home_bay_gabled(const HVol *v) { return v->role == HV_BAY && v->roof == HR_GABLE; }
+static void add_gabled_bay(Ctx *C, const HVol *v, int vi, int unit, const Foot *Wc, const Roof *R) {
+    const int far = C->lod == HSH_FAR;
+    const double foot = R->E - BAYG_DROP;
+    Solid *a = solid_new(C, unit, vi, 0);
+    a->kind = SK_BODY;
+    for (int e = 0; e < Wc->n; ++e) {
+        edge_plane(a, Wc, e, 0.0, HF_WALL);
+        a->noWin[a->np - 1] = (uint8_t)(side_of(Wc, e) == HSIDE_N);   /* against the main's wall */
+    }
+    plane_at(a, 0, -1, 0, 0, v->y0, 0, NOFACE);
+    plane_at(a, 0, 1, 0, 0, foot, 0, NOFACE);
+    if (far) a->aux = window_rhythm(C->g, v);
+    C->body[vi][unit] = (int)(a - C->s);
+    Solid *b = solid_new(C, unit, vi, 0);
+    b->kind = SK_BODY;
+    /* the gable's render: white or cream, the row's (the sheet's black and white) */
+    b->wallFin = HW_RENDER;
+    b->wallCol = (uint8_t)((C->g->unit[0].seed >> 7) % 3u == 0u ? 1 : 0);
+    for (int e = 0; e < R->F.n; ++e) {
+        edge_plane(b, &R->F, e, 0.0, HF_WALL);
+        b->noWin[b->np - 1] = 1;
+    }
+    plane_at(b, 0, -1, 0, 0, foot, 0, HF_CEILING);
+    for (int e = 0; e < R->F.n; ++e) {
+        if (R->role[e] != ER_EAVES) continue;
+        double p4[4];
+        eaves_plane(R, e, 0.0, p4);
+        add_plane4(b, p4, far ? HF_ROOF : NOFACE);
+    }
+    add_slabs(C, v, vi, unit, R);
+}
+
 /* One volume (or a slice of a row's main): body, roof, parapets. */
 static void add_volume(Ctx *C, int vi, int unit, double sx0, double sx1, int cutW, int cutE) {
     const HGraph *g = C->g;
@@ -858,6 +929,9 @@ static void add_volume(Ctx *C, int vi, int unit, double sx0, double sx1, int cut
     float q[6][2];
     const int n = hvol_outline(v, q);
     foot_of((const float (*)[2])q, n, &F);
+    const int gabled = home_bay_gabled(v);
+    Foot Wc = F;   /* a gabled bay's canted walls; its roof's on the square (HM5d1) */
+    if (gabled) foot_rect(v->x0, v->z0, v->x1, v->z1, &F);
     if (sx0 < sx1) foot_rect(sx0, v->z0, sx1, v->z1, &W);
     else W = F;
     Roof R;
@@ -886,7 +960,8 @@ static void add_volume(Ctx *C, int vi, int unit, double sx0, double sx1, int cut
         if (v->kind == HP_OPEN && R.kind != HR_FLAT) C->body[vi][unit] = add_body(C, v, vi, unit, &R, R.E, 1);
         else if (v->kind == HP_ENCLOSED) C->body[vi][unit] = add_body(C, v, vi, unit, &R, 0.0, 0);
         add_slabs(C, v, vi, unit, &R);
-    } else {
+    } else if (gabled) add_gabled_bay(C, v, vi, unit, &Wc, &R);
+    else {
         C->body[vi][unit] = add_body(C, v, vi, unit, &R, v->y0, 0);
         add_slabs(C, v, vi, unit, &R);
         add_parapets(C, v, vi, unit, &R, sx0 < sx1);
@@ -1508,7 +1583,7 @@ static void add_windows(Ctx *C, int vi, int unit) {
         const int blank = g->style == HS_COURTYARD && !bay;
         for (int k = 0; k < v->storeys; ++k) {
             const double floorY = g->plinth + k * g->storeyH;
-            double sill = floorY + (k == 0 ? 0.75 : 0.85), head = fmin(floorY + 2.15, v->eaves - 0.25);
+            double sill = floorY + (k == 0 ? 0.75 : 0.85), head = fmin(floorY + 2.15, v->eaves - (home_bay_gabled(v) ? BAYG_DROP + 0.15 : 0.25));
             /* a bay's lights reach its corner posts when the kit dresses it (hk_bay's: the face less 0.13 m) */
             double ww0 = bay ? fmax(0.3, L - (C->kit ? 0.13 : 0.3)) : fmin(fin->winW, bw - 0.6);
             /* a Georgian front's attic storey: short windows (its top storey of three or four) */
@@ -1584,7 +1659,10 @@ static void add_windows(Ctx *C, int vi, int unit) {
                     if (bay) depth = 0.08;   /* a bay's thin walls (hk_bay's frames) */
                     const int fr = fb >= 0 ? HK_FRAME_CASEMENT : home_char_frame(&C->cs[unit], m[1] < -0.7, k, ww);
                     static const uint8_t PAT[] = { HG_PLAIN, HG_SASH, HG_GEORGIAN, HG_CASEMENT, HG_GRID, HG_PLAIN, HG_PLAIN };
-                    aux = opening_aux(ww, head - sill, PAT[fr <= HK_FRAME_UPVC ? fr : 0]) | HOUSE_AUX_FRAMED;
+                    int pat = PAT[fr <= HK_FRAME_UPVC ? fr : 0];
+                    /* HM5d1: the inter-war's leaded top lights, its street's casements (the bays' too) */
+                    if (fr == HK_FRAME_CASEMENT && C->cs[unit].leaded && (bay || m[1] < -0.7)) pat = HG_LEADED;
+                    aux = opening_aux(ww, head - sill, pat) | HOUSE_AUX_FRAMED;
                 } else if (fb >= 0) aux = opening_aux(ww, head - sill, HG_CASEMENT);
                 /* HM5b2b: a villa's pointed ground-floor window (one unit in two, its street front): the point at the usual head,
                  * the kit's arch at its own proportions (rise 1.32 of half the width), the frame stood in it whole */

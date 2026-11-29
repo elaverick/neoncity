@@ -114,6 +114,8 @@
 #define HG_CURTAIN   5    /* HM5c2: a steel-framed glazed wall's panes, mullions about a metre apart */
 #define HG_STAIR     6    /* HM5c2c1: a glass stair tower's panes: a dog-leg stair behind them (house.glsl houseStairwell) */
 #define HG_STAIR_DOOR 7   /* ...its ground storey's front: the same, its glazed door in it */
+#define HG_LEADED    8    /* HM5d1: casements, diamond leaded lights in the top lights (the inter-war's; their cames painted
+                             near too, under the kit's frame) */
 
 /* The character kit (HM4: src/gen/pmodel_house.c, materials PMAT_HTRIM on; shaders/city/house.glsl shadeHouseKit):
  * what a house kit instance carries of its unit's finishes, so its parts take the shell's colours. In the

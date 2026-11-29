@@ -966,6 +966,39 @@ void m_h_balustrade(Pm *pm) { quiet(pm);
         bx(pm, x - 0.02f, 0.11f, -0.02f, x + 0.02f, 0.85f, 0.02f, L0 ? 0.004f : 0.0f);
     }
 }
+/* HM5d1: a Georgian roof balustrade in stone (its sheet's panel 1), a run x 0..1 (whole metres) standing on y 0, centred
+ * on z 0, HK_BALS_H high: a plinth rail, four turned balusters a metre (vase-shaped, square blocks at foot and head), a
+ * moulded coping. The coarser levels' balusters are a lathe of fewer sides, then square shafts. */
+void m_h_balustrade_stone(Pm *pm) { quiet(pm);
+    pm_mat(pm, PMAT_HSTONE);
+    const float H = HK_BALS_H, hw = 0.12f, y0 = 0.13f, y1 = H - 0.13f;
+    const float plinth[6][2] = { { -hw, 0.0f }, { hw, 0.0f }, { hw, y0 - 0.03f }, { hw - 0.025f, y0 }, { -hw + 0.025f, y0 }, { -hw, y0 - 0.03f } };
+    run_x(pm, plinth, 6, 0.0f, 1.0f);
+    const float cope[8][2] = { { -hw + 0.01f, y1 }, { hw - 0.01f, y1 }, { hw + 0.02f, y1 + 0.03f }, { hw + 0.02f, y1 + 0.08f },
+                               { hw - 0.01f, H - 0.015f }, { -hw + 0.01f, H - 0.015f }, { -hw - 0.02f, y1 + 0.08f }, { -hw - 0.02f, y1 + 0.03f } };
+    if (L2) {
+        const float c4[4][2] = { { -hw - 0.02f, y1 }, { hw + 0.02f, y1 }, { hw + 0.02f, H }, { -hw - 0.02f, H } };
+        run_x(pm, c4, 4, 0.0f, 1.0f);
+    } else run_x(pm, cope, 8, 0.0f, 1.0f);
+    const float bh = y1 - y0;   /* the baluster between its blocks */
+    for (int k = 0; k < 4; ++k) {
+        const float x = 0.125f + 0.25f * (float)k;
+        if (L2) { bx(pm, x - 0.045f, y0, -0.045f, x + 0.045f, y1, 0.045f, 0.0f); continue; }
+        bx(pm, x - 0.055f, y0, -0.055f, x + 0.055f, y0 + 0.05f, 0.055f, L0 ? 0.004f : 0.0f);
+        bx(pm, x - 0.05f, y1 - 0.045f, -0.05f, x + 0.05f, y1, 0.05f, L0 ? 0.004f : 0.0f);
+        const float b0 = y0 + 0.05f, b1 = y1 - 0.045f, L = b1 - b0;
+        const PmProf p[9] = { { 0.0f, b0, 1 }, { 0.042f, b0, 1 }, { 0.036f, b0 + 0.06f * L, 0 }, { 0.058f, b0 + 0.3f * L, 0 },
+                              { 0.044f, b0 + 0.55f * L, 0 }, { 0.026f, b0 + 0.8f * L, 0 }, { 0.04f, b0 + 0.9f * L, 1 },
+                              { 0.04f, b1, 1 }, { 0.0f, b1, 1 } };
+        (void)bh;
+        pm_push(pm);
+        pm_translate(pm, x, 0.0f, 0.0f);
+        pm_lathe(pm, p, 9, segs(pm, 10, 6), 0.0f, 0.0f);
+        pm_pop(pm);
+    }
+}
+void hk_balustrade_stone(Pm *pm, float len) { hk_run(pm, PMK_H_BALUSTRADE_STONE, len, 1.0f); }
+
 /* Door canopies, against the wall (z 0) over a door: the origin at the middle of the canopy's underside at the
  * wall. Brackets: an S-curved console, 70 mm thick, on the wall from 0.42 m under the canopy, reaching out. */
 static void canopy_bracket(Pm *pm, float x, float reach) {

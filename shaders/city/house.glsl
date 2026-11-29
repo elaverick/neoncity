@@ -102,7 +102,7 @@ float houseBars(vec2 uv, vec2 s, uint pattern, float aa) {
         float cx = s.x / 3.0, cy = s.y / 6.0;
         m = max(m, 1.0 - smoothstep(bar * 0.5, bar * 0.5 + aa, abs(fract(uv.x / cx + 0.5) - 0.5) * cx));
         m = max(m, 1.0 - smoothstep(bar * 0.5, bar * 0.5 + aa, abs(fract(uv.y / cy + 0.5) - 0.5) * cy));
-    } else if (pattern == HG_CASEMENT) {
+    } else if (pattern == HG_CASEMENT || pattern == HG_LEADED) {
         m = max(m, 1.0 - smoothstep(0.03, 0.03 + aa, abs(uv.x - 0.5 * s.x)));
         m = max(m, 1.0 - smoothstep(0.03, 0.03 + aa, abs(uv.y - 0.72 * s.y)));
     } else if (pattern == HG_CURTAIN || pattern == HG_STAIR || pattern == HG_STAIR_DOOR) {
@@ -122,6 +122,17 @@ float houseBars(vec2 uv, vec2 s, uint pattern, float aa) {
         m = max(m, 1.0 - smoothstep(0.03, 0.03 + aa, abs(uv.y - y0)));
     }
     return clamp(m, 0.0, 1.0);
+}
+
+// HM5d1: leaded lights' cames, diamonds 0.11 x 0.16 m over a window's top lights (above its transom), faded out where
+// they would be finer than a pixel
+float houseCames(vec2 uv, vec2 s, float aa) {
+    if (uv.y < 0.72 * s.y + 0.03 || uv.y > s.y - 0.05 || uv.x < 0.05 || uv.x > s.x - 0.05) return 0.0;
+    float a = uv.x / 0.11 + uv.y / 0.16, b = uv.x / 0.11 - uv.y / 0.16;
+    float da = abs(fract(a) - 0.5), db = abs(fract(b) - 0.5);
+    float d = (0.5 - max(da, db)) * 0.09;   // metres to the nearest came (a unit of a or b is 0.09 m across)
+    float w = 0.006;
+    return (1.0 - smoothstep(w, w + aa, d)) * (1.0 - smoothstep(0.004, 0.02, aa));
 }
 
 // A window's glass seen from outside: the sky's reflection, and behind it a dark room or, by the homes' hours
@@ -306,6 +317,8 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
         // HM5: where the kit's frame stands in it, its bars are painted only as the frame shrinks away (kit_gpu.c:
         // a frame fades out over the last quarter of KIT_DISTANCE)
         if ((aux & HOUSE_AUX_FRAMED) != 0u) bars *= smoothstep(92.0, 116.0, gHouseDist);
+        // HM5d1: leaded lights: diamond cames over the top lights (over the kit's transom at 0.72), near and far
+        if (((aux >> HOUSE_AUX_PATTERN) & 15u) == HG_LEADED) bars = max(bars, 0.85 * houseCames(uv, s, aa));
         // the window's own key, from its lower left corner (an opening's u runs along (-n.z, n.x): src/city/homes.c)
         vec3 c = gWorld - uv.x * vec3(-n.z, 0.0, n.x) - vec3(0.0, uv.y, 0.0);
         uint key = hash3i(seed ^ 0x6A55u, int(round(c.x * 4.0)), int(round(c.y * 4.0)), int(round(c.z * 4.0)));

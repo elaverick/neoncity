@@ -1854,6 +1854,7 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_H_BALUSTER_TIMBER] = { "h_baluster_timber", m_h_baluster_timber, { 1040, 540, 140 }, 1 },
     [PMK_H_BRACKET_TIMBER] = { "h_bracket_timber", m_h_bracket_timber, { 210, 112, 40 }, 1 },
     [PMK_H_DOOR_STUDDED_ROUND] = { "h_door_studded_round", m_h_door_studded_round, { 1390, 720, 200 }, 1 },
+    [PMK_H_BALUSTRADE_STONE] = { "h_balustrade_stone", m_h_balustrade_stone, { 1100, 600, 120 }, 1 },
 };
 
 int pm_module_is_icon(int id) { return (id >= PMK_ICON_BOWL && id <= PMK_ICON_CUP) || (id >= PMK_ICON_SKEWER && id <= PMK_ICON_FLAME); }

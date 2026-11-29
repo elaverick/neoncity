@@ -395,6 +395,8 @@ enum {
     PMK_H_CORBEL_CARVED, PMK_H_REJA, PMK_H_WIN_CREST, PMK_H_BALUSTER_TIMBER, PMK_H_BRACKET_TIMBER,
     /* HM5b2c: the studded leaves under a round arch (the colonial's and the Southern European villa's arched doors) */
     PMK_H_DOOR_STUDDED_ROUND,
+    /* HM5d1: a Georgian roof balustrade in stone (pmodel_house.c) */
+    PMK_H_BALUSTRADE_STONE,
     PMK_COUNT
 };
 typedef struct PmModuleDef {

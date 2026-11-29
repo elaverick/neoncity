@@ -35,6 +35,7 @@ typedef struct HStyleDef {
     float       eave0, eave1;            /* the eaves' overhang (m) */
     float       depth0, depth1;          /* the main's depth (m); terraces up to a metre more */
     float       bay, bay2, canted;       /* a row's front bays; two storeys; canted, not square */
+    float       bayGable;                /* HM5d1: a row's two-storey bays under front gables (the inter-war sheet) */
     float       outrigger, garage, extension;
     float       porch[HP_COUNT];
     float       chimney;                 /* stacks a detached house; a terrace's party walls' share is from it */

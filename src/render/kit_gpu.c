@@ -17,6 +17,9 @@
 #define KIT_FADE_MIN  6.0f
 #define KIT_RT_LOD    PM_LOD1 /* the level the modules' BLASes are built over */
 
+/* HM5d1: the modules standing in for a part of a near house shell (kit_stands_in): drawn as far as it, never shrunk */
+static int kit_stands_in(int mod) { return mod == PMK_H_BALUSTRADE_STONE; }
+
 typedef struct KitGroup { uint32_t firstIndex, indexCount; int32_t vertexOffset; uint32_t nverts; } KitGroup;
 
 struct KitGpu {
@@ -117,6 +120,9 @@ KitGpu *kit_create(VkCore *vk, Rt *rt) {
             int last = PM_LOD0;
             for (int l = 0; l < PM_LODS; ++l) if (mesh[mod * PM_LODS + l].ni) last = l;
             k->fade[mod] = minf(k->fade[mod], REACH[last]);
+            /* HM5d1: a part the near house shell leaves to the kit (the Georgian balustrade over its parapet's base) is
+             * drawn as far as that shell is (its far shell has the parapet whole) */
+            if (kit_stands_in(mod)) k->fade[mod] = HOME_NEAR_DISTANCE + 40.0f;
         }
         v0 += m->nv;
         i0 += m->ni;
@@ -256,8 +262,8 @@ void kit_add(KitGpu *k, int slot, const KitInst *inst, uint32_t n, const float o
         }
         if (k->group[m][lod].indexCount == 0) continue;
         if (k->ncand >= KIT_MAX_INST) continue;
-        /* shrinking into its centre over the last quarter of its fade distance */
-        float s = 1.0f - smooth01(0.75f * fade, fade, d);
+        /* shrinking into its centre over the last quarter of its fade distance (a stand-in for the shell's part not) */
+        float s = kit_stands_in(m) ? 1.0f : 1.0f - smooth01(0.75f * fade, fade, d);
         KitInstGPU *o = &k->cand[k->ncand];
         for (int r = 0; r < 3; ++r) {
             float lin = row[r][0] * ce[0] + row[r][1] * ce[1] + row[r][2] * ce[2];
