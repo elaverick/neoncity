@@ -110,7 +110,7 @@ static const HStyleDef STYLES[HS_COUNT] = {
         .porch = { 0, 0, 0, 0.3f, 0.7f, 0 }, .chimney = 0.0f, .bound = { 0, 1.0f, 0, 0 }, .plinth0 = 0.1f, .plinth1 = 0.25f,
         .shop = 0.3f, .uneven = 0.25f },
     [HS_BUNGALOW] = { .name = "bungalow", .region = PLAN_REGION_SAS, .arch = { 1.0f, 0.5f, 0.2f }, .storeys = { 0.8f, 0.2f, 0.0f },
-        .roof = { 0, 0.85f, 0, 0.15f }, .pitch0 = 25, .pitch1 = 32, .minPitch = 25, .eave0 = 0.5f, .eave1 = 0.8f, .depth0 = 9.0f, .depth1 = 12.0f,
+        .roof = { 0, 0.75f, 0, 0.25f }, .pitch0 = 25, .pitch1 = 32, .minPitch = 25, .eave0 = 0.5f, .eave1 = 0.8f, .depth0 = 9.0f, .depth1 = 12.0f,
         .garage = 0.2f, .extension = 0.3f,
         .porch = { 0.2f, 0.1f, 0, 0, 0, 0.7f }, .chimney = 0.0f, .bound = { 0, 1.0f, 0, 0 }, .plinth0 = 0.4f, .plinth1 = 0.8f },
     /* Middle East and North Africa: walled villas, courtyard rows */
@@ -349,6 +349,11 @@ int home_hanok(const HGraph *g) {
 int home_ornate(const HGraph *g) {
     return hash_float(hash_combine(g->seed, 0x0A7Eu)) < 0.25f + 0.6f * g->affluence;
 }
+int home_pointed(const HGraph *g) { return g->style == HS_MENA_VILLA || g->style == HS_COURTYARD; }
+int home_pointed_windows(const HGraph *g, int u) {
+    return g->style == HS_MENA_VILLA && u >= 0 && u < g->nunit && hash_float(hash_combine(g->unit[u].seed, 0x9017u)) < 0.5f;
+}
+int home_deco(const HGraph *g) { return g->style == HS_BUNGALOW && !home_main_pitched(g); }
 int home_tall_front(const HGraph *g, int k, float floorY, float eaves, float *sill, float *head) {
     if (g->style != HS_SHOPHOUSE || k < 1 || !home_ornate(g)) return 0;
     *sill = floorY + 0.12f;
@@ -499,10 +504,13 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     }
     /* a street-line front's door reveal: shallower (0.3-0.7 m) */
     if (c->S->street && kind == HP_RECESSED) { pd = rng_range(&c->r5, 0.3f, 0.7f); pw = dw + rng_range(&c->r5, 0.25f, 0.5f); }
+    /* HM5b2b: a pointed door's reveal hugs it (its carved surround, the reveal's width stretched, needs the front's room) */
+    if (home_pointed(g) && kind == HP_RECESSED) pw = dw + 0.5f * (pw - dw);
     /* a small front yard (HM2b): the porch the yard has room for, else a canopy over the door */
     const float room = front - c->Y->proj;
     if (!home_porch_recessed(kind) && kind != HP_CANOPY && pd > room) {
-        const float least = kind == HP_VERANDA ? 1.5f : 1.2f;
+        /* (HM5b2b: the bungalow's veranda, its sheet's panel 1, kept on a narrower deck in South Asia's shallow yards) */
+        const float least = kind == HP_VERANDA ? (g->style == HS_BUNGALOW ? 1.1f : 1.5f) : 1.2f;
         if (room >= least) pd = room;
         else { kind = HP_CANOPY; pw = dw + rng_range(&c->r, 0.4f, 0.8f); pd = rng_range(&c->r, 0.8f, 1.1f); }
     }
@@ -531,14 +539,32 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     if (c->arched && kind == HP_RECESSED) {
         spring = rng_range(&c->r5, 1.95f, 2.2f);
         const float head = g->storeyH - 0.3f;
-        p->arch = arch_rise(pw, spring, head);
-        doorArch = p->arch ? arch_rise(dw, spring, head - 0.08f) : 0;
-        if (!doorArch) p->arch = 0;
-        if (!p->arch) spring = 2.1f;
+        if (home_pointed(g)) {
+            /* HM5b2b: the Middle East's pointed arches, the kit's shape stretched to them (POINT_RISE): the door's rise is its
+             * springing's share, the reveal's the share of its springing over the reveal's own foot (a street front's at the
+             * pavement, the plinth under the door); both crowns under the storey's head */
+            const float foot = c->S->street ? g->plinth : 0.0f;
+            spring = fminf(spring, (head - POINT_RISE * foot) / (1.0f + POINT_RISE));
+            if (spring >= 1.7f) {
+                p->arch = (uint8_t)(POINT_RISE * (spring + foot) * 100.0f + 0.5f);
+                doorArch = (uint8_t)(POINT_RISE * spring * 100.0f + 0.5f);
+            } else spring = 2.1f;
+        } else {
+            p->arch = arch_rise(pw, spring, head);
+            doorArch = p->arch ? arch_rise(dw, spring, head - 0.08f) : 0;
+            if (!doorArch) p->arch = 0;
+            if (!p->arch) spring = 2.1f;
+        }
     }
     if (kind == HP_ARCADE) { set_flat(p); p->eaves = g->plinth + g->storeyH - 0.35f; }
     else if (kind == HP_PILOTIS) { set_flat(p); p->eaves = g->plinth + g->storeyH - 0.25f; }
     else if (recessed) { set_flat(p); p->eaves = p->arch ? g->plinth + spring + 0.01f * p->arch : g->plinth + g->storeyH - 0.3f; }
+    else if (g->style == HS_BUNGALOW && m->roof == HR_FLAT && kind != HP_CANOPY) {
+        /* HM5b2b: the Art Deco bungalow's (its sheet's panel 5): the veranda flat under its own slab, below the main's
+         * parapet (the draw the lean-to's eaves take, so the row's stream runs on as before) */
+        set_flat(p);
+        p->eaves = fminf(g->plinth + rng_range(&c->r, 2.3f, 2.6f) + 0.3f, m->eaves - 0.35f);
+    }
     else if (kind == HP_OPEN) { p->roof = HR_GABLE; p->ridgeX = 0; p->pitch = fmaxf(c->pitch, c->S->minPitch); p->eaves = g->plinth + rng_range(&c->r, 2.3f, 2.6f); }
     else {
         lean_against(p, &g->vol[mi], fmaxf(c->S->minPitch, c->pitch - 5.0f));
@@ -755,6 +781,7 @@ static int build_detached(HCtx *c) {
     const int formal = g->style == HS_GEORGIAN || g->style == HS_COLONIAL || g->style == HS_SPANISH || g->style == HS_MENA_VILLA || g->style == HS_KOREA;
     const float side = rng_float(&c->r);
     Front f = { x0, x1, formal && side < 0.6f ? 0 : side < 0.8f ? -1 : 1 };
+    if (home_pointed(g)) f.side = 0;   /* HM5b2b: the Middle East's great arched door in the middle of its front, its surround round it */
     u->mirrored = (uint8_t)(f.side > 0);
     if (garage) {
         const float g0 = gside ? x1 : u->x0 + gclr, g1 = gside ? u->x1 - gclr : x0;
@@ -809,6 +836,7 @@ static int build_semi(HCtx *c) {
         g->unit[k].mirrored = (uint8_t)k;
         Front f = { k ? party : x0, k ? x1 : party, 0 };
         f.side = byParty ? (k ? -1 : 1) : (k ? 1 : -1);
+        if (home_pointed(g)) f.side = 0;   /* HM5b2b: the great arched door in the middle */
         if (garage) {
             const float g0 = k ? x1 : g->unit[0].x0 + gclr, g1 = k ? g->unit[1].x1 - gclr : x0;
             if (g1 - g0 >= 2.7f) add_garage(c, k, mi, g0, g1);
@@ -850,6 +878,7 @@ static int build_terrace(HCtx *c) {
         /* handed rows pair their doors (and outriggers) on alternate party walls */
         u->mirrored = (uint8_t)(c->S->handed ? (k & 1) == 0 : 0);
         Front f = { u->x0, u->x1, u->mirrored ? 1 : -1 };
+        if (home_pointed(g)) f.side = 0;   /* HM5b2b: the great arched door in the middle */
         front_features(c, k, mi, f);
         if (c->outrig && c->level == 0) add_outrigger(c, k, mi, f);
         else if (c->level == 0 && chance(&c->r, c->S->extension + 0.15f * c->aff)) {

@@ -1336,8 +1336,15 @@ int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "--facades") == 0) return facades_cams();
     if (argc > 1 && strcmp(argv[1], "--graffiti") == 0) return graffiti_cams();
     if (argc > 1 && strcmp(argv[1], "--zfight") == 0) {
-        if (argc < 5) { fprintf(stderr, "city_test --zfight X Z RADIUS [nokit]\n"); return 2; }
-        g_zfNoKit = argc > 5 && strcmp(argv[5], "nokit") == 0;
+        if (argc < 5) { fprintf(stderr, "city_test --zfight X Z RADIUS [nokit] [ARCH] [--style S]\n"); return 2; }
+        /* (HM5b2b: a house archetype and style forced, as --home forces them, to scan another region's style at the slice) */
+        int fa = -1, fs = -1;
+        for (int i = 5; i < argc; ++i) {
+            if (strcmp(argv[i], "nokit") == 0) g_zfNoKit = 1;
+            else if (strcmp(argv[i], "--style") == 0 && i + 1 < argc) fs = home_style_find(-1, argv[++i]);
+            else for (int k = 0; k < HOME_ARCH_COUNT; ++k) if (strcmp(argv[i], k == 0 ? "detached" : k == 1 ? "semi" : "terrace") == 0) fa = k;
+        }
+        if (fa >= 0 || fs >= 0) city_home_force(fa, fs);
         return zfight_scan(atof(argv[2]), atof(argv[3]), atof(argv[4]));
     }
     if (argc > 1 && strcmp(argv[1], "--grass") == 0) return grass_cams(argc > 3 ? atof(argv[2]) : 64598.0, argc > 3 ? atof(argv[3]) : 11010.0);

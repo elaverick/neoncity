@@ -1,5 +1,6 @@
 #include "home_char_internal.h"
 #include "pmodel_retrofit.h"
+#include "pmodel_region.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -80,7 +81,7 @@ static const BStyle BSTYLES[HS_COUNT] = {
                         .depth0 = 0.6f, .depth1 = 0.8f },
     /* the recessed loggia over the door, railed, under an arch more often than not */
     [HS_MENA_VILLA] = { .chance = 0.8f, .kind = HBK_LOGGIA, .rail = HBL_IRON, .lo = 1, .hi = 1, .span0 = 1, .span1 = 2, .centred = 1,
-                        .depth0 = 1.2f, .depth1 = 1.6f, .arch = 0.7f },
+                        .depth0 = 1.2f, .depth1 = 1.6f, .arch = 0.8f },
     /* the upper veranda between piers, its balustrade */
     [HS_WALLED]     = { .chance = 0.8f, .kind = HBK_VERANDA, .rail = HBL_BALUSTRADE, .lo = 1, .hi = 1, .span0 = 1, .span1 = 0,
                         .depth0 = 1.8f, .depth1 = 2.4f },
@@ -274,12 +275,18 @@ void home_balconies(HGraph *g, int level, BLog *log) {
         b.unit = (int8_t)u; b.vol = (int8_t)mi; b.z = m->z0;
         b.kind = (uint8_t)(B->share2 > 0.0f && rng_float(&r) < B->share2 ? B->kind2 : B->kind);
         b.rail = (uint8_t)(rng_float(&r) < B->noRail ? HBL_NONE : B->rail);
+        /* HM5b2b: South Asia's and Africa's pierced precast balustrades (the RCC sheet's panel 4, the walled compound's
+         * veranda): half the RCC owners', every walled veranda's (from the unit's seed: the row's stream runs on) */
+        if (g->style == HS_WALLED && b.rail == HBL_BALUSTRADE) b.rail = HBL_PRECAST;
+        if (g->style == HS_RCC && b.rail == HBL_STEEL && hash_float(hash_combine(g->unit[u].seed, 0xBA1Bu)) < 0.5f) b.rail = HBL_PRECAST;
         b.depth = rng_range(&r, B->depth0, B->depth1);
         b.consoles = (uint8_t)(b.kind == HBK_SLAB && rng_float(&r) < B->consoles);
         const int arched = rng_float(&r) < B->arch;
         const int top = B->hi ? (B->hi < m->storeys - 1 ? B->hi : m->storeys - 1) : m->storeys - 1;
         /* the bays across (the same on every storey it stacks to) */
         int span = B->span1 ? B->span0 + (int)(rng_float(&r) * (float)(B->span1 - B->span0 + 1)) : nb;
+        /* HM5b2b: a pointed loggia (the villa's) spans one bay: a pointed arch over two would need a storey and a half */
+        if (b.kind == HBK_LOGGIA && arched && home_pointed(g)) span = 1;
         if (span > nb) span = nb;
         if (span < 1) span = 1;
         int first = B->centred ? (nb - span + (rng_float(&r) < 0.5f ? 1 : 0)) / 2 : (int)(rng_float(&r) * (float)(nb - span + 1));
@@ -304,6 +311,14 @@ void home_balconies(HGraph *g, int level, BLog *log) {
                  * first storey's choice holds for the storeys over it) */
                 span_x(&b, s0, bw, nb, first, span, wf);
                 b.arch = b.kind == HBK_LOGGIA && arched ? (uint8_t)(fminf(0.5f * (b.x1 - b.x0), 0.55f) * 100.0f + 0.5f) : 0;
+                if (b.arch && home_pointed(g) && g->unit[u].door >= 0) {
+                    /* HM5b2b: the villa's pointed loggia over its door (the door in its front's middle), one great arch over the
+                     * entrance as on its sheet's panel 1; the windows it meets give way (home_shell.c add_windows) */
+                    const float c = g->door[g->unit[u].door].x, half = 0.5f * (b.x1 - b.x0);
+                    HBalcony t = b;
+                    t.x0 = c - half; t.x1 = c + half;
+                    if (!balcony_fault(g, &t, g->nbalc)) b = t;
+                }
                 placed = try_add(g, b, 1, log);
                 for (int dist = 1; !placed && k == B->lo && dist < nb; ++dist)
                     for (int sgn = -1; sgn <= 1 && !placed; sgn += 2) {
@@ -338,6 +353,7 @@ static void rail_run(DC *d, int rail, double x, double y, double z, double dx, d
     case HBL_IRON: case HBL_ORNATE: hk_rail(d->pm, rail == HBL_ORNATE, (float)len, endPost); break;
     case HBL_STEEL: hr_rail(d->pm, (float)len); break;
     case HBL_BALUSTRADE: hk_balustrade(d->pm, (float)len); break;
+    case HBL_PRECAST: hk_run(d->pm, PMK_H_BALUSTRADE_PC, (float)len, 1.0f); break;
     default: break;
     }
     hc_pop(d);
@@ -368,10 +384,11 @@ void hs_balconies(DC *d) {
         hc_begin(d, u);
         switch (b->kind) {
         case HBK_BALCONETTE: case HBK_SLAB: {
-            const double fz = zf + (b->kind == HBK_BALCONETTE ? 0.035 : 0.05), inset = 0.03;
-            rail_run(d, b->rail, b->x0 + inset, y, fz, 1.0, 0.0, b->x1 - b->x0 - 2.0 * inset, 1);
+            const int pc = b->rail == HBL_PRECAST;   /* (0.2 m thick, centred on its line) */
+            const double fz = zf + (b->kind == HBK_BALCONETTE ? 0.035 : pc ? 0.11 : 0.05), inset = pc ? 0.11 : 0.03;
+            rail_run(d, b->rail, b->x0 + (pc ? 0.01 : inset), y, fz, 1.0, 0.0, b->x1 - b->x0 - 2.0 * (pc ? 0.01 : inset), 1);
             /* its ends back to the wall, stopping short of the front's posts */
-            const double side = (b->z - fz) - (b->rail == HBL_STEEL ? 0.1 : 0.04);
+            const double side = (b->z - fz) - (b->rail == HBL_STEEL ? 0.1 : pc ? 0.11 : 0.04);
             rail_run(d, b->rail, b->x0 + inset, y, b->z, 0.0, -1.0, side, 0);
             rail_run(d, b->rail, b->x1 - inset, y, b->z, 0.0, -1.0, side, 0);
             if (b->consoles) {
@@ -412,6 +429,20 @@ void hs_balconies(DC *d) {
             const int n = home_veranda_bays(b, &w);
             for (int k = 0; k < n; ++k)
                 rail_run(d, b->rail, b->x0 + BALC_PIER + k * (w + BALC_PIER) + 0.01, y, b->z + 0.15, 1.0, 0.0, w - 0.02, 0);
+            if (cs->post == HK_POST_ROUND) {
+                /* HM5b2b: the walled compound's (its sheet's panels 1, 3): a round column engaged on each pier's face, to the
+                 * openings' head */
+                HVol own;
+                const HVol *m = home_unit_vol(g, b->vol, u, &own);
+                const double top = fmin(home_balcony_floor(g, b) + BALC_DROP + g->storeyH - 0.3, m->eaves - 0.3) + dy;
+                for (int k = 0; k <= n && top - y > 1.5; ++k) {
+                    const double q[3] = { b->x0 + k * (w + BALC_PIER) + 0.5 * BALC_PIER, y, b->z };
+                    hc_push_wall(d, q, 0.0, -1.0);
+                    pm_scale(d->pm, 0.8f, (float)((top - y) / HK_COL_H), 0.8f);
+                    pm_place(d->pm, PMK_H_COLUMN);
+                    hc_pop(d);
+                }
+            }
             break;
         }
         default: break;

@@ -226,6 +226,15 @@ int home_front_windows(const HGraph *g, int mi, int u, float (*out)[4], int max)
                 if (bc->unit == u && bc->storey == k && c > bc->x0 && c < bc->x1) fb = i;
             }
             if (fb >= 0 && home_balcony_carved(g->balc[fb].kind)) continue;
+            /* HM5b2b: nor where a carved balcony's opening meets it (home_shell.c add_windows: the villa's centred loggia) */
+            if (fb < 0 && k > 0) {
+                int meets = 0;
+                for (int i = 0; i < g->nbalc && !meets; ++i) {
+                    const HBalcony *bc = &g->balc[i];
+                    meets = bc->unit == u && bc->storey == k && home_balcony_carved(bc->kind) && bc->x0 < c + 0.5f * ww + 0.3f && bc->x1 > c - 0.5f * ww - 0.3f;
+                }
+                if (meets) continue;
+            }
             if (fb >= 0) { ww = home_french_width(ww0, bw); sl = fl + 0.03f; hd = fminf(fl + 2.2f, v->eaves - 0.2f); }
             /* HM5c2c1: a stair's door in its place */
             if (k > 0 && home_insert_door_at(g, u, k, c, v->z0, 0.5f * ww, 0.0f, -1.0f)) continue;
@@ -1538,6 +1547,8 @@ static int clear_for(HGraph *g, const HInsert *in, int bay, BLog *log) {
     for (int i = g->nbalc - 1; i >= 0; --i) {
         const HBalcony *bc = &g->balc[i];
         if (bc->unit != in->unit || bc->storey < in->s0 || bc->storey > in->s1 || !overlap(bc->x0, bc->x1, in->x0, in->x1, 0.2f)) continue;
+        /* (HM5b2b: never the villa's pointed loggia over its door, its sheet's great arch: the insertion's rules then refuse it) */
+        if (bc->kind == HBK_LOGGIA && bc->arch && home_pointed(g)) continue;
         home_repair(g, log, "insert", "unit %d storey %d: its %s taken into the %s", in->unit, bc->storey, home_balcony_name(bc->kind), home_insert_name(in->kind));
         for (int k = i; k + 1 < g->nbalc; ++k) g->balc[k] = g->balc[k + 1];
         g->nbalc--;

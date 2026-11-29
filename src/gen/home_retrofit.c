@@ -1,5 +1,6 @@
 #include "home_char_internal.h"
 #include "pmodel_retrofit.h"
+#include "pmodel_region.h"
 #include <math.h>
 #include <string.h>
 
@@ -949,6 +950,13 @@ static void deck_terrace(RU *r, const Deck *k) {
                 hr_razor(d->pm, (float)L);
                 hc_pop(d);
                 edge_occupy(d, x, &run[j], HR_RAZOR_D);
+                any = 1;
+            } else if (x->front && d->C->cs[r->u].pcParapet && L > 0.8) {
+                /* HM5b2b: an RCC owner's precast pierced balustrade along the street's parapet (the sheet's panel 4) */
+                push_edge(d, x, &run[j], k->top);
+                hk_run(d->pm, PMK_H_BALUSTRADE_PC, (float)L, 1.0f);
+                hc_pop(d);
+                edge_occupy(d, x, &run[j], HK_PCB_H);
                 any = 1;
             } else if (rail) {
                 push_edge(d, x, &run[j], k->top);

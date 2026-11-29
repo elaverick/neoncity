@@ -62,11 +62,13 @@ typedef struct HsWin {
     double  s0, s1;         /* the wall's run along e */
     double  y0, y1, depth;  /* sill and head; the glass's depth behind the face */
     double  floorY;         /* its storey's floor */
+    double  spring;         /* HM5b2b: a pointed window's springing (its head the point), else 0 */
 } HsWin;
 typedef struct HsDoor {
     int8_t  unit, vol;
     uint8_t porch;          /* the porch's own door, in an enclosed porch's front */
     uint8_t arch;           /* an arched door (HM5e1): its leaves are the shell's (y1 its springing), no kit leaf */
+    uint8_t pointed;        /* HM5b2b: ...a pointed one: the kit's studded leaves stand in it, stretched to it */
     double  x, z, w, y0, y1, recess;   /* centred at x in the wall at z (facing the street) */
 } HsDoor;
 typedef struct HsPost { int8_t unit, vol; double x, z, y0, y1; } HsPost;

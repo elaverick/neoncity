@@ -871,6 +871,15 @@ static void add_volume(Ctx *C, int vi, int unit, double sx0, double sx1, int cut
     }
     if (v->role == HV_PORCH) {
         if (home_porch_recessed(v->kind)) return;   /* an opening (add_front) */
+        if (v->kind == HP_CANOPY && home_canopy_cast(g->style)) {
+            /* HM5b2b: South Asia's and the walled compound's door hood, a cast slab like the RCC windows' chajjas, out over
+             * the canopy's footprint (the kit sets nothing there) */
+            if (C->lod == HSH_FAR) return;
+            Solid *s = solid_new(C, unit, vi, 0);
+            box_planes(s, v->x0, v->eaves - 0.12, v->z0, v->x1, v->eaves, v->z1 + 0.02, HF_WALL, HF_COPING, HF_WALL);
+            for (int i = first; i < C->ns; ++i) solid_lift(&C->s[i], dy);
+            return;
+        }
         if (v->kind == HP_CANOPY && C->kit) return;   /* the kit's canopy on its brackets (home_character.c) */
         if (C->lod == HSH_FAR && v->kind != HP_ENCLOSED) return;
         /* its attic: a pediment and a ceiling (a flat-roofed one has none: its slab's soffit is its ceiling) */
@@ -973,15 +982,33 @@ static void add_stack(Ctx *C, const HChimney *k) {
  * from y0 to y1, set back `depth` behind the wall's face (at `wall`, its offset along m). Its faces: the
  * back's `back`, the rest reveals. */
 static int add_opening_arch(Ctx *C, int host, int unit, const double m[2], const double e[2], double ax, double az, double w,
-                            double y0, double y1, double depth, int back, uint32_t aux, double rise);
+                            double y0, double y1, double depth, int back, uint32_t aux, double rise, int pointed);
 static int add_opening(Ctx *C, int host, int unit, const double m[2], const double e[2], double ax, double az, double w,
                        double y0, double y1, double depth, int back, uint32_t aux) {
-    return add_opening_arch(C, host, unit, m, e, ax, az, w, y0, y1, depth, back, aux, 0.0);
+    return add_opening_arch(C, host, unit, m, e, ax, az, w, y0, y1, depth, back, aux, 0.0, 0);
+}
+/* The pointed arch (HM5b2b): the kit's two-centred one (pmodel_region.h HK_ARCH_*: jambs 1.6 m apart, each side an arc round
+ * a centre 0.3 m across the middle at the springing, 1.0583 m from the springing to the point) stretched to an opening w
+ * wide and rise high. Its tangents at K points up each side as planes: (along, up) normals and points from the springing's
+ * middle (pointed_tangent). An affine stretch of a convex shape is convex, so the opening stays one convex solid. */
+#define PARCH_W  1.6
+#define PARCH_E  0.3
+#define PARCH_R  1.0583005244258363   /* sqrt((0.8 + 0.3)^2 - 0.3^2) */
+static void pointed_tangent(double w, double rise, int k, int K, int right, double n[2], double p[2]) {
+    const double r = 0.5 * PARCH_W + PARCH_E, tm = acos(PARCH_E / r), t = tm * k / K;
+    const double sx = w / PARCH_W, sy = rise / PARCH_R;
+    double nx = -cos(t), ny = sin(t), px = PARCH_E - r * cos(t), py = r * sin(t);   /* the left side, from the middle */
+    if (right) { nx = -nx; px = -px; }
+    n[0] = nx / sx; n[1] = ny / sy;   /* a normal stretched by the inverse */
+    const double l = sqrt(n[0] * n[0] + n[1] * n[1]);
+    n[0] /= l; n[1] /= l;
+    p[0] = px * sx; p[1] = py * sy;
 }
 /* ...with an arched head (HM5e1): y1 its springing, rise its arch's over that (a half circle at most, w / 2), the head
- * a polygon of tangent planes round the arc (convex, as every solid here). */
+ * a polygon of tangent planes round the arc (convex, as every solid here); pointed (HM5b2b): the Middle East's two-centred
+ * arch instead (pointed_tangent), any rise. */
 static int add_opening_arch(Ctx *C, int host, int unit, const double m[2], const double e[2], double ax, double az, double w,
-                            double y0, double y1, double depth, int back, uint32_t aux, double rise) {
+                            double y0, double y1, double depth, int back, uint32_t aux, double rise, int pointed) {
     if (host < 0) return -1;
     Solid *s = solid_new(C, unit, C->s[host].vol, 1);
     s->host = host;
@@ -992,9 +1019,20 @@ static int add_opening_arch(Ctx *C, int host, int unit, const double m[2], const
     plane_at(s, -m[0], 0, -m[1], ax - m[0] * depth, 0, az - m[1] * depth, back);
     plane_at(s, -e[0], 0, -e[1], ax, 0, az, HF_REVEAL);
     plane_at(s, e[0], 0, e[1], ax + e[0] * w, 0, az + e[1] * w, HF_REVEAL);
-    plane_at(s, 0, 1, 0, 0, y1 + rise, 0, HF_REVEAL);
+    /* (a pointed head's crown is its point: the plane over it stands clear, faceless) */
+    plane_at(s, 0, 1, 0, 0, y1 + rise + (pointed ? 0.01 : 0.0), 0, pointed && rise > 0.02 ? NOFACE : HF_REVEAL);
     plane_at(s, 0, -1, 0, 0, y0, 0, back == HF_GARAGE ? NOFACE : HF_REVEAL);
-    if (rise > 0.02) {
+    if (pointed && rise > 0.02) {
+        const int K = w > 1.3 ? 4 : 3;   /* (facets a side: the semi's near shell keeps its 700 triangles) */
+        const double cs = 0.5 * w;
+        for (int side = 0; side < 2; ++side)
+            for (int k = 1; k <= K; ++k) {
+                double n[2], p[2];
+                pointed_tangent(w, rise, k, K, side, n, p);
+                const double px = ax + e[0] * (cs + p[0]), pz = az + e[1] * (cs + p[0]);
+                plane_at(s, e[0] * n[0], n[1], e[1] * n[0], px, y1 + p[1], pz, HF_REVEAL);
+            }
+    } else if (rise > 0.02) {
         /* the arc through both springings and the crown: radius R, its centre under the crown */
         const double half = 0.5 * w, r = fmin(rise, half), R = (half * half + r * r) / (2.0 * r);
         const double cs = 0.5 * w, cy = y1 + r - R;                       /* centre: along the opening, up */
@@ -1169,11 +1207,13 @@ static void add_balcony_solids(Ctx *C) {
  * Boundaries and gates (HM5e3; the graph's HBound, HGate and kiosk, set by home_bound.c)
  * ------------------------------------------------------------------------- */
 
+/* (bot: its underside, where it stands off the ground: a coping's or a pier cap's overhang, a lintel over a gateway; NOFACE
+ * on the ground) */
 static Solid *bound_box(Ctx *C, int unit, double dy, double x0, double y0, double z0, double x1, double y1, double z1, int side, int top,
-                        int fin, int col) {
+                        int bot, int fin, int col) {
     Solid *s = solid_new(C, unit, -1, 0);
     s->wallFin = (uint8_t)fin; s->wallCol = (uint8_t)col;
-    box_planes(s, x0, y0, z0, x1, y1, z1, side, top, NOFACE);
+    box_planes(s, x0, y0, z0, x1, y1, z1, side, top, bot);
     for (int i = 0; i < s->np; ++i) s->noWin[i] = 1;
     solid_lift(s, dy);
     return s;
@@ -1248,9 +1288,9 @@ static void add_gatehouse(Ctx *C, const HGate *gt, double t, int fin, int col) {
     const int u = gt->unit;
     const double dy = C->dy ? C->dy[u] : 0.0, gx0 = gt->x - 0.5 * gt->w, gx1 = gt->x + 0.5 * gt->w, pw = 0.5;
     const double hp = gt->h + 0.55, zf = -0.12, zb = t + 0.3;
-    bound_box(C, u, dy, gx0 - pw, 0.0, zf, gx0, hp, zb, HF_WALL, NOFACE, fin, col);
-    bound_box(C, u, dy, gx1, 0.0, zf, gx1 + pw, hp, zb, HF_WALL, NOFACE, fin, col);
-    bound_box(C, u, dy, gx0 - 0.01, gt->h, zf + 0.06, gx1 + 0.01, hp, zb - 0.06, HF_WALL, NOFACE, fin, col);
+    bound_box(C, u, dy, gx0 - pw, 0.0, zf, gx0, hp, zb, HF_WALL, NOFACE, NOFACE, fin, col);
+    bound_box(C, u, dy, gx1, 0.0, zf, gx1 + pw, hp, zb, HF_WALL, NOFACE, NOFACE, fin, col);
+    bound_box(C, u, dy, gx0 - 0.01, gt->h, zf + 0.06, gx1 + 0.01, hp, zb - 0.06, HF_WALL, NOFACE, C->lod == HSH_FAR ? NOFACE : HF_WALL, fin, col);   /* (its underside over the gateway, near) */
     roof_prism(C, u, dy, 1, gx0 - pw - 0.4, gx1 + pw + 0.4, zf - 0.5, zb + 0.5, hp - 0.02, 0.62, 0.16, HF_WALL);
     /* the doors: a pair of plank leaves (house.glsl's door pattern 4) in the wall's middle, both faces */
     Solid *s = solid_new(C, u, -1, 0);
@@ -1282,18 +1322,21 @@ static void add_bounds(Ctx *C) {
         /* a railing's kerb is stone; the rest the row's finish */
         const int fin = b->kind == HB_RAILING ? HW_STONE : S->fin, col = b->kind == HB_RAILING && S->fin != HW_STONE ? 0 : S->col;
         const int capped = b->kind == HB_WALL && (b->top == HBT_NONE || band || b->top == HBT_IRON || b->top == HBT_SPEAR);
-        if (far) { bound_box(C, u, dy, x0, 0.0, z0, x1, band ? total : b->h, z1, HF_WALL, HF_COPING, fin, col); continue; }
-        bound_box(C, u, dy, x0, 0.0, z0, x1, b->h, z1, HF_WALL, HF_COPING, fin, col);
-        if (!capped) continue;
+        if (far) { bound_box(C, u, dy, x0, 0.0, z0, x1, band ? total : b->h, z1, HF_WALL, HF_COPING, NOFACE, fin, col); continue; }
         const double y = band ? total : b->h;
         const int alongX = fabsf(b->z1 - b->z0) < 0.01f;
+        /* (a slab coping straight on the wall covers its top: the coping's underside stands in for it, below) */
+        const int slab = capped && !band && S->coping != HBC_TILE;
+        bound_box(C, u, dy, x0, 0.0, z0, x1, b->h, z1, HF_WALL, slab ? NOFACE : HF_COPING, NOFACE, fin, col);
+        if (!capped) continue;
         if (S->coping == HBC_TILE) {
             if (alongX) roof_prism(C, u, dy, 1, x0, x1, z0 - 0.12, z1 + 0.12, y, 0.16, 0.05, HF_COPING);
             else roof_prism(C, u, dy, 0, z0, z1, x0 - 0.12, x1 + 0.12, y, 0.16, 0.05, HF_COPING);
         } else {
             const double c = BOUND_COPE;
-            if (alongX) bound_box(C, u, dy, x0, y, z0 - c, x1, y + 0.07, z1 + c, HF_COPING, HF_COPING, fin, col);
-            else bound_box(C, u, dy, x0 - c, y, z0, x1 + c, y + 0.07, z1, HF_COPING, HF_COPING, fin, col);
+            /* its underside drawn (the overhang seen from below; else the sky shows through the coping) */
+            if (alongX) bound_box(C, u, dy, x0, y, z0 - c, x1, y + 0.07, z1 + c, HF_COPING, HF_COPING, HF_COPING, fin, col);
+            else bound_box(C, u, dy, x0 - c, y, z0, x1 + c, y + 0.07, z1, HF_COPING, HF_COPING, HF_COPING, fin, col);
         }
     }
     /* the piers: a party line's stands on the lower of its two units' grounds, reaching up to the higher's */
@@ -1310,11 +1353,11 @@ static void add_bounds(Ctx *C) {
             }
         const double top = P[k].top + (hi - lo);
         if (far) break;   /* past the near layer's 220 m a pier doesn't read: the far shell keeps the walls alone */
-        bound_box(C, u, lo, P[k].x - 0.5 * pw, 0.0, P[k].z - 0.5 * pw, P[k].x + 0.5 * pw, top, P[k].z + 0.5 * pw, HF_WALL, HF_COPING, S->fin, S->col);
+        bound_box(C, u, lo, P[k].x - 0.5 * pw, 0.0, P[k].z - 0.5 * pw, P[k].x + 0.5 * pw, top, P[k].z + 0.5 * pw, HF_WALL, NOFACE, NOFACE, S->fin, S->col);   /* (its cap's underside its top) */
         if (!far) {
             const double c = 0.04;
             bound_box(C, u, lo, P[k].x - 0.5 * pw - c, top, P[k].z - 0.5 * pw - c, P[k].x + 0.5 * pw + c, top + 0.08, P[k].z + 0.5 * pw + c,
-                      HF_COPING, HF_COPING, S->fin, S->col);
+                      HF_COPING, HF_COPING, HF_COPING, S->fin, S->col);   /* (the cap's overhang seen from below) */
         }
     }
     /* China's gatehouses, the compound's kiosk */
@@ -1384,8 +1427,11 @@ static void add_balcony_carves(Ctx *C) {
         const int fin = balc_step(g->style);
         if (b->kind == HBK_LOGGIA) {
             const double mm[2] = { 0.0, -1.0 }, e[2] = { 1.0, 0.0 };
-            const double head = fmin(floorY + 2.6, m->eaves - 0.3), rise = 0.01 * b->arch;
-            const int r = add_opening_arch(C, host, u, mm, e, b->x0, b->z, b->x1 - b->x0, y, head - rise, b->depth, HF_WALL, 0, rise);
+            const double head = fmin(floorY + 2.6, m->eaves - 0.3);
+            /* a pointed one (HM5b2b, the villa's) springs at the kit's share of its height, so its carved surround fits */
+            const int pointed = b->arch && home_pointed(g);
+            const double rise = pointed ? (head - y) - (head - y) / (1.0 + POINT_RISE) : 0.01 * b->arch;
+            const int r = add_opening_arch(C, host, u, mm, e, b->x0, b->z, b->x1 - b->x0, y, head - rise, b->depth, HF_WALL, 0, rise, pointed);
             if (r < 0) continue;
             Solid *s = &C->s[r];
             for (int k = 0; k < s->np; ++k) {
@@ -1394,7 +1440,8 @@ static void add_balcony_carves(Ctx *C) {
                 else if (s->surf[k] == HF_REVEAL) s->surf[k] = HF_WALL;
             }
             s->stepFin = (uint8_t)fin;
-            french_at_back(C, host, b, i, b->x0, b->x1, head - rise);
+            /* (a pointed one's French window rises into its point: at its corners the arch still stands over it) */
+            french_at_back(C, host, b, i, b->x0, b->x1, head - rise + (pointed ? 0.6 * rise : 0.0));
         } else {
             float w;
             const int n = home_veranda_bays(b, &w);
@@ -1476,6 +1523,16 @@ static void add_windows(Ctx *C, int vi, int unit) {
                     head = fmin(floorY + 2.2, v->eaves - 0.2);
                 }
                 const double a0 = c - 0.5 * ww;
+                /* HM5b2b: nor where a carved balcony's opening meets it (the villa's pointed loggia, centred over its door off
+                 * the bays' rhythm) */
+                if (fb < 0 && k > 0 && v->role <= HV_ROW && m[1] < -0.7) {
+                    int meets = 0;
+                    for (int q = 0; q < g->nbalc && !meets; ++q) {
+                        const HBalcony *bb = &g->balc[q];
+                        meets = bb->unit == unit && bb->storey == k && home_balcony_carved(bb->kind) && bb->x0 < a0 + ww + 0.3 && bb->x1 > a0 - 0.3;
+                    }
+                    if (meets) continue;
+                }
                 if (blank && hash_float(hash3i(g->unit[unit].seed ^ 0xB1A4u, vi * 8 + i, k, b)) < (k == 0 ? 0.6f : 0.35f)) continue;
                 /* the ground floor carved out under it, or a shop front there (HM5e1) */
                 if (k == 0 && ground_taken(g, unit, m[0] * at + e[0] * c, m[1] * at + e[1] * c, 0.5 * ww, m[1] < -0.7)) continue;
@@ -1485,7 +1542,8 @@ static void add_windows(Ctx *C, int vi, int unit) {
                     const HDoor *dr = &g->door[d];
                     if (k || dr->unit != unit) continue;
                     const double ds = dr->x * e[0] + dr->z * e[1], dm = dr->x * m[0] + dr->z * m[1];
-                    clash = fabs(dm - at) < 1.6 && fabs(ds - c) < 0.5 * (ww + dr->width) + 0.3;
+                    /* (HM5b2b: the Middle East's wider: its pointed door's carved surround stands round it) */
+                    clash = fabs(dm - at) < 1.6 && fabs(ds - c) < 0.5 * (ww + dr->width) + (home_pointed(g) && dr->arch ? 1.2 : 0.3);
                 }
                 if (clash) continue;
                 if (side && hash_float(hash3i(g->unit[unit].seed ^ 0x51DEu, vi * 8 + i, k, b)) < 0.4f) continue;
@@ -1514,7 +1572,11 @@ static void add_windows(Ctx *C, int vi, int unit) {
                     static const uint8_t PAT[] = { HG_PLAIN, HG_SASH, HG_GEORGIAN, HG_CASEMENT, HG_GRID, HG_PLAIN, HG_PLAIN };
                     aux = opening_aux(ww, head - sill, PAT[fr <= HK_FRAME_UPVC ? fr : 0]) | HOUSE_AUX_FRAMED;
                 } else if (fb >= 0) aux = opening_aux(ww, head - sill, HG_CASEMENT);
-                const int opened = add_opening(C, host, unit, m, e, ax, az, ww, sill, head, depth, HF_GLASS, aux);
+                /* HM5b2b: a villa's pointed ground-floor window (one unit in two, its street front): the point at the usual head,
+                 * the kit's arch at its own proportions (rise 1.32 of half the width), the frame stood in it whole */
+                double prise = 0.0;
+                if (k == 0 && !bay && fb < 0 && m[1] < -0.7 && home_pointed_windows(g, unit)) prise = fmin(0.6614 * ww, 0.45 * (head - sill));
+                const int opened = add_opening_arch(C, host, unit, m, e, ax, az, ww, sill, head - prise, depth, HF_GLASS, aux, prise, prise > 0.0);
                 /* an RCC window's chajja, but where a balcony over it shades it (HM5e2) */
                 if (opened >= 0 && g->style == HS_RCC && !bay && (m[1] > -0.7 || balc_at(g, unit, k + 1, c) < 0))
                     add_chajja(C, vi, unit, m, e, at, a0, ww, head);
@@ -1526,6 +1588,7 @@ static void add_windows(Ctx *C, int vi, int unit) {
                     w->m[0] = m[0]; w->m[1] = m[1]; w->e[0] = e[0]; w->e[1] = e[1]; w->at = at;
                     w->a0 = a0; w->w = ww; w->s0 = s0; w->s1 = s1;
                     w->y0 = sill + dy; w->y1 = head + dy; w->depth = depth; w->floorY = floorY + dy;
+                    w->spring = prise > 0.0 ? head - prise + dy : 0.0;
                 }
                 C->st.windows++;
             }
@@ -1646,7 +1709,8 @@ static void add_front(Ctx *C, int u) {
         add_step_box(C, u, pi, p->x0, p->z0, p->x1, m->z0, P, deckFin);   /* to the wall: its back face and the wall's meet and go */
         zf = p->z0;
         const double y0 = P > 0.02 ? P : 0.0, y1 = p->eaves;
-        const double inset = 0.1;
+        /* (HM5b2b: the bungalow's and the walled compound's round columns stand their plinths on the deck) */
+        const double inset = home_round_posts(g->style) ? 0.27 : 0.1;
         const int nposts = kind == HP_VERANDA ? (int)fmax(2.0, ceil((p->x1 - p->x0) / 2.4) + 1.0) : 2;
         for (int k = 0; k < nposts; ++k) {
             const double x = p->x0 + inset + (p->x1 - p->x0 - 2.0 * inset) * k / (nposts - 1);
@@ -1689,7 +1753,8 @@ static void add_front(Ctx *C, int u) {
         const double rise = 0.01 * p->arch;
         const double y0 = street && kind == HP_RECESSED ? 0.0 : P;
         const double y1 = rise > 0.0 ? p->eaves - rise : p->eaves;
-        const int r = add_opening_arch(C, host, u, mm, e, p->x0, m->z0, p->x1 - p->x0, y0, y1, p->z1 - m->z0, HF_WALL, 0, rise);
+        const int r = add_opening_arch(C, host, u, mm, e, p->x0, m->z0, p->x1 - p->x0, y0, y1, p->z1 - m->z0, HF_WALL, 0, rise,
+                                       rise > 0.0 && home_pointed(g));
         if (r >= 0) {
             Solid *s = &C->s[r];
             /* its ceiling and floor (not reveals); an arch's soffit is its wall's */
@@ -1709,7 +1774,8 @@ static void add_front(Ctx *C, int u) {
         const double rise = 0.01 * d->arch;
         const int plank = d->arch || g->style == HS_CHINA || home_hanok(g);
         add_opening_arch(C, host, u, mm, e, d->x - 0.5 * d->width, d->z, d->width, P, P + d->height, 0.12, HF_DOOR,
-                         opening_aux(d->width, d->height + rise, plank ? 4 : (int)(hash_combine(un->seed, 0xD00Bu) & 3u)), rise);
+                         opening_aux(d->width, d->height + rise, plank ? 4 : (int)(hash_combine(un->seed, 0xD00Bu) & 3u)), rise,
+                         rise > 0.0 && home_pointed(g));
         C->st.doors++;
         if (C->kit) {
             const double dyu = C->dy ? C->dy[u] : 0.0;
@@ -1717,6 +1783,7 @@ static void add_front(Ctx *C, int u) {
             HsDoor *hd = &C->door[C->ndoor++];
             memset(hd, 0, sizeof(*hd));
             hd->unit = (int8_t)u; hd->vol = (int8_t)mi; hd->porch = 0; hd->arch = (uint8_t)(plank != 0);
+            hd->pointed = (uint8_t)(rise > 0.0 && home_pointed(g));
             hd->x = d->x; hd->z = d->z; hd->w = d->width; hd->y0 = P + dyu; hd->y1 = P + d->height + dyu; hd->recess = 0.12;
         }
     }

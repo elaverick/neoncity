@@ -1432,14 +1432,15 @@ void hk_window(Pm *pm, const HkWindow *w) {
             pm_place(pm, m); pm_pop(pm);
         }
     }
+    const float gh = w->gh > 0.0f ? w->gh : w->h;   /* (HM5b2b: a pointed window's grille to its springing) */
     switch (w->grille) {
     case HK_GRILLE_NONE: break;
     /* HM5b2: China's cage out from the wall round the opening and a margin; a reja built round its usual opening */
-    case HK_GRILLE_CAGE: pm_push(pm); pm_translate(pm, 0.0f, -0.15f, 0.0f); pm_scale(pm, w->w + 0.3f, w->h + 0.3f, 1.0f); pm_place(pm, PMK_H_CAGE); pm_pop(pm); break;
-    case HK_GRILLE_REJA: pm_push(pm); pm_scale(pm, w->w / HK_REJA_W, w->h / HK_REJA_H, 1.0f); pm_place(pm, PMK_H_REJA); pm_pop(pm); break;
+    case HK_GRILLE_CAGE: pm_push(pm); pm_translate(pm, 0.0f, -0.15f, 0.0f); pm_scale(pm, w->w + 0.3f, gh + 0.3f, 1.0f); pm_place(pm, PMK_H_CAGE); pm_pop(pm); break;
+    case HK_GRILLE_REJA: pm_push(pm); pm_scale(pm, w->w / HK_REJA_W, gh / HK_REJA_H, 1.0f); pm_place(pm, PMK_H_REJA); pm_pop(pm); break;
     default: {
         const int m = w->grille == HK_GRILLE_ORN ? PMK_H_GRILLE_ORN : w->grille == HK_GRILLE_LATTICE ? PMK_H_GRILLE_LATTICE : PMK_H_GRILLE;
-        pm_push(pm); pm_translate(pm, 0.0f, -0.04f, 0.0f); pm_scale(pm, w->w + 0.08f, w->h + 0.08f, 1.0f); pm_place(pm, m); pm_pop(pm);
+        pm_push(pm); pm_translate(pm, 0.0f, -0.04f, 0.0f); pm_scale(pm, w->w + 0.08f, gh + 0.08f, 1.0f); pm_place(pm, m); pm_pop(pm);
         break;
     }
     }

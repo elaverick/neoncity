@@ -76,7 +76,8 @@ float home_top(const HGraph *g);
 enum { HK_KEPT = 0, HK_TIRED, HK_RUNDOWN };
 enum { HCE_PLAIN = 0, HCE_BRACKETS, HCE_RAFTERS };   /* eaves */
 enum { HCC_NONE = 0, HCC_FLAT, HCC_GABLE,            /* a door canopy (the porch HP_CANOPY's) */
-       HCC_HISASHI, HCC_HOOD };                      /* HM5b2: Japan's thin hood, the link house's aluminium one */
+       HCC_HISASHI, HCC_HOOD,                        /* HM5b2: Japan's thin hood, the link house's aluminium one */
+       HCC_CAST, HCC_TIN };                          /* HM5b2b: the shell's cast slab (home_canopy_cast); a tin awning */
 /* HM5b2: Chinese and Korean ridge ends (HCharSet.ridgeEnd) */
 enum { HRE_NONE = 0, HRE_CHINA, HRE_KOREA };
 typedef struct HCharSet {
@@ -96,7 +97,8 @@ typedef struct HCharSet {
     uint8_t rooflight, vent;                         /* on the back slope */
     uint8_t lean;                                    /* dressed again leaner: it came out over the budget (hs_dress) */
     /* HM5b2, the other regions' (docs/residential-target.md "The other regions' grammar"): */
-    uint8_t grille;                                  /* HK_GRILLE_* the grilles take (grilles says which windows) */
+    uint8_t grille;                                  /* HK_GRILLE_* the grilles take (grilles says which windows: 3 every
+                                                        window of every storey, HM5b2b) */
     uint8_t cages;                                   /* China's blocks: upper windows caged (1 some, 2 most) */
     uint8_t frost;                                   /* Japan: frosted sliding windows at the back and in small openings */
     uint8_t headLow;                                 /* a head over the ground floor's street windows alone (HK_HEAD_*) */
@@ -104,6 +106,16 @@ typedef struct HCharSet {
     uint8_t ornate;                                  /* the richer set (by affluence): a shophouse's Peranakan front */
     uint8_t pagar, lanterns, couplets, drums;        /* swing half doors; paper lanterns; couplets and the fu; drum stones */
     uint8_t slats, hazard, mailbox, carport, gableVent, crest, columns;
+    /* HM5b2b, South Asia, the Middle East and Africa: */
+    uint8_t jalousie;                                /* the share of a frame HK_FRAME_JALOUSIE's windows that are, in tenths
+                                                        (the rest steel casements) */
+    uint8_t pcBal, frieze, deco;                     /* a porch's balustrade precast and pierced; a fretwork frieze between its
+                                                        columns; the Art Deco parapet's roundel */
+    uint8_t awning, pcParapet;                       /* a tin awning over the shop; a precast balustrade on the deck's parapet */
+    uint8_t archSurround, studded;                   /* the pointed arch's carved surround; the kit's studded leaves in a
+                                                        pointed door */
+    uint8_t girih, mash, wind, spouts;               /* a girih screen; a mashrabiya; a wind tower; waterspouts */
+    uint8_t security, cctv;                          /* a barred security door; cameras on the gate's piers */
     uint8_t region;                                  /* the style's PLAN_REGION_* */
 } HCharSet;
 enum { HK_POST_SQUARE = 0, HK_POST_TURNED, HK_POST_CRAFT, HK_POST_ROUND };

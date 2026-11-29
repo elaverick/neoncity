@@ -782,7 +782,8 @@ static int ins_check(void) {
             /* half at least: a bungalow's veranda or an inter-war semi's two-storey bay fills most of its front, and a South
              * Asian yard (1-2.5 m) is too shallow to stand a frame or strip in front of either. (HM5c2c1's stairs too: against
              * the front, a side or the back, where a front alone had held a quarter to three fifths of them) */
-            if (b->want[k] >= 50 && b->got[k] < 0.5 * b->want[k]) {
+            /* (HM5b2b: the bungalow's veranda stands on most of its units since, a narrower deck kept: 0.45) */
+            if (b->want[k] >= 50 && b->got[k] < (st == HS_BUNGALOW ? 0.45 : 0.5) * b->want[k]) {
                 printf("FAIL: %s: %ld of %ld units drawing a %s got one\n", home_style_name(st), b->got[k], b->want[k], home_insert_name(k));
                 failures++;
             }
@@ -1153,8 +1154,9 @@ static int shell_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
     printf("  shells: near %.0f triangles a %s (most %d), far %.0f (most %d); %.2f windows a unit; %.3f ms a unit (both levels); %d bad, %d not deterministic, %d z-fighting\n",
            S.nearTris / (per ? per : 1), a == HOME_DETACHED ? "house" : "unit", S.nearMax, S.farTris / (per ? per : 1), S.farMax,
            (double)S.windows / (S.units ? S.units : 1), S.ms / (S.units ? S.units : 1), S.bad, S.nondet, S.zfight);
-    /* the budgets (docs/residential-target.md): near 1,000 a detached house, 700 a unit; far 60 a house */
-    const float nearBudget = a == HOME_DETACHED ? 1000.0f : 700.0f;
+    /* the budgets (docs/residential-target.md): near 1,000 a detached house, 725 a unit (700 until HM5b2b drew the boundary
+     * copings' and pier caps' undersides, the sky having shown through them from below); far 60 a house */
+    const float nearBudget = a == HOME_DETACHED ? 1000.0f : 725.0f;
     if (S.nearTris / (per ? per : 1) > nearBudget) { printf("FAIL: %s: near shells over budget\n", ARCH[a]); failures++; }
     if (S.farTris / (per ? per : 1) > 60.0f) { printf("FAIL: %s: far shells over budget\n", ARCH[a]); failures++; }
     if (out) {
@@ -1661,6 +1663,18 @@ int main(int argc, char **argv) {
             { "shophouse", "h_pintu_pagar", 0.26f }, { "shophouse", "h_lantern_paper", 0.37f },
             { "linkhouse", "h_win_hood", 0.65f }, { "linkhouse", "h_carport", 0.36f }, { "linkhouse", "h_gable_vent", 0.16f },
             { "linkhouse", "h_win_grid", 0.8f },
+            /* HM5b2b: South Asia's, the Middle East's and Africa's own */
+            { "rcc", "h_grille_orn", 0.45f }, { "rcc", "h_awning_tin", 0.15f }, { "rcc", "h_balustrade_pc", 0.25f }, { "rcc", "h_win_casement", 0.7f },
+            { "bungalow", "h_column", 0.55f }, { "bungalow", "h_frieze", 0.33f }, { "bungalow", "h_balustrade_pc", 0.35f },
+            { "bungalow", "h_grille_orn", 0.5f }, { "bungalow", "h_deco_roundel", 0.18f },
+            { "villa:mena", "h_door_studded_arch", 0.9f }, { "villa:mena", "h_arch_surround", 0.4f }, { "villa:mena", "h_mashrabiya", 0.1f },
+            { "villa:mena", "h_girih", 0.3f }, { "villa:mena", "h_wind_tower", 0.1f }, { "villa:mena", "h_waterspout", 0.45f },
+            { "villa:mena", "h_grille_orn", 0.5f },
+            { "courtyard", "h_door_studded_arch", 0.9f }, { "courtyard", "h_grille_lattice", 0.8f }, { "courtyard", "h_waterspout", 0.55f },
+            { "courtyard", "h_arch_surround", 0.4f }, { "courtyard", "h_mashrabiya", 0.1f },
+            { "block", "h_win_jalousie", 0.8f }, { "block", "h_door_security", 0.4f },
+            { "walled", "h_cctv", 0.35f }, { "walled", "h_column", 0.7f }, { "walled", "h_balustrade_pc", 0.35f },
+            { "walled", "h_win_jalousie", 0.5f }, { "walled", "h_door_security", 0.4f },
         };
         int short_ = 0;
         for (size_t k = 0; k < sizeof(WANT) / sizeof(WANT[0]); ++k) {
@@ -1687,6 +1701,14 @@ int main(int argc, char **argv) {
             { "korea",     { "h_quoin" } },
             { "shophouse", { "h_canopy_flat", "h_door_4p" } },
             { "linkhouse", { "h_canopy_flat" } },
+            /* HM5b2b (the cast hoods and tin awnings took the British canopies; precast for the turned balustrade; round columns
+             * for square posts where the sheet shows them; no lintels or shutters the sheets never show) */
+            { "rcc",        { "h_canopy_flat", "h_balustrade", "h_post_square", "h_lintel_stone" } },
+            { "bungalow",   { "h_canopy_flat", "h_balustrade", "h_post_square" } },
+            { "villa:mena", { "h_canopy_flat", "h_shutter_panel", "h_shutter_louvre", "h_door_4p" } },
+            { "courtyard",  { "h_canopy_flat", "h_door_4p", "h_win_upvc" } },
+            { "block",      { "h_canopy_flat", "h_balustrade", "h_win_upvc" } },
+            { "walled",     { "h_canopy_flat", "h_balustrade", "h_post_square", "h_win_upvc" } },
         };
         int left = 0;
         for (size_t k = 0; k < sizeof(FORBID) / sizeof(FORBID[0]); ++k) {

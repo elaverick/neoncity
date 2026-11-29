@@ -156,7 +156,8 @@ typedef struct HSite { uint8_t kind, surface; int8_t unit, door; float x0, z0, x
  * (the MENA villa's); a veranda the front of an upper storey carved between piers (the walled compound's). */
 enum { HBK_BALCONETTE = 0, HBK_SLAB, HBK_GLAZED, HBK_LOGGIA, HBK_VERANDA, HBK_COUNT };
 /* what guards it: plain iron bars, Georgian ironwork, a painted steel tube rail, a turned balustrade, nothing */
-enum { HBL_IRON = 0, HBL_ORNATE, HBL_STEEL, HBL_BALUSTRADE, HBL_NONE };
+enum { HBL_IRON = 0, HBL_ORNATE, HBL_STEEL, HBL_BALUSTRADE, HBL_NONE,
+       HBL_PRECAST };   /* HM5b2b: South Asia's and Africa's pierced precast balustrade */
 typedef struct HBalcony {
     int8_t  unit, vol;              /* its unit, the main it stands on */
     uint8_t storey, kind, rail;     /* 1..: the storey whose floor it is at; HBK_*; HBL_* */
@@ -440,6 +441,19 @@ int         home_arcade_core(const HGraph *g, int u, int side, double *cx, doubl
 int         home_main_pitched(const HGraph *g);
 int         home_hanok(const HGraph *g);
 int         home_ornate(const HGraph *g);
+/* HM5b2b: the Middle East's pointed (two-centred) arches: the courtyard house's and the villa's doors, their reveals and the
+ * villa's loggias; and whether unit u's street windows on the ground floor are pointed too (the villa's, one unit in two).
+ * A pointed arch is the kit's (pmodel_region.h HK_ARCH_*) stretched to its opening: its rise over the springing
+ * POINT_RISE of the springing's height over the opening's foot, so the kit's studded leaves and carved surround fit it. */
+#define POINT_RISE 0.504f
+int         home_pointed(const HGraph *g);
+int         home_pointed_windows(const HGraph *g, int u);
+/* HM5b2b: the bungalow's flat Art Deco variant (its sheet's panel 5): a flat main behind a parapet, its veranda flat */
+int         home_deco(const HGraph *g);
+/* HM5b2b: the styles whose door canopy is a cast slab over the door (the RCC windows' chajja's kind: South Asia's, the walled
+ * compound's), the shell's, not the kit's; and whose porch posts are round columns (their plinths kept on the deck) */
+static inline int home_canopy_cast(int style) { return style == HS_RCC || style == HS_BUNGALOW || style == HS_WALLED; }
+static inline int home_round_posts(int style) { return style == HS_BUNGALOW || style == HS_WALLED; }
 /* Balcony b's floor (its slab's top), y in the graph's frame. */
 float       home_balcony_floor(const HGraph *g, const HBalcony *b);
 /* A French window's width in a bay bw wide, from the unit's usual window width ww. */

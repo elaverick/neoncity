@@ -122,6 +122,8 @@ typedef struct HkWindow {
     float   w, h;        /* the opening */
     float   reveal;      /* the glass's depth behind the wall's face */
     uint8_t side;        /* an amado's side (HK_SHUT_AMADO) */
+    float   gh;          /* HM5b2b: a grille's height over the foot where it is not the opening's (a pointed window's: to its
+                            springing); 0 the opening's */
 } HkWindow;
 /* A window: its origin the opening's foot at the middle, on the wall's face. */
 void hk_window(Pm *pm, const HkWindow *w);

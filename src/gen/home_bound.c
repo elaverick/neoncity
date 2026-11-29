@@ -1,5 +1,6 @@
 #include "home_char_internal.h"
 #include "pmodel_retrofit.h"
+#include "pmodel_region.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -693,6 +694,23 @@ void hs_bounds(DC *d) {
             hc_pop(d);
             hc_done(d);
         }
+    /* HM5b2b: CCTV on a richer compound's gate piers (the Walled Compound's panel 3), beside the lantern, turned to the gate */
+    for (int k = 0; k < np; ++k) {
+        if (!P[k].gate) continue;
+        const int u = P[k].unit >= 0 && P[k].unit < g->nunit ? P[k].unit : 0;
+        if (!C->cs[u].cctv) continue;
+        double gx = P[k].x, best = 1e30;
+        for (int i = 0; i < g->ngate; ++i)
+            if (g->gate[i].unit == u && fabs(g->gate[i].x - P[k].x) < best) { best = fabs(g->gate[i].x - P[k].x); gx = g->gate[i].x; }
+        const double side = gx >= P[k].x ? 1.0 : -1.0, dy = C->dy ? C->dy[u] : 0.0;
+        const double p[3] = { P[k].x + side * fmin(0.14, 0.5 * S->pierW - 0.08), P[k].top - 0.08 + dy, P[k].z - 0.5 * S->pierW };
+        hc_begin(d, u);
+        hc_push_wall(d, p, 0.0, -1.0);
+        pm_rotate_y(d->pm, (float)(0.5 * side * -d->sx));
+        pm_place(d->pm, PMK_H_CCTV);
+        hc_pop(d);
+        hc_done(d);
+    }
     if (S->stoopRail)
         for (int u = 0; u < g->nunit; ++u) dress_stoop(d, u);
     /* the retrofit layer keeps off the walls' tops (its pots and troughs stand in the yards) */

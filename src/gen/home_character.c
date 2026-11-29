@@ -179,23 +179,48 @@ static void row_set(const HGraph *g, HCharSet *s) {
         s->head = ch(h, 1, 0.75f) ? HK_HEAD_HOOD_AL : HK_HEAD_NONE; s->canopy = HCC_HOOD;
         s->carport = ch(h, 2, 0.85f); s->gableVent = ch(h, 3, 0.75f); s->barge = 1 + HK_BARGE_SCALLOP;
         break;
+    /* HM5b2b, South Asia, the Middle East and Africa (the plan's "HM5b2" table; the sheets' panel 1 first) */
     case HS_RCC:
-        s->frame = s->frameBack = ch(h, 1, 0.5f) ? HK_FRAME_UPVC : HK_FRAME_CASEMENT; s->head = s->headBack = HK_HEAD_NONE;   /* its chajjas (HM5e1) */
-        s->grilles = 2; s->gutter = 255;
+        /* steel casements under the shell's chajjas; every ground floor barred, every storey on half the rows (panels 1, 3,
+         * 5), ornamental grilles on most (the owners'); the door under a cast hood; tin awnings over the shops, precast
+         * balustrades on some decks' parapets (the owners') */
+        s->frame = s->frameBack = HK_FRAME_CASEMENT; s->head = s->headBack = HK_HEAD_NONE;
+        s->grilles = ch(h, 2, 0.5f) ? 3 : 2; s->grille = HK_GRILLE_ORN; s->gutter = 255; s->canopy = HCC_CAST;
         break;
     case HS_BUNGALOW:
-        s->head = s->headBack = HK_HEAD_CONCRETE; s->grilles = ch(h, 1, 0.6f) ? 2 : 1;
+        /* the veranda on round columns, a pierced precast balustrade between them, the fretwork frieze under its eaves on
+         * the richer rows; ornamental grilles; the Art Deco variant's roundel on its parapet (panel 5) */
+        s->head = s->headBack = HK_HEAD_CONCRETE; s->grilles = ch(h, 1, 0.6f) ? 2 : 1; s->grille = HK_GRILLE_ORN;
+        s->post = HK_POST_ROUND; s->balustrade = 1; s->pcBal = 1; s->frieze = ch(h, 2, 0.45f + 0.5f * aff); s->canopy = HCC_CAST;
+        s->deco = (uint8_t)home_deco(g);
         break;
     case HS_MENA_VILLA:
-        s->frame = s->frameBack = ch(h, 1, 0.5f) ? HK_FRAME_UPVC : HK_FRAME_CASEMENT; s->sill = HK_SILL_STONE; s->head = s->headBack = HK_HEAD_LINTEL;
-        s->grilles = 2; s->shutters = ch(h, 2, 0.2f) ? HK_SHUT_PANEL : 0; s->gutter = 255;
+        /* steel casements, stone sills and lintels (none on a pointed head); ornamental grilles on the ground floor; the
+         * pointed door in the kit's studded leaves, a carved surround round the loggia's arch or the door's; girih screens,
+         * mashrabiyas and wind towers by affluence; waterspouts through the parapet */
+        s->frame = s->frameBack = HK_FRAME_CASEMENT; s->sill = HK_SILL_STONE; s->head = s->headBack = HK_HEAD_LINTEL;
+        s->grilles = 2; s->grille = HK_GRILLE_ORN; s->gutter = 255; s->studded = 1;
+        s->archSurround = ch(h, 3, 0.75f + 0.25f * aff); s->girih = ch(h, 4, 0.25f + 0.4f * aff); s->mash = ch(h, 5, 0.25f + 0.45f * aff);
+        s->wind = ch(h, 6, 0.1f + 0.15f * aff); s->spouts = ch(h, 7, 0.55f);
         break;
     case HS_COURTYARD:
-        s->sill = HK_SILL_NONE; s->grilles = 2; s->gutter = 255;
+        /* small windows behind timber lattice on every storey; the great pointed door in studded leaves, its surround by
+         * affluence; waterspouts through the parapet; a mashrabiya on some upper storeys (panel 2) */
+        s->sill = HK_SILL_NONE; s->grilles = 3; s->grille = HK_GRILLE_LATTICE; s->gutter = 255; s->studded = 1;
+        s->archSurround = ch(h, 1, 0.45f + 0.45f * aff); s->spouts = 1; s->mash = ch(h, 2, 0.2f + 0.3f * aff);
         break;
-    case HS_BLOCK: case HS_WALLED:
-        s->frame = s->frameBack = ch(h, 1, 0.5f) ? HK_FRAME_UPVC : HK_FRAME_CASEMENT; s->grilles = 2;
-        s->gutter = ch(h, 2, 0.4f) ? HK_GUTTER_HALF : 255;
+    case HS_BLOCK:
+        /* glass louvres in most openings, steel casements in the rest, barred; a barred security door over the front
+         * door; a tin awning where the yard has no room for a veranda (panel 4) */
+        s->frame = s->frameBack = HK_FRAME_JALOUSIE; s->jalousie = 7; s->sill = HK_SILL_CONCRETE; s->grilles = 2;
+        s->gutter = ch(h, 2, 0.4f) ? HK_GUTTER_HALF : 255; s->security = ch(h, 3, 0.6f); s->canopy = HCC_TIN;
+        break;
+    case HS_WALLED:
+        /* steel casements, glass louvres in some; round columns on the porches and the upper veranda's piers; cameras on
+         * the gate's piers on the richer compounds; a cast hood over a door without a porch */
+        s->frame = s->frameBack = HK_FRAME_JALOUSIE; s->jalousie = 3; s->sill = HK_SILL_CONCRETE; s->grilles = 2;
+        s->gutter = ch(h, 2, 0.4f) ? HK_GUTTER_HALF : 255; s->post = HK_POST_ROUND; s->balustrade = ch(h, 5, 0.5f); s->pcBal = 1;
+        s->security = ch(h, 3, 0.5f); s->cctv = ch(h, 4, 0.2f + 0.6f * aff); s->canopy = HCC_CAST;
         break;
     case HS_SELFBUILT:
         s->frame = s->frameBack = ch(h, 1, 0.6f) ? HK_FRAME_UPVC : HK_FRAME_CASEMENT; s->grilles = 2; s->door = ch(h, 2, 0.5f) ? HK_DOOR_UPVC : HK_DOOR_4P;
@@ -214,6 +239,7 @@ static void row_set(const HGraph *g, HCharSet *s) {
     if (f.roof == HRM_SHINGLE || f.roof == HRM_METAL) s->ridge = 0;
     /* poorer rows bar their ground floors in the regions where that is the custom; elsewhere only the run-down do */
     if (s->grilles && aff > 0.75f && ch(h, 9, 0.5f)) s->grilles = 1;
+    if (g->style == HS_COURTYARD) s->grilles = 3;   /* (its lattices are screens, not bars: every window keeps one) */
     /* back slopes: loft conversions are the owners' (home_char_set) */
 }
 
@@ -245,9 +271,11 @@ void home_char_set(const HGraph *g, int unit, HCharSet *s) {
     case HS_SEU_VILLA: case HS_TOWNHOUSE: case HS_COLONIAL: rep = 0.12f; break;
     default: rep = 0.1f; break;
     }
-    /* (HM5b2: where the region's own window stands, owners replace it in kind: no plastic casements in Japan) */
+    /* (HM5b2: where the region's own window stands, owners replace it in kind: no plastic casements in Japan; HM5b2b: South
+     * Asia's, the Middle East's and Africa's steel casements and louvres too, their owners' own below) */
     const int regional = s->frame >= HK_FRAME_SLIDING || s->frameBack >= HK_FRAME_SLIDING || g->region == PLAN_REGION_EAS ||
-                         g->region == PLAN_REGION_SEA;
+                         g->region == PLAN_REGION_SEA || g->region == PLAN_REGION_SAS || g->region == PLAN_REGION_MENA ||
+                         g->region == PLAN_REGION_SSA;
     if (regional) { /* none */ }
     else if (ch(o, 2u, fminf(0.9f, rep * worn))) {
         if (s->frame != HK_FRAME_PICTURE) s->frame = HK_FRAME_UPVC;
@@ -279,6 +307,30 @@ void home_char_set(const HGraph *g, int unit, HCharSet *s) {
     if (s->cages == 1 && ch(o, 29u, 0.3f)) s->cages = 2;   /* this owner caged them all */
     if (s->pagar && ch(o, 30u, 0.25f)) s->pagar = 0;
     if (s->carport && ch(o, 31u, 0.1f)) s->carport = 0;
+    /* HM5b2b: the owners' own (South Asia's, the Middle East's, Africa's): an aluminium replacement here and there, plain
+     * bars for an ornamental grille, louvres given up for casements; their awnings, parapet balustrades, cameras */
+    switch (g->style) {
+    case HS_RCC:
+        if (ch(o, 32u, 0.1f * worn)) s->frame = s->frameBack = HK_FRAME_UPVC;
+        if (ch(o, 33u, 0.35f)) s->grille = HK_GRILLE_BARS;
+        s->awning = ch(o, 34u, 0.75f);
+        s->pcParapet = ch(o, 35u, 0.4f);
+        break;
+    case HS_BUNGALOW:
+        if (ch(o, 33u, 0.3f)) s->grille = HK_GRILLE_BARS;
+        if (s->frieze && s->upkeep == HK_RUNDOWN && ch(o, 36u, 0.5f)) s->frieze = 0;   /* its fretwork fallen */
+        break;
+    case HS_MENA_VILLA:
+        if (ch(o, 32u, 0.15f * worn)) s->frame = s->frameBack = HK_FRAME_UPVC;
+        if (ch(o, 33u, 0.25f)) s->grille = HK_GRILLE_BARS;
+        break;
+    case HS_BLOCK: case HS_WALLED:
+        if (ch(o, 37u, 0.25f)) s->jalousie = (uint8_t)(s->jalousie > 3 ? s->jalousie - 3 : 0);
+        if (s->security) s->security = !ch(o, 38u, 0.15f);
+        else s->security = ch(o, 38u, 0.2f);
+        break;
+    default: break;
+    }
     /* the roof: a dormer on the street's slope by the row's own pattern (craftsman), loft conversions at the back,
      * rooflights and a soil vent */
     if (uk && ch(o, 16u, 0.2f + 0.15f * aff)) s->dormerBack = 1 + HK_DORMER_FLAT;
@@ -493,6 +545,8 @@ static void dress_window(DC *d, const HsWin *w) {
     k.frame = (uint8_t)home_char_frame(cs, front, w->storey, w->w);
     /* HM5b2a: Japan's frosted lights: the small openings, and at the back and sides (bathrooms, stairs) */
     if (k.frame == HK_FRAME_SLIDING && cs->frost && (w->w < 0.95 || (!front && ch(ws, 1u, 0.45f)))) k.frame = HK_FRAME_SLIDING_FROST;
+    /* HM5b2b: Africa's glass louvres in most openings (the set's share), steel casements in the rest */
+    if (k.frame == HK_FRAME_JALOUSIE && !ch(ws, 4u, 0.1f * (float)cs->jalousie)) k.frame = HK_FRAME_CASEMENT;
     k.sill = cs->sill;
     if (d->C->fin[u].wall == HW_SIDING && k.sill != HK_SILL_NONE) k.sill = HK_SILL_TIMBER;
     int head = front ? cs->head : cs->lean ? HK_HEAD_NONE : cs->headBack;
@@ -503,8 +557,11 @@ static void dress_window(DC *d, const HsWin *w) {
     if (head == HK_HEAD_HOOD_AL && front && w->storey == 0 && cs->carport) head = HK_HEAD_NONE;
     if ((head == HK_HEAD_SOLDIER || head == HK_HEAD_ARCH) && !wall_is_brick(d, u)) head = HK_HEAD_NONE;
     if (head == HK_HEAD_KEYSTONE && w->storey >= 2) head = HK_HEAD_LINTEL;   /* a Georgian top floor's plain lintels */
+    const int pointed = w->spring > 0.0;   /* HM5b2b: a villa's pointed window: no lintel over the point, its grille to the springing */
+    if (pointed) head = HK_HEAD_NONE;
     k.head = (uint8_t)head;
     k.w = (float)w->w; k.h = (float)(w->y1 - w->y0); k.reveal = (float)w->depth;
+    if (pointed) k.gh = (float)(w->spring - w->y0);
     /* a French window out onto a balcony (HM5e2): its own frame, no sill or box (the balcony's floor is under it) */
     const int french = w->balc >= 0;
     if (french) { k.frame = HK_FRAME_FRENCH; k.sill = HK_SILL_NONE; }
@@ -526,7 +583,8 @@ static void dress_window(DC *d, const HsWin *w) {
             k.shutters = cs->shutters;
         else repair(d, HDR_SHUTTERS, "no room beside a window %.1f m wide: no shutters", u, w->w);
     }
-    k.grille = (uint8_t)(w->storey == 0 && (cs->grilles == 2 || (cs->grilles == 1 && front)) ? (cs->grille ? cs->grille : HK_GRILLE_BARS) : 0);
+    k.grille = (uint8_t)(cs->grilles == 3 || (w->storey == 0 && (cs->grilles == 2 || (cs->grilles == 1 && front))) ? (cs->grille ? cs->grille : HK_GRILLE_BARS) : 0);
+    if (french) k.grille = 0;   /* (a French window out onto a balcony: its rail guards it) */
     /* HM5b2a: China's blocks cage their upper windows, out from the wall (not one over a balcony, nor where something stands) */
     if (!k.grille && cs->cages && w->storey >= 1 && !french && ch(ws, 3u, cs->cages == 2 ? 0.8f : 0.35f) &&
         !front_blocked(d, w, w->a0 + 0.5 * w->w, 0.5 * (w->y0 + w->y1), HK_CAGE_D + 0.05) &&
@@ -688,6 +746,40 @@ static int canopy_at(DC *d, int u, const HVol *p, double y0, int dry, double *ha
     const HCharSet *cs = &d->C->cs[u];
     int ck = cs->canopy == HCC_NONE ? HCC_FLAT : cs->canopy;
     const double pw = p->x1 - p->x0, pd = p->z1 - p->z0, cx = 0.5 * (p->x0 + p->x1);
+    if (home_canopy_cast(d->g->style)) {   /* HM5b2b: the shell's cast hood (home_shell.c add_volume): nothing to set down */
+        if (halfOut) *halfOut = 0.5 * pw;
+        if (riseOut) *riseOut = p->eaves - y0 + (d->C->dy ? d->C->dy[u] : 0.0);
+        return HCC_CAST;
+    }
+    if (ck == HCC_TIN) {
+        /* HM5b2b: a tin awning from the wall over the door (the Block sheet's panel 4), its front edge a little over the
+         * door's head; clear of the windows over it and what stands before the wall */
+        /* two pieces, so their struts stand on the wall either side of the door, clear of its opening */
+        const double half = fmin(0.5 * pw + 0.5, 1.6), top = y0 + 0.38;
+        for (int i = 0; i < d->C->nwin; ++i) {
+            const HsWin *w = &d->C->win[i];
+            if (w->m[1] > -0.7 || fabs(w->at + p->z1) > 0.05) continue;
+            const double s0 = fmin(w->a0 * w->e[0], (w->a0 + w->w) * w->e[0]), s1 = fmax(w->a0 * w->e[0], (w->a0 + w->w) * w->e[0]);
+            if (s1 > cx - half && s0 < cx + half && w->y0 < top + 0.1 && w->y1 > top - HK_TIN_DROP - 0.9) return HCC_NONE;
+        }
+        for (int a = -1; a <= 1; a += 2) {
+            const double q[3] = { cx + a * (half - 0.05), top - HK_TIN_DROP, p->z1 - HK_TIN_D + 0.05 };
+            if (hs_inside(d->C, q, -1, 0.003) >= 0) return HCC_NONE;
+        }
+        if (!dry) {
+            const double mm[2] = { 0.0, -1.0 }, ee[2] = { 1.0, 0.0 };
+            begin(d, u);
+            const double L = push_run_wall(d, mm, ee, -p->z1, cx - half, cx + half, top, 0.0);
+            hk_run(d->pm, PMK_H_AWNING_TIN, (float)L, (float)(0.5 * L));
+            pop(d);
+            done(d);
+            const double lo[3] = { cx - half, top - 0.9, p->z1 - HK_TIN_D - 0.05 }, hi[3] = { cx + half, top + 0.05, p->z1 };
+            hc_occupy(d, lo, hi);
+        }
+        if (halfOut) *halfOut = half;
+        if (riseOut) *riseOut = 0.4;
+        return ck;
+    }
     if (ck == HCC_HISASHI || ck == HCC_HOOD) {
         /* HM5b2a: a thin hood on the wall over the door (Japan's hisashi, the link house's aluminium one); the car porch
          * covers a link house's door where it stands over the front */
@@ -761,7 +853,18 @@ static void dress_door(DC *d, const HsDoor *dr) {
     if (dr->porch) kind = HK_DOOR_HALF;   /* an enclosed porch's own door: half glazed */
     else if (dr->arch) {
         /* an arched door's or China's gate's leaves are the shell's (HM5e1): the kit sets down nothing, the door's room
-         * on the wall is its reveal's */
+         * on the wall is its reveal's; but a pointed one's (HM5b2b) are the kit's studded leaves, stretched to it as the
+         * shell cut it (POINT_RISE: the kit's shape) */
+        if (dr->pointed && cs->studded) {
+            const double pp[3] = { dr->x, dr->y0, dr->z };
+            begin(d, u);
+            push_wall(d, pp, 0.0, -1.0);
+            pm_translate(d->pm, 0.0f, 0.0f, (float)-dr->recess);
+            pm_scale(d->pm, (float)(dr->w / HK_ARCH_W), (float)((dr->y1 - dr->y0) / HK_ARCH_SPRING), 1.0f);
+            pm_place(d->pm, PMK_H_DOOR_STUDDED_ARCH);
+            pop(d);
+            done(d);
+        }
         d->doorX[u] = dr->x;
         d->doorHalf[u] = p ? fmax(0.5 * dr->w + 0.05, 0.5 * (p->x1 - p->x0) + 0.05) : 0.5 * dr->w + 0.05;
         d->doorTop[u] = p && home_porch_recessed(pk) ? p->eaves + dyu : dr->y1 + 0.5 * dr->w;
@@ -823,6 +926,14 @@ static void dress_door(DC *d, const HsDoor *dr) {
         pm_place(d->pm, PMK_H_PINTU_PAGAR);
         pm_pop(d->pm);
     }
+    /* HM5b2b: Africa's barred security door, in the reveal's mouth before the leaves */
+    if (cs->security && !dr->porch) {
+        pm_push(d->pm);
+        pm_translate(d->pm, 0.0f, 0.0f, -0.045f);
+        pm_scale(d->pm, (float)(dr->w / HK_SEC_W), (float)((dr->y1 - dr->y0) / HK_SEC_H), 1.0f);
+        pm_place(d->pm, PMK_H_DOOR_SECURITY);
+        pm_pop(d->pm);
+    }
     pop(d);
     done(d);
     d->D->st.doors++;
@@ -877,9 +988,17 @@ static void dress_posts(DC *d) {
                 pop(d);
             }
         }
+        const double half = cs->post == HK_POST_ROUND ? 0.26 : 0.07;   /* a post's, a column's plinth's, half side */
+        /* HM5b2b: the bungalow's fretwork frieze hung under the beam between two columns (its sheet's panel 1) */
+        if (cs->frieze && next < 1e8 && next - hp->x > 1.0) {
+            const double a[3] = { hp->x + half, beam, hp->z }, dd[3] = { 1.0, 0.0, 0.0 };
+            push_along(d, a, dd);
+            hk_run(d->pm, PMK_H_FRIEZE, (float)(next - hp->x - 2.0 * half), 1.0f);
+            pop(d);
+        }
         if (cs->balustrade && next < 1e8 && hp->y0 - (C->dy ? C->dy[u] : 0.0) > 0.25) {
             /* along to the next post, leaving the steps in front of the door open */
-            Ival r[4] = { { hp->x + 0.07, next - 0.07 } };
+            Ival r[4] = { { hp->x + half, next - half } };
             int nr = 1;
             const HUnit *un = &g->unit[u];
             if (un->door >= 0) {
@@ -890,7 +1009,8 @@ static void dress_posts(DC *d) {
             for (int k = 0; k < nr; ++k) {
                 const double a[3] = { r[k].a, hp->y0, hp->z }, dd[3] = { 1.0, 0.0, 0.0 };
                 push_along(d, a, dd);
-                hk_balustrade(d->pm, (float)(r[k].b - r[k].a));
+                if (cs->pcBal) hk_run(d->pm, PMK_H_BALUSTRADE_PC, (float)(r[k].b - r[k].a), 1.0f);   /* HM5b2b: precast, pierced */
+                else hk_balustrade(d->pm, (float)(r[k].b - r[k].a));
                 pop(d);
             }
         }

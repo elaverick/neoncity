@@ -1148,8 +1148,9 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
 
 - **Now: HM5b2** (the other regions' grammar: placing HM5b1's three kits by style, finishes from asset files, pointed
   openings), split in four (the plan's section "HM5b2"): **HM5b2a** East and South-East Asia (signed off and pushed, 9786f38,
-  2026-11-24), next **HM5b2b** South Asia, the Middle East and Africa with pointed openings and the bungalow's Art Deco
-  variant (xhigh), **HM5b2c** Southern Europe and Latin America with the colonial's second storey (high). **HM5b2d** the wall
+  2026-11-24), **HM5b2b** South Asia, the Middle East and Africa with pointed openings and the bungalow's Art Deco
+  variant (built 2026-11-29, boards build/home/hm5b2b), next **HM5b2c** Southern Europe and Latin America with the
+  colonial's second storey (high). **HM5b2d** the wall
   finishes signed off and pushed 2026-11-24 (465ceb7); the user's tiles pushed 2026-11-25 (21d14b3, tools/tile_pack.py). HM5b1 is done: HM5b1a (East and South-East Asia) pushed 2026-11-24 (0f306ff), HM5b1b (South Asia, the
   Middle East, Africa) (e78a847), HM5b1c (Southern Europe, Latin America) (7b1d519). HM5c2 is done:
   HM5c2a (6e73b64), HM5c2b (8bfedeb) pushed 2026-11-23, HM5c2c1 (stairs, stair towers) 2026-11-23, HM5c2c2 (unfinished
@@ -1159,7 +1160,17 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
   - Tiles wrap no reveals (a door through a tiled dado shows render at its sides); a dado runs the whole front, not panels
     either side of the door (townhouse panel 4).
   - RCC's plinths mostly stand behind its 1.3 m front walls (left as they are, the user 2026-11-24).
-  - The zellige's spandrels round pointed arches wait for HM5b2b's arches.
+  - The zellige stays a dado: the pointed arches (HM5b2b) carry the kit's carved stone spandrels, not tiles.
+- **HM5b2b's leftovers** (`docs/residential-target.md` "HM5b2b, South Asia, the Middle East and Africa"):
+  - The villa's great arch frames its loggia alone; panel 5's arch running up two storeys over a glazed recess is not built.
+  - A pointed window's frame is the kit's rectangle stood in the opening whole (its corners hidden in the wall), not an
+    arched frame; its grille stops at the springing.
+  - The Art Deco bungalow's veranda is flat on columns; panel 5's round arches between them are not built.
+  - The tin awning's struts over a shop meet the wall in the shop's opening (the whole run is opening): they read as
+    brackets.
+  - Mashrabiyas on 0.12 of the villa's units (the centred loggia takes the upper windows of narrow fronts); the courtyard's
+    surround on 0.49 (its alfiz needs ~3-4 m of wall: narrow terrace units have none).
+  - CCTV turns towards the gate by the kit's own axis; not checked on mirrored rows from every side.
 - **HM5b2a's leftovers** (`docs/residential-target.md` "The other regions' grammar"):
   - The link house's front gable (the sheet's) is not a body the roofs make: its roundel goes in the gables a street or a
     side sees (0.21 of units). A cross gable over each unit's front if the board asks for it.

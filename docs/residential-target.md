@@ -1148,6 +1148,64 @@ eave tiles, a run of 1 m pieces, and the gatehouses), 0.05 -> 0.12 ms for the ha
 shophouse; the whole frame +0.09-0.11 ms. ctest 25/25. Boards `build/home/hm5b2a/board_noon.jpg`, `board_night.jpg`,
 `board_closeups.jpg` (each style beside its sheet; the hanok beside Korea's, whose panel 4 it answers).
 
+**HM5b2b, South Asia, the Middle East and Africa.** HM5b1b's sixteen modules on the real houses, and two bodies the sheets
+show: the Middle East's pointed arches in the shell and the bungalow's flat Art Deco variant.
+
+*Pointed arches* (`home_pointed`: the courtyard house and the Middle Eastern villa). The shell cuts the kit's two-centred
+arch (`HK_ARCH_*`) stretched to each opening: its tangents at three or four points up each side as planes of the opening's
+convex solid (`pointed_tangent`; an affine stretch of a convex shape stays convex), so the kit's studded leaves and carved
+surround, stretched the same way, fit what the shell cut. Its rise is `POINT_RISE` (0.504) of the springing's height over
+the opening's foot (the kit's 1.058 m over 2.1 m), so the door springs where its point clears the storey's head
+(1.7-2.2 m; a reveal on a street front measured from the pavement), and the reveal's arch has the same shape a little
+wider. Where: the door and its reveal (every unit), the villa's loggia (centred over its door, one bay wide, so a pointed
+arch over it fits the storey: its point 2.6 m over its floor, its French window up into the point), and the villa's
+ground-floor street windows on one unit in two (the point at the usual head, the kit's proportion; the frame stood in the
+opening whole, its corners hidden in the wall, its grille to the springing, no lintel). Their doors stand in the middle of
+the front (the sheets' panel 1), the ground floor's windows kept 1.2 m off the door rather than 0.3 m (its surround), and
+an upper window that would meet the centred loggia gives way (`add_windows`, `home_front_windows` the same). A box
+insertion never takes the pointed loggia in (it looks for another place).
+
+*The bungalow's Art Deco variant* (its sheet's panel 5; the user's call, 2026-11-24): one bungalow row in four is flat
+behind its parapet (roof weights 0.75 hip, 0.25 flat); its veranda is flat under its own slab below the main's parapet,
+and the kit's deco pediment with its roundel stands on the main's front parapet over the veranda's middle
+(`home_deco`). A bungalow's veranda now keeps to 1.1 m deep (others 1.5) in South Asia's shallow yards (1-2.5 m).
+
+*Copings and pier caps* (a fix found on this step's captures): the boundaries' slab copings and the piers' caps overhang by
+4 cm but were built with no underside, so from below the sky showed through them (hollow rings round the piers, gaps along
+the walls' tops). Each now draws its underside in place of the wall's or pier's top it covers, and China's gatehouse lintel
+its underside over the gateway (near only). It costs about 26 triangles a semi's unit (copings 14, caps 12), so the near
+budget for a semi half or terrace unit rises from 700 to 725.
+
+*Door hoods.* The RCC's, the bungalow's and the walled compound's door canopy is a cast slab 0.12 m thick (the shell's,
+`home_canopy_cast`: the chajjas' kind), the block's a tin awning on two struts either side of the door (`HCC_TIN`); none
+of them takes the kit's British canopies any more.
+
+| Style | What it places (share of units, `home_lab --coverage`, 10,000 rows) | Owners, affluence, upkeep |
+|---|---|---|
+| rcc | steel casements (0.88); ornamental grilles on every ground floor, every storey on half the rows (0.64; plain bars the rest); precast pierced balustrades on half the owners' balcony slabs (0.31) and, on two in five, along the street's parapet instead of a steel rail; a tin awning over the shop (0.21: three shops in four, not over a five-foot way) | a few aluminium replacements (0.12); awnings rusted by upkeep (the tin's own) |
+| bungalow | round columns on every porch and veranda (0.68: verandas on most), the precast balustrade between them but for the steps (0.46), the fretwork frieze under the beam between columns (0.41), ornamental grilles (0.66), the deco pediment on the flat variant (0.25) | frieze by affluence (0.45 + 0.5 x), fallen on half the run-down |
+| villa (Middle East) | the kit's studded leaves in the pointed door (1.00); the carved surround round the loggia's arch, else the door's reveal (0.63); a girih screen, two by two over an upper window or a panel by two on bare wall (0.33); a mashrabiya over an upper window (0.12); a wind tower on the deck (0.15); waterspouts through the parapet (0.53); ornamental grilles (0.63) | surround, girih, mashrabiya and wind tower by affluence; some aluminium replacements |
+| courtyard | the studded leaves (1.00); timber lattice over every window of every storey (0.91); the surround round the door's reveal (0.49: narrow terrace units have no room for its alfiz); two waterspouts a front (0.80); a mashrabiya on an upper storey (0.15) | surround and mashrabiya by affluence |
+| block | glass louvres in seven windows in ten, steel casements in the rest (0.98), barred; a barred security door over the front door (0.56); square veranda posts kept | a quarter of owners gave up louvres for casements; security doors their own |
+| walled | round columns on the porches and engaged on the upper veranda's piers (0.86), its balustrade precast (0.49); glass louvres in three windows in ten (0.65); a security door (0.50); CCTV on the gate's piers beside the lantern, turned to the gate (0.51) | cameras on the richer compounds (0.2 + 0.6 x) |
+
+The leftovers' table gains the six styles (British canopies, the turned balustrade, square posts where the sheets show
+columns, panelled shutters and doors the sheets never show, plastic windows on the block, walled and courtyard houses);
+the coverage table 26 pieces more. The bungalow's insertions: a veranda now fills most fronts, so of the units drawing a
+frame, fins or a strip 0.49-0.53 find a place (home_lab's floor for it 0.45, the rest 0.5).
+
+**Measured** (`home_lab 10000`, 2026-11-29): every row clean; near shells 894 triangles a detached house, 723 a semi's
+unit (budget 725 since the copings' undersides; 697 before them, the pointed heads taking three or four tangents a side), 628 a
+terrace's; far 60, 57, 54; kit
+instances 113 a detached house, 90 a semi's unit, 67 a terrace's; 0 of 111 signature pieces short; no leftovers; the
+other twenty styles' coverage unchanged. The frame, HEAD against this step (a worktree build, each style's 10 m view at
+noon, two runs each): the kit pass +0.00 ms for the RCC and the block, +0.01-0.02 for the bungalow, the villa and the
+walled compound, +0.04 for the courtyard houses (their studded doors and a lattice on every window); the whole frame
+within +0.07 ms. `city_test --zfight` (it now takes an archetype and a style) finds no group the six styles' kit or
+arches add: the house groups at the slice are HM5e3's boundary seams at plot edges, the same before (one more on the
+villa where its gate moved with the centred door). ctest 25/25. Boards `build/home/hm5b2b/board_noon_a.jpg`,
+`board_noon_b.jpg`, `board_night.jpg`, `board_closeups.jpg` (captures `build/home/hm5b2b_<style>`).
+
 ### Finishes (HM5b2d)
 
 The wall finishes the sheets show that no set had: glazed tiles, charred timber, bare clay, painted plinth bands and
@@ -1277,7 +1335,7 @@ view is proxies.
 
 | What | Budget | Why |
 |---|---|---|
-| Near shell (walls, roofs, reveals, merged; a near layer within ~150 m) | **1,000 triangles a detached house, 700 a semi half or terrace unit** (shared walls, narrower fronts); 1,200 before HM2b | 60 houses a chunk at ~850 = 51k triangles, 6.1 MB; ~12 chunks near = ~75 MB of the 504 MB pool |
+| Near shell (walls, roofs, reveals, merged; a near layer within ~150 m) | **1,000 triangles a detached house, 725 a semi half or terrace unit** (shared walls, narrower fronts); 1,200 before HM2b; 700 before HM5b2b drew the boundary copings' and pier caps' undersides | 60 houses a chunk at ~850 = 51k triangles, 6.1 MB; ~12 chunks near = ~75 MB of the 504 MB pool |
 | Character kit (eaves parts, porches, bays, chimney pots, gutters, frames: instances of shared modules) | **150 instances a house** within 60 m; the module library under 20 MB over its levels, indexed | NB2's instancing; detail without the pool |
 | Far shell (base layer, to the 1.9 km view distance) | **60 triangles a house** (walls, a roof prism, chimney boxes) | ~900 chunks in view: 60 x 60 x 3 x 40 B = 0.43 MB a chunk |
 | A street of 40 houses | 34k merged triangles, 6,000 instances | the slice's street, HM5 |
