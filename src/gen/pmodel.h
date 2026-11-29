@@ -393,6 +393,8 @@ enum {
     PMK_H_ARCHITRAVE, PMK_H_CORNICE_HEAD, PMK_H_ARCH_STONE, PMK_H_PERGOLA, PMK_H_PERGOLA_POST, PMK_H_URN,
     PMK_H_DOOR_TRANSOM, PMK_H_BLIND_BOX, PMK_H_BLIND, PMK_H_FRAME_STRIP,
     PMK_H_CORBEL_CARVED, PMK_H_REJA, PMK_H_WIN_CREST, PMK_H_BALUSTER_TIMBER, PMK_H_BRACKET_TIMBER,
+    /* HM5b2c: the studded leaves under a round arch (the colonial's and the Southern European villa's arched doors) */
+    PMK_H_DOOR_STUDDED_ROUND,
     PMK_COUNT
 };
 typedef struct PmModuleDef {

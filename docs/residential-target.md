@@ -1206,6 +1206,57 @@ arches add: the house groups at the slice are HM5e3's boundary seams at plot edg
 villa where its gate moved with the centred door). ctest 25/25. Boards `build/home/hm5b2b/board_noon_a.jpg`,
 `board_noon_b.jpg`, `board_night.jpg`, `board_closeups.jpg` (captures `build/home/hm5b2b_<style>`).
 
+**HM5b2c, Southern Europe and Latin America.** HM5b1c's fifteen modules on the real houses, one more module, and the body
+the Colonial sheet shows that the houses lacked: a second storey with its timber balcony.
+
+*Round arches to the kit* (`home_round_kit`, `home_arch_kind`: the Southern European villa and the colonial). As the
+pointed arches are, the shell cuts the kit's own shape: its half circle (`HK_RARCH_*`, 1.5 m springing at 2.1 m) stretched to
+each opening, an ellipse's tangents three a side (`add_opening_arch`'s kind 2), its rise `ROUND_RISE` (0.357) of the
+springing's height over the opening's foot. The stone surround (`PMK_H_ARCH_STONE`) and the new round-headed studded leaves
+(`PMK_H_DOOR_STUDDED_ROUND`, the pointed leaves' builder under a half circle; 1,184 / 648 / 176 triangles, closed), each
+stretched alike, fit what the shell cut. Their reveals hug the door as the pointed ones do, and the windows keep 0.7 m off an
+arched door (its surround) rather than 0.3. The townhouse's arches stay the circle's; its transom door stands in them to the
+springing, the shell's boards over it.
+
+*The villa* now has arched doors on about half its units (the sheet's panel 1: `arched` 0.85 of rows, recessed doorways
+0.55 of porches; gabled canopies and open porches fewer) and the tall rooms its sheet shows (3.0-3.3 m storeys).
+
+*The colonial's second storey* (its sheet's panels 2, 5; the user's call of 2026-11-24): about four rows in ten have two
+storeys, nine in ten of them a timber balcony right across the upper front (`HBL_TIMBER`: the turned balusters, a post at
+each run's end) on carved brackets about every 1.4 m between what the ground floor set on its wall. Its slab is left out of
+the far shell (thin, in the deep eaves' shade). The colonial's square doors are 2.5 m high under a doorway just over them, so
+a stucco crest fits on the wall above.
+
+*Window heads.* Two new heads (`HK_HEAD_ARCHITRAVE`: the eared architrave stretched to the opening, the cornice head on it;
+`HK_HEAD_CREST`: a stucco crest over a stone lintel) and a roller blind in a window's reveal (`HkWindow.blind`: its box in
+the reveal's head, the blind let down that share). A head that has no room (beside the window, to the eaves, under a
+balcony's slab, before something standing on the wall) falls back to a lintel; a reja takes a crest's place (its own crest
+over the head); shutters stand beyond an architrave's band.
+
+| Style | What it places (share of units, `home_lab --coverage`, 10,000 rows) | Owners, affluence, upkeep |
+|---|---|---|
+| villa (Southern Europe) | eared architraves and cornice heads round the street's windows (0.67: rows 0.55 + 0.3 affluence); the arched door's studded leaves (0.46) and stone surround (0.28), a transom door in a square one (0.54); rafter tails under the street's and the sides' eaves (0.99); green louvred shutters (0.55); terracotta urns by the door (0.39); a pergola on the front's longest stretch clear of the door and the balcony, just under the first floor (0.13) | urns their own; shutters taken down |
+| townhouse | architraves and cornice heads (0.86); the transom double door (1.00); roller blinds let down to their own heights (0.74 of units: four windows in ten on most owners'); louvred shutters (0.48); an urn by the door (0.32) | blinds and urns their own |
+| self-built | the concrete frame bare on the front (0.72): beams along each floor and the roof's edge, columns at the front's ends and between its bays, storey by storey, clear of the openings, the balconies' slabs and what stands on the wall; on every clay front, on some rendered ones; a striped canvas awning over the shop (0.22); a plain door behind a barred gate (0.57) | the frame bare on rendered fronts by owner; awnings and gates their own |
+| colonial | carved corbels under the eaves, street and sides, about 0.9 m apart, following the soffit's fall (1.00); rejas on the street's ground-floor windows (0.72); stucco crests over the windows without them (0.41) and over a square door's reveal; the arched door's studded leaves (0.69) under its stone surround (0.54), transom doors in square ones (0.31); the timber balcony and its brackets (0.22, 0.21: the two-storey rows) | rejas and crests by affluence |
+
+The leftovers' table gains the four styles (panelled and half-glazed doors, panel shutters, the villa's string course, the
+self-built's canopy, the colonial's rafter tails); the coverage table 24 pieces more; the balconies' table the colonial's
+slab. Owners in Southern Europe and Latin America keep their region's doors (a plain door when they change one), canopies
+and posts, as the other regions' do.
+
+**Measured** (`home_lab 10000`, 2026-11-29): every row clean; near shells 897 triangles a detached house, 724 a semi's
+unit, 629 a terrace's; far 60.0, 56.7, 53.8: the detached far budget raised from 60 to 61 (the colonial's two-storey rows
+and the villa's recessed doorways took the average from 59.9 to 60.0; `home_lab --coverage` now prints each style's near and
+far triangles); kit instances 115 a detached house, 92 a semi's unit, 69 a terrace's (16 detached rows in 2,600 with a unit
+dressed leaner, under the 1%); 0 of 135 signature pieces short; no leftovers. The rule test that narrows a porch skips a door
+a balcony shelters and narrows to 0.32 m (0.3 rounded under "shape"'s 0.3 on some rows). The frame, HEAD against this step (a
+worktree build, each style's 10 m view at noon, two runs each, the same): the kit pass +0.06 ms for the villa and the
+townhouse, +0.03 for the self-built, +0.08 for the colonial (its corbels); the whole frame +0.04-0.08 ms. `city_test
+--zfight` finds no group the four styles add (the villa's house groups the same seams moved with its taller storeys, 77
+before and after; the colonial's unchanged). ctest 25/25. Boards `build/home/hm5b2c/board_noon.jpg`, `board_closeups.jpg`,
+`board_night.jpg` (captures `build/home/hm5b2c_<style>`; `hm5b2c_colonial2` the colonial forced to two storeys).
+
 ### Finishes (HM5b2d)
 
 The wall finishes the sheets show that no set had: glazed tiles, charred timber, bare clay, painted plinth bands and

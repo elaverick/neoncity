@@ -112,7 +112,9 @@ enum { HK_SILL_NONE = 0, HK_SILL_STONE, HK_SILL_TIMBER, HK_SILL_CONCRETE };
  * lintel, a craftsman's casing (boards round the opening on the wall, a capped head) */
 enum { HK_HEAD_NONE = 0, HK_HEAD_LINTEL, HK_HEAD_KEYSTONE, HK_HEAD_ARCH, HK_HEAD_SOLDIER, HK_HEAD_HOOD, HK_HEAD_CONCRETE, HK_HEAD_CASING,
        /* HM5b2: Japan's thin hood (hisashi), the link house's aluminium hood, the shophouse's vent panel */
-       HK_HEAD_HISASHI, HK_HEAD_HOOD_AL, HK_HEAD_VENT };
+       HK_HEAD_HISASHI, HK_HEAD_HOOD_AL, HK_HEAD_VENT,
+       /* HM5b2c: Southern Europe's eared stone architrave with its cornice head; Latin America's stucco crest over a lintel */
+       HK_HEAD_ARCHITRAVE, HK_HEAD_CREST };
 /* shutters: HM5b2's amado is a storm-shutter box beside the window (HkWindow.side: 0 its right, 1 its left) and its rail */
 enum { HK_SHUT_NONE = 0, HK_SHUT_LOUVRE, HK_SHUT_PANEL, HK_SHUT_AMADO };
 /* grilles (HM5b2): straight bars, China's projecting cage, an ornamental grille, a timber lattice, a reja */
@@ -124,6 +126,8 @@ typedef struct HkWindow {
     uint8_t side;        /* an amado's side (HK_SHUT_AMADO) */
     float   gh;          /* HM5b2b: a grille's height over the foot where it is not the opening's (a pointed window's: to its
                             springing); 0 the opening's */
+    float   blind;       /* HM5b2c: a roller blind's box in the reveal's head and the blind let down this share of the
+                            opening (0 none) */
 } HkWindow;
 /* A window: its origin the opening's foot at the middle, on the wall's face. */
 void hk_window(Pm *pm, const HkWindow *w);
@@ -153,6 +157,9 @@ void hk_ridge(Pm *pm, int crested, float len);
 /* Exposed rafter tails along an eaves from x 0 to len at spacing, the wall's face z 0, the wall plate at y 0;
  * they fall at pitch degrees and reach `out` past the wall. */
 void hk_rafter_tails(Pm *pm, float len, float spacing, float pitch, float out);
+/* HM5b2c: carved corbels (pmodel_region.h PMK_H_CORBEL_CARVED) along an eaves as the rafter tails are, under the soffit
+ * falling at pitch, reaching out to within 0.08 of the eaves' edge (out past the wall) */
+void hk_corbels(Pm *pm, float len, float spacing, float pitch, float out);
 /* Quoins up a corner from y 0 to h: the corner at the origin, one face the plane z 0 (out +z, running to -x),
  * the other the plane x 0 (out +x, running to -z). */
 void hk_quoins(Pm *pm, float h);

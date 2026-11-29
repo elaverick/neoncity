@@ -1005,8 +1005,8 @@ static void pointed_tangent(double w, double rise, int k, int K, int right, doub
     p[0] = px * sx; p[1] = py * sy;
 }
 /* ...with an arched head (HM5e1): y1 its springing, rise its arch's over that (a half circle at most, w / 2), the head
- * a polygon of tangent planes round the arc (convex, as every solid here); pointed (HM5b2b): the Middle East's two-centred
- * arch instead (pointed_tangent), any rise. */
+ * a polygon of tangent planes round the arc (convex, as every solid here); pointed 1 (HM5b2b): the Middle East's two-centred
+ * arch instead (pointed_tangent), any rise; 2 (HM5b2c): the kit's half circle stretched to w by rise (home_arch_kind). */
 static int add_opening_arch(Ctx *C, int host, int unit, const double m[2], const double e[2], double ax, double az, double w,
                             double y0, double y1, double depth, int back, uint32_t aux, double rise, int pointed) {
     if (host < 0) return -1;
@@ -1020,9 +1020,9 @@ static int add_opening_arch(Ctx *C, int host, int unit, const double m[2], const
     plane_at(s, -e[0], 0, -e[1], ax, 0, az, HF_REVEAL);
     plane_at(s, e[0], 0, e[1], ax + e[0] * w, 0, az + e[1] * w, HF_REVEAL);
     /* (a pointed head's crown is its point: the plane over it stands clear, faceless) */
-    plane_at(s, 0, 1, 0, 0, y1 + rise + (pointed ? 0.01 : 0.0), 0, pointed && rise > 0.02 ? NOFACE : HF_REVEAL);
+    plane_at(s, 0, 1, 0, 0, y1 + rise + (pointed == 1 ? 0.01 : 0.0), 0, pointed == 1 && rise > 0.02 ? NOFACE : HF_REVEAL);
     plane_at(s, 0, -1, 0, 0, y0, 0, back == HF_GARAGE ? NOFACE : HF_REVEAL);
-    if (pointed && rise > 0.02) {
+    if (pointed == 1 && rise > 0.02) {
         const int K = w > 1.3 ? 4 : 3;   /* (facets a side: the semi's near shell keeps its 700 triangles) */
         const double cs = 0.5 * w;
         for (int side = 0; side < 2; ++side)
@@ -1032,6 +1032,18 @@ static int add_opening_arch(Ctx *C, int host, int unit, const double m[2], const
                 const double px = ax + e[0] * (cs + p[0]), pz = az + e[1] * (cs + p[0]);
                 plane_at(s, e[0] * n[0], n[1], e[1] * n[0], px, y1 + p[1], pz, HF_REVEAL);
             }
+    } else if (pointed == 2 && rise > 0.02) {
+        /* HM5b2c: the kit's half circle (HK_RARCH_*) stretched to w by rise: an ellipse's tangents, three a side */
+        const double half = 0.5 * w, cs = 0.5 * w;
+        static const double T[6] = { 0.19634954, 0.58904862, 0.98174770, 2.15984495, 2.55254403, 2.94524311 };   /* (2k+1) pi / 16, k 0-2, 5-7 */
+        for (int k = 0; k < 6; ++k) {
+            const double ce = cos(T[k]), su = sin(T[k]);
+            double nx = ce / half, ny = su / rise;
+            const double l = sqrt(nx * nx + ny * ny);
+            nx /= l; ny /= l;
+            const double px = ax + e[0] * (cs + half * ce), pz = az + e[1] * (cs + half * ce), py = y1 + rise * su;
+            plane_at(s, e[0] * nx, ny, e[1] * nx, px, py, pz, HF_REVEAL);
+        }
     } else if (rise > 0.02) {
         /* the arc through both springings and the crown: radius R, its centre under the crown */
         const double half = 0.5 * w, r = fmin(rise, half), R = (half * half + r * r) / (2.0 * r);
@@ -1175,6 +1187,7 @@ static void add_balcony_solids(Ctx *C) {
         if (home_balcony_carved(b->kind) || b->unit < 0 || b->unit >= g->nunit) continue;
         const int u = b->unit, vi = b->vol;
         const double y = home_balcony_floor(g, b), zf = b->z - b->depth, zb = b->z + 0.03;
+        if (C->lod == HSH_FAR && b->rail == HBL_TIMBER) continue;   /* (HM5b2c: the colonial's, thin, in its deep eaves' shade) */
         if (b->kind == HBK_BALCONETTE) {
             Solid *s = balc_box(C, u, vi, b->x0, b->x1, zf, zb, y - 0.12, y, HF_COPING, HF_STEP, HF_COPING);
             s->stepFin = HST_STONE;
@@ -1543,7 +1556,8 @@ static void add_windows(Ctx *C, int vi, int unit) {
                     if (k || dr->unit != unit) continue;
                     const double ds = dr->x * e[0] + dr->z * e[1], dm = dr->x * m[0] + dr->z * m[1];
                     /* (HM5b2b: the Middle East's wider: its pointed door's carved surround stands round it) */
-                    clash = fabs(dm - at) < 1.6 && fabs(ds - c) < 0.5 * (ww + dr->width) + (home_pointed(g) && dr->arch ? 1.2 : 0.3);
+                    /* (HM5b2c: and the stone surround round a round one's reveal) */
+                    clash = fabs(dm - at) < 1.6 && fabs(ds - c) < 0.5 * (ww + dr->width) + (home_pointed(g) && dr->arch ? 1.2 : home_round_kit(g) && dr->arch ? 0.7 : 0.3);
                 }
                 if (clash) continue;
                 if (side && hash_float(hash3i(g->unit[unit].seed ^ 0x51DEu, vi * 8 + i, k, b)) < 0.4f) continue;
@@ -1754,7 +1768,7 @@ static void add_front(Ctx *C, int u) {
         const double y0 = street && kind == HP_RECESSED ? 0.0 : P;
         const double y1 = rise > 0.0 ? p->eaves - rise : p->eaves;
         const int r = add_opening_arch(C, host, u, mm, e, p->x0, m->z0, p->x1 - p->x0, y0, y1, p->z1 - m->z0, HF_WALL, 0, rise,
-                                       rise > 0.0 && home_pointed(g));
+                                       rise > 0.0 ? home_arch_kind(g) : 0);
         if (r >= 0) {
             Solid *s = &C->s[r];
             /* its ceiling and floor (not reveals); an arch's soffit is its wall's */
@@ -1775,7 +1789,7 @@ static void add_front(Ctx *C, int u) {
         const int plank = d->arch || g->style == HS_CHINA || home_hanok(g);
         add_opening_arch(C, host, u, mm, e, d->x - 0.5 * d->width, d->z, d->width, P, P + d->height, 0.12, HF_DOOR,
                          opening_aux(d->width, d->height + rise, plank ? 4 : (int)(hash_combine(un->seed, 0xD00Bu) & 3u)), rise,
-                         rise > 0.0 && home_pointed(g));
+                         rise > 0.0 ? home_arch_kind(g) : 0);
         C->st.doors++;
         if (C->kit) {
             const double dyu = C->dy ? C->dy[u] : 0.0;

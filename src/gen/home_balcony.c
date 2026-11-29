@@ -52,6 +52,7 @@ typedef struct BStyle {
     float   depth0, depth1;
     float   consoles;         /* stone consoles under a slab */
     float   arch;             /* a loggia's arched head */
+    uint8_t brackets;         /* HM5b2c: a slab on carved timber brackets (the colonial's) */
 } BStyle;
 
 static const BStyle BSTYLES[HS_COUNT] = {
@@ -82,6 +83,9 @@ static const BStyle BSTYLES[HS_COUNT] = {
     /* the recessed loggia over the door, railed, under an arch more often than not */
     [HS_MENA_VILLA] = { .chance = 0.8f, .kind = HBK_LOGGIA, .rail = HBL_IRON, .lo = 1, .hi = 1, .span0 = 1, .span1 = 2, .centred = 1,
                         .depth0 = 1.2f, .depth1 = 1.6f, .arch = 0.8f },
+    /* HM5b2c: the colonial's timber balcony right across its upper front, on carved brackets (its sheet's panels 2, 5) */
+    [HS_COLONIAL]   = { .chance = 0.9f, .row = 1, .kind = HBK_SLAB, .rail = HBL_TIMBER, .lo = 1, .hi = 1, .span0 = 1, .span1 = 0,
+                        .depth0 = 0.7f, .depth1 = 0.8f, .brackets = 1 },
     /* the upper veranda between piers, its balustrade */
     [HS_WALLED]     = { .chance = 0.8f, .kind = HBK_VERANDA, .rail = HBL_BALUSTRADE, .lo = 1, .hi = 1, .span0 = 1, .span1 = 0,
                         .depth0 = 1.8f, .depth1 = 2.4f },
@@ -354,6 +358,14 @@ static void rail_run(DC *d, int rail, double x, double y, double z, double dx, d
     case HBL_STEEL: hr_rail(d->pm, (float)len); break;
     case HBL_BALUSTRADE: hk_balustrade(d->pm, (float)len); break;
     case HBL_PRECAST: hk_run(d->pm, PMK_H_BALUSTRADE_PC, (float)len, 1.0f); break;
+    case HBL_TIMBER:
+        /* HM5b2c: a post each metre's start, one more at the run's end */
+        hk_run(d->pm, PMK_H_BALUSTER_TIMBER, (float)len, 1.0f);
+        if (endPost) {
+            pm_push(d->pm); pm_translate(d->pm, (float)len - 0.05f, 0.0f, 0.0f); pm_scale(d->pm, 0.8f, HK_TBAL_H + 0.06f, 0.8f);
+            pm_place(d->pm, PMK_H_PERGOLA_POST); pm_pop(d->pm);
+        }
+        break;
     default: break;
     }
     hc_pop(d);
@@ -385,12 +397,28 @@ void hs_balconies(DC *d) {
         switch (b->kind) {
         case HBK_BALCONETTE: case HBK_SLAB: {
             const int pc = b->rail == HBL_PRECAST;   /* (0.2 m thick, centred on its line) */
-            const double fz = zf + (b->kind == HBK_BALCONETTE ? 0.035 : pc ? 0.11 : 0.05), inset = pc ? 0.11 : 0.03;
-            rail_run(d, b->rail, b->x0 + (pc ? 0.01 : inset), y, fz, 1.0, 0.0, b->x1 - b->x0 - 2.0 * (pc ? 0.01 : inset), 1);
+            const int tb = b->rail == HBL_TIMBER;    /* (posts 0.1 m square, centred on its line) */
+            const double fz = zf + (b->kind == HBK_BALCONETTE ? 0.035 : pc ? 0.11 : tb ? 0.06 : 0.05), inset = pc ? 0.11 : tb ? 0.06 : 0.03;
+            rail_run(d, b->rail, b->x0 + (pc || tb ? 0.01 : inset), y, fz, 1.0, 0.0, b->x1 - b->x0 - 2.0 * (pc || tb ? 0.01 : inset), 1);
             /* its ends back to the wall, stopping short of the front's posts */
-            const double side = (b->z - fz) - (b->rail == HBL_STEEL ? 0.1 : pc ? 0.11 : 0.04);
+            const double side = (b->z - fz) - (b->rail == HBL_STEEL ? 0.1 : pc || tb ? 0.11 : 0.04);
             rail_run(d, b->rail, b->x0 + inset, y, b->z, 0.0, -1.0, side, 0);
             rail_run(d, b->rail, b->x1 - inset, y, b->z, 0.0, -1.0, side, 0);
+            if (BSTYLES[g->style].brackets && b->kind == HBK_SLAB) {
+                /* HM5b2c: carved brackets under the slab about every 1.4 m, between what the storey under it set on its wall */
+                const double reach = (b->depth - 0.05) / HK_TBRACKET_L, yb = y - BALC_SLAB, x0 = b->x0 + 0.2, x1 = b->x1 - 0.2;
+                const int nb = (int)floor((x1 - x0) / 1.4) + 2;
+                for (int k = 0; k < nb; ++k) {
+                    const double bx = x0 + (x1 - x0) * k / (nb - 1);
+                    const double lo[3] = { bx - 0.09, yb - HK_TBRACKET_D, zf + 0.04 }, hi[3] = { bx + 0.09, yb, b->z - 0.02 };
+                    if (!hc_free(d, lo, hi)) continue;
+                    const double p[3] = { bx, yb, b->z };
+                    hc_push_wall(d, p, 0.0, -1.0);
+                    pm_scale(d->pm, 1.0f, 1.0f, (float)reach);
+                    pm_place(d->pm, PMK_H_BRACKET_TIMBER);
+                    hc_pop(d);
+                }
+            }
             if (b->consoles) {
                 const double reach = fmin(b->depth - 0.05, 0.45) / 0.45;
                 for (int k = 0; k < 2; ++k) {

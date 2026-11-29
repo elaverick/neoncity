@@ -157,7 +157,8 @@ typedef struct HSite { uint8_t kind, surface; int8_t unit, door; float x0, z0, x
 enum { HBK_BALCONETTE = 0, HBK_SLAB, HBK_GLAZED, HBK_LOGGIA, HBK_VERANDA, HBK_COUNT };
 /* what guards it: plain iron bars, Georgian ironwork, a painted steel tube rail, a turned balustrade, nothing */
 enum { HBL_IRON = 0, HBL_ORNATE, HBL_STEEL, HBL_BALUSTRADE, HBL_NONE,
-       HBL_PRECAST };   /* HM5b2b: South Asia's and Africa's pierced precast balustrade */
+       HBL_PRECAST,     /* HM5b2b: South Asia's and Africa's pierced precast balustrade */
+       HBL_TIMBER };    /* HM5b2c: the colonial's turned timber balusters (its slab on carved brackets) */
 typedef struct HBalcony {
     int8_t  unit, vol;              /* its unit, the main it stands on */
     uint8_t storey, kind, rail;     /* 1..: the storey whose floor it is at; HBK_*; HBL_* */
@@ -448,6 +449,12 @@ int         home_ornate(const HGraph *g);
 #define POINT_RISE 0.504f
 int         home_pointed(const HGraph *g);
 int         home_pointed_windows(const HGraph *g, int u);
+/* HM5b2c: the round arches the kit's stone surround and studded leaves fit (the Southern European villa's and the colonial's
+ * doors and reveals): the kit's half circle (HK_RARCH_*) stretched to the opening, as the pointed one is: its rise over the
+ * springing ROUND_RISE of the springing's height over the opening's foot. 0 a circle's arc (HM5e1's), 1 pointed, 2 this. */
+#define ROUND_RISE 0.35714f
+int         home_round_kit(const HGraph *g);
+int         home_arch_kind(const HGraph *g);
 /* HM5b2b: the bungalow's flat Art Deco variant (its sheet's panel 5): a flat main behind a parapet, its veranda flat */
 int         home_deco(const HGraph *g);
 /* HM5b2b: the styles whose door canopy is a cast slab over the door (the RCC windows' chajja's kind: South Asia's, the walled

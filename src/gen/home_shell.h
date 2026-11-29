@@ -74,7 +74,7 @@ float home_top(const HGraph *g);
 
 /* upkeep (docs/residential-target.md "Upkeep": mostly kept, some tired, a few run-down, never derelict) */
 enum { HK_KEPT = 0, HK_TIRED, HK_RUNDOWN };
-enum { HCE_PLAIN = 0, HCE_BRACKETS, HCE_RAFTERS };   /* eaves */
+enum { HCE_PLAIN = 0, HCE_BRACKETS, HCE_RAFTERS, HCE_CORBELS };   /* eaves (HM5b2c: the colonial's carved corbels) */
 enum { HCC_NONE = 0, HCC_FLAT, HCC_GABLE,            /* a door canopy (the porch HP_CANOPY's) */
        HCC_HISASHI, HCC_HOOD,                        /* HM5b2: Japan's thin hood, the link house's aluminium one */
        HCC_CAST, HCC_TIN };                          /* HM5b2b: the shell's cast slab (home_canopy_cast); a tin awning */
@@ -116,6 +116,12 @@ typedef struct HCharSet {
                                                         pointed door */
     uint8_t girih, mash, wind, spouts;               /* a girih screen; a mashrabiya; a wind tower; waterspouts */
     uint8_t security, cctv;                          /* a barred security door; cameras on the gate's piers */
+    /* HM5b2c, Southern Europe and Latin America: */
+    uint8_t blinds;                                  /* tenths of the street windows with a roller blind let down (townhouse) */
+    uint8_t urns, pergola;                           /* terracotta urns by the door; a pergola on the front (villa) */
+    uint8_t strips;                                  /* the self-built's concrete frame bare on its front */
+    uint8_t stoneArch, doorCrest;                    /* a round arched door's stone surround; a stucco crest over a square
+                                                        door's reveal (the colonial's) */
     uint8_t region;                                  /* the style's PLAN_REGION_* */
 } HCharSet;
 enum { HK_POST_SQUARE = 0, HK_POST_TURNED, HK_POST_CRAFT, HK_POST_ROUND };

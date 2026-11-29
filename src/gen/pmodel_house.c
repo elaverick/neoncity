@@ -1415,10 +1415,28 @@ void hk_window(Pm *pm, const HkWindow *w) {
     case HK_HEAD_HISASHI: pm_push(pm); pm_translate(pm, -hw - 0.2f, 0.22f, 0.0f); pm_scale(pm, w->w + 0.4f, 1.0f, 0.8f); pm_place(pm, PMK_H_HISASHI); pm_pop(pm); break;
     case HK_HEAD_HOOD_AL: pm_push(pm); pm_translate(pm, -hw - 0.1f, 0.3f, 0.0f); pm_scale(pm, w->w + 0.2f, 1.0f, 1.0f); pm_place(pm, PMK_H_WIN_HOOD); pm_pop(pm); break;
     case HK_HEAD_VENT: pm_push(pm); pm_translate(pm, 0.0f, 0.1f, 0.0f); pm_scale(pm, (w->w + 0.05f) / HK_VENT_W, 1.0f, 1.0f); pm_place(pm, PMK_H_VENT_PANEL); pm_pop(pm); break;
+    /* HM5b2c: the architrave's cornice head on its top (the architrave stretched to the opening, so its band with it); a
+     * stucco crest over a stone lintel */
+    case HK_HEAD_ARCHITRAVE: {
+        const float band = HK_ARCHI_B * w->w / HK_ARCHI_W, out = hw + band + 0.05f;
+        pm_push(pm); pm_translate(pm, -out, HK_ARCHI_B * w->h / HK_ARCHI_H, 0.0f); pm_scale(pm, 2.0f * out, 1.0f, 1.0f); pm_place(pm, PMK_H_CORNICE_HEAD); pm_pop(pm);
+        break;
+    }
+    case HK_HEAD_CREST:
+        pm_push(pm); pm_translate(pm, -hw - 0.1f, 0.0f, 0.0f); hk_run(pm, PMK_H_LINTEL_STONE, w->w + 0.2f, 0.0f); pm_pop(pm);
+        pm_push(pm); pm_translate(pm, 0.0f, 0.2f, 0.0f); pm_scale(pm, (w->w + 0.3f) / HK_WCREST_W, 1.0f, 1.0f); pm_place(pm, PMK_H_WIN_CREST); pm_pop(pm);
+        break;
     default: break;
     }
     pm_pop(pm);
     if (w->head == HK_HEAD_CASING) { pm_push(pm); pm_scale(pm, w->w / HK_GRID_W, w->h / HK_GRID_H, 1.0f); pm_place(pm, PMK_H_CASING); pm_pop(pm); }
+    if (w->head == HK_HEAD_ARCHITRAVE) { pm_push(pm); pm_scale(pm, w->w / HK_ARCHI_W, w->h / HK_ARCHI_H, 1.0f); pm_place(pm, PMK_H_ARCHITRAVE); pm_pop(pm); }
+    if (w->blind > 0.0f && w->reveal > 0.08f) {
+        /* HM5b2c: a roller blind's box in the reveal's head, the blind let down from it in front of the glass */
+        const float bz = fminf(1.0f, (w->reveal - 0.01f) / 0.2f), drop = w->blind * (w->h - 0.22f);
+        pm_push(pm); pm_translate(pm, -hw, w->h - 0.22f, -w->reveal); pm_scale(pm, w->w, 1.0f, bz); pm_place(pm, PMK_H_BLIND_BOX); pm_pop(pm);
+        if (drop > 0.05f) { pm_push(pm); pm_translate(pm, -hw, w->h - 0.22f, -w->reveal); pm_scale(pm, w->w, drop, bz); pm_place(pm, PMK_H_BLIND); pm_pop(pm); }
+    }
     if (w->shutters == HK_SHUT_AMADO) {
         /* the storm shutters' box beside the window, from under its foot to over its head; their rail over the head across
          * the window and the box */
@@ -1427,8 +1445,9 @@ void hk_window(Pm *pm, const HkWindow *w) {
         pm_push(pm); pm_translate(pm, x0, w->h, 0.0f); pm_scale(pm, w->w + HK_AMADO_W, 1.0f, 1.0f); pm_place(pm, PMK_H_AMADO_RAIL); pm_pop(pm);
     } else if (w->shutters) {
         const int m = w->shutters == HK_SHUT_PANEL ? PMK_H_SHUTTER_PANEL : PMK_H_SHUTTER_LOUVRE;
+        const float past = w->head == HK_HEAD_ARCHITRAVE ? HK_ARCHI_B * w->w / HK_ARCHI_W + 0.02f : 0.0f;   /* (HM5b2c: beyond its band) */
         for (int s = 0; s < 2; ++s) {
-            pm_push(pm); pm_translate(pm, (s ? 1.0f : -1.0f) * (hw + 0.25f * w->w + 0.03f), 0.0f, 0.0f); pm_scale(pm, w->w, w->h / 1.6f, 1.0f);
+            pm_push(pm); pm_translate(pm, (s ? 1.0f : -1.0f) * (hw + 0.25f * w->w + 0.03f + past), 0.0f, 0.0f); pm_scale(pm, w->w, w->h / 1.6f, 1.0f);
             pm_place(pm, m); pm_pop(pm);
         }
     }
@@ -1525,6 +1544,21 @@ void hk_rafter_tails(Pm *pm, float len, float spacing, float pitch, float out) {
         pm_rotate_x(pm, pitch * DEG);
         pm_scale(pm, 1.0f, 1.0f, out / HK_RAFTER_OUT);
         pm_place(pm, PMK_H_RAFTER_TAIL);
+        pm_pop(pm);
+    }
+}
+
+void hk_corbels(Pm *pm, float len, float spacing, float pitch, float out) {
+    int n = (int)floorf((len - 0.2f) / spacing) + 1;
+    if (n < 1) n = 1;
+    const float step = n > 1 ? (len - 0.2f) / (float)(n - 1) : 0.0f, reach = fminf(1.0f, (out - 0.08f) / HK_CORBEL_L);
+    if (reach < 0.4f) return;
+    for (int k = 0; k < n; ++k) {
+        pm_push(pm);
+        pm_translate(pm, n > 1 ? 0.1f + step * (float)k : 0.5f * len, 0.0f, 0.0f);
+        pm_rotate_x(pm, pitch * DEG);
+        pm_scale(pm, 1.0f, 1.0f, reach);
+        pm_place(pm, PMK_H_CORBEL_CARVED);
         pm_pop(pm);
     }
 }

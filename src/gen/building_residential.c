@@ -71,8 +71,9 @@ static const HStyleDef STYLES[HS_COUNT] = {
     [HS_SEU_VILLA] = { .name = "villa", .region = PLAN_REGION_SEU, .arch = { 1.0f, 0.5f, 0.0f }, .storeys = { 0.05f, 0.6f, 0.35f },
         .roof = { 0.25f, 0.75f, 0, 0 }, .pitch0 = 25, .pitch1 = 30, .minPitch = 25, .eave0 = 0.3f, .eave1 = 0.6f, .depth0 = 9.0f, .depth1 = 12.0f,
         .garage = 0.3f, .extension = 0.2f,
-        .porch = { 0.3f, 0.2f, 0, 0.3f, 0.2f, 0 }, .chimney = 0.5f, .bound = { 0, 1.0f, 0, 0 }, .plinth0 = 0.2f, .plinth1 = 0.5f,
-        .wallH0 = 1.2f, .wallH1 = 1.8f },
+        .porch = { 0.15f, 0.1f, 0, 0.55f, 0.2f, 0 }, .chimney = 0.5f, .bound = { 0, 1.0f, 0, 0 }, .plinth0 = 0.2f, .plinth1 = 0.5f,
+        .wallH0 = 1.2f, .wallH1 = 1.8f, .arched = 0.85f, .storeyH0 = 3.0f, .storeyH1 = 3.3f },
+        /* (HM5b2c: the arched door of its sheet's panel 1 on about half; its tall rooms, a pergola's room over the heads) */
     [HS_TOWNHOUSE] = { .name = "townhouse", .region = PLAN_REGION_SEU, .arch = { 0.0f, 0.3f, 1.0f }, .storeys = { 0.0f, 0.0f, 0.6f, 0.4f },
         .roof = { 0.5f, 0, 0, 0.5f }, .pitch0 = 25, .pitch1 = 28, .minPitch = 25, .eave0 = 0.25f, .eave1 = 0.4f, .depth0 = 9.0f, .depth1 = 12.0f,
         .outrigger = 0.3f, .extension = 0.2f,
@@ -140,11 +141,12 @@ static const HStyleDef STYLES[HS_COUNT] = {
         .extension = 0.4f,
         .porch = { 0, 0, 0, 1.0f, 0, 0 }, .chimney = 0.0f, .bound = { 1.0f, 0, 0, 0 }, .plinth0 = 0.05f, .plinth1 = 0.15f,
         .street = 1, .shop = 0.4f, .uneven = 0.4f },
-    [HS_COLONIAL] = { .name = "colonial", .region = PLAN_REGION_LAT, .arch = { 0.3f, 0.3f, 0.8f }, .storeys = { 1.0f, 0.0f, 0.0f },
+    /* (HM5b2c: two storeys on about four rows in ten, the timber balcony across the upper front: panels 2, 5) */
+    [HS_COLONIAL] = { .name = "colonial", .region = PLAN_REGION_LAT, .arch = { 0.3f, 0.3f, 0.8f }, .storeys = { 0.6f, 0.4f, 0.0f },
         .roof = { 0.8f, 0.2f, 0, 0 }, .pitch0 = 25, .pitch1 = 30, .minPitch = 25, .eave0 = 0.6f, .eave1 = 0.9f, .depth0 = 9.0f, .depth1 = 12.0f,
         .outrigger = 0.5f, .extension = 0.2f,
         .porch = { 0, 0, 0, 1.0f, 0, 0 }, .chimney = 0.0f, .bound = { 1.0f, 0, 0, 0 }, .plinth0 = 0.05f, .plinth1 = 0.15f,
-        .street = 1, .arched = 0.7f, .doorW0 = 1.2f, .doorW1 = 1.5f, .storeyH0 = 3.3f, .storeyH1 = 3.8f },
+        .street = 1, .arched = 0.7f, .doorW0 = 1.2f, .doorW1 = 1.5f, .storeyH0 = 3.3f, .storeyH1 = 3.8f, .doorH = 2.5f },
 };
 
 const HStyleDef *home_style_def(int s) { return &STYLES[s >= 0 && s < HS_COUNT ? s : HS_BUILDERCOLONIAL]; }
@@ -350,6 +352,8 @@ int home_ornate(const HGraph *g) {
     return hash_float(hash_combine(g->seed, 0x0A7Eu)) < 0.25f + 0.6f * g->affluence;
 }
 int home_pointed(const HGraph *g) { return g->style == HS_MENA_VILLA || g->style == HS_COURTYARD; }
+int home_round_kit(const HGraph *g) { return g->style == HS_SEU_VILLA || g->style == HS_COLONIAL; }
+int home_arch_kind(const HGraph *g) { return home_pointed(g) ? 1 : home_round_kit(g) ? 2 : 0; }
 int home_pointed_windows(const HGraph *g, int u) {
     return g->style == HS_MENA_VILLA && u >= 0 && u < g->nunit && hash_float(hash_combine(g->unit[u].seed, 0x9017u)) < 0.5f;
 }
@@ -506,6 +510,8 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     if (c->S->street && kind == HP_RECESSED) { pd = rng_range(&c->r5, 0.3f, 0.7f); pw = dw + rng_range(&c->r5, 0.25f, 0.5f); }
     /* HM5b2b: a pointed door's reveal hugs it (its carved surround, the reveal's width stretched, needs the front's room) */
     if (home_pointed(g) && kind == HP_RECESSED) pw = dw + 0.5f * (pw - dw);
+    /* HM5b2c: as a round one's, under the stone surround (the villa's: its reveals the deep ones of a yard style) */
+    if (home_round_kit(g) && kind == HP_RECESSED) pw = dw + 0.5f * (pw - dw);
     /* a small front yard (HM2b): the porch the yard has room for, else a canopy over the door */
     const float room = front - c->Y->proj;
     if (!home_porch_recessed(kind) && kind != HP_CANOPY && pd > room) {
@@ -539,15 +545,17 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     if (c->arched && kind == HP_RECESSED) {
         spring = rng_range(&c->r5, 1.95f, 2.2f);
         const float head = g->storeyH - 0.3f;
-        if (home_pointed(g)) {
+        if (home_arch_kind(g)) {
             /* HM5b2b: the Middle East's pointed arches, the kit's shape stretched to them (POINT_RISE): the door's rise is its
              * springing's share, the reveal's the share of its springing over the reveal's own foot (a street front's at the
              * pavement, the plinth under the door); both crowns under the storey's head */
             const float foot = c->S->street ? g->plinth : 0.0f;
-            spring = fminf(spring, (head - POINT_RISE * foot) / (1.0f + POINT_RISE));
+            /* (HM5b2c: the villa's and the colonial's round arches likewise, the kit's half circle stretched: ROUND_RISE) */
+            const float RISE = home_pointed(g) ? POINT_RISE : ROUND_RISE;
+            spring = fminf(spring, (head - RISE * foot) / (1.0f + RISE));
             if (spring >= 1.7f) {
-                p->arch = (uint8_t)(POINT_RISE * (spring + foot) * 100.0f + 0.5f);
-                doorArch = (uint8_t)(POINT_RISE * spring * 100.0f + 0.5f);
+                p->arch = (uint8_t)(RISE * (spring + foot) * 100.0f + 0.5f);
+                doorArch = (uint8_t)(RISE * spring * 100.0f + 0.5f);
             } else spring = 2.1f;
         } else {
             p->arch = arch_rise(pw, spring, head);
@@ -558,7 +566,12 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     }
     if (kind == HP_ARCADE) { set_flat(p); p->eaves = g->plinth + g->storeyH - 0.35f; }
     else if (kind == HP_PILOTIS) { set_flat(p); p->eaves = g->plinth + g->storeyH - 0.25f; }
-    else if (recessed) { set_flat(p); p->eaves = p->arch ? g->plinth + spring + 0.01f * p->arch : g->plinth + g->storeyH - 0.3f; }
+    else if (recessed) {
+        set_flat(p);
+        p->eaves = p->arch ? g->plinth + spring + 0.01f * p->arch : g->plinth + g->storeyH - 0.3f;
+        /* HM5b2c: the colonial's square doorway just over its tall door, its stucco crest on the wall over it (panels 2, 4) */
+        if (!p->arch && g->style == HS_COLONIAL) p->eaves = fminf(p->eaves, g->plinth + c->S->doorH + 0.12f);
+    }
     else if (g->style == HS_BUNGALOW && m->roof == HR_FLAT && kind != HP_CANOPY) {
         /* HM5b2b: the Art Deco bungalow's (its sheet's panel 5): the veranda flat under its own slab, below the main's
          * parapet (the draw the lean-to's eaves take, so the row's stream runs on as before) */

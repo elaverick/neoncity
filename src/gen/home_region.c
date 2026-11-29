@@ -663,6 +663,259 @@ static void wind_tower(DC *d, int u, int mi) {
 }
 
 /* ---------------------------------------------------------------------------
+ * HM5b2c: Southern Europe and Latin America
+ * ------------------------------------------------------------------------- */
+
+/* Whether a balcony's slab over unit u's front comes down into x0..x1 under `top` (dy in it) */
+static int slab_over(const DC *d, int u, double x0, double x1, double top) {
+    for (int i = 0; i < d->g->nbalc; ++i) {
+        const HBalcony *b = &d->g->balc[i];
+        if (b->unit != u || b->x1 < x0 || b->x0 > x1) continue;
+        const double under = home_balcony_floor(d->g, b) - (home_balcony_carved(b->kind) ? 0.0 : BALC_SLAB) + unit_dy(d, u);
+        if (under < top + 0.03) return 1;
+    }
+    return 0;
+}
+
+/* The round arch's stone surround (the Villa sheet's panel 1, the Colonial's 1, 3) round the arched reveal's mouth: the kit's
+ * built round HK_RARCH_W x HK_RARCH_SPRING and stretched to it, as the shell cut the reveal's arch (ROUND_RISE) */
+static void stone_arch(DC *d, int u, int mi, const HVol *p) {
+    const HGraph *g = d->g;
+    if (!p || p->kind != HP_RECESSED || !p->arch) return;
+    HVol own;
+    const HVol *m = home_unit_vol(g, mi, u, &own);
+    const HUnit *un = &g->unit[u];
+    const double dy = unit_dy(d, u), foot = home_style_street(g->style) ? 0.0 : g->plinth, zf = m->z0;
+    const double spring = p->eaves - 0.01 * p->arch - foot, sx = (p->x1 - p->x0) / HK_RARCH_W, sy = spring / HK_RARCH_SPRING;
+    const double cx = 0.5 * (p->x0 + p->x1), hw = (0.5 * HK_RARCH_W + 0.25) * sx, y = foot + dy;
+    const double top = y + spring + 0.01 * p->arch + (0.2 + 0.12) * sy;   /* (its band and the keystone over the crown) */
+    hc_begin(d, u);
+    int ok = cx - hw >= fmax(un->x0, m->x0) + 0.05 && cx + hw <= fmin(un->x1, m->x1) - 0.05 && top < m->eaves + dy - 0.1;
+    if (ok && (slab_over(d, u, cx - hw, cx + hw, top) || front_windows_in(d, u, zf, cx - hw - 0.05, cx + hw + 0.05, y, top + 0.05, NULL))) ok = 0;
+    const double lo[3] = { cx - hw, y, zf - 0.13 }, hi[3] = { cx + hw, top, zf - 0.01 };
+    if (ok && !hc_free(d, lo, hi)) ok = 0;
+    for (int k = -1; k <= 1 && ok; k += 2)   /* nothing standing before the wall at its sides (a boundary, a porch) */
+        if (!open_at(d, cx + k * (hw - 0.08), y + 1.0, zf - 0.15)) ok = 0;
+    if (ok) {
+        put_front(d, PMK_H_ARCH_STONE, cx, y, zf, 0.0, sx, sy);
+        hc_occupy(d, lo, hi);
+    } else hc_repair(d, HDR_REGION, "no room round its arched door for the stone surround (%.0f)", u, 0.0);
+    hc_done(d);
+}
+
+/* A stucco crest on the wall over a square door's reveal (the Colonial sheet's panels 2, 4, 6) */
+static void door_crest(DC *d, int u, int mi, const HVol *p) {
+    const HGraph *g = d->g;
+    if (!p || p->kind != HP_RECESSED || p->arch) return;
+    HVol own;
+    const HVol *m = home_unit_vol(g, mi, u, &own);
+    const double dy = unit_dy(d, u), zf = m->z0, cx = 0.5 * (p->x0 + p->x1);
+    const double sx = fmin(1.3, (p->x1 - p->x0 + 0.3) / HK_WCREST_W), hw = 0.5 * HK_WCREST_W * sx, y = p->eaves + dy + 0.03;
+    const double top = y + HK_WCREST_H;
+    hc_begin(d, u);
+    const double lo[3] = { cx - hw, y, zf - 0.1 }, hi[3] = { cx + hw, top, zf - 0.01 };
+    if (top < m->eaves + dy - 0.1 && !slab_over(d, u, cx - hw, cx + hw, top) && !front_windows_in(d, u, zf, cx - hw, cx + hw, y, top, NULL) &&
+        hc_free(d, lo, hi)) {
+        put_front(d, PMK_H_WIN_CREST, cx, y, zf, 0.0, sx, 1.0);
+        hc_occupy(d, lo, hi);
+    } else hc_repair(d, HDR_REGION, "no room over its door for the stucco crest (%.0f)", u, 0.0);
+    hc_done(d);
+}
+
+/* Terracotta urns by the door, on the ground either side of its steps (the Villa's panels 2, 5; the Townhouse's 1, 4) */
+static void urns(DC *d, int u, int mi, int n) {
+    const HGraph *g = d->g;
+    if (d->doorX[u] > 1e8) return;
+    HVol own;
+    const HVol *m = home_unit_vol(g, mi, u, &own);
+    const double dy = unit_dy(d, u), zf = m->z0, x = d->doorX[u];
+    int dw = g->unit[u].door >= 0 ? 1 : 0;
+    const double steps = dw ? 0.5 * fmin(1.6, g->door[g->unit[u].door].width + 0.5) : 0.5;
+    const double off = fmax(d->doorHalf[u], steps) + 0.3;
+    const uint32_t h = hash_combine(g->unit[u].seed, 0x0A2Bu);
+    int placed = 0;
+    hc_begin(d, u);
+    for (int k = 0; k < 2 && placed < n; ++k) {
+        const double s = ((h >> 3 & 1u) ^ (uint32_t)k) ? 1.0 : -1.0, ux = x + s * off;
+        const double lo[3] = { ux - 0.2, dy + 0.06, zf - 0.52 }, hi[3] = { ux + 0.2, dy + HK_URN_H, zf - 0.06 };
+        if (!open_box(d, lo, hi)) continue;
+        put_front(d, PMK_H_URN, ux, dy, zf, 0.3, 1.0, 1.0);
+        hc_occupy(d, lo, hi);
+        placed++;
+    }
+    if (!placed) hc_repair(d, HDR_REGION, "no room by its door for an urn (%.0f)", u, 0.0);
+    hc_done(d);
+}
+
+static int cut(Ival *r, int n, double x0, double x1, int max);
+/* The villa's pergola on its front, beside the door on the side with more wall (the Villa sheet's panel 4; the vignette's): its
+ * rafters from the wall over the ground floor's heads, the beam on two posts */
+static void pergola(DC *d, int u, int mi) {
+    const HGraph *g = d->g;
+    const HUnit *un = &g->unit[u];
+    HVol own;
+    const HVol *m = home_unit_vol(g, mi, u, &own);
+    if (d->doorX[u] > 1e8) return;
+    const double dy = unit_dy(d, u), zf = m->z0, a = fmax(un->x0, m->x0) + 0.3, b = fmin(un->x1, m->x1) - 0.3;
+    /* the longest stretch of its front clear of the door and of the first floor's balconies */
+    Ival r[16] = { { a, b } };
+    int n = cut(r, 1, d->doorX[u] - d->doorHalf[u] - 0.3, d->doorX[u] + d->doorHalf[u] + 0.3, 16);
+    for (int i = 0; i < g->nbalc; ++i)
+        if (g->balc[i].unit == u && g->balc[i].storey == 1) n = cut(r, n, g->balc[i].x0 - 0.1, g->balc[i].x1 + 0.1, 16);
+    double xa = 0.0, xb = 0.0;
+    for (int i = 0; i < n; ++i) if (r[i].b - r[i].a > xb - xa) { xa = r[i].a; xb = r[i].b; }
+    if (xb - xa > 4.0) { if (fabs(xa - a) < 1e-6) xa = xb - 4.0; else xb = xa + 4.0; }
+    /* (just under the first floor: over the ground floor's heads and what stands round them, under the upper sills) */
+    const double ytop = g->plinth + g->storeyH - 0.1 + dy;
+    const double plo[3] = { xa, ytop - 0.22, zf - 0.12 }, phi[3] = { xb, ytop, zf - 0.01 };   /* its wall plate */
+    hc_begin(d, u);
+    int placed = 0;
+    if (xb - xa >= 1.8 && ytop < m->eaves + dy - 0.3 && !front_windows_in(d, u, zf, xa, xb, ytop - 0.25, ytop + 0.05, NULL) &&
+        hc_free(d, plo, phi) && !slab_over(d, u, xa, xb, ytop + 0.05)) {
+        static const double SZ[3] = { 1.0, 0.85, 0.72 };
+        for (int k = 0; k < 3 && !placed; ++k) {
+            const double D = HK_PERGOLA_D * SZ[k];
+            /* (its rafters out over what the ground floor set on its wall: the box from 0.25 m out) */
+            const double lo[3] = { xa, dy + 0.15, zf - D - 0.05 }, hi[3] = { xb, ytop + 0.05, zf - 0.25 };
+            if (!open_box(d, lo, hi)) continue;
+            const double L = hc_push_run_wall(d, FRONT_M, FRONT_E, -zf, xa, xb, ytop, 0.0);
+            pm_scale(d->pm, 1.0f, 1.0f, (float)SZ[k]);
+            hk_run(d->pm, PMK_H_PERGOLA, (float)L, 1.0f);
+            hc_pop(d);
+            const double zb = (HK_PERGOLA_D - 0.39) * SZ[k], ph = ytop - 0.4 - dy;
+            for (int s = 0; s < 2; ++s) {
+                const double p[3] = { s ? xb - 0.12 : xa + 0.12, dy, zf };
+                hc_push_wall(d, p, FRONT_M[0], FRONT_M[1]);
+                pm_translate(d->pm, 0.0f, 0.0f, (float)zb);
+                pm_scale(d->pm, 1.0f, (float)ph, 1.0f);
+                pm_place(d->pm, PMK_H_PERGOLA_POST);
+                hc_pop(d);
+            }
+            hc_occupy(d, lo, hi);
+            hc_occupy(d, plo, phi);
+            placed = 1;
+        }
+    }
+    if (!placed) hc_repair(d, HDR_REGION, "no room on its front for a pergola (%.1f m of wall)", u, xb - xa);
+    hc_done(d);
+}
+
+/* Cuts x0..x1 out of the runs r (n of them, at most max) */
+static int cut(Ival *r, int n, double x0, double x1, int max) {
+    Ival o[16];
+    int k = 0;
+    for (int i = 0; i < n; ++i) {
+        if (x1 <= r[i].a || x0 >= r[i].b) { if (k < 16) o[k++] = r[i]; continue; }
+        if (x0 > r[i].a + 0.3 && k < 16) { o[k].a = r[i].a; o[k].b = x0; k++; }
+        if (x1 < r[i].b - 0.3 && k < 16) { o[k].a = x1; o[k].b = r[i].b; k++; }
+    }
+    if (k > max) k = max;
+    memcpy(r, o, sizeof(Ival) * (size_t)k);
+    return k;
+}
+
+/* An upright frame strip from y0 to y1 centred at x on the front (face at zf) */
+static void strip_up(DC *d, double x, double y0, double y1, double zf) {
+    const double p[3] = { x, y0, zf };
+    hc_push_wall(d, p, FRONT_M[0], FRONT_M[1]);
+    pm_translate(d->pm, 0.5f * HK_FRAME_W, 0.0f, 0.0f);
+    pm_rotate_z(d->pm, 0.5f * 3.14159265f);
+    pm_scale(d->pm, (float)(y1 - y0), 1.0f, 1.0f);
+    pm_place(d->pm, PMK_H_FRAME_STRIP);
+    hc_pop(d);
+}
+
+/* The self-built house's concrete frame bare on its front (its sheet's panels 1-6): beams along each floor and the roof's edge,
+ * columns at its ends and between the bays, storey by storey, each clear of the openings, the balconies' slabs and what stands
+ * on the wall */
+static void selfbuilt_frame(DC *d, int u, int mi) {
+    const HGraph *g = d->g;
+    const Ctx *C = d->C;
+    const HUnit *un = &g->unit[u];
+    HVol own;
+    const HVol *m = home_unit_vol(g, mi, u, &own);
+    const double dy = unit_dy(d, u), zf = m->z0, xa = fmax(un->x0, m->x0), xb = fmin(un->x1, m->x1), P = g->plinth;
+    if (xb - xa < 2.0 || m->storeys < 1) return;
+    const double W = HK_FRAME_W, top = m->eaves + dy;
+    hc_begin(d, u);
+    /* the beams: each upper floor's and the roof's */
+    for (int k = 1; k <= m->storeys; ++k) {
+        const double y = (k == m->storeys ? m->eaves : P + k * g->storeyH) + dy;
+        Ival r[16] = { { xa + 0.02, xb - 0.02 } };
+        int n = 1;
+        for (int i = 0; i < g->nbalc; ++i) {
+            const HBalcony *b = &g->balc[i];
+            const double by = home_balcony_floor(g, b) + dy;
+            if (b->unit == u && !home_balcony_carved(b->kind) && by > y - 0.5 && by < y + 0.3) n = cut(r, n, b->x0 - 0.05, b->x1 + 0.05, 16);
+        }
+        for (int i = 0; i < C->nwin; ++i) {
+            const HsWin *w = &C->win[i];
+            if (w->unit != u || w->m[1] > -0.7 || fabs(w->at + zf) > 0.05 || w->y1 < y - W - 0.03 || w->y0 > y + 0.03) continue;
+            n = cut(r, n, fmin(w->a0 * w->e[0], (w->a0 + w->w) * w->e[0]) - 0.05, fmax(w->a0 * w->e[0], (w->a0 + w->w) * w->e[0]) + 0.05, 16);
+        }
+        for (int i = 0; i < n; ++i) {
+            if (r[i].b - r[i].a < 0.4) continue;
+            const double lo[3] = { r[i].a, y - W, zf - 0.07 }, hi[3] = { r[i].b, y, zf - 0.01 };
+            if (!hc_free(d, lo, hi)) continue;
+            const double L = hc_push_run_wall(d, FRONT_M, FRONT_E, -zf, r[i].a, r[i].b, y - W, 0.0);
+            hk_run(d->pm, PMK_H_FRAME_STRIP, (float)L, 0.0f);
+            hc_pop(d);
+        }
+    }
+    /* the columns: at its ends (inside its own front) and on the bays' lines */
+    float s0, bw;
+    const int nb = home_front_bays(g, mi, u, &s0, &bw);
+    double xs[12];
+    int nx = 0;
+    xs[nx++] = xa + 0.5 * W + 0.02;
+    for (int j = 1; j < nb && nx < 11; ++j) xs[nx++] = s0 + j * bw;
+    xs[nx++] = xb - 0.5 * W - 0.02;
+    for (int j = 0; j < nx; ++j) {
+        const double x = xs[j];
+        for (int k = 0; k < m->storeys; ++k) {
+            const double y0 = (k ? P + k * g->storeyH : 0.0) + dy, y1 = (k + 1 == m->storeys ? m->eaves : P + (k + 1) * g->storeyH) + dy - W;
+            if (y1 - y0 < 1.0 || y1 > top) continue;
+            if (front_windows_in(d, u, zf, x - 0.5 * W - 0.04, x + 0.5 * W + 0.04, y0, y1, NULL)) continue;
+            if (k == 0 && un->shopX1 > un->shopX0 && x + 0.5 * W > un->shopX0 - 0.04 && x - 0.5 * W < un->shopX1 + 0.04) continue;
+            int door = 0;
+            for (int i = 0; i < C->ndoor && !door; ++i) {
+                const HsDoor *dr = &C->door[i];
+                if (dr->unit == u && !dr->porch && fabs(x - dr->x) < 0.5 * dr->w + 0.5 * W + 0.06 && dr->y0 < y1) door = 1;
+            }
+            const HVol *p = porch_of(g, u);   /* (nor down a recess's or a five-foot way's mouth) */
+            if (k == 0 && p && home_porch_recessed(p->kind) && x + 0.5 * W > p->x0 - 0.04 && x - 0.5 * W < p->x1 + 0.04) door = 1;
+            if (door) continue;
+            const double lo[3] = { x - 0.5 * W, y0, zf - 0.07 }, hi[3] = { x + 0.5 * W, y1, zf - 0.01 };
+            if (!hc_free(d, lo, hi) || !open_at(d, x, 0.5 * (y0 + y1), zf - 0.1)) continue;
+            strip_up(d, x, y0, y1, zf);
+        }
+    }
+    hc_done(d);
+}
+
+/* The self-built shop's striped canvas awning over its opening (its sheet's panel 1) */
+static void canvas_awning(DC *d, int u, int mi, const HVol *p) {
+    const HGraph *g = d->g;
+    const HUnit *un = &g->unit[u];
+    if (un->shopX1 <= un->shopX0 || (p && p->kind == HP_ARCADE)) return;
+    const double dy = unit_dy(d, u), P = g->plinth, zf = g->vol[mi].z0;
+    const double top = P + fmin(2.7, g->storeyH - 0.45), y = top + 0.12 + dy;
+    double xa = un->shopX0 - 0.1, xb = un->shopX1 + 0.1;
+    const double n = floor(xb - xa);   /* (whole metres) */
+    if (n < 1.0) return;
+    xa = 0.5 * (xa + xb) - 0.5 * n; xb = xa + n;
+    const double lo[3] = { xa, y - HK_AWNING_DROP - 0.1, zf - HK_AWNING_D - 0.05 }, hi[3] = { xb, y + 0.05, zf - 0.03 };
+    hc_begin(d, u);
+    if (open_box(d, lo, hi) && !front_windows_in(d, u, zf, xa, xb, y - 0.05, y + 0.3, NULL)) {
+        const double L = hc_push_run_wall(d, FRONT_M, FRONT_E, -zf, xa, xb, y, 0.0);
+        hk_run(d->pm, PMK_H_AWNING, (float)L, 1.0f);
+        hc_pop(d);
+        hc_occupy(d, lo, hi);
+    } else hc_repair(d, HDR_REGION, "no room over its shop for an awning (%.1f m front)", u, xb - xa);
+    hc_done(d);
+}
+
+/* ---------------------------------------------------------------------------
  * The driver
  * ------------------------------------------------------------------------- */
 
@@ -698,6 +951,21 @@ void hs_region(DC *d) {
             if (cs->girih) girih(d, u, mi);
             if (cs->spouts) waterspouts(d, u, mi, g->style == HS_COURTYARD || unit_w(g, u) > 7.0 ? 2 : 1);
             if (cs->wind) wind_tower(d, u, mi);
+            break;
+        /* HM5b2c */
+        case HS_SEU_VILLA:
+            if (cs->stoneArch) stone_arch(d, u, mi, p);
+            if (cs->urns) urns(d, u, mi, 2);
+            if (cs->pergola) pergola(d, u, mi);
+            break;
+        case HS_TOWNHOUSE: if (cs->urns) urns(d, u, mi, 1); break;
+        case HS_COLONIAL:
+            if (cs->stoneArch) stone_arch(d, u, mi, p);
+            if (cs->doorCrest) door_crest(d, u, mi, p);
+            break;
+        case HS_SELFBUILT:
+            if (cs->awning) canvas_awning(d, u, mi, p);
+            if (cs->strips) selfbuilt_frame(d, u, mi);
             break;
         default: break;
         }

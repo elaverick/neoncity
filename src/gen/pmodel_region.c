@@ -899,9 +899,11 @@ void m_h_wind_tower(Pm *pm) { quiet(pm);
 /* The great studded door (the Courtyard sheet's panels 1-6, the villas'): two timber leaves with cover battens at the
  * boards' joints, iron straps across them studded along their length, a ring pull on a plate on each leaf. Square to
  * HK_STUD_H, or to the pointed arch (the leaves' heads cut to it, the straps stopping at it). */
+/* (arch: 0 square, 1 the pointed arch HK_ARCH_*, 2 HM5b2c's round arch HK_RARCH_*: a half circle over its springing) */
+static float round_y(float x) { const float R = 0.5f * HK_RARCH_W, q = R * R - x * x; return HK_RARCH_SPRING + (q > 0.0f ? sqrtf(q) : 0.0f); }
 static void studded(Pm *pm, int arch) {
-    const float hw = 0.5f * HK_ARCH_W, gap = 0.005f, z1 = 0.08f;
-    const float top = arch ? hk_arch_apex(0.0f) : HK_STUD_H;
+    const float hw = 0.5f * (arch == 2 ? HK_RARCH_W : HK_ARCH_W), gap = 0.005f, z1 = 0.08f;
+    const float top = arch == 2 ? HK_RARCH_SPRING + hw : arch ? hk_arch_apex(0.0f) : HK_STUD_H;
     const int na = L0 ? 14 : L1 ? 8 : 4;
     pm_mat(pm, PMAT_HTIMBER);
     for (int s = 0; s < 2; ++s) {
@@ -910,19 +912,21 @@ static void studded(Pm *pm, int arch) {
         int n = 0;
         p[n][0] = -hw; p[n][1] = 0.0f; n++;
         p[n][0] = -gap; p[n][1] = 0.0f; n++;
-        if (arch) {
+        if (arch == 2) {
+            for (int k = 0; k <= na; ++k) { const float t = 0.5f * PI_F * (float)k / (float)na; p[n][0] = fminf(-hw * sinf(t), -gap); p[n][1] = HK_RARCH_SPRING + hw * cosf(t); n++; }
+        } else if (arch) {
             for (int k = na; k >= 0; --k) { float x, y; arch_pt(0.0f, (float)k / (float)na, &x, &y); p[n][0] = fminf(x, -gap); p[n][1] = y; n++; }
         } else { p[n][0] = -gap; p[n][1] = top; n++; p[n][0] = -hw; p[n][1] = top; n++; }
         for (int i = 0; i < n; ++i) p[i][0] *= sg;
         run_z(pm, (const float (*)[2])p, n, 0.0f, z1);
     }
     /* the leaf's height at x (under the arch, or square) */
-#define LEAF_Y(x) (arch ? hk_arch_y((x), 0.0f) : top)
+#define LEAF_Y(x) (arch == 2 ? round_y(x) : arch ? hk_arch_y((x), 0.0f) : top)
     if (L0) {
         pm_mat(pm, PMAT_HTIMBER);
         for (int k = 1; k < 8; ++k) {
             if (k == 4) continue;
-            const float x = -hw + HK_ARCH_W * (float)k / 8.0f;
+            const float x = -hw + 2.0f * hw * (float)k / 8.0f;
             bx(pm, x - 0.012f, 0.0f, z1, x + 0.012f, LEAF_Y(x) - 0.04f, z1 + 0.01f, 0.0f);
         }
     }
@@ -931,7 +935,10 @@ static void studded(Pm *pm, int arch) {
     for (int k = 0; k < ns; ++k) {
         const float y = 0.35f + (top - 0.75f) * (float)k / (float)(ns - 1);
         float ext = hw - 0.03f;   /* the strap's reach either side of the middle at its height */
-        if (arch && y + 0.05f > HK_ARCH_SPRING) {
+        if (arch == 2 && y + 0.05f > HK_RARCH_SPRING) {
+            const float dy = y + 0.05f - HK_RARCH_SPRING, q = hw * hw - dy * dy;
+            ext = (q > 0.0f ? sqrtf(q) : 0.0f) - 0.05f;
+        } else if (arch == 1 && y + 0.05f > HK_ARCH_SPRING) {
             const float r = hw + HK_ARCH_E, dy = y + 0.05f - HK_ARCH_SPRING, q = r * r - dy * dy;
             ext = (q > 0.0f ? sqrtf(q) : 0.0f) - HK_ARCH_E - 0.05f;
         }
@@ -954,6 +961,9 @@ static void studded(Pm *pm, int arch) {
 }
 void m_h_door_studded(Pm *pm) { quiet(pm); studded(pm, 0); }
 void m_h_door_studded_arch(Pm *pm) { quiet(pm); studded(pm, 1); }
+/* HM5b2c: the same leaves under a round arch (the Colonial sheet's panel 1, the Villa's 1): HK_RARCH_W wide, springing at
+ * HK_RARCH_SPRING, so they fit the stone surround (m_h_arch_stone) and the shell's arch, stretched alike */
+void m_h_door_studded_round(Pm *pm) { quiet(pm); studded(pm, 2); }
 /* A small timber lattice grille over a window (the Courtyard's panels 1, 2, 4; x -0.5..0.5, y 0..1 stretched): a
  * frame, diagonal bars both ways. */
 void m_h_grille_lattice(Pm *pm) { quiet(pm);

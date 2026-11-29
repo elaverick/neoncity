@@ -161,6 +161,8 @@ void m_h_door_transom(Pm *pm); void m_h_blind_box(Pm *pm);     void m_h_blind(Pm
 void m_h_frame_strip(Pm *pm);
 void m_h_corbel_carved(Pm *pm); void m_h_reja(Pm *pm);         void m_h_win_crest(Pm *pm);
 void m_h_baluster_timber(Pm *pm); void m_h_bracket_timber(Pm *pm);
+/* HM5b2c */
+void m_h_door_studded_round(Pm *pm);
 /* A pointed arch's intrados (HK_ARCH_*, its jambs at x -HK_ARCH_W/2 and +HK_ARCH_W/2) grown by `grow` (a moulding's
  * outer line): its height over the opening's foot at x, where |x| is within its half span; and its apex. The
  * surround, the arched door and HM5b2's openings share it. */
@@ -252,4 +254,8 @@ float hk_arch_apex(float grow);
  *   win_crest            on a wall from y 0 (over a head) centred, HK_WCREST_W x HK_WCREST_H, 0.09 proud
  *   baluster_timber      a run x 0..1 (whole metres), standing on y 0 centred on z 0: a post at x 0..0.1, balusters, a
  *                        handrail to HK_TBAL_H (end a run with one post more)
- *   bracket_timber       on a wall, its top at y 0, out HK_TBRACKET_L, down HK_TBRACKET_D; 0.14 across (x centred) */
+ *   bracket_timber       on a wall, its top at y 0, out HK_TBRACKET_L, down HK_TBRACKET_D; 0.14 across (x centred)
+ *
+ * HM5b2c:
+ *   door_studded_round   as door_studded_arch, in an opening HK_RARCH_W wide under a half circle springing at
+ *                        HK_RARCH_SPRING (the arch_stone's) */
