@@ -23,7 +23,7 @@
  *            9 pink, a pale blue, b pale green, c yellow, d turquoise, e lilac, f pebbledash
  *   siding   0 white, 1 cream, 2 pale yellow, 3 sage, 4 slate blue, 5 grey, 6 dark grey, 7 barn red,
  *            8 light blue, 9 tan, a dark green, b brown
- *   stone    0 limestone, 1 sandstone, 2 brownstone, 3 granite
+ *   stone    0 limestone, 1 sandstone, 2 brownstone, 3 red sandstone (HM5d2, the tenements'; granite until then, unused)
  *   block    0 bare grey, 1 dark grey, 2 whitewash, 3 pale pink, 4 pale blue, 5 sand
  *   trim     0 white, 1 cream, 2 black, 3 dark green, 4 grey, 5 brown, 6 navy, 7 red
  *   tile     the set (HWT_*), and beside it the render's entry << 3 (a tiled front's margins)
@@ -70,6 +70,8 @@ static const FinishDef FIN[HS_COUNT] = {
     [HS_WALLED]       = { { 0, 0.70f, 0, 0, 0.30f }, { "", "015ca", "", "", "02" }, { [HRM_METAL] = 0.5f, [HRM_CONCRETE] = 0.3f, [HRM_CLAY] = 0.2f }, "03", HG_PLAIN, HST_CONCRETE, 1.1f, 1.2f },
     [HS_SELFBUILT]    = { { 0, 0.35f, 0, 0, 0.15f, 0, 0, 0.50f }, { "", "9abcde60", "", "", "01", "", "", "00123" }, { [HRM_METAL] = 0.5f, [HRM_CLAY] = 0.5f }, "037", HG_PLAIN, HST_CONCRETE, 1.0f, 1.2f },
     [HS_COLONIAL]     = { { 0, 1, 0, 0, 0 }, { "", "c9ad6807", "", "", "" }, { [HRM_CLAY] = 1.0f }, "015", HG_CASEMENT, HST_STONE, 1.0f, 1.8f },
+    /* HM5d2: red sandstone on three rows in five, blond on the rest (their sheet's panel 1); slate; tall sashes */
+    [HS_TENEMENT]     = { { 0, 0, 0, 1.0f, 0 }, { "", "", "", "13313", "" }, { [HRM_SLATE] = 0.9f, [HRM_CONCRETE] = 0.1f }, "00012", HG_SASH, HST_STONE, 1.05f, 1.95f },
 };
 
 static int hexval(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : 0; }
@@ -188,6 +190,7 @@ void home_finish(const HGraph *g, int unit, HFinish *f) {
     else if (g->style == HS_COLONIAL) f->doorCol = (uint8_t)pick_hex("889935", hash_combine(own, 9u));
     /* stacks: brick where the walls are, or in Britain and North America whatever the walls; else rendered */
     if (f->wall == HW_BRICK) { f->stack = HW_BRICK; f->stackCol = f->wallCol; }
+    else if (g->style == HS_TENEMENT) { f->stack = f->wall; f->stackCol = f->wallCol; }   /* HM5d2: ashlar stacks, the walls' stone */
     else if (g->region == PLAN_REGION_UK || g->region == PLAN_REGION_NA) { f->stack = HW_BRICK; f->stackCol = (uint8_t)pick_hex("014", hash_combine(row, 8u)); }
     else { f->stack = f->wall; f->stackCol = f->wallCol; }
     /* the styles built before the war lay old stock brick, sooted (house_brick); later ones a cleaner wire-cut */
@@ -920,6 +923,60 @@ static void add_gabled_bay(Ctx *C, const HVol *v, int vi, int unit, const Foot *
     add_slabs(C, v, vi, unit, R);
 }
 
+/* HM5d2: a tenement's bay under its pyramid cap (building_residential.c pair_bays): the canted (or square) bay's walls to its
+ * own wall plate, over the main's (the cap stands over the eaves); stone cheeks where its run back meets the main's slope;
+ * then the cap, a hipped body over the bay's outline run back into the main's roof (home_bay_cap_back), its slabs at the
+ * cap's pitch all round: its back buried in the main's front slope, its front rising as a pyramid. */
+int home_bay_capped(const HVol *v) { return v->role == HV_BAY && v->roof == HR_HIP; }
+float home_bay_cap_back(const HVol *v) { return fmaxf(0.4f, (v->x1 - v->x0) - (v->z1 - v->z0)); }
+static void cap_foot(const HVol *v, Foot *F) {
+    const float back = home_bay_cap_back(v);
+    float q[6][2];
+    hvol_outline(v, q);   /* its front light, its canted sides, the two corners on the main's wall */
+    if (v->kind != HBAY_CANTED || q[0][0] - v->x0 < 0.01f) { foot_rect(v->x0, v->z0, v->x1, v->z1 + back, F); return; }
+    q[5][0] = q[3][0]; q[5][1] = q[3][1];
+    q[3][0] = v->x1; q[3][1] = v->z1 + back;
+    q[4][0] = v->x0; q[4][1] = v->z1 + back;
+    foot_of((const float (*)[2])q, 6, F);
+}
+static void add_capped_bay(Ctx *C, const HVol *v, int vi, int unit, const Foot *Wc, const Roof *R) {
+    const int far = C->lod == HSH_FAR;
+    Solid *a = solid_new(C, unit, vi, 0);
+    a->kind = SK_BODY;
+    for (int e = 0; e < Wc->n; ++e) {
+        edge_plane(a, Wc, e, 0.0, HF_WALL);
+        a->noWin[a->np - 1] = (uint8_t)(side_of(Wc, e) == HSIDE_N);   /* against the main's wall */
+    }
+    plane_at(a, 0, -1, 0, 0, v->y0, 0, NOFACE);
+    plane_at(a, 0, 1, 0, 0, R->E, 0, NOFACE);
+    if (far) a->aux = window_rhythm(C->g, v);
+    C->body[vi][unit] = (int)(a - C->s);   /* (before the next solid: the array may move) */
+    const double em = v->parent >= 0 ? C->g->vol[v->parent].eaves : R->E;
+    if (R->E > em + 0.05) {
+        /* the cheeks: the run back, between the main's wall and the cap's back, from under the main's slope to the bay's wall
+         * plate: their sides show where the slope is lower than that */
+        Solid *c = solid_new(C, unit, vi, 0);
+        c->kind = SK_BODY;
+        const double zb = v->z1 + home_bay_cap_back(v);
+        plane_at(c, -1, 0, 0, v->x0, 0, 0, HF_WALL); c->noWin[c->np - 1] = 1;
+        plane_at(c, 1, 0, 0, v->x1, 0, 0, HF_WALL); c->noWin[c->np - 1] = 1;
+        plane_at(c, 0, 0, -1, 0, 0, v->z1, NOFACE);
+        plane_at(c, 0, 0, 1, 0, 0, zb, NOFACE);
+        plane_at(c, 0, -1, 0, 0, em - 0.3, 0, NOFACE);
+        plane_at(c, 0, 1, 0, 0, R->E, 0, NOFACE);
+    }
+    Solid *b = solid_new(C, unit, vi, 0);
+    b->kind = SK_BODY;
+    for (int e = 0; e < R->F.n; ++e) edge_plane(b, &R->F, e, 0.0, NOFACE);
+    plane_at(b, 0, -1, 0, 0, R->E - 0.01, 0, NOFACE);
+    for (int e = 0; e < R->F.n; ++e) {
+        double p4[4];
+        eaves_plane(R, e, 0.0, p4);
+        add_plane4(b, p4, far ? HF_ROOF : NOFACE);
+    }
+    add_slabs(C, v, vi, unit, R);
+}
+
 /* One volume (or a slice of a row's main): body, roof, parapets. */
 static void add_volume(Ctx *C, int vi, int unit, double sx0, double sx1, int cutW, int cutE) {
     const HGraph *g = C->g;
@@ -929,9 +986,10 @@ static void add_volume(Ctx *C, int vi, int unit, double sx0, double sx1, int cut
     float q[6][2];
     const int n = hvol_outline(v, q);
     foot_of((const float (*)[2])q, n, &F);
-    const int gabled = home_bay_gabled(v);
-    Foot Wc = F;   /* a gabled bay's canted walls; its roof's on the square (HM5d1) */
+    const int gabled = home_bay_gabled(v), capped = home_bay_capped(v);
+    Foot Wc = F;   /* a gabled bay's canted walls; its roof's on the square (HM5d1); a capped one's run back (HM5d2) */
     if (gabled) foot_rect(v->x0, v->z0, v->x1, v->z1, &F);
+    if (capped) cap_foot(v, &F);
     if (sx0 < sx1) foot_rect(sx0, v->z0, sx1, v->z1, &W);
     else W = F;
     Roof R;
@@ -961,6 +1019,7 @@ static void add_volume(Ctx *C, int vi, int unit, double sx0, double sx1, int cut
         else if (v->kind == HP_ENCLOSED) C->body[vi][unit] = add_body(C, v, vi, unit, &R, 0.0, 0);
         add_slabs(C, v, vi, unit, &R);
     } else if (gabled) add_gabled_bay(C, v, vi, unit, &Wc, &R);
+    else if (capped) add_capped_bay(C, v, vi, unit, &Wc, &R);
     else {
         C->body[vi][unit] = add_body(C, v, vi, unit, &R, v->y0, 0);
         add_slabs(C, v, vi, unit, &R);
@@ -1583,7 +1642,7 @@ static void add_windows(Ctx *C, int vi, int unit) {
         const int blank = g->style == HS_COURTYARD && !bay;
         for (int k = 0; k < v->storeys; ++k) {
             const double floorY = g->plinth + k * g->storeyH;
-            double sill = floorY + (k == 0 ? 0.75 : 0.85), head = fmin(floorY + 2.15, v->eaves - (home_bay_gabled(v) ? BAYG_DROP + 0.15 : 0.25));
+            double sill = floorY + (k == 0 ? 0.75 : 0.85), head = fmin(floorY + home_win_head(g), v->eaves - (home_bay_gabled(v) ? BAYG_DROP + 0.15 : 0.25));
             /* a bay's lights reach its corner posts when the kit dresses it (hk_bay's: the face less 0.13 m) */
             double ww0 = bay ? fmax(0.3, L - (C->kit ? 0.13 : 0.3)) : fmin(fin->winW, bw - 0.6);
             /* a Georgian front's attic storey: short windows (its top storey of three or four) */
@@ -1651,7 +1710,7 @@ static void add_windows(Ctx *C, int vi, int unit) {
                 }
                 lo[1] = sill - 0.12 + dy; hi[1] = head + 0.12 + dy;
                 if (box_blocked(C, vi, unit, lo, hi)) continue;
-                double depth = g->style == HS_GEORGIAN || g->style == HS_VICTORIAN || g->style == HS_ROWHOUSE ? 0.14 : 0.1;
+                double depth = g->style == HS_GEORGIAN || g->style == HS_VICTORIAN || g->style == HS_ROWHOUSE || g->style == HS_TENEMENT ? 0.14 : 0.1;
                 uint32_t aux = opening_aux(ww, head - sill, fin->glazing);
                 if (C->kit) {
                     /* the kit's frame stands in it: the shader paints the glazing bars only past the kit's reach,
@@ -1682,6 +1741,14 @@ static void add_windows(Ctx *C, int vi, int unit) {
                     w->y0 = sill + dy; w->y1 = head + dy; w->depth = depth; w->floorY = floorY + dy;
                     w->spring = prise > 0.0 ? head - prise + dy : 0.0;
                 }
+                /* HM5d2: a tenement's basement light under each of the ground floor's street windows and its bays' front lights
+                 * (its sheet's panel 1: the windows in the area behind the railings), its sash bars painted (no kit frame) */
+                if (opened >= 0 && k == 0 && g->style == HS_TENEMENT && m[1] < -0.9 && g->plinth >= 0.75f) {
+                    const double lw = bay ? fmin(ww, 1.3) : ww, la = c - 0.5 * lw, l0 = 0.12, l1 = g->plinth - 0.2;
+                    if (add_opening(C, host, unit, m, e, m[0] * at + e[0] * la, m[1] * at + e[1] * la, lw, l0, l1, depth, HF_GLASS,
+                                    opening_aux(lw, l1 - l0, HG_SASH)) >= 0)
+                        C->st.windows++;
+                }
                 C->st.windows++;
             }
         }
@@ -1704,12 +1771,14 @@ static void add_post(Ctx *C, int unit, int vi, double x, double z, double y0, do
 }
 
 /* Steps down from zf (the front of a stoop or a porch's floor) towards the street, x0..x1 wide, from the floor P. */
-static void add_steps(Ctx *C, int unit, int vi, double x0, double x1, double zf, double P, int fin) {
+/* (tread0 > 0: a stoop's, home_stoop's) */
+static void add_steps(Ctx *C, int unit, int vi, double x0, double x1, double zf, double P, int fin, double tread0) {
     if (P <= 0.22) return;
     const int nr = (int)ceil(P / 0.18);
     const double h = P / nr;
     double tread = 0.28;
     if (nr > 1 && zf - 0.1 < tread * (nr - 1)) tread = fmax(0.16, (zf - 0.1) / (nr - 1));
+    if (tread0 > 0.0) tread = tread0;
     for (int i = 1; i < nr; ++i) {
         const double za = zf - i * tread, zb = zf - (i - 1) * tread;
         if (zb < 0.05) break;
@@ -1791,6 +1860,7 @@ static void add_front(Ctx *C, int u) {
     const HVol *p = pi >= 0 ? &g->vol[pi] : NULL;
     const int kind = p ? p->kind : HP_CANOPY;
     double zf = m->z0;   /* where the steps start down */
+    double stoopTread = 0.0;   /* a bare stoop's (home_stoop), else add_steps' own */
     const double sw = fmin(1.6, d->width + 0.5);
     /* a front on the street line, or a five-foot way or pilotis: no stoop or steps out over the pavement or the yard;
      * a step up at the door inside its reveal at most (HM5e1) */
@@ -1832,12 +1902,19 @@ static void add_front(Ctx *C, int u) {
             }
         }
     } else if (P > 0.05 && stoop) {
-        /* a stoop at the door */
-        const double depth = fmin(1.0, fmax(0.3, m->z0 - 0.4));
+        /* a stoop at the door (HM5d2: a tenement's landing over the area, its steps down to the railings: home_stoop) */
+        double depth = fmin(1.0, fmax(0.3, m->z0 - 0.4));
+        if (g->style == HS_TENEMENT) {
+            float df, tr;
+            int nr;
+            home_stoop(g, m->z0, &df, &tr, &nr);
+            depth = df;
+            stoopTread = tr;
+        }
         add_step_box(C, u, mi, d->x - 0.5 * sw, m->z0 - depth, d->x + 0.5 * sw, m->z0, P, fin->step);
         zf = m->z0 - depth;
     }
-    if (stoop) add_steps(C, u, mi, d->x - 0.5 * sw, d->x + 0.5 * sw, zf, P, fin->step);
+    if (stoop) add_steps(C, u, mi, d->x - 0.5 * sw, d->x + 0.5 * sw, zf, P, fin->step, stoopTread);
     /* a recessed porch: carved out of the front, the door at its back; a street-line front's reveal from the pavement,
      * a five-foot way at the ground floor's level behind its piers (HM5e1) */
     if (p && (kind == HP_RECESSED || kind == HP_ARCADE) && host >= 0) {

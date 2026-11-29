@@ -1,4 +1,5 @@
 #include "home_internal.h"
+#include "home_shell.h"   /* (HM5d2: home_finish's window width for a tenement's bays) */
 #include <math.h>
 #include <string.h>
 
@@ -147,10 +148,31 @@ static const HStyleDef STYLES[HS_COUNT] = {
         .outrigger = 0.5f, .extension = 0.2f,
         .porch = { 0, 0, 0, 1.0f, 0, 0 }, .chimney = 0.0f, .bound = { 1.0f, 0, 0, 0 }, .plinth0 = 0.05f, .plinth1 = 0.15f,
         .street = 1, .arched = 0.7f, .doorW0 = 1.2f, .doorW1 = 1.5f, .storeyH0 = 3.3f, .storeyH1 = 3.8f, .doorH = 2.5f },
+    /* HM5d2, Britain: Glasgow's tenements (their sheet's panel 1): four storeys of red or blond sandstone ashlar in rows behind
+     * the street's area railings, a raised ground floor over the basement; a unit a close (the common stair, two flats a floor
+     * either side), its door in the middle of its front, deep in its reveal; full-height canted bays in pairs under pyramid
+     * caps; tall rooms; long mutual stacks on the party walls; slate. Terraces alone: a close is never built on its own. */
+    [HS_TENEMENT] = { .name = "tenement", .region = PLAN_REGION_UK, .arch = { 0.0f, 0.0f, 0.3f }, .storeys = { 0.0f, 0.0f, 0.15f, 0.85f },
+        .roof = { 0.65f, 0.35f, 0, 0 }, .pitch0 = 35, .pitch1 = 42, .minPitch = 25, .eave0 = 0.15f, .eave1 = 0.25f, .depth0 = 10.5f, .depth1 = 11.5f,
+        .bay = 0.95f, .canted = 0.85f, .bayFull = 1,
+        .porch = { 0, 0, 0, 1.0f, 0, 0 }, .chimney = 2.0f, .bound = { 0, 0, 0, 0, 1.0f }, .plinth0 = 0.8f, .plinth1 = 1.2f,
+        .arched = 0.3f, .doorW0 = 1.1f, .doorW1 = 1.3f, .doorH = 2.3f, .storeyH0 = 3.1f, .storeyH1 = 3.4f,
+        .bayPair = 1, .bayCap = 0.85f, .unitW0 = 10.5f, .unitW1 = 13.5f },
 };
 
 const HStyleDef *home_style_def(int s) { return &STYLES[s >= 0 && s < HS_COUNT ? s : HS_BUILDERCOLONIAL]; }
 int home_style_street(int s) { return home_style_def(s)->street; }
+
+void home_style_frontage(int style, int arch, int region, float *lo, float *hi) {
+    const HStyleDef *S = home_style_def(style);
+    if (arch == HOME_TERRACE && S->unitW0 > 0.0f) { *lo = S->unitW0; *hi = S->unitW1; return; }
+    const HomeYard *Y = home_yard(region);
+    *lo = Y->width[arch][0]; *hi = Y->width[arch][1];
+}
+int home_style_min_units(int style, int arch) {
+    if (arch != HOME_TERRACE) return arch == HOME_SEMI ? 2 : 1;
+    return home_style_def(style)->unitW0 > 0.0f ? 2 : 3;
+}
 
 /* The yards by region (HM2b): see HomeYard. Britain the largest (a terraced street's 6-10 m back yards),
  * Southern Europe next, North America's small lots, then the Middle East and Africa; East and South Asia
@@ -295,6 +317,9 @@ int home_front_bays(const HGraph *g, int mi, int u, float *s0, float *bw) {
 
 int home_bay_count(int style, double L, int side) {
     if (!side && style == HS_SHOPHOUSE) return (int)fmax(1.0, floor(L / 1.65 + 0.3));   /* HM5b2: three lights in a 5 m front */
+    /* HM5d2: a tenement close's five columns: a window or a bay either side of the middle one, its door's (an odd count, so
+     * the door has a column of its own: its bays in pairs either side, pair_bays) */
+    if (!side && style == HS_TENEMENT && L >= 9.0) return 5;
     return (int)fmax(1.0, floor(L / (side ? 4.0 : 2.7) + 0.5));
 }
 
@@ -365,6 +390,23 @@ int home_tall_front(const HGraph *g, int k, float floorY, float eaves, float *si
     return *head - *sill > 1.9f;
 }
 
+void home_stoop(const HGraph *g, float front, float *depth, float *tread, int *risers) {
+    const float P = g->plinth;
+    const int nr = (int)ceilf(P / 0.18f);
+    float dep = fminf(1.0f, fmaxf(0.3f, front - 0.4f)), t = 0.28f;
+    const float zf = front - dep;
+    if (nr > 1 && zf - 0.1f < t * (float)(nr - 1)) t = fmaxf(0.16f, (zf - 0.1f) / (float)(nr - 1));
+    if (g->style == HS_TENEMENT && nr > 1) {
+        /* the foot just behind the railings' kerb, at the gate; 0.3 m treads where the area is deep enough, the landing the
+         * rest (0.3 m at least), else the treads shallower */
+        const float foot = BOUND_KERB + 0.02f, room = front - foot;
+        t = 0.3f;
+        if (room - t * (float)(nr - 1) >= 0.3f) dep = room - t * (float)(nr - 1);
+        else { dep = 0.3f; t = fmaxf(0.16f, (room - dep) / (float)(nr - 1)); }
+    }
+    *depth = dep; *tread = t; *risers = nr;
+}
+
 float home_balcony_floor(const HGraph *g, const HBalcony *b) { return g->plinth + (float)b->storey * g->storeyH - BALC_DROP; }
 
 /* ---------------------------------------------------------------------------
@@ -383,6 +425,9 @@ typedef struct HCtx {
     /* the row's choices, shared by its units */
     int              roof, porch, bay, bay2, canted, outrig, outrigGable, garage, front, pad;
     int              bayGable;    /* HM5d1: its two-storey bays under front gables (the inter-war's), from r5 */
+    int              bayCap, bayOuter;   /* HM5d2: a tenement row's bays under pyramid caps; its pairs at the party walls (else
+                                            either side of the door) */
+    float            capPitch, capRise;
     float            pitch, eave, depth, wallH, frontH;
     /* HM5e1's, drawn from a stream of their own (r5) so the styles it left alone keep their houses */
     Rng              r5;
@@ -429,6 +474,8 @@ static int add_vol(HGraph *g, int role, int unit, int parent, float x0, float z0
 /* The roof's top from its eaves, pitch and span (a flat roof's parapet or fascia). */
 void home_vol_top(HVol *v) {
     const float t = tanf(v->pitch * 0.0174532925f);
+    /* HM5d2: a tenement's capped bay: the pyramid over its foot run back into the main (about square, its width a side) */
+    if (home_bay_capped(v)) { v->top = v->eaves + t * 0.5f * (v->x1 - v->x0); return; }
     switch (v->roof) {
     case HR_GABLE: case HR_HIP: v->top = v->eaves + t * 0.5f * (v->ridgeX ? v->z1 - v->z0 : v->x1 - v->x0); break;
     case HR_LEAN:  v->top = v->eaves + t * (v->high == HSIDE_S || v->high == HSIDE_N ? v->z1 - v->z0 : v->x1 - v->x0); break;
@@ -471,6 +518,71 @@ static void lean_against(HVol *v, const HVol *p, float pitch) {
 /* --- a unit's front: its door, porch and bay ------------------------------- */
 
 typedef struct Front { float ux0, ux1; int side; } Front;   /* the unit's span of the main's front wall; door side -1 left, 0 centre, 1 right */
+
+/* A full-height bay's top: the brownstone's (HM5e1) flat under the main's cornice; HM5d2: the tenement's under a pyramid cap
+ * (home_bay_capped), its walls carried 0.5-0.9 m past the main's wall plate so the cap stands over the eaves (its sheet's
+ * panel 1), the row's choice */
+static void full_bay_top(HCtx *c, HVol *b, const HVol *m) {
+    b->storeys = m->storeys;
+    if (c->bayCap && m->roof != HR_FLAT) {
+        b->roof = HR_HIP;
+        b->ridgeX = 1;
+        b->pitch = c->capPitch;
+        b->overhang = 0.12f;
+        b->eaves = m->eaves + c->capRise;
+    } else {
+        set_flat(b);
+        b->eaves = m->eaves - 0.35f;
+    }
+    home_vol_top(b);
+}
+
+/* HM5d2: a tenement close's two bays (its sheet's panel 1), full height, in the front's window columns (five a close,
+ * home_bay_count) either side of its door's, or (the row's choice) at the party walls, a pair with the next close's across
+ * the wall. Each takes what its column leaves between the windows beside it (the shell's margin round them), the door's
+ * reveal and 0.35 m off a party wall, canted from its front light as front_features' bay is, else square. */
+static void pair_bays(HCtx *c, int ui, int mi, Front f, float px0, float pw) {
+    HGraph *g = c->g;
+    const float front = g->vol[mi].z0, W = f.ux1 - f.ux0;
+    const int nb = home_bay_count(g->style, W, 0);
+    if (nb < 5) return;
+    const float bw = W / (float)nb;
+    HFinish fin;
+    home_finish(g, ui, &fin);
+    const float half = 0.5f * fminf(fin.winW, bw - 0.6f) + 0.12f + 0.06f;   /* a neighbouring column's window and its margin */
+    float proj = fminf(rng_range(&c->r5, 0.6f, 0.8f), front - c->Y->proj);
+    const float face0 = rng_range(&c->r5, CANT_FACE0, CANT_FACE1), sq = rng_range(&c->r5, 1.8f, 2.6f);
+    if (proj < 0.45f) { home_repair(g, c->log, "bay", "unit %d: a %.1f m front yard, no bays", ui, front); return; }
+    for (int s = 0; s < 2; ++s) {
+        const int col = c->bayOuter ? (s ? nb - 1 : 0) : (s ? nb / 2 + 1 : nb / 2 - 1);
+        const float cx = f.ux0 + ((float)col + 0.5f) * bw;
+        float lo = col > 0 ? cx - bw + half : f.ux0, hi = col < nb - 1 ? cx + bw - half : f.ux1;
+        if (col + 1 == nb / 2) hi = fminf(hi, px0 - 0.3f);
+        if (col - 1 == nb / 2) lo = fmaxf(lo, px0 + pw + 0.3f);
+        lo = fmaxf(lo, f.ux0 + 0.35f);
+        hi = fminf(hi, f.ux1 - 0.35f);
+        const float room = hi - lo;
+        if (room < 1.8f) { home_repair(g, c->log, "bay", "unit %d: %.1f m in column %d, no bay", ui, room, col); continue; }
+        int canted = c->canted;
+        float pj = proj, bwid = fminf(sq, room);
+        if (canted) {
+            float face = face0;
+            if (face + 2.0f * pj > room) pj = fmaxf(0.45f, 0.5f * (room - face));
+            if (face + 2.0f * pj > room) face = room - 2.0f * pj;
+            if (face < CANT_FACE_MIN) {
+                canted = 0;
+                pj = proj;
+                home_repair(g, c->log, "bay", "unit %d: %.1f m in column %d, too narrow for a canted bay: square", ui, room, col);
+            } else bwid = face + 2.0f * pj;
+        }
+        const float bc = fminf(fmaxf(cx, lo + 0.5f * bwid), hi - 0.5f * bwid);
+        const int bi = add_vol(g, HV_BAY, ui, mi, bc - 0.5f * bwid, front - pj, bc + 0.5f * bwid, front, 1, HR_LEAN);
+        if (bi < 0) return;
+        HVol *b = &g->vol[bi];
+        b->kind = (uint8_t)(canted ? HBAY_CANTED : HBAY_SQUARE);
+        full_bay_top(c, b, &g->vol[mi]);
+    }
+}
 
 /* An arch's rise over a door or recess w wide springing at `spring` over the floor, under a head at `head`: a half
  * circle where there is room, else a segment as tall as there is (at least a fifth of its span), in cm; 0 no arch. */
@@ -607,6 +719,8 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     }
     /* the bay, on the other side of the door */
     if (!c->bay || c->level >= 2 || kind == HP_VERANDA || ground >= 0 || u->shopX1 > u->shopX0) return;
+    /* HM5d2: a tenement close's two, in pairs about its door */
+    if (c->S->bayPair && f.side == 0 && W >= 9.0f) { pair_bays(c, ui, mi, f, px0, pw); return; }
     float b0, b1;
     const int left = f.side > 0 || (f.side == 0 && chance(&c->r, 0.5f));
     if (left) { b0 = f.ux0 + 0.35f; b1 = px0 - 0.4f; }
@@ -637,11 +751,8 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     HVol *b = &g->vol[bi];
     b->kind = (uint8_t)(canted ? HBAY_CANTED : HBAY_SQUARE);
     if (c->S->bayFull && m->storeys >= 2) {
-        /* the brownstone's (HM5e1): every storey, its flat top under the main's cornice */
-        b->storeys = m->storeys;
-        set_flat(b);
-        b->eaves = m->eaves - 0.35f;
-        home_vol_top(b);
+        /* the brownstone's (HM5e1): every storey, its flat top under the main's cornice (HM5d2: a tenement's under its cap) */
+        full_bay_top(c, b, m);
         return;
     }
     b->storeys = (uint8_t)(c->bay2 && m->storeys >= 2 ? 2 : 1);
@@ -904,9 +1015,11 @@ static int build_terrace(HCtx *c) {
         u->mirrored = (uint8_t)(c->S->handed ? (k & 1) == 0 : 0);
         Front f = { u->x0, u->x1, u->mirrored ? 1 : -1 };
         if (home_pointed(g)) f.side = 0;   /* HM5b2b: the great arched door in the middle */
+        if (c->S->bayPair) f.side = 0;     /* HM5d2: a tenement's close door in the middle of its front */
         front_features(c, k, mi, f);
         if (c->outrig && c->level == 0) add_outrigger(c, k, mi, f);
-        else if (c->level == 0 && chance(&c->r, c->S->extension + 0.15f * c->aff)) {
+        /* (HM5d2: none behind a tenement: its back court is the closes' own) */
+        else if (c->level == 0 && !c->S->bayPair && chance(&c->r, c->S->extension + 0.15f * c->aff)) {
             const float w = rng_range(&c->r, 0.6f, 1.0f) * (u->x1 - u->x0);
             add_extension(c, k, mi, f.side > 0 ? u->x1 - w : u->x0, f.side > 0 ? u->x1 : u->x0 + w);
         }
@@ -916,6 +1029,25 @@ static int build_terrace(HCtx *c) {
         HParty *p = &g->party[g->nparty++];
         p->a = (int8_t)k; p->b = (int8_t)(k + 1); p->vol = (int8_t)mi; p->x = g->unit[k].x1; p->z0 = m->z0; p->z1 = m->z1; p->top = m->top;
     }
+    /* HM5d2: a tenement's long mutual stacks (its sheet's panel 1): one on every party wall at the ridge with a row of pots along
+     * it (a flue a room of the closes' flats either side), most gable ends one of their own; tall */
+    if (m->roof != HR_FLAT && c->level < 2 && c->S->bayPair) {
+        for (int k = 0; k <= n; ++k) {
+            const int party = k > 0 && k < n;
+            if (!party && (m->roof != HR_GABLE || !m->ridgeX || !chance(&c->r5, 0.8f))) continue;
+            const float x = k == 0 ? m->x0 : k == n ? m->x1 : g->unit[k - 1].x1;
+            const int pots = party ? 6 + (int)(rng_float(&c->r5) * 3.0f) : 3 + (int)(rng_float(&c->r5) * 2.0f);
+            const int before = g->nchim;
+            add_chimney(c, mi, k == n ? n - 1 : (k ? k - 1 : 0), party ? HC_PARTY : HC_GABLE, x, ridge_line(m), pots, 1);
+            if (g->nchim == before) continue;
+            HChimney *s = &g->chim[g->nchim - 1];
+            const float w = 0.3f + 0.32f * (float)pots, d = rng_range(&c->r5, 0.75f, 0.9f);
+            s->w = m->ridgeX ? w : d;
+            s->d = m->ridgeX ? d : w;
+            if (!party) s->x = k == 0 ? m->x0 + 0.5f * s->w + 0.05f : m->x1 - 0.5f * s->w - 0.05f;   /* inside the gable wall */
+            s->top = m->top + rng_range(&c->r5, 1.4f, 2.0f);
+        }
+    } else
     /* stacks on the party walls at the ridge, each serving the two units beside it; at the gable ends inside the wall */
     if (m->roof != HR_FLAT && c->level < 2 && c->S->chimney > 0.0f) {   /* none where the style builds none (HM5e1) */
         const float rate = fminf(1.0f, c->S->chimney * 0.5f + 0.25f);
@@ -1024,7 +1156,8 @@ static void lay_site(HCtx *c) {
             const int si = add_site(g, HE_PATH, k, px0, 0.0f, px1, zEnd);
             if (si >= 0) { g->site[si].door = u->door; d->path = (int8_t)si; }
             if (kind != HB_NONE && g->ngate < HG_MAX_GATE) {
-                const float gw = fminf(1.2f, pw + 0.2f), gx = 0.5f * (px0 + px1);   /* centred on the path */
+                /* centred on the path (HM5d2: a tenement's as wide as the close's steps, which run to it) */
+                const float gw = c->S->bayPair ? fminf(1.6f, d->width + 0.5f) : fminf(1.2f, pw + 0.2f), gx = 0.5f * (px0 + px1);
                 HGate *gt = &g->gate[g->ngate++];
                 gt->unit = (int8_t)k; gt->drive = 0; gt->x = gx; gt->w = gw;
                 gap0[ng] = gx - 0.5f * gw; gap1[ng++] = gx + 0.5f * gw;
@@ -1168,6 +1301,14 @@ static void choose_row_hm5e(HCtx *c) {
         c->eave = rng_range(&c->r5, 0.6f, 0.9f);
         c->ground = -1;
         c->groundD = 0.0f;
+    }
+    /* HM5d2: the tenement's bays (its sheet's panel 1): under pyramid caps on most rows (else flat under the cornice, the
+     * brownstone's), in pairs either side of each door or at the party walls beside the next close's; the caps' pitch */
+    if (S->bayPair) {
+        c->bayCap = chance(&c->r5, S->bayCap);
+        c->bayOuter = chance(&c->r5, 0.4f);
+        c->capPitch = rng_range(&c->r5, 50.0f, 58.0f);
+        c->capRise = rng_range(&c->r5, 0.5f, 0.9f);
     }
 }
 

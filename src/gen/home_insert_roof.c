@@ -59,6 +59,7 @@ static const float ROOM_FACE[HS_COUNT][HIF_COUNT] = {
     [HS_COURTYARD] = { 0.5f,  0.0f,  0.5f,  0.0f  },   /* 5 rooms on the roof terraces */
     [HS_SELFBUILT] = { 0.4f,  0.0f,  0.0f,  0.6f  },   /* 5 a container */
     [HS_COLONIAL]  = { 0.3f,  0.0f,  0.7f,  0.0f  },   /* 4 a screen room on the roof */
+    [HS_TENEMENT]  = { 0.1f,  0.9f,  0.0f,  0.0f  },   /* HM5d2, 2-5: glass rooms out of the street's slope */
 };
 
 static int pick_w(const float *w, int n, float r) {
@@ -532,7 +533,12 @@ static void place_room(HGraph *g, int mi, int u, BLog *log) {
     default: in.fin = HW_CONCRETE; in.col = (uint8_t)((int)(colR * 8.0f) & 7); break;
     }
     const int box = face == HIF_CONTAINER && !s.flat;
-    const float ra0 = box ? fmaxf(s.sx0, m->x0) + ROOF_PARTY : s.a0, ra1 = box ? fminf(s.sx1, m->x1) - ROOF_PARTY : s.a1;
+    float ra0 = box ? fmaxf(s.sx0, m->x0) + ROOF_PARTY : s.a0, ra1 = box ? fminf(s.sx1, m->x1) - ROOF_PARTY : s.a1;
+    /* HM5d2: a tenement's out of the slope between its bays' caps (the rules' 0.3 m off them, and a margin) */
+    if (!s.flat && !home_ins_clear_bays(g, u, &ra0, &ra1, 0.35f, 2.0f)) {
+        home_repair(g, log, "insert", "unit %d: no stretch of its slope clear of its bays' caps for a roof room, left off", u);
+        return;
+    }
     float W, D, T;
     if (face == HIF_CONTAINER) { W = ra1 - ra0 >= CONT_L20 && wR < 0.5f ? CONT_L20 : CONT_L10; D = CONT_W; T = CONT_H; }
     else {

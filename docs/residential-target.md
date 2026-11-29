@@ -19,7 +19,7 @@ America and Britain are built to final quality first (HM3-HM5); the other region
 | Code | Region | Where (the city's centre) | Cities | Styles | Archetypes |
 |---|---|---|---|---|---|
 | na | North America | west of 30° W, north of 24° N | 17 (Los Angeles, home) | craftsman, spanish, midcentury (mid-century low house, formerly ranch), buildercolonial (builder's colonial, formerly tract); rowhouse and tripledecker in the north-east | detached most, rowhouse terraces in the north-east, no semis |
-| uk | Britain and NW Europe | 45° N and north, 30° W to 60° E; Australia and New Zealand | 42 | victorian, georgian, interwar, postwar, modern | §13.9's weights: terraces, semis, detached |
+| uk | Britain and NW Europe | 45° N and north, 30° W to 60° E; Australia and New Zealand | 42 | victorian, georgian, interwar, postwar, modern; tenement (HM5d2: terraces of closes) | §13.9's weights: terraces, semis, detached |
 | seu | Southern Europe | 36° to 45° N | 15 | villa, townhouse | terraced townhouses, detached villas |
 | eas | East Asia | east of 92° E, 22° N and north | 33 | japan, china, korea | detached (japan), low-rise rows and courtyards (china), walk-up villas (korea) |
 | sea | South-East Asia | east of 92° E, south of 22° N | 14 | shophouse, linkhouse | terraces most |
@@ -1346,6 +1346,43 @@ far as the near shell and never shrinks out (`kit_stands_in`, `kit_gpu.c`).
 balustrade wanted on 0.8 of its units). The semis' near shell went from 720.9 to 725.2 triangles a unit (budget 735, was
 725).
 
+### The Glasgow tenement (HM5d2)
+
+A new British style, `HS_TENEMENT`, appended to the enum (index 26) so no other style's index moves; its sheet is
+`docs/reference/international-residential/Britain and NW Europe - Glasgow Tenements.png`. Panel 1: four storeys of red or
+blond sandstone ashlar in rows behind the street's area railings; full-height canted bays in pairs under pyramid caps; a
+close door (the common stair) in the middle of each close's front; basement windows in the area; tall stacks on the party
+walls; slate and dormers.
+
+| Part | What HM5d2 built |
+|---|---|
+| Where | Terraces alone (its detached and semi weights 0): 0.3 among Britain's terrace styles, about a quarter of the region's terrace streets (the region's coarse pick puts it in central Europe and Russia too, where blocks like it are the rule) |
+| Plots | A unit is a close (the common stair, two flats a floor either side): 10.5-13.5 m of frontage (`home_style_frontage`), two to four a row within the 48 m (`home_style_min_units`). `plots.c` picks a row's style before its width (`row_style`), so every other style's rows are drawn as before |
+| Body | 4 storeys (3 on 15%), 3.1-3.4 m floor to floor, the ground floor 0.8-1.2 m over the basement; the main 10.5-12 m deep, gabled (0.65) or hipped at 35-42 degrees, eaves 0.15-0.25 m; the close door in the middle (1.1-1.3 m, 2.3 m tall) at the back of a reveal 0.9-1.5 m deep, under a round arch on three rows in ten; no rear extensions or outriggers (the back court is the closes') |
+| Bays | The front's five columns (`home_bay_count`): two full-height bays a close (`pair_bays`), either side of the door's column, or (0.4 of rows) at the party walls beside the next close's; each takes what its column leaves between the windows beside it (the shell's margin round them), the door's reveal and 0.35 m off a party wall; canted (0.85) from a 1.1-1.5 m front light, else square |
+| Caps | 0.85 of rows (`home_bay_capped`): the bay's walls carried 0.5-0.9 m past the main's wall plate (the cap stands over the eaves, as the sheet's), stone cheeks where its run back meets the main's slope, then a hipped cap at 50-58 degrees over the bay's outline run back into the main (`home_bay_cap_back`: a foot about square), its back buried in the main's front slope (`add_capped_bay`: the walls' body, a filler body under the cap's planes, the cap's slabs all round); a finial at the apex on 0.6 of rows. The rest flat under the cornice, the brownstone's way (`full_bay_top`) |
+| Windows | Tall sashes: the head 2.15 m plus 0.85 of the storey's height over 2.85 (`home_win_head`; the shell, the insertions' windows and the walls' lists read it), 0.14 m reveals; a basement light under each of the ground floor's street windows and each bay's front light (sash bars painted, no kit frame) |
+| Stacks | A long mutual stack on every party wall at the ridge, 6-8 pots (0.3 m and 0.32 m a pot long), and one on most gable ends (3-4 pots), 1.4-2.0 m over the ridge, in the walls' ashlar |
+| Finishes | Sandstone ashlar (the facade stone set): red on three rows in five (`H_STONE[3]`, the unused granite until now), blond on the rest; the kit's stone dressings in the same stone (`home_kit_flags`); slate (0.9) |
+| Character | Sashes on stone sills; eared architraves round the street's windows on the richer rows (0.35 + 0.4 x affluence), stone lintels on the top floor under the cornice and round the back; a panelled close door under a fanlight (0.55) or a pediment or flat doorcase; cast-iron ogee gutters, hoppers, downpipes; a stone cornice at the wall head under the soffit (the sill course's section, 0.24 m deep, 0.1 m proud), a sill course over the ground floor, a plinth over the basement; the bays banded in stone at each storey's head (no timber posts or aprons); gabled or hipped dormers on the street's slope on 0.65 of rows; plastic replacements on a quarter of the closes, more where tired |
+| Boundaries | Spear-topped area railings on a kerb of the house's own stone, an iron gate to each close's steps as wide as them, rails up them; the steps run from a landing over the area at the door down to the railings' line (`home_stoop`: 0.3 m treads, the landing the rest, 0.3 m at least), as the sheet's rise from the pavement |
+| Retrofits | Britain's profile, a lamp at the close's mouth (0.7). Insertions from panels 2-6: boxes 0.35 (glass 0.7, screen 0.2, concrete 0.1), rounded bays 0.2, frames 0.15 (square or chamfered), hexagons 0.12, fins 0.05, screen strips 0.15 (star lattice on most), glass roof rooms 0.12. A close's bays are wider than their columns, so every hung insertion and member is narrowed to keep clear of them (`home_ins_clear_bays`); a roof room needs 2 m of slope between the caps (inner pairs leave none: it is left off and logged). A grounded box or rounded bay takes the place of one of the close's two bays, its owner's (`unit_bay`) |
+
+**The dormers' cheeks (a kit fix, every style).** The user found the tenement's dormers flickering at their sides: since HM4 each
+dormer's cheeks ended in the plane of its front's boards, so a 10 cm strip each side of every dormer's front was two faces in
+one plane (the covering against the white boards). The cheeks now end 2 cm behind the front's face and stand 5 mm proud of
+the boards' sides (`dormer_cheeks`).
+
+**The lab.** Tenements on detached plots or pairs never occur in the city; the lab still builds and checks them (city_test
+may force them) but leaves them out of its style tables and the archetypes' budgets (`city_row`). The 26 styles before the
+tenement keep the rows they always had (`lab_row`: a row of each newer style follows each round of them, on indices of its
+own), so their tables, coverage and budgets compare with every earlier run: at 10,000 rows they are identical to HEAD's.
+A close's budget is its own: near 1,700 triangles, far 115 (1,513 and 105 on average, a terraced house's 120 a metre of
+frontage near), and its kit instances its frontage's share of a house's 230 (`home_kit_budget`). Coverage: sashes, stone
+sills, the sill course, plinth, architraves, fanlights, finials, hoppers, gabled dormers, spear railings, gates, stoop
+rails, lanterns; the leftovers' table bars quoins, bargeboards, half-timbering, hung tiles, gabled canopies, bay posts and
+aprons and shutters from it.
+
 ## Massing and parts
 
 | Part | Size | Notes |
@@ -1425,6 +1462,7 @@ view is proxies.
 | What | Budget | Why |
 |---|---|---|
 | Near shell (walls, roofs, reveals, merged; a near layer within ~150 m) | **1,000 triangles a detached house, 735 a semi half or terrace unit** (shared walls, narrower fronts); 1,200 before HM2b; 700 before HM5b2b drew the boundary copings' and pier caps' undersides; 725 before HM5d1's inter-war bay gables and Georgian balustrade piers (the semis' average 720.9 to 725.2) | 60 houses a chunk at ~850 = 51k triangles, 6.1 MB; ~12 chunks near = ~75 MB of the 504 MB pool |
+| A tenement close (HM5d2) | **1,700 triangles near, 115 far, a close** (10.5-13.5 m of frontage, four storeys, two capped bays); its kit instances 230 x its frontage over 5 m | a close is two or three houses' frontage at the terraces' 120 triangles a metre near |
 | Character kit (eaves parts, porches, bays, chimney pots, gutters, frames: instances of shared modules) | **150 instances a house** within 60 m; the module library under 20 MB over its levels, indexed | NB2's instancing; detail without the pool |
 | Far shell (base layer, to the 1.9 km view distance) | **60 triangles a house** (walls, a roof prism, chimney boxes) | ~900 chunks in view: 60 x 60 x 3 x 40 B = 0.43 MB a chunk |
 | A street of 40 houses | 34k merged triangles, 6,000 instances | the slice's street, HM5 |

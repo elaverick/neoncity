@@ -72,9 +72,11 @@ static int make_row(int arch, int style, uint32_t seed, HomePlot *P) {
     Rng r = rng_make(seed ^ 0x1AB5u);
     const int region = home_style_region(style);
     const HomeYard *Y = home_yard(region);   /* HM2b: the region's tight plots */
-    const float w = rng_range(&r, Y->width[arch][0], Y->width[arch][1]);
+    float wlo, whi;   /* (HM5d2: a tenement's units are closes, 10.5-13.5 m: home_style_frontage) */
+    home_style_frontage(style, arch, region, &wlo, &whi);
+    const float w = rng_range(&r, wlo, whi);
     int n = arch == HOME_TERRACE ? rng_int(&r, 3, 12) : arch == HOME_SEMI ? 2 : 1;
-    while (arch == HOME_TERRACE && n > 3 && n * w > 48.0f) n--;
+    while (arch == HOME_TERRACE && n > home_style_min_units(style, arch) && n * w > 48.0f) n--;
     const float least = Y->frontMin + HOME_HOUSE_MIN + Y->rearMin;
     float depth = rng_range(&r, Y->depth[arch][0], Y->depth[arch][1]);
     if (rng_float(&r) < 0.15f) depth = rng_range(&r, least, least + 2.0f);   /* the shallowest strip a block leaves */
@@ -96,6 +98,24 @@ static int make_row(int arch, int style, uint32_t seed, HomePlot *P) {
         p->pad = (uint8_t)(pad && !street);
     }
     return n;
+}
+
+/* HM5d2: a row the city builds (a tenement is a terrace's alone: the lab still builds it on a detached plot or a pair, as
+ * city_test may force it, and checks those, but leaves them out of its style's tables and the archetypes' budgets) */
+static int city_row(int arch, int style) { return style != HS_TENEMENT || arch == HOME_TERRACE; }
+
+/* The lab's rows: every style in turn. HM5d2: the styles before the tenement keep the rows (the seeds' indices) they always had,
+ * so their tables, coverage and budgets compare with every earlier run's; each round of them is followed by a row of each style
+ * appended since, on indices of their own (LAB_NEW and up). lab_rows(seeds): the rows to walk; lab_row(i, seeds, &s): row i's
+ * style and its index s, or -1 where an older style's index runs past `seeds`. */
+#define LAB_OLD HS_TENEMENT
+#define LAB_NEW 1000000
+static int lab_rows(int seeds) { return (seeds / LAB_OLD + 1) * HS_COUNT; }
+static int lab_row(int i, int seeds, int *s) {
+    const int k = i / HS_COUNT, r = i % HS_COUNT;
+    if (r < LAB_OLD) { *s = k * LAB_OLD + r; return *s < seeds ? r : -1; }
+    *s = LAB_NEW + k * (HS_COUNT - LAB_OLD) + (r - LAB_OLD);
+    return k * LAB_OLD < seeds ? r : -1;
 }
 
 /* ---------------------------------------------------------------------------
@@ -391,6 +411,7 @@ static int bite(HGraph *g, int k) {
 
 typedef struct Body {
     long units, storeys, tall, flat, bays, bayFull, street, arcade, pilotis, shop, arched, uneven;
+    long capped;   /* HM5d2: bays under pyramid caps */
 } Body;
 static Body g_body[HS_COUNT];
 
@@ -414,7 +435,7 @@ static void survey_body(const HGraph *g) {
     }
     for (int i = 0; i < g->nvol; ++i) {
         const HVol *v = &g->vol[i];
-        if (v->role == HV_BAY) { b->bays++; b->bayFull += v->storeys >= m->storeys; }
+        if (v->role == HV_BAY) { b->bays++; b->bayFull += v->storeys >= m->storeys; b->capped += home_bay_capped(v); }
         if (v->role == HV_PORCH && v->kind == HP_ARCADE) b->arcade++;
         if (v->role == HV_PORCH && v->kind == HP_PILOTIS) b->pilotis++;
     }
@@ -515,6 +536,7 @@ static int bound_check(void) {
         { "rowhouse",   0.85f, HB_RAILING, HBT_SPEAR,  0.8f, HGK_IRON,    0.0f },
         { "victorian",  0.85f, -1,         HBT_SPEAR,  0.6f, HGK_IRON,    0.0f },
         { "georgian",   0.85f, HB_RAILING, HBT_SPEAR,  0.8f, HGK_IRON,    0.0f },
+        { "tenement",   0.85f, HB_RAILING, HBT_SPEAR,  0.8f, HGK_IRON,    0.0f },   /* HM5d2: area railings */
         { "interwar",   0.85f, HB_WALL,    -1,         0.0f, HGK_IRON,    0.0f },
         { "postwar",    0.85f, HB_WALL,    -1,         0.0f, HGK_IRON,    0.0f },
         { "villa:seu",  0.85f, HB_WALL,    HBT_IRON,   0.5f, HGK_IRON,    0.0f },
@@ -812,6 +834,8 @@ static int body_check(void) {
         { "interwar",   0.3f, 9.0f, 2.0f,   0.0f, 0.0f,  0.0f,  0.0f,   0.0f, 1.0f, 0.0f,  0.0f },
         { "rowhouse",   0.3f, 9.0f, 3.2f,   0.95f,0.0f,  0.0f,  0.0f,   0.0f, 1.0f, 0.0f,  0.0f },
         { "georgian",   0.0f, 0.0f, 3.1f,   0.0f, 0.0f,  0.0f,  0.0f,   0.0f, 1.0f, 0.0f,  0.0f },
+        /* HM5d2: a close's two bays (fewer where an owner rebuilt one, HM5c2), four storeys most, a round-arched close on some */
+        { "tenement",   1.5f, 2.0f, 3.7f,   0.0f, 0.0f,  0.0f,  0.0f,   0.0f, 0.0f, 0.15f, 0.0f },
         { "postwar",    0.0f, 0.0f, 1.8f,   0.0f, 0.0f,  0.0f,  0.0f,   0.0f, 1.0f, 0.0f,  0.0f },
         { "townhouse",  0.0f, 0.0f, 3.2f,   0.3f, 0.95f, 0.0f,  0.0f,   0.0f, 1.0f, 0.2f,  0.0f },
         { "japan",      0.0f, 0.0f, 1.8f,   0.0f, 0.0f,  0.0f,  0.0f,   0.0f, 1.0f, 0.0f,  0.0f },
@@ -847,6 +871,8 @@ static int body_check(void) {
         char why[160] = "";
         if (b->bays / U < WANT[k].bays0 || b->bays / U > WANT[k].bays1 + 1e-9) snprintf(why, sizeof(why), "bays %.2f a unit", b->bays / U);
         else if (WANT[k].bays0 > 0.0f && st == home_style_find(-1, "rowhouse") && b->bayFull < 0.9 * b->bays) snprintf(why, sizeof(why), "bays full height on %.0f%%", 100.0 * b->bayFull / (b->bays ? b->bays : 1));
+        else if (st == HS_TENEMENT && (b->bayFull < 0.95 * b->bays || b->capped < 0.7 * b->bays))   /* HM5d2: full height, capped */
+            snprintf(why, sizeof(why), "bays full height on %.0f%%, capped on %.0f%%", 100.0 * b->bayFull / (b->bays ? b->bays : 1), 100.0 * b->capped / (b->bays ? b->bays : 1));
         else if (b->storeys / U < WANT[k].storeys0) snprintf(why, sizeof(why), "%.2f storeys on average", b->storeys / U);
         else if (b->flat / U < WANT[k].flat0) snprintf(why, sizeof(why), "flat roofs on %.0f%%", 100.0 * b->flat / U);
         else if (b->street / U < WANT[k].street0) snprintf(why, sizeof(why), "on the street line %.0f%%", 100.0 * b->street / U);
@@ -1084,20 +1110,28 @@ static void kit_faces(const PmMesh *M, FaceList *L) {
     }
 }
 
+/* HM5d2: a tenement close's triangles, near and far (docs/residential-target.md "Budgets": 1,513 and 105 on average at its
+ * first 10,000 rows, a terraced house's 120 a metre of frontage near and the close's 12 m and four storeys) */
+#define CLOSE_NEAR 1700.0f
+#define CLOSE_FAR  115.0f
 typedef struct ShellStats { double nearTris, farTris, ms; int nearMax, farMax, units, houses, bad, nondet, windows, zfight; } ShellStats;
 
 /* Builds shells for `seeds` rows of archetype a; checks them; with out, writes shell_<arch>.png. */
 static int g_coverage;   /* (defined with --coverage's other tables below) */
 static int shell_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P) {
     double styleTris[HS_COUNT][2] = { { 0 } };   /* (--coverage: each style's near and far triangles a unit or house) */
+    double closeTris[2] = { 0 };                 /* HM5d2: a tenement close's, near and far */
+    int closeN = 0, closeMax[2] = { 0 };
     int styleN[HS_COUNT] = { 0 };
     int failures = 0, shown = 0;
     ShellStats S;
     memset(&S, 0, sizeof(S));
     FaceList L = { 0 }, L2 = { 0 };
     float dy[HG_MAX_UNITS];
-    for (int s = 0; s < seeds; ++s) {
-        const int style = s % HS_COUNT;
+    for (int i = 0; i < lab_rows(seeds); ++i) {
+        int s;
+        const int style = lab_row(i, seeds, &s);
+        if (style < 0) continue;
         const uint32_t seed = hash_combine(0x40A1Bu + (uint32_t)a * 7919u, (uint32_t)s);
         const int n = make_row(a, style, seed, P);
         home_build(P, n, hash_float(hash_combine(seed, 0xAFFu)), g, NULL);
@@ -1112,7 +1146,13 @@ static int shell_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
             home_shell(g, lod, dy, collect_face, &L, &hs);
             S.ms += 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC;
             const int per = hs.tris / (a == HOME_DETACHED ? 1 : g->nunit);
-            if (lod == HSH_NEAR) { S.nearTris += hs.tris; S.nearMax = per > S.nearMax ? per : S.nearMax; S.windows += hs.windows; }
+            /* (HM5d2: a tenement's closes against a budget of their own: each two or three houses' frontage, four storeys) */
+            if (style == HS_TENEMENT) {
+                if (a == HOME_TERRACE) {
+                    if (lod == HSH_NEAR) { closeTris[0] += hs.tris; closeN += g->nunit; closeMax[0] = per > closeMax[0] ? per : closeMax[0]; }
+                    else { closeTris[1] += hs.tris; closeMax[1] = per > closeMax[1] ? per : closeMax[1]; }
+                }
+            } else if (lod == HSH_NEAR) { S.nearTris += hs.tris; S.nearMax = per > S.nearMax ? per : S.nearMax; S.windows += hs.windows; }
             else { S.farTris += hs.tris; S.farMax = per > S.farMax ? per : S.farMax; }
             styleTris[style][lod] += hs.tris;
             if (lod == HSH_NEAR) styleN[style] += a == HOME_DETACHED ? 1 : g->nunit;
@@ -1153,6 +1193,7 @@ static int shell_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
                 }
             }
         }
+        if (style == HS_TENEMENT) continue;
         S.units += g->nunit;
         S.houses++;
     }
@@ -1173,6 +1214,12 @@ static int shell_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
     const float nearBudget = a == HOME_DETACHED ? 1000.0f : 735.0f;
     if (S.nearTris / (per ? per : 1) > nearBudget) { printf("FAIL: %s: near shells over budget\n", ARCH[a]); failures++; }
     if (S.farTris / (per ? per : 1) > (a == HOME_DETACHED ? 61.0f : 60.0f)) { printf("FAIL: %s: far shells over budget\n", ARCH[a]); failures++; }
+    if (closeN) {
+        /* HM5d2: a tenement close (docs/residential-target.md "Budgets") */
+        printf("  tenement closes: near %.1f triangles a close (most %d), far %.1f (most %d)\n", closeTris[0] / closeN, closeMax[0], closeTris[1] / closeN, closeMax[1]);
+        if (closeTris[0] / closeN > CLOSE_NEAR) { printf("FAIL: tenement closes' near shells over budget (%.0f)\n", CLOSE_NEAR); failures++; }
+        if (closeTris[1] / closeN > CLOSE_FAR) { printf("FAIL: tenement closes' far shells over budget (%.0f)\n", CLOSE_FAR); failures++; }
+    }
     if (out) {
         const int cols = 4, cw = 480, chh = 340, rows = (HS_COUNT + cols - 1) / cols;
         for (int lod = 0; lod < 2; ++lod) {
@@ -1284,8 +1331,10 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
     memset(&D1, 0, sizeof(D1)); memset(&D2, 0, sizeof(D2));
     FaceList L = { 0 };
     float dy[HG_MAX_UNITS];
-    for (int s = 0; s < seeds; ++s) {
-        const int style = s % HS_COUNT;
+    for (int i = 0; i < lab_rows(seeds); ++i) {
+        int s;
+        const int style = lab_row(i, seeds, &s);
+        if (style < 0) continue;
         const uint32_t seed = hash_combine(0xD2E55u + (uint32_t)a * 7919u, (uint32_t)s);
         const int n = make_row(a, style, seed, P);
         home_build(P, n, hash_float(hash_combine(seed, 0xAFFu)), g, NULL);
@@ -1306,7 +1355,7 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
         retro += D1.st.retrofit; windows += D1.st.windows; doors += D1.st.doors; gutters += D1.st.gutters; pipes += D1.st.pipes; dormers += D1.st.dormers; stacks += D1.st.stacks;
         if (D1.st.repairs[HDR_BUDGET] && over++ < 6) printf("  over budget: %s seed %d (%s), %d on a unit\n", ARCH[a], s, home_style_name(style), D1.st.maxUnit);
         for (uint32_t i = 0; i < I1.n; ++i) if (I1.v[i].module < PMK_COUNT) modCount[I1.v[i].module]++;
-        cover(g, &I1, D1.unit);
+        if (city_row(a, style)) cover(g, &I1, D1.unit);
         /* every instance a house module, finite, a proper rotation (never mirrored: the city culls back faces) */
         for (uint32_t i = 0; i < I1.n; ++i) {
             const float *x = I1.v[i].xf;
@@ -1512,8 +1561,10 @@ int main(int argc, char **argv) {
         memset(&st, 0, sizeof(st));
         g_nrep = g_nrej = 0;
         int shown = 0;
-        for (int s = 0; s < seeds; ++s) {
-            const int style = s % HS_COUNT;
+        for (int i = 0; i < lab_rows(seeds); ++i) {
+            int s;
+            const int style = lab_row(i, seeds, &s);
+            if (style < 0) continue;
             const uint32_t seed = hash_combine(0x40A1Bu + (uint32_t)a * 7919u, (uint32_t)s);
             const int n = make_row(a, style, seed, P);
             const float aff = hash_float(hash_combine(seed, 0xAFFu));
@@ -1525,11 +1576,13 @@ int main(int argc, char **argv) {
             count_tags(buf, "  repair ", g_rep, &g_nrep, s);
             count_tags(buf, "  rejected ", g_rej, &g_nrej, s);
             survey(g, &st);
-            survey_body(g);
-            survey_balc(g);
-            survey_bound(g);
-            survey_ins(g);
-            survey_fin(g);
+            if (city_row(a, style)) {
+                survey_body(g);
+                survey_balc(g);
+                survey_bound(g);
+                survey_ins(g);
+                survey_fin(g);
+            }
             if (s == verbose) printf("--- %s seed %d ---\n%s", ARCH[a], s, buf);
             if (g->empty) {
                 if (shown++ < 3) printf("FAIL: %s seed %d (%s) left no house\n%s", ARCH[a], s, home_style_name(style), buf);
@@ -1650,6 +1703,12 @@ int main(int argc, char **argv) {
             { "georgian", "h_win_georgian", 0.75f }, { "georgian", "h_keystone", 0.8f }, { "georgian", "h_doorcase", 0.3f },
             { "georgian", "h_doorcase_ped", 0.2f }, { "georgian", "h_string_course", 0.8f }, { "georgian", "h_quoin", 0.15f },
             { "georgian", "h_balustrade_stone", 0.8f },   /* (HM5d1: its sheet's roof balustrade) */
+            /* HM5d2: the tenement's (its sheet's panel 1) */
+            { "tenement", "h_win_sash", 0.55f }, { "tenement", "h_sill_stone", 0.8f }, { "tenement", "h_string_course", 0.8f },
+            { "tenement", "h_plinth", 0.8f }, { "tenement", "h_architrave", 0.35f }, { "tenement", "h_fanlight", 0.55f },
+            { "tenement", "h_finial", 0.35f }, { "tenement", "h_hopper", 0.6f }, { "tenement", "h_dormer_gable", 0.3f },
+            { "tenement", "h_rail_spear", 0.8f }, { "tenement", "h_gate_iron", 0.8f }, { "tenement", "h_bar_iron", 0.8f },
+            { "tenement", "r_lantern", 0.25f },
             { "interwar", "h_win_casement", 0.6f }, { "interwar", "h_barge_scallop", 0.25f }, { "interwar", "h_timber", 0.12f },
             /* (HM5c2: panels 2, 4 and 6 rebuild the inter-war bays, about a quarter of the units' since, so fewer keep the posts) */
             { "interwar", "h_hung_tiles", 0.3f }, { "interwar", "h_bay_post", 0.4f }, { "interwar", "h_soldier", 0.3f },
@@ -1720,7 +1779,11 @@ int main(int argc, char **argv) {
     {   /* HM5b2: the British pieces a region's sheet never shows (the first drafts' leftovers), on none of its units */
         static const char *const BRIT[] = { "h_canopy_gable", "h_fanlight", "h_doorcase", "h_doorcase_ped", "h_hood_mould", "h_barge_gothic",
                                             "h_win_sash", "h_win_georgian", "h_door_6p", "h_post_turned", "h_spandrel" };
-        static const struct { const char *style; const char *more[10]; } FORBID[] = {
+        static const struct { const char *style; const char *more[10]; int own; } FORBID[] = {
+            /* HM5d2: the tenement's ashlar takes no quoins, its bays no timber posts or aprons; no bargeboards, half-timbering,
+             * hung tiles, shutters or gabled canopies (own: the British pieces are its own) */
+            { "tenement",   { "h_quoin", "h_barge_gothic", "h_barge_scallop", "h_timber", "h_hung_tiles", "h_canopy_gable",
+                              "h_bay_post", "h_bay_apron", "h_shutter_louvre", "h_shutter_panel" }, 1 },
             { "japan",     { "h_canopy_flat", "h_win_casement", "h_win_upvc", "h_win_grid", "h_door_4p", "h_string_course", "h_quoin" } },
             { "china",     { "h_barge_scallop", "h_win_upvc", "h_quoin" } },
             { "korea",     { "h_quoin" } },
@@ -1746,6 +1809,7 @@ int main(int argc, char **argv) {
             const int st = home_style_find(-1, FORBID[k].style);
             if (st < 0 || g_covUnits[st] < 200) continue;
             for (int j = 0; j < (int)(sizeof(BRIT) / sizeof(BRIT[0])) + 10; ++j) {
+                if (FORBID[k].own && j < (int)(sizeof(BRIT) / sizeof(BRIT[0]))) continue;
                 const char *name = j < (int)(sizeof(BRIT) / sizeof(BRIT[0])) ? BRIT[j] : FORBID[k].more[j - (int)(sizeof(BRIT) / sizeof(BRIT[0]))];
                 if (!name) continue;
                 int m = -1;

@@ -1098,12 +1098,16 @@ static void dormer_front(Pm *pm, float top) {
     pm_mat(pm, PMAT_HGLASS);
     bx(pm, -ww, y0, -0.12f, ww, y1, -r, 0.0f);
 }
-/* a cheek on side s: from the front back to where the eaves line meets the shallowest roof, its foot under it */
+/* a cheek on side s: from the front back to where the eaves line meets the shallowest roof, its foot under it. Its front end
+ * stands 2 cm behind the front's face, inside the front's boards (HM5d2: at the face, the two shared a 10 cm strip in one plane
+ * each side of the front and fought there, the covering through the white boards, on every dormer since HM4) */
+#define DORM_CHEEK_BACK 0.02f
 static void dormer_cheeks(Pm *pm, float eaves) {
-    const float W = 0.5f * HK_DORMER_W, tp = tanf(HK_DORMER_P * DEG), D = eaves / tp + 0.25f;
+    const float W = 0.5f * HK_DORMER_W, tp = tanf(HK_DORMER_P * DEG), D = eaves / tp + 0.25f, zf = -DORM_CHEEK_BACK;
     pm_mat(pm, PMAT_HROOF);
-    const float s[4][2] = { { 0.0f, -0.3f }, { -D, D * tp - 0.3f }, { -D, eaves }, { 0.0f, eaves } };
-    for (int k = 0; k < 2; ++k) run_x(pm, s, 4, k ? W - 0.1f : -W, k ? W : -W + 0.1f);
+    const float s[4][2] = { { zf, -0.3f }, { -D, D * tp - 0.3f }, { -D, eaves }, { zf, eaves } };
+    /* (5 mm proud of the boards' sides, which would share its outer face's plane over their depth) */
+    for (int k = 0; k < 2; ++k) run_x(pm, s, 4, k ? W - 0.1f : -W - 0.005f, k ? W + 0.005f : -W + 0.1f);
 }
 void m_h_dormer_gable(Pm *pm) { quiet(pm);
     const float W = 0.5f * HK_DORMER_W, a = 45.0f * DEG, ov = 0.08f, t = 0.07f;

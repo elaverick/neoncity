@@ -95,6 +95,9 @@ static const IStyle IST[HS_COUNT] = {
     [HS_SELFBUILT]  = { KINDS(0.3f,  0.1f,  0.25f, 0.0f,  0.0f,  0.0f,  0.2f,  0.0f,  0.05f, 0.1f),  { 0.4f, 0.0f, 0.35f, 0.25f } },
     /* 2 a strip; 3 a stair strut; 4 a screen room on the roof; 6 a box and a frame */
     [HS_COLONIAL]   = { KINDS(0.25f, 0.0f,  0.25f, 0.0f,  0.0f,  0.2f,  0.15f, 0.0f,  0.0f,  0.15f), { 0.5f, 0.0f, 0.5f, 0.0f } },
+    /* HM5d2: 2 a steel-and-glass box three storeys and a pierced screen; 3 rounded bays two storeys; 4 a tall concrete frame with
+     * louvred strips; 5 a honeycomb; 6 glass boxes and screens; 2-5 glass rooms on the roof under canopies */
+    [HS_TENEMENT]   = { KINDS(0.35f, 0.2f,  0.15f, 0.12f, 0.05f, 0.15f, 0.0f,  0.0f,  0.0f,  0.12f), { 0.1f, 0.7f, 0.2f, 0.0f } },
 };
 #undef KINDS
 
@@ -209,7 +212,7 @@ int home_front_windows(const HGraph *g, int mi, int u, float (*out)[4], int max)
     int n = 0;
     for (int k = 0; k < v->storeys; ++k) {
         const float fl = g->plinth + (float)k * g->storeyH;
-        float sill = fl + (k == 0 ? 0.75f : 0.85f), head = fminf(fl + 2.15f, v->eaves - 0.25f);
+        float sill = fl + (k == 0 ? 0.75f : 0.85f), head = fminf(fl + home_win_head(g), v->eaves - 0.25f);
         if (k == g->vol[0].storeys - 1 && g->style == HS_GEORGIAN && v->storeys >= 3) head = fminf(head, sill + 1.0f);
         if (g->style == HS_COURTYARD && k == 0) { sill = fl + 1.6f; head = fminf(head, sill + 0.7f); }
         if (head - sill < 0.5f) continue;
@@ -304,7 +307,7 @@ int home_wall_windows(const HGraph *g, int mi, int u, int wall, float (*out)[4],
     for (int k = 0; k < v->storeys; ++k) {
         const float fl = g->plinth + (float)k * g->storeyH;
         float sill = fl + (k == 0 ? 0.75f : 0.85f);
-        const float head = fminf(fl + 2.15f, v->eaves - 0.25f);
+        const float head = fminf(fl + home_win_head(g), v->eaves - 0.25f);
         if (head - sill < 0.8f) continue;
         if (head - sill > fin.winH) sill = head - fin.winH;
         for (int b = 0; b < nb && n < max; ++b) {
@@ -1383,13 +1386,16 @@ void home_drop_vol(HGraph *g, int i) {
 #undef FIX
 }
 
-/* the unit's bay on the main's street front, or -1 */
+/* the unit's bay on the main's street front, or -1 (HM5d2: a tenement close's two, the one its owner's seed picks) */
 static int unit_bay(const HGraph *g, int u, const HVol *m) {
+    int first = -1, second = -1;
     for (int i = 0; i < g->nvol; ++i) {
         const HVol *v = &g->vol[i];
-        if (v->role == HV_BAY && v->unit == u && fabsf(v->z1 - m->z0) < 0.02f) return i;
+        if (v->role != HV_BAY || v->unit != u || fabsf(v->z1 - m->z0) >= 0.02f) continue;
+        if (first < 0) first = i;
+        else if (second < 0) second = i;
     }
-    return -1;
+    return second >= 0 && hf(g->unit[u].seed, 0xBA7u) < 0.5f ? second : first;
 }
 
 /* HM5c2c1: whether unit u's front can hold a stair at all: a front a storey's straight flight and its landing long at its
@@ -1582,6 +1588,25 @@ static int try_add(HGraph *g, HInsert in, int bay, BLog *log, const char **why) 
     return 1;
 }
 
+/* HM5d2: a tenement close's two bays are wider than their window columns, so an insertion laid out by the columns reaches
+ * over one: on a tenement, the largest piece of x0..x1 that keeps `pad` off the unit's bays (the rules' 0.2 m over one hung,
+ * 0.05 by a member or a grounded one, and a margin); 0 where less than `least` is left. Every other style's span is its own. */
+int home_ins_clear_bays(const HGraph *g, int u, float *x0, float *x1, float pad, float least) {
+    if (g->style != HS_TENEMENT) return 1;
+    float lo = *x0, hi = *x1;
+    for (int pass = 0; pass < 2; ++pass)   /* (twice: a cut may bring the other bay into reach) */
+        for (int i = 0; i < g->nvol; ++i) {
+            const HVol *v = &g->vol[i];
+            if (v->role != HV_BAY || v->unit != u || !overlap(v->x0, v->x1, lo, hi, pad)) continue;
+            if (v->x0 - pad - lo >= hi - (v->x1 + pad)) hi = fminf(hi, v->x0 - pad);
+            else lo = fmaxf(lo, v->x1 + pad);
+        }
+    if (hi - lo < least) return 0;
+    *x0 = lo; *x1 = hi;
+    return 1;
+}
+static int clear_of_bays(const HGraph *g, int u, float *x0, float *x1, float pad, float least) { return home_ins_clear_bays(g, u, x0, x1, pad, least); }
+
 static void span_x(HInsert *in, float s0, float bw, int first, int span, float a, float b) {
     in->x0 = fmaxf(a + INS_PARTY, s0 + (float)first * bw + 0.2f);
     in->x1 = fminf(b - INS_PARTY, s0 + (float)(first + span) * bw - 0.2f);
@@ -1676,6 +1701,7 @@ static void place(HGraph *g, int mi, int u, int kind, BLog *log) {
                     HInsert t = in;
                     t.s1 = (uint8_t)s1;
                     span_x(&t, s0, bw, f, span, a, b);
+                    if (!clear_of_bays(g, u, &t.x0, &t.x1, 0.25f, 1.2f)) continue;   /* (HM5d2) */
                     t.r = fminf(t.depth, 0.5f * (t.x1 - t.x0)) * roundR;
                     int taken = 0;
                     for (int i = 0; i < g->nbalc && !pass; ++i) {
@@ -1707,6 +1733,7 @@ static int frame_shape(int style, float r) {
         [HS_WALLED]     = { 0.0f, 0.0f, 0.3f, 0.3f, 0.4f },   /* 5: frames, Z and triangle */
         [HS_SELFBUILT]  = { 0.3f, 0.0f, 0.3f, 0.4f, 0.0f },   /* 3, 6 */
         [HS_COLONIAL]   = { 0.5f, 0.0f, 0.5f, 0.0f, 0.0f },   /* 3: a raked strut; 6 a frame */
+        [HS_TENEMENT]   = { 0.5f, 0.5f, 0.0f, 0.0f, 0.0f },   /* 4: a tall frame, square or its corners cut */
     };
     float w[5];
     memcpy(w, W[style], sizeof(w));
@@ -1723,7 +1750,8 @@ static int fins_shape(int style, float r) {
     }
 }
 static int strip_star(int style) {
-    return style == HS_GEORGIAN || style == HS_VICTORIAN || style == HS_MENA_VILLA || style == HS_COURTYARD || style == HS_WALLED;
+    return style == HS_GEORGIAN || style == HS_VICTORIAN || style == HS_MENA_VILLA || style == HS_COURTYARD || style == HS_WALLED ||
+           style == HS_TENEMENT;   /* (HM5d2: its panels 2 and 6) */
 }
 /* bare concrete in the sheets' tones: pale, greys, buff; Japan's grey */
 static uint8_t member_colour(int style, float r) {
@@ -1829,7 +1857,7 @@ static void place_m(HGraph *g, int mi, int u, int kind, BLog *log) {
                          * stays free for another insertion) */
                         t.x0 = fmaxf(a + INS_PARTY, s0 + bw * (float)order[o] + 0.05f);
                         t.x1 = fminf(b - INS_PARTY, s0 + bw * (float)(order[o] + sp) - 0.05f);
-                        if (t.x1 - t.x0 < 1.4f) continue;
+                        if (t.x1 - t.x0 < 1.4f || !clear_of_bays(g, u, &t.x0, &t.x1, 0.12f, 1.4f)) continue;
                         /* on the ground, in front of a porch or bay in its way (the bungalow's car porch frame) */
                         const float cd = ground || t.raised ? front_clear(g, m, u, t.x0, t.x1) : 0.0f;
                         t.depth = fminf(cd > 0.0f ? fmaxf(D, cd + INS_OFF + t.t) : D, lim);
@@ -1883,6 +1911,7 @@ static void place_m(HGraph *g, int mi, int u, int kind, BLog *log) {
                     HInsert t = in;
                     t.s1 = (uint8_t)s1;
                     t.x0 = runs[k][0]; t.x1 = runs[k][1];
+                    if (!clear_of_bays(g, u, &t.x0, &t.x1, 0.12f, 1.0f)) continue;   /* (HM5d2) */
                     if (brise) {
                         /* its ends off the party walls; on the ground, in front of a porch or veranda in its way */
                         t.x0 = fmaxf(t.x0, a + INS_PARTY); t.x1 = fminf(t.x1, b - INS_PARTY);
@@ -1901,7 +1930,9 @@ static void place_m(HGraph *g, int mi, int u, int kind, BLog *log) {
         in.w = rng_range(&r, 0.22f, 0.3f);
         in.depth = fminf(rng_range(&r, 0.5f, 0.7f), hung);
         if (top < 1 || in.depth < 0.35f) break;
-        const float avail0 = b - a - 2.0f * INS_PARTY;
+        float ha = a + INS_PARTY, hb = b - INS_PARTY;
+        if (!clear_of_bays(g, u, &ha, &hb, 0.12f, 1.7f)) break;   /* (HM5d2: a tenement's, between its bays) */
+        const float avail0 = hb - ha;
         for (int s0i = (top >= 3 && tallR < 0.3f ? 2 : 1); s0i >= 1; --s0i)
             for (int s1 = top; s1 >= s0i; --s1) {
                 HInsert t = in;
@@ -1916,7 +1947,7 @@ static void place_m(HGraph *g, int mi, int u, int kind, BLog *log) {
                     if (hex_width(t.cells, t.r) > avail0) t.r = avail0 / hex_width(t.cells, t.r) * t.r;
                     if (t.r < 0.85f) continue;
                     const float W = hex_width(t.cells, t.r), slack = avail0 - W;
-                    t.x0 = a + INS_PARTY + slack * (0.25f + 0.5f * wideR);
+                    t.x0 = ha + slack * (0.25f + 0.5f * wideR);
                     t.x1 = t.x0 + W;
                     if (try_add(g, t, -1, log, &why)) return;
                 }
@@ -1946,7 +1977,7 @@ static void place_m(HGraph *g, int mi, int u, int kind, BLog *log) {
                     t.s1 = (uint8_t)s1;
                     const float c = s0 + bw * ((float)order[o] + 0.5f), hw = full ? 0.5f * bw - 0.1f : 0.5f * fminf(W, bw - 0.2f);
                     t.x0 = fmaxf(a + INS_PARTY, c - hw); t.x1 = fminf(b - INS_PARTY, c + hw);
-                    if (t.x1 - t.x0 < 0.8f) continue;
+                    if (t.x1 - t.x0 < 0.8f || !clear_of_bays(g, u, &t.x0, &t.x1, 0.12f, 0.8f)) continue;
                     /* on the ground, in front of a porch, veranda or bay in its way */
                     const float cd = ground || t.raised ? front_clear(g, m, u, t.x0, t.x1) : 0.0f;
                     t.depth = fminf(cd > 0.0f ? fmaxf(D, cd + INS_OFF + t.t) : D, lim);

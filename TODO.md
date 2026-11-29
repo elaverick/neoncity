@@ -1152,11 +1152,26 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
   variant (signed off and pushed 2026-11-29, 9c85c15), **HM5b2c** Southern Europe and Latin America with the
   colonial's second storey (signed off and pushed 2026-11-29, 6ac006f). **HM5d** re-scoped 2026-11-29 (the brownstone to HM5n, the
   Glasgow tenement in): **HM5d1** inter-war gabled bays, leaded lights, the Georgian balustrade (signed off and pushed
-  2026-11-29, d54e017); next **HM5d2** the tenement. **HM5b2d** the wall
+  2026-11-29, d54e017); **HM5d2** the Glasgow tenement, a new style, with the steps to the railings and the dormers' cheeks fix (signed off 2026-11-29). **HM5b2d** the wall
   finishes signed off and pushed 2026-11-24 (465ceb7); the user's tiles pushed 2026-11-25 (21d14b3, tools/tile_pack.py). HM5b1 is done: HM5b1a (East and South-East Asia) pushed 2026-11-24 (0f306ff), HM5b1b (South Asia, the
   Middle East, Africa) (e78a847), HM5b1c (Southern Europe, Latin America) (7b1d519). HM5c2 is done:
   HM5c2a (6e73b64), HM5c2b (8bfedeb) pushed 2026-11-23, HM5c2c1 (stairs, stair towers) 2026-11-23, HM5c2c2 (unfinished
-  storeys, stubs, roof rooms) 2026-11-24. Then HM5d2, HM5n (North America with the brownstone), HM6 (the rest of the lived-in layer and the lights). Every step checked against its sheets' panels.
+  storeys, stubs, roof rooms) 2026-11-24. Then HM5n (North America with the brownstone), HM6 (the rest of the lived-in layer and the lights). Every step checked against its sheets' panels.
+- **HM5d2's leftovers** (`docs/residential-target.md` "The Glasgow tenement (HM5d2)"):
+  - The back is the front's ashlar with five windows a close: Glasgow's common stairs rising in towers into the back court
+    (half-landing windows) and the common-brick backs are not built.
+  - A tenement row's gable end takes windows as any side wall; real ones are blank but for their stacks.
+  - The close is its door at the back of a reveal 0.9-1.5 m deep: no tiled close passage through to the back court.
+  - A roof room needs 2 m of slope between the bays' caps: rows with their bays about the doors leave none (left off,
+    logged); a hung insertion is narrowed to clear the bays (`home_ins_clear_bays`), so it is often a column wide.
+  - `city_home_height` (the skyline check's rough figure) takes 2.85 m storeys over a 0.3 m plinth: a tenement stands
+    about 4 m taller (the check's city is Los Angeles, which builds none).
+  - No check sees the kit's instances: `city_test --zfight` gathers the layers' meshes (the shells) and home_lab checks the
+    shells' faces, so the dormers' cheeks fought their fronts from HM4 to HM5d2 unseen (the user found them in game). A
+    coplanar check over each module (pmodel_lab) and over a dressed row's instances against its shell is wanted.
+  - A latent China fault the lab's reshuffled seeds showed while HM5d2 was built (before `lab_row` kept the older styles on
+    their rows): two wall faces 2 mm apart on unit 4 of the terrace dressing check's index 176 under `s % 27` (style china,
+    x 21.32, y 11.5-11.9, z 0.48-0.80: a hung insertion's side, likely). Not found yet; `lab_row` hides it again.
 - **HM5b2d's leftovers** (`docs/residential-target.md` "Finishes (HM5b2d)"):
   - Tiles wrap no reveals (a door through a tiled dado shows render at its sides); a dado runs the whole front, not panels
     either side of the door (townhouse panel 4).

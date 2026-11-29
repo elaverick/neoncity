@@ -122,6 +122,13 @@ void city_home_force(int arch, int style) {
 /* HM5b2: every row's storeys forced too (a style's rarer body for the captures: Korea's one-storey hanok); 0 lets them be */
 void city_home_force_storeys(int n) { g_forceStoreys = n >= 1 && n <= HOME_STOREYS_MAX ? n : 0; }
 
+/* A row's style: a row is built as one, its storeys and front garden the row's; a street's houses were mostly built
+ * together, so three rows in four take the street's style and storeys (built: the hash they come from). */
+static int row_style(const PlotCtx *P, uint32_t road, int arch, uint32_t rowSeed, uint32_t *built) {
+    *built = hash_float(hash_combine(rowSeed, 0x5702u)) < 0.75f ? hash_combine(road, (uint32_t)arch) : rowSeed;
+    return g_forceStyle >= 0 ? g_forceStyle : home_style_pick(P->region, arch, P->lat, P->lon, hash_combine(*built, 0x57E1u));
+}
+
 static void add_plot(PlotCtx *P, const Strip *s, uint32_t road, double u0, double u1, int arch, int unit, int units, uint32_t rowSeed) {
     if (P->n >= P->max) return;
     HomePlot *p = &P->out[P->n];
@@ -137,10 +144,8 @@ static void add_plot(PlotCtx *P, const Strip *s, uint32_t road, double u0, doubl
     p->arch = (uint8_t)arch;
     p->unit = (uint8_t)unit; p->units = (uint8_t)units;
     p->region = (uint8_t)P->region;
-    /* a row is built as one: its storeys and front garden are the row's; a street's houses
-     * were mostly built together, so three rows in four take the street's style and storeys */
-    uint32_t built = hash_float(hash_combine(rowSeed, 0x5702u)) < 0.75f ? hash_combine(road, (uint32_t)arch) : rowSeed;
-    p->style = (uint8_t)(g_forceStyle >= 0 ? g_forceStyle : home_style_pick(P->region, arch, P->lat, P->lon, hash_combine(built, 0x57E1u)));
+    uint32_t built;
+    p->style = (uint8_t)row_style(P, road, arch, rowSeed, &built);
     p->storeys = (uint8_t)(g_forceStoreys ? g_forceStoreys : home_style_storeys(p->style, arch, hash_combine(built, 0x5701u)));
     /* the row's front yard, with room behind it for the house and the rear yard */
     p->front = front_yard(arch, P->region, p->depth, hash_combine(rowSeed, 0xF407u), &p->pad);
@@ -157,10 +162,15 @@ static double lay_rows(PlotCtx *P, const Strip *s, uint32_t road, int arch, doub
     while (P->n < P->max) {
         uint32_t rowSeed = hash_combine(P->bk->seed ^ 0x40FE0u, (uint32_t)P->rows * 2654435761u);
         if (arch == HOME_TERRACE) {
-            double w = rng_range(r, (float)lo, (float)hi);
+            /* (HM5d2: the row's style first: a tenement's units are closes, wider than a house's, two of them a row at least) */
+            uint32_t built;
+            const int style = row_style(P, road, arch, rowSeed, &built);
+            float flo, fhi;
+            home_style_frontage(style, arch, P->region, &flo, &fhi);
+            double w = rng_range(r, flo, fhi);
             int units = (int)floor(fmin(48.0, b - x) / w);
             if (units > 12) units = 12;
-            if (units < 3) break;
+            if (units < home_style_min_units(style, arch)) break;
             for (int k = 0; k < units; ++k) add_plot(P, s, road, x + k * w, x + (k + 1) * w, arch, k, units, rowSeed);
             end = x + units * w;
             x = end + rng_range(r, 1.2f, 3.0f);   /* a passage to the rear gardens */

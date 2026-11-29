@@ -124,6 +124,7 @@ static void profile(const HGraph *g, int u, const HCharSet *cs, RProf *P) {
     }
     /* style: a Georgian or a brownstone front pairs its lanterns; a council house's is a bulkhead */
     if (g->style == HS_GEORGIAN || g->style == HS_ROWHOUSE) { P->lantern = 0.85f; P->pair = 0.45f; }
+    if (g->style == HS_TENEMENT) { P->lantern = 0.7f; P->pair = 0.3f; }   /* HM5d2: a lamp at the close's mouth */
     if (g->style == HS_POSTWAR) { P->lantern = 0.15f; P->vine *= 0.6f; }
     /* affluence (0 poor .. 1 rich): solar, canopies, LEDs, lanterns, steel tanks and planting rise with it; gates, razor
      * wire, cheap tanks on stands and the old aerials with poverty; upkeep thins the plants and the lights */

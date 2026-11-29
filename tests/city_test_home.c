@@ -606,7 +606,10 @@ static void check_block_plots(const Block *b, PlotStats *st) {
         float dmax = 0.0f;
         for (int a = 0; a < HOME_ARCH_COUNT; ++a) dmax = fmaxf(dmax, Y->depth[a][1]);
         const float room = p->depth - HOME_HOUSE_MIN - Y->rearMin;
-        CHECK(p->arch < HOME_ARCH_COUNT && w >= Y->width[p->arch % 3][0] - 1e-3 && w <= Y->width[p->arch % 3][1] + 1e-3, "block %08x plot %d (%s) is %.2f m wide",
+        /* (HM5d2: by style: a tenement's units are closes, home_style_frontage) */
+        float wlo, whi;
+        home_style_frontage(p->style, p->arch % 3, p->region, &wlo, &whi);
+        CHECK(p->arch < HOME_ARCH_COUNT && w >= wlo - 1e-3 && w <= whi + 1e-3, "block %08x plot %d (%s) is %.2f m wide",
               b->seed, i, HM_ARCH[p->arch % 3], w);
         CHECK(p->depth >= Y->frontMin + HOME_HOUSE_MIN + Y->rearMin - 1e-3f && p->depth <= dmax + 1e-3f, "block %08x plot %d is %.1f m deep", b->seed, i, p->depth);
         /* a street-line style's front stands on the boundary (HM5e1) */
@@ -617,7 +620,7 @@ static void check_block_plots(const Block *b, PlotStats *st) {
         if (p->unit == 0) st->pads += p->pad;
         CHECK(p->storeys >= 1 && p->storeys <= HOME_STOREYS_MAX, "block %08x plot %d has %d storeys", b->seed, i, p->storeys);
         CHECK(p->unit < p->units, "block %08x plot %d is unit %d of %d", b->seed, i, p->unit, p->units);
-        if (p->arch == HOME_TERRACE) CHECK(p->units >= 3 && p->units <= 12, "block %08x plot %d's terrace has %d units", b->seed, i, p->units);
+        if (p->arch == HOME_TERRACE) CHECK(p->units >= home_style_min_units(p->style, p->arch) && p->units <= 12, "block %08x plot %d's terrace has %d units", b->seed, i, p->units);
         if (p->arch == HOME_SEMI) CHECK(p->units == 2, "block %08x plot %d's pair has %d halves", b->seed, i, p->units);
         if (p->arch == HOME_SEMI && p->region == PLAN_REGION_NA) st->semisNA++;
         rowLen[p->row % HOME_MAX_PLOTS] += w;

@@ -53,6 +53,10 @@ typedef struct HStyleDef {
     float       doorH;                   /* HM5b2: a square door's height (0: 2.1 m; the shophouse's tall door under its transom) */
     float       storeyH0, storeyH1;      /* floor to floor (0: the usual 2.7-3.0 m; old houses' tall rooms more) */
     float       uneven;                  /* a flat row's owners built up unevenly: a unit's chance of a storey fewer */
+    /* HM5d2: the tenement's (its sheet's panel 1) */
+    uint8_t     bayPair;                 /* a unit's two bays flanking its door, in the front's window columns (a close's) */
+    float       bayCap;                  /* a row's full-height bays under pyramid caps (home_bay_capped) */
+    float       unitW0, unitW1;          /* a terrace unit's frontage, where the style's own (0: the region's) */
 } HStyleDef;
 
 const HStyleDef *home_style_def(int s);
@@ -83,3 +87,6 @@ int   home_roof_feasible(const HGraph *g, int kind, const HVol *m, int mi, int u
 void  home_roof_span(const HGraph *g, const HInsert *in, float *y0, float *y1);
 void  home_roof_place(HGraph *g, int mi, int u, int kind, BLog *log);
 const char *home_roof_fault(const HGraph *g, const HInsert *in, int n);
+/* HM5d2: on a tenement, the largest piece of x0..x1 keeping pad off unit u's bays (0 where under least is left; any other
+ * style's span is left as it is) */
+int   home_ins_clear_bays(const HGraph *g, int u, float *x0, float *x1, float pad, float least);

@@ -249,6 +249,20 @@ static void row_set(const HGraph *g, HCharSet *s) {
         s->grilles = ch(h, 3, 0.55f + 0.4f * aff) ? 1 : 0; s->grille = HK_GRILLE_REJA; s->boxes = ch(h, 4, 0.2f);
         s->rain = HKR_BROWN; s->eaves = HCE_CORBELS;
         break;
+    /* HM5d2: Glasgow's tenements (their sheet's panel 1): tall sashes on stone sills, eared architraves round the street's
+     * windows on the richer rows (stone lintels on the rest and round the back); the close's panelled door under a fanlight or
+     * a pediment; cast-iron gutters, hoppers and downpipes; a cornice at the wall head, a sill course over the ground floor, a
+     * plinth over the basement; dormers on the street's slope on most rows; a finial on each bay's cap on some */
+    case HS_TENEMENT:
+        s->frame = s->frameBack = HK_FRAME_SASH; s->sill = HK_SILL_STONE; s->headBack = HK_HEAD_LINTEL;
+        s->head = ch(h, 1, 0.35f + 0.4f * aff) ? HK_HEAD_ARCHITRAVE : HK_HEAD_LINTEL;
+        s->door = ch(h, 2, 0.5f) ? HK_DOOR_4P : HK_DOOR_6P;
+        s->surround = ch(h, 3, 0.55f) ? HK_CASE_FANLIGHT : ch(h, 4, 0.6f) ? HK_CASE_PEDIMENT : HK_CASE_FLAT;
+        s->gutter = HK_GUTTER_OGEE; s->rain = HKR_IRON; s->hopper = 1;
+        s->cornice = 1; s->string = 1; s->plinth = 1; s->finial = ch(h, 5, 0.6f);
+        s->dormer = ch(h, 6, 0.65f) ? 1 + (ch(h, 7, 0.6f) ? HK_DORMER_GABLE : HK_DORMER_HIP) : 0;
+        s->canopy = HCC_FLAT;
+        break;
     default: break;
     }
     s->region = (uint8_t)g->region;
@@ -281,6 +295,7 @@ void home_char_set(const HGraph *g, int unit, HCharSet *s) {
     switch (g->style) {
     case HS_VICTORIAN: rep = 0.15f; break;
     case HS_GEORGIAN: rep = 0.06f; break;
+    case HS_TENEMENT: rep = 0.25f; break;   /* HM5d2: a close's flats replaced theirs one by one */
     case HS_INTERWAR: rep = 0.25f; break;
     case HS_POSTWAR: rep = 0.2f; break;
     case HS_ROWHOUSE: case HS_TRIPLEDECKER: rep = 0.18f; break;
@@ -319,7 +334,9 @@ void home_char_set(const HGraph *g, int unit, HCharSet *s) {
     if (!s->grilles && s->upkeep == HK_RUNDOWN && ch(o, 13u, 0.4f)) s->grilles = 1;
     if (s->grilles == 1 && aff < 0.35f && ch(o, 14u, 0.3f)) s->grilles = 2;
     /* a canopy their own (Britain's and North America's kinds; a region's hood stays) */
-    if ((s->canopy == HCC_GABLE || s->canopy == HCC_FLAT) && !regional && !seuLat && ch(o, 15u, 0.12f)) s->canopy = s->canopy == HCC_GABLE ? HCC_FLAT : HCC_GABLE;
+    /* (HM5d2: not a tenement's: a fallback row's canopy over a close door stays the flat kind, its sheet showing no gables) */
+    if ((s->canopy == HCC_GABLE || s->canopy == HCC_FLAT) && !regional && !seuLat && g->style != HS_TENEMENT && ch(o, 15u, 0.12f))
+        s->canopy = s->canopy == HCC_GABLE ? HCC_FLAT : HCC_GABLE;
     /* HM5b2a: the owners' own (Japan's storm shutters taken off, a Korean sleeve worn away, lanterns and couplets) */
     if (s->shutters == HK_SHUT_AMADO && ch(o, 25u, 0.15f * worn)) s->shutters = 0;
     if (s->hazard && s->upkeep == HK_RUNDOWN && ch(o, 26u, 0.6f)) s->hazard = 0;
@@ -400,6 +417,7 @@ uint16_t home_kit_flags(const HGraph *g, int unit, uint8_t *part) {
     switch (g->style) {
     case HS_ROWHOUSE: stone = 2; break;   /* brownstone */
     case HS_MENA_VILLA: case HS_COURTYARD: stone = 1; break;
+    case HS_TENEMENT: stone = f.wallCol & 3u; break;   /* HM5d2: its dressings in its own sandstone, red or blond */
     default: stone = hash_combine(g->seed, 0x5701u) % 3u == 0 ? 1u : 0u; break;   /* limestone, some sandstone */
     }
     if (part) *part = (uint8_t)((f.roof & 15u) << HOUSE_KIT_ROOF | (f.roofCol & 7u) << HOUSE_KIT_ROOFCOL);
@@ -422,6 +440,12 @@ static int region_boxes_ground(const HGraph *g);
 /* instances a house (docs/residential-target.md "Budgets"): HM5's 150, and HM5c1's retrofit kit on top of it (the
  * user's sheets put tanks, solar, risers, meters, lights and plants on every house) */
 #define UNIT_BUDGET 230
+/* HM5d2: a tenement close (two flats a floor either side of its stair, four storeys) its frontage's share of a house's, a
+ * house's 5 m of front to the 230 */
+int home_kit_budget(const HGraph *g, int u) {
+    if (g->style != HS_TENEMENT || u < 0 || u >= g->nunit) return UNIT_BUDGET;
+    return (int)((float)UNIT_BUDGET * fmaxf(1.0f, (g->unit[u].x1 - g->unit[u].x0) / 5.0f));
+}
 
 static void repair(DC *d, int rule, const char *fmt, int unit, double a) {
     d->D->st.repairs[rule]++;
@@ -598,6 +622,8 @@ static void dress_window(DC *d, const HsWin *w) {
     if (head == HK_HEAD_HOOD_AL && front && w->storey == 0 && cs->carport) head = HK_HEAD_NONE;
     if ((head == HK_HEAD_SOLDIER || head == HK_HEAD_ARCH) && !wall_is_brick(d, u)) head = HK_HEAD_NONE;
     if (head == HK_HEAD_KEYSTONE && w->storey >= 2) head = HK_HEAD_LINTEL;   /* a Georgian top floor's plain lintels */
+    /* HM5d2: a tenement's top floor's plain lintels under its wall-head cornice (dress_front) */
+    if (head == HK_HEAD_ARCHITRAVE && d->g->style == HS_TENEMENT && w->storey + 1 >= d->g->vol[w->vol].storeys) head = HK_HEAD_LINTEL;
     const int pointed = w->spring > 0.0;   /* HM5b2b: a villa's pointed window: no lintel over the point, its grille to the springing */
     if (pointed) head = HK_HEAD_NONE;
     k.head = (uint8_t)head;
@@ -693,7 +719,7 @@ static void dress_bay(DC *d, int vi) {
     const int n = hvol_outline(v, ol);
     if (n != 4) return;
     const double dyu = C->dy ? C->dy[u] : 0.0;
-    const int masonry = g->style == HS_ROWHOUSE;
+    const int masonry = g->style == HS_ROWHOUSE || g->style == HS_TENEMENT;
     begin(d, u);
     for (int k = 0; k < v->storeys; ++k) {
         const double floorY = g->plinth + k * g->storeyH + dyu;
@@ -740,7 +766,9 @@ static void dress_bay(DC *d, int vi) {
             const double at = mx * ax + mz * az, sa = e[0] * ax + e[1] * az, sb = e[0] * bx + e[1] * bz;
             const double lo = fmin(sa, sb) - 0.06, hi = fmax(sa, sb) + 0.06;
             const double L = push_run_wall(d, m, e, at, lo, hi, head, 0.0);
-            hk_run(d->pm, PMK_H_BAY_CORNICE, (float)L, 1.0f);
+            /* (HM5d2: a tenement's stone bays banded in their own stone, as its front's sill course) */
+            if (g->style == HS_TENEMENT) hk_run(d->pm, PMK_H_STRING_COURSE, (float)L, 0.0f);
+            else hk_run(d->pm, PMK_H_BAY_CORNICE, (float)L, 1.0f);
             pop(d);
         }
         /* posts at its corners: square to the main wall where they meet it, bisecting the rest */
@@ -770,6 +798,27 @@ static void dress_bay(DC *d, int vi) {
             pm_place(d->pm, PMK_H_BAY_POST);
             pop(d);
         }
+    }
+    /* HM5d2: a finial on a tenement bay's cap, at its apex: the cap's foot's inmost point along the bay's middle (its hipped
+     * slopes meet highest there) */
+    for (int i = 0; i < C->nroof && home_bay_capped(v) && cs->finial; ++i) {
+        const HsRoof *hr = &C->roof[i];
+        if (hr->vol != vi) continue;
+        const Roof *R = &hr->R;
+        const double cx = 0.5 * (v->x0 + v->x1), z1 = v->z1 + home_bay_cap_back(v);
+        double best = -1.0, bz = v->z0;
+        for (double z = v->z0; z <= z1; z += 0.02) {
+            double in = 1e9;
+            for (int e = 0; e < R->F.n; ++e) in = fmin(in, R->F.m[e][0] * (R->F.p[e][0] - cx) + R->F.m[e][1] * (R->F.p[e][1] - z));
+            if (in > best) { best = in; bz = z; }
+        }
+        if (best > 0.2) {
+            const double p[3] = { cx, R->E + R->t * best + hr->dy, bz };
+            push_wall(d, p, 0.0, -1.0);
+            pm_place(d->pm, PMK_H_FINIAL);
+            pop(d);
+        }
+        break;
     }
     done(d);
 }
@@ -1704,6 +1753,19 @@ static void dress_front(DC *d, const HsRoof *hr) {
             }
         }
     }
+    /* HM5d2: a tenement's stone cornice at the wall head under its pitched eaves (its sheet's panel 1): the sill course's
+     * section, deeper and prouder, its top under the eaves' soffit where that runs out over it */
+    if (cs->cornice && g->style == HS_TENEMENT && R->kind != HR_FLAT && v->parapet == 0) {
+        const double hgt = 0.24, out = 0.1;
+        const double y = dy + R->E - SLAB_T - R->t * (out + 0.03) - hgt - 0.02;
+        const int n = front_runs(d, R, e, y, out + 0.04, 0.5 * hgt, -1, r, 16);
+        for (int k = 0; k < n; ++k) {
+            const double L = push_run_wall(d, m, e2, at, r[k].a, r[k].b, y, 0.0);
+            pm_scale(d->pm, 1.0f, (float)(hgt / 0.15), (float)(out / 0.05));
+            hk_run(d->pm, PMK_H_STRING_COURSE, (float)L, 0.0f);
+            pop(d);
+        }
+    }
     /* HM5b2a: the shophouse's crest on its parapet, over the front's middle */
     if (cs->crest && v->parapet == 1 && !cs->lean) {
         const double *pa = R->W.p[e], *pb = R->W.p[(e + 1) % 4];
@@ -1828,7 +1890,7 @@ void hs_dress(Ctx *C, HDress *D) {
     dress_pass(C, D, count);
     int over = 0;
     for (int u = 0; u < g->nunit && u < HG_MAX_UNITS; ++u)
-        if (count[u] > UNIT_BUDGET) { C->cs[u].lean = 1; over = 1; }
+        if (count[u] > home_kit_budget(g, u)) { C->cs[u].lean = 1; over = 1; }
     if (over && l) {
         l->n = n0;
         D->st = st0;
@@ -1869,7 +1931,7 @@ static void dress_pass(Ctx *C, HDress *D, int *count) {
     for (int u = 0; u < g->nunit && u < HG_MAX_UNITS; ++u) {
         total += d.count[u];
         if (d.count[u] > D->st.maxUnit) D->st.maxUnit = d.count[u];
-        if (d.count[u] > UNIT_BUDGET && C->cs[u].lean) repair(&d, HDR_BUDGET, "%.0f kit instances, over the house's 150", u, (double)d.count[u]);
+        if (d.count[u] > home_kit_budget(g, u) && C->cs[u].lean) repair(&d, HDR_BUDGET, "%.0f kit instances, over the unit's budget", u, (double)d.count[u]);
         count[u] = d.count[u];
     }
     D->st.instances += total;

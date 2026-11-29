@@ -44,6 +44,7 @@ enum { HS_CRAFTSMAN = 0, HS_SPANISH, HS_MIDCENTURY, HS_BUILDERCOLONIAL, HS_ROWHO
        HS_MENA_VILLA, HS_COURTYARD,                                                      /* mena */
        HS_BLOCK, HS_WALLED,                                                              /* ssa */
        HS_SELFBUILT, HS_COLONIAL,                                                        /* lat */
+       HS_TENEMENT,      /* uk (HM5d2: Glasgow's tenements, appended so no other style's index moves) */
        HS_COUNT };
 
 /* Volume roles (section 13.2): a detached house's main, a semi pair's or a terrace row's
@@ -477,6 +478,12 @@ static inline int home_veranda_bays(const HBalcony *b, float *w) {
 int         hvol_outline(const HVol *v, float (*p)[2]);
 /* HM5d1: a bay under a front gable (the inter-war's): its canted walls under a square gable (home_shell.c) */
 int         home_bay_gabled(const HVol *v);
+/* HM5d2: a bay under a pyramid cap (the tenement's, its sheet's panel 1): full height to the main's wall plate, then hipped
+ * all round at a steep pitch over its own outline run back into the main's roof by home_bay_cap_back (so the cap's foot is
+ * about square and it rises as a pyramid, its back buried in the main's front slope); its top (HVol.top) the cap's apex at
+ * most, eaves + tan(pitch) * half its width */
+int         home_bay_capped(const HVol *v);
+float       home_bay_cap_back(const HVol *v);
 /* The row's frame to the world. */
 void        home_to_world(const HGraph *g, float x, float z, double *wx, double *wz);
 
@@ -488,6 +495,22 @@ int         home_style_find(int region, const char *name);   /* region -1: any; 
 int         home_style_pick(int region, int arch, double lat, double lon, uint32_t h);
 int         home_style_storeys(int style, int arch, uint32_t h);   /* 1-4 (HOME_STOREYS_MAX) */
 #define HOME_STOREYS_MAX 4
+/* HM5d2: a plot's frontage (m) by style: the region's (home_yard), but a terrace of tenements' units are closes, a common
+ * stair with two flats either side on every floor, 10-14 m; and the fewest units a row of the style takes (a terrace's 3,
+ * two closes) */
+void        home_style_frontage(int style, int arch, int region, float *lo, float *hi);
+int         home_style_min_units(int style, int arch);
+/* A bare stoop at a front door (home_shell.c add_front and add_steps lay it, home_bound.c rails it): its landing's depth out
+ * from the front wall at `front` (the front yard's depth), its risers and their tread down from the landing's front. HM5d2: a
+ * tenement's run to the street (its sheet's panel 1: the steps up from the pavement over the area): the flight's foot at the
+ * railings' line, the landing bridging the rest of the area. */
+void        home_stoop(const HGraph *g, float front, float *depth, float *tread, int *risers);
+/* HM5d2: a window's head over its storey's floor: section 13.7's 2.15 m, a tenement's rising with its tall rooms (its sheet's
+ * tall sashes); the shell, the insertions' windows and the walls' lists read the same */
+static inline float home_win_head(const HGraph *g) {
+    const float more = g->storeyH - 2.85f;
+    return g->style == HS_TENEMENT && more > 0.0f ? 2.15f + 0.85f * more : 2.15f;
+}
 /* The styles whose fronts stand on the street line (no front yard: the townhouse, shophouse, courtyard house,
  * colonial and self-built sheets), the plots' front 0 for them. */
 int         home_style_street(int s);

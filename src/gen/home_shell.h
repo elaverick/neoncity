@@ -131,6 +131,8 @@ enum { HK_POST_SQUARE = 0, HK_POST_TURNED, HK_POST_CRAFT, HK_POST_ROUND };
 int  home_upkeep(const HGraph *g, int unit);
 /* Unit u's set (pure: the shell and the city read the same). */
 void home_char_set(const HGraph *g, int unit, HCharSet *s);
+/* A unit's kit instances' budget (HM5: 230 a house; HM5d2: a tenement close its frontage's share) */
+int  home_kit_budget(const HGraph *g, int unit);
 /* A unit's kit instances' flags (house_surf.h HOUSE_KIT_*) and part byte (its roof). */
 uint16_t home_kit_flags(const HGraph *g, int unit, uint8_t *part);
 

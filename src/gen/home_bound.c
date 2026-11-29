@@ -75,6 +75,10 @@ static const BDef BDEFS[HS_COUNT] = {
     /* area railings on the street line: tall, spear-topped, on a stone kerb; rails up the steps */
     [HS_GEORGIAN]   = { .k[HB_RAILING] = { 0.25f, 0.4f, HBT_SPEAR, 1.0f, 1.0f, 1.2f }, .fin = HW_STONE, .col = "01",
                         .gate = HGK_IRON, .gh0 = 1.1f, .gh1 = 1.3f, .stoop = 1 },
+    /* HM5d2: the tenement's area railings on the street line, spear-topped on a kerb of its own sandstone; an iron gate to the
+     * close's steps, rails up them */
+    [HS_TENEMENT]   = { .k[HB_RAILING] = { 0.25f, 0.4f, HBT_SPEAR, 1.0f, 0.95f, 1.15f }, .fin = FIN_HOUSE,
+                        .gate = HGK_IRON, .gh0 = 1.05f, .gh1 = 1.25f, .stoop = 1 },
     /* a low brick wall with piers, short railings on about half */
     [HS_INTERWAR]   = { .k[HB_WALL] = { 0.6f, 0.9f, HBT_IRON, 0.45f, 0.3f, 0.45f }, .fin = FIN_HOUSE, .pier = 2.4f, .pierW = 0.4f,
                         .gate = HGK_IRON, .gh0 = 0.9f, .gh1 = 1.05f },
@@ -575,11 +579,16 @@ static void dress_stoop(DC *d, int u) {
         if (p->role == HV_PORCH && p->unit == u && p->kind != HP_CANOPY && p->kind != HP_RECESSED) return;
     }
     const double dy = d->C->dy ? d->C->dy[u] : 0.0;
-    const double sw = fmin(1.6, dr->width + 0.5), depth = fmin(1.0, fmax(0.3, m->z0 - 0.4)), zf = m->z0 - depth;
-    const int nr = (int)ceil(P / 0.18);
-    const double rh = P / nr;
+    double depth = fmin(1.0, fmax(0.3, m->z0 - 0.4));
+    int nr = (int)ceil(P / 0.18);
     double tread = 0.28;
-    if (nr > 1 && zf - 0.1 < tread * (nr - 1)) tread = fmax(0.16, (zf - 0.1) / (nr - 1));
+    if (g->style == HS_TENEMENT) {   /* (HM5d2: its run to the railings) */
+        float df, tf;
+        home_stoop(g, m->z0, &df, &tf, &nr);
+        depth = df; tread = tf;
+    } else if (nr > 1 && m->z0 - depth - 0.1 < tread * (nr - 1)) tread = fmax(0.16, (m->z0 - depth - 0.1) / (nr - 1));
+    const double sw = fmin(1.6, dr->width + 0.5), zf = m->z0 - depth;
+    const double rh = P / nr;
     int last = 0;   /* the steps built (add_steps stops at the street) */
     for (int i = 1; i < nr; ++i) { if (zf - (i - 1) * tread < 0.05) break; last = i; }
     if (last < 2) return;
