@@ -57,6 +57,13 @@
 #define HWT_ZELLIGE_A   4   /* a star pattern */
 #define HWT_ZELLIGE_B   5   /* a plain field */
 #define HWT_COUNT       6
+/* HM5n2b1: garage doors (HF_GARAGE's pattern HGD_PATTERN + kind): the materials house_garage_<kind>, the user's art
+ * (tools/garage_pack.py), in this order; pattern 0 the old painted sections, 1 a shop's shutter */
+#define HGD_PANEL       0   /* white raised panels */
+#define HGD_RIBBED      1   /* white ribbed steel */
+#define HGD_TIMBER      2   /* stained boards */
+#define HGD_COUNT       3
+#define HGD_PATTERN     2
 
 /* params w of a brick wall, reveal, stack or coping: old stock brick, sooted (assets/materials/house_brick.json),
  * the styles built before the war; without it, facade_brick's wire-cut. The palette entry is the low three bits. */

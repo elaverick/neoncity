@@ -858,6 +858,8 @@ static int body_check(void) {
         { "walled",     0.0f, 0.0f, 1.5f,   0.0f, 0.0f,  0.0f,  0.0f,   0.0f, 1.0f, 0.0f,  0.0f },
         { "selfbuilt",  0.0f, 0.0f, 2.1f,   0.95f,0.95f, 0.0f,  0.0f,   0.2f, 0.55f,0.0f,  0.15f },
         { "colonial",   0.0f, 0.0f, 1.0f,   0.0f, 0.95f, 0.0f,  0.0f,   0.0f, 1.0f, 0.35f, 0.0f },
+        /* HM5n2b1: two storeys on most, no bays (the sheet's panel 1) */
+        { "buildercolonial", 0.0f, 0.0f, 1.8f, 0.0f, 0.0f,  0.0f,  0.0f,   0.0f, 1.0f, 0.0f,  0.0f },
     };
     int failures = 0;
     printf("\nthe bodies by style (HM5e1, against the sheets' panel 1): a unit's share of each\n");
@@ -1290,6 +1292,9 @@ static void dress_row(const HGraph *g, const float *dy, float sx, PmInstances *i
 
 /* Coverage (HM5): for each style, how many of its units got at least one of each module, over every archetype. */
 static long g_covUnits[HS_COUNT], g_cov[HS_COUNT][PMK_COUNT];
+/* HM5n2b1: ...and a detached house's alone (a sheet's panel 1 is one; North America's terraces, the colonial's rows, are narrow
+ * units with no portico, garage or front gable, and outnumber its houses in the lab's rows) */
+static long g_covUnitsD[HS_COUNT], g_covD[HS_COUNT][PMK_COUNT];
 static int  g_coverage;   /* home_lab ... --coverage: print the table */
 
 static void cover(const HGraph *g, const PmInstances *I, const uint8_t *unit) {
@@ -1300,6 +1305,9 @@ static void cover(const HGraph *g, const PmInstances *I, const uint8_t *unit) {
     for (int u = 0; u < g->nunit; ++u) {
         g_covUnits[g->style]++;
         for (int m = 0; m < PMK_COUNT; ++m) g_cov[g->style][m] += has[u][m];
+        if (g->arch != HOME_DETACHED) continue;
+        g_covUnitsD[g->style]++;
+        for (int m = 0; m < PMK_COUNT; ++m) g_covD[g->style][m] += has[u][m];
     }
 }
 
@@ -1728,7 +1736,10 @@ int main(int argc, char **argv) {
             { "craftsman", "h_column_taper", 0.55f }, { "craftsman", "h_purlin_end", 0.5f }, { "craftsman", "h_timber_member", 0.5f },
             { "midcentury", "h_win_wall", 0.6f }, { "midcentury", "h_transom_bar", 0.6f }, { "midcentury", "h_door_flush", 0.6f },
             { "midcentury", "h_win_sliding", 0.5f },
-            { "buildercolonial", "h_shutter_louvre", 0.15f }, { "buildercolonial", "h_door_6p", 0.8f }, { "buildercolonial", "h_casing", 0.3f },
+            /* HM5n2b1: the builder's colonial's (its sheet's panel 1; dormers from 2, 4, 6), at about four fifths of what it places */
+            { "buildercolonial", "h_win_georgian", 0.7f }, { "buildercolonial", "h_shutter_louvre", 0.45f }, { "buildercolonial", "h_door_6p", 0.8f },
+            { "buildercolonial", "h_cornice_dentil", 0.65f }, { "buildercolonial", "h_lantern_iron", 0.4f }, { "buildercolonial", "h_dormer_gable", 0.2f },
+            { "buildercolonial", "h_canopy_flat", 0.75f },
             { "rowhouse", "h_eaves_bracket", 0.8f }, { "rowhouse", "h_fanlight", 0.45f }, { "rowhouse", "h_arch_brick", 0.5f },
             { "rowhouse", "h_plinth", 0.8f },
             { "tripledecker", "h_bay_post", 0.5f }, { "tripledecker", "h_post_turned", 0.2f },
@@ -1787,6 +1798,27 @@ int main(int argc, char **argv) {
             }
         }
         printf("the kit's coverage: %d of %d signature pieces short\n", short_, (int)(sizeof(WANT) / sizeof(WANT[0])));
+        /* HM5n2b1: a sheet's panel 1 pieces only a detached house has room for (its portico, garage, front gable), its detached
+         * houses' shares */
+        static const struct { const char *style, *module; float min; } WANTD[] = {
+            { "buildercolonial", "h_column", 0.5f }, { "buildercolonial", "h_cornice_head", 0.5f }, { "buildercolonial", "h_sidelight", 0.15f },
+            { "buildercolonial", "h_gable_vent", 0.2f }, { "buildercolonial", "h_lantern_iron", 0.4f },
+        };
+        int shortD = 0;
+        for (size_t k = 0; k < sizeof(WANTD) / sizeof(WANTD[0]); ++k) {
+            const int st = home_style_find(-1, WANTD[k].style);
+            int m = -1;
+            for (int j = 0; j < PMK_COUNT; ++j) if (pm_module_is_house(j) && strcmp(pm_module(j)->name, WANTD[k].module) == 0) m = j;
+            if (st < 0 || m < 0) { printf("FAIL: the detached coverage table names %s %s, which don't exist\n", WANTD[k].style, WANTD[k].module); failures++; continue; }
+            if (g_covUnitsD[st] < 100) continue;
+            const double share = (double)g_covD[st][m] / g_covUnitsD[st];
+            if (share < WANTD[k].min) {
+                printf("FAIL: %s's detached houses: %s on %.0f%% (wanted %.0f%%)\n", WANTD[k].style, WANTD[k].module + 2, 100.0 * share, 100.0 * WANTD[k].min);
+                shortD++;
+                failures++;
+            }
+        }
+        printf("the kit's coverage on detached houses: %d of %d short\n", shortD, (int)(sizeof(WANTD) / sizeof(WANTD[0])));
     }
     {   /* HM5b2: the British pieces a region's sheet never shows (the first drafts' leftovers), on none of its units */
         static const char *const BRIT[] = { "h_canopy_gable", "h_fanlight", "h_doorcase", "h_doorcase_ped", "h_hood_mould", "h_barge_gothic",
@@ -1819,6 +1851,10 @@ int main(int argc, char **argv) {
              * door, no shutters, sills or bays */
             { "craftsman",  { "h_post_craft", "h_post_square", "h_balustrade", "h_bay_post", "h_quoin", "h_shutter_panel" } },
             { "midcentury", { "h_door_4p", "h_door_half", "h_shutter_panel", "h_shutter_louvre", "h_sill_timber", "h_bay_post" } },
+            /* HM5n2b1: the colonial's round columns, flat hoods, louvred shutters and sashes; no bays, bargeboards or quoins (own: its
+             * six-panel doors and 6/6 sashes are British too) */
+            { "buildercolonial", { "h_canopy_gable", "h_bay_post", "h_shutter_panel", "h_post_turned", "h_post_square", "h_spandrel",
+                                   "h_barge_gothic", "h_barge_scallop", "h_quoin", "h_win_casement" }, 1 },
         };
         int left = 0;
         for (size_t k = 0; k < sizeof(FORBID) / sizeof(FORBID[0]); ++k) {
@@ -1853,6 +1889,14 @@ int main(int argc, char **argv) {
             printf("%-12s %6ld units:", home_style_name(st), g_covUnits[st]);
             for (int m = 0; m < PMK_COUNT; ++m)
                 if (pm_module_is_house(m) && g_cov[st][m]) printf(" %s %.2f", pm_module(m)->name + 2, (double)g_cov[st][m] / g_covUnits[st]);
+            printf("\n");
+        }
+        printf("\n...and on detached houses alone (North America's)\n");
+        for (int st = 0; st < HS_COUNT; ++st) {
+            if (!g_covUnitsD[st] || home_style_region(st) != PLAN_REGION_NA) continue;
+            printf("%-12s %6ld detached:", home_style_name(st), g_covUnitsD[st]);
+            for (int m = 0; m < PMK_COUNT; ++m)
+                if (pm_module_is_house(m) && g_covD[st][m]) printf(" %s %.2f", pm_module(m)->name + 2, (double)g_covD[st][m] / g_covUnitsD[st]);
             printf("\n");
         }
     }

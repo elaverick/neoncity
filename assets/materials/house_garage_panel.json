@@ -1,0 +1,17 @@
+// Garage door, white raised panels three across by two down (HGD_PANEL)
+// The user's art (assets_src/garage/panel.png), its relief laid by tools/garage_pack.py.
+// Drawn by houseGarageDoor (shaders/city/house.glsl), fitted to the opening a whole number of times each way;
+// the three sets' ids run in HGD_* order (house_surf.h).
+{
+  "maps": {
+    "albedo": "../textures/house_garage/panel/albedo.png",
+    "normal": "../textures/house_garage/panel/normal.png",
+    "orm":    "../textures/house_garage/panel/orm.png"
+  },
+  "tile": [1.30, 1.10],          // metres an image would like to span (fitted to the opening)
+  "albedo_mean": [0.685, 0.686, 0.710],   // per channel: the tint divides by it
+  // the albedo's variation shown (1 all); the normal map's strength (1 as made); the art's albedo as it is
+  "params": [1.0, 1.0, 1.0],
+  // metres from the faces' tops down into the joints: parallax occlusion mapped (pbrGrainRelief)
+  "depth": 0.02
+}

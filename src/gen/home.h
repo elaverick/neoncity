@@ -139,11 +139,41 @@ typedef struct HUnit {
     float    shopX0, shopX1;
     uint8_t  storeys;            /* its own storeys where a flat row's owners built up unevenly (the self-built and RCC
                                     sheets); 0: the main's. Never more than the main's (home_unit_vol) */
+    /* HM5n2b1: a front gable over the middle of its front, flush with the wall, its ridge run back into the main's slope (the
+     * builder's colonial's pediment: its sheet's panel 1): xgA..xgB along x, else 0 (home_xgable gives its pitch and foot) */
+    float    xgA, xgB;
 } HUnit;
 
 /* A front door: centred at x, in the wall at z; height to its head, or an arched one's springing (its head a half
- * circle of half its width over that) */
-typedef struct HDoor { int8_t unit, vol, path; uint8_t side, arch; float x, z, width, height; } HDoor;
+ * circle of half its width over that). HM5n2b1: `lights` a sidelight each side (DOOR_LIGHT_W wide, DOOR_LIGHT_GAP off its
+ * leaf) and a transom light over all three (DOOR_TRANSOM high), the colonial's */
+typedef struct HDoor { int8_t unit, vol, path; uint8_t side, arch, lights; float x, z, width, height; } HDoor;
+#define DOOR_LIGHT_W   0.40f   /* (the kit's HK_SIDE_W) */
+#define DOOR_LIGHT_GAP 0.08f
+#define DOOR_TRANSOM   0.30f   /* its glass, 0.06 m over the door's head */
+/* the doorway's width: its leaf and any lights beside it */
+static inline float home_door_span(const HDoor *d) { return d->width + (d->lights ? 2.0f * (DOOR_LIGHT_W + DOOR_LIGHT_GAP) : 0.0f); }
+/* HM5n2b1: a pediment's parts, the kit's (pmodel_region.h): the dentil cornice's height and reach (HK_DENTIL_H, HK_DENTIL_D
+ * and its cyma), the raking cornice head's height; a portico's are PORTICO_S of them. A pedimented gable's covering lies on
+ * its raking cornices (no verge past its tympanum), their feet on its level cornice's top. */
+#define PED_CORNICE_H 0.36f
+#define PED_CORNICE_D 0.335f
+#define PED_HEAD_H    0.31f
+#define PORTICO_S     0.75f
+#define PED_CLEAR     0.45f   /* a front gable's apex under the main's ridge */
+/* a portico's width over its doorway's (home_door_span): single round columns at its front corners (their plinths 0.52 m
+ * square, 0.05 off the doorway), or pairs of them PORTICO_COLS apart */
+#define PORTICO_ONE   1.16f
+#define PORTICO_PAIR  2.24f
+#define PORTICO_COLS  0.54f
+/* the main's eaves cornice's top: under the soffit at its reach; a portico's level cornice's foot (its columns' tops); the
+ * colonial's cross gable (unit u's: its span, pitch and its rakes' foot, y in the graph's frame), 0 where none is built */
+float home_cornice_top(const HVol *m);
+float home_portico_foot(const HVol *p);
+/* (home_xgable and home_garage_door below, after HGraph) */
+#define GARAGE_W1 2.6f   /* (pmodel_region.h HK_GARAGE_W, HK_GARAGE2_W, HK_GARAGE_H) */
+#define GARAGE_W2 5.0f
+#define GARAGE_H  2.2f
 typedef struct HParty { int8_t a, b, vol; float x, z0, z1, top; } HParty;                           /* units a and b share the wall at x */
 typedef struct HChimney { int8_t vol, unit; uint8_t on, pots; float x, z, w, d, top; } HChimney;
 /* A boundary along a line of its unit's plot: its solid part h high (a wall, a railing's kerb or dwarf wall, a fence's
@@ -347,6 +377,11 @@ typedef struct HGraph {
     uint16_t insPlan[HG_MAX_UNITS];    /* ...and every unit's owner's draw, built or not (bits of HI_*) */
 } HGraph;
 
+/* HM5n2b1: the colonial's cross gable (unit u's: its span, pitch and its rakes' foot, y in the graph's frame), 0 where none is
+ * built; a garage wing's door (home_shell.c: its opening; the kit's sectional door in it): its left edge, width and height, 0
+ * where the wing has no room for one (the colonial's the kit's sizes, single or double: GARAGE_W1, _W2, GARAGE_H) */
+int         home_xgable(const HGraph *g, int u, float *xa, float *xb, float *pitch, float *foot);
+int         home_garage_door(const HGraph *g, int vi, double *x0, double *w, double *h);
 /* HM5c2: insertion in's underside and top (y in the graph's frame, the unit's floor at the plinth); a storey's sill and head
  * in it at storey k (0: no room for a window there) */
 void        home_insert_span(const HGraph *g, const HInsert *in, float *y0, float *y1);

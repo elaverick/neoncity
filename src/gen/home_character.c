@@ -80,12 +80,22 @@ static void row_set(const HGraph *g, HCharSet *s) {
         s->door = HK_DOOR_FLUSH; s->gutter = ch(h, 1, 0.5f) ? HK_GUTTER_HALF : 255; s->rain = ch(h, 2, 0.6f) ? HKR_GREY : HKR_BROWN;
         s->canopy = HCC_FLAT; s->beams = 1; s->screen = ch(h, 3, 0.4f);
         break;
-    case HS_BUILDERCOLONIAL:
-        s->frame = s->frameBack = ch(h, 1, 0.45f) ? HK_FRAME_UPVC : HK_FRAME_GRID; s->sill = HK_SILL_TIMBER;
-        s->head = s->headBack = ch(h, 2, 0.4f) ? HK_HEAD_CASING : HK_HEAD_NONE;
+    case HS_BUILDERCOLONIAL: {
+        /* HM5n2b1 (its sheet's panel 1): 6/6 sashes between louvred shutters, flat lintels on brick and casings on siding, stone
+         * sills; the six-panel door, its lights (the shell's), iron lanterns either side and by the garage; the portico's round
+         * columns, a flat hood on brackets where there is none; the dentil cornice under the front eaves and the garage's; three
+         * gabled dormers on the street's slope where no front gable stands (panels 2, 4, 6) */
+        s->frame = s->frameBack = HK_FRAME_GEORGIAN; s->sill = HK_SILL_STONE;
+        s->head = s->headBack = f.wall == HW_BRICK ? HK_HEAD_LINTEL : HK_HEAD_CASING;
         s->door = HK_DOOR_6P; s->gutter = HK_GUTTER_OGEE; s->rain = HKR_WHITE;
-        s->shutters = ch(h, 3, 0.5f) ? HK_SHUT_LOUVRE : 0; s->canopy = HCC_GABLE;
+        s->shutters = ch(h, 3, 0.85f) ? HK_SHUT_LOUVRE : 0; s->canopy = HCC_FLAT; s->post = HK_POST_ROUND;
+        s->dentil = ch(h, 4, 0.8f);
+        s->ilantern = (uint8_t)((ch(h, 5, 0.6f) ? 1 : 0) | (ch(h, 6, 0.5f) ? 2 : 0));
+        int xg = 0;
+        for (int u = 0; u < g->nunit; ++u) xg |= home_xgable(g, u, NULL, NULL, NULL, NULL);
+        if (!xg && home_main_pitched(g) && ch(h, 7, 0.4f)) { s->dormer = 1 + HK_DORMER_GABLE; s->dormerN = 3; }
         break;
+    }
     case HS_ROWHOUSE:
         s->frame = s->frameBack = HK_FRAME_SASH; s->sill = HK_SILL_STONE;
         s->head = f.wall == HW_STONE ? HK_HEAD_LINTEL : HK_HEAD_ARCH; s->headBack = HK_HEAD_ARCH;
@@ -356,7 +366,8 @@ void home_char_set(const HGraph *g, int unit, HCharSet *s) {
     /* a canopy their own (Britain's and North America's kinds; a region's hood stays) */
     /* (HM5d2: not a tenement's: a fallback row's canopy over a close door stays the flat kind, its sheet showing no gables) */
     if ((s->canopy == HCC_GABLE || s->canopy == HCC_FLAT) && !regional && !seuLat && g->style != HS_TENEMENT && g->style != HS_CRAFTSMAN &&
-        g->style != HS_MIDCENTURY && ch(o, 15u, 0.12f))   /* (HM5n2a: nor the craftsman's or mid-century's flat hoods) */
+        g->style != HS_MIDCENTURY && g->style != HS_BUILDERCOLONIAL && ch(o, 15u, 0.12f))   /* (HM5n2a: nor the craftsman's or mid-century's
+                                                                                               flat hoods; HM5n2b1: nor the colonial's) */
         s->canopy = s->canopy == HCC_GABLE ? HCC_FLAT : HCC_GABLE;
     /* HM5b2a: the owners' own (Japan's storm shutters taken off, a Korean sleeve worn away, lanterns and couplets) */
     if (s->shutters == HK_SHUT_AMADO && ch(o, 25u, 0.15f * worn)) s->shutters = 0;
@@ -414,7 +425,6 @@ void home_char_set(const HGraph *g, int unit, HCharSet *s) {
     else if ((g->style == HS_CRAFTSMAN || g->style == HS_BUILDERCOLONIAL) && ch(o, 17u, 0.1f)) s->dormerBack = 1 + HK_DORMER_GABLE;
     if (!s->dormer && (g->style == HS_VICTORIAN || g->style == HS_INTERWAR) && ch(o, 18u, 0.2f))
         s->dormer = 1 + (g->style == HS_VICTORIAN ? HK_DORMER_GABLE : HK_DORMER_HIP);
-    if (!s->dormer && g->style == HS_BUILDERCOLONIAL && ch(o, 24u, 0.15f)) s->dormer = 1 + HK_DORMER_GABLE;   /* a Cape Cod's */
     s->rooflight = !s->dormerBack && ch(o, 19u, g->style == HS_MODERN ? 0.4f : uk || g->region == PLAN_REGION_SEU ? 0.2f : 0.05f);
     s->vent = (uk || na) && ch(o, 20u, 0.5f);
 }
@@ -1133,11 +1143,24 @@ static void dress_door(DC *d, const HsDoor *dr) {
         pm_pop(d->pm);
     }
     pop(d);
+    /* HM5n2b1: the colonial's sidelights in the shell's openings either side (its sheet's panel 1), set back as the leaf is */
+    if (dr->lights && !dr->porch)
+        for (int s = 0; s < 2; ++s) {
+            const double q[3] = { dr->x + (s ? 1.0 : -1.0) * (0.5 * dr->w + DOOR_LIGHT_GAP + 0.5 * DOOR_LIGHT_W), dr->y0, dr->z };
+            push_wall(d, q, 0.0, -1.0);
+            pm_translate(d->pm, 0.0f, 0.0f, -0.1f);
+            pm_scale(d->pm, DOOR_LIGHT_W / HK_SIDE_W, (float)((dr->y1 - dr->y0) / HK_DOOR_H), 1.0f);
+            pm_place(d->pm, PMK_H_SIDELIGHT);
+            pop(d);
+        }
     done(d);
     d->D->st.doors++;
     if (dr->porch) return;
     d->doorX[u] = dr->x;
-    if (sur == HK_CASE_NONE) { d->doorHalf[u] = 0.5 * dr->w + 0.05; d->doorTop[u] = dr->y1; }
+    if (sur == HK_CASE_NONE) {
+        const double span = dr->w + (dr->lights ? 2.0 * (DOOR_LIGHT_W + DOOR_LIGHT_GAP) : 0.0);
+        d->doorHalf[u] = 0.5 * span + 0.05; d->doorTop[u] = dr->y1 + (dr->lights ? 0.06 + DOOR_TRANSOM : 0.0);
+    }
     /* the canopy over it (the porch's), unless a doorcase stands there */
     if (pk != HP_CANOPY || sur == HK_CASE_FLAT || sur == HK_CASE_PEDIMENT) return;
     double half = 0.0, rise = 0.0;
@@ -1695,7 +1718,30 @@ static void dress_slopes(DC *d, const HsRoof *hr) {
             const double w = dk == HK_DORMER_FLAT ? (back ? 2.2 : 1.8) : 1.5;
             const double in = 0.8, tall = dk == HK_DORMER_FLAT ? 1.45 : 1.75, deep = tall / R->t;
             int placed = 0;
-            if (R->E + R->t * in + tall + 0.2 < ridgeY) {
+            /* HM5n2b1: the colonial's three over the window columns nearest the middle (its sheet's panels 2, 4, 6): all three,
+             * else the middle one alone (they stand in a symmetric front) */
+            float s0, bw;
+            const int nbays = front && cs->dormerN == 3 && fabs(dd[0]) > 0.9 ? home_front_bays(g, hr->vol, u, &s0, &bw) : 0;
+            if (nbays >= 3 && R->E + R->t * in + tall + 0.2 < ridgeY) {
+                double tcs[3];
+                int fits[3];
+                for (int k = 0; k < 3; ++k) {
+                    const double x = s0 + ((double)(nbays / 2 - 1 + k) + 0.5) * bw;
+                    tcs[k] = (x - R->F.p[e][0]) / dd[0];
+                    fits[k] = tcs[k] - 0.5 * w >= a + 0.3 && tcs[k] + 0.5 * w <= b - 0.3 && slope_fits(d, hr, e, tcs[k], w, in, deep, tall);
+                }
+                for (int k = 0; k < 3; ++k) {
+                    if (!fits[k] || (k != 1 && !(fits[0] && fits[2]))) continue;
+                    const double q[3] = { R->F.p[e][0] + dd[0] * tcs[k] - m[0] * in, R->E + R->t * in + hr->dy, R->F.p[e][1] + dd[1] * tcs[k] - m[1] * in };
+                    push_wall(d, q, m[0], m[1]);
+                    hk_dormer(d->pm, dk, (float)w);
+                    pop(d);
+                    d->D->st.dormers++;
+                    placed = 1;
+                    occupy_slope(d, q, m, dd, w, deep, tall);
+                }
+            }
+            if (!placed && R->E + R->t * in + tall + 0.2 < ridgeY) {
                 static const double TRY[5] = { 0.0, 0.7, -0.7, 1.4, -1.4 };
                 for (int k = 0; k < 5 && !placed; ++k) {
                     const double tc = 0.5 * (a + b) + TRY[k];

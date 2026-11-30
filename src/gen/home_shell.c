@@ -50,7 +50,9 @@ static const FinishDef FIN[HS_COUNT] = {
     [HS_SPANISH]      = { { 0, 1, 0, 0, 0 }, { "", "01285", "", "", "" }, { [HRM_BARREL] = 0.9f, [HRM_CLAY] = 0.1f }, "503", HG_CASEMENT, HST_TILE, 1.0f, 1.3f },
     /* (HM5n2a: the mid-century's Roman brick in tans and browns, render, boards) */
     [HS_MIDCENTURY]   = { { 0.40f, 0.30f, 0.30f, 0, 0 }, { "34713", "0123f5", "05961b", "", "", "", "", "", "", "0123" }, { [HRM_SHINGLE] = 0.6f, [HRM_CONCRETE] = 0.25f, [HRM_METAL] = 0.15f }, "015", HG_PLAIN, HST_CONCRETE, 1.5f, 1.1f },
-    [HS_BUILDERCOLONIAL] = { { 0.20f, 0.30f, 0.50f, 0, 0 }, { "043", "1235", "015689", "", "" }, { [HRM_SHINGLE] = 0.8f, [HRM_CONCRETE] = 0.2f }, "01", HG_PLAIN, HST_CONCRETE, 1.2f, 1.3f },
+    /* (HM5n2b1: the colonial's red brick (0.45: panel 1) or lap siding in greys, tans and creams (panels 2-6); white trim;
+     * 6/6 sashes a metre wide) */
+    [HS_BUILDERCOLONIAL] = { { [HW_BRICK] = 0.45f, [HW_SIDING] = 0.55f }, { [HW_BRICK] = "00140", [HW_SIDING] = "5591195" }, { [HRM_SHINGLE] = 0.8f, [HRM_CONCRETE] = 0.2f }, "0001", HG_GEORGIAN, HST_CONCRETE, 1.0f, 1.5f },
     [HS_ROWHOUSE]     = { { 0.70f, 0, 0, 0.30f, 0 }, { "0124", "", "", "220", "" }, { [HRM_SLATE] = 0.6f, [HRM_SHINGLE] = 0.4f }, "22536", HG_SASH, HST_STONE, 0.95f, 1.7f },
     [HS_TRIPLEDECKER] = { { 0, 0, 1, 0, 0 }, { "", "", "01234589", "", "" }, { [HRM_SHINGLE] = 1.0f }, "01", HG_SASH, HST_TIMBER, 0.9f, 1.5f },
     [HS_VICTORIAN]    = { { 0.75f, 0.25f, 0, 0, 0 }, { "01342", "013", "", "", "" }, { [HRM_SLATE] = 0.65f, [HRM_CONCRETE] = 0.25f, [HRM_CLAY] = 0.1f }, "00011", HG_SASH, HST_STONE, 0.95f, 1.6f },
@@ -861,6 +863,9 @@ static void roof_of(const HGraph *g, const HVol *v, const Foot *W, const Foot *F
         default: role = ER_VERGE; break;
         }
         R->ext[e] = role == ER_VERGE ? ovg : role == ER_EAVES ? R->ov : 0.15;
+        /* HM5n2b1: a colonial portico's pediment: its raking cornices are its front edge, its covering on them (no verge out
+         * past the tympanum) */
+        if (role == ER_VERGE && side == HSIDE_S && g->style == HS_BUILDERCOLONIAL && v->role == HV_PORCH && v->kind == HP_OPEN) R->ext[e] = 0.0;
         /* a unit's own part against a party wall (an outrigger back to back with its neighbour's): its verge or eaves
          * stops at the wall, never over the neighbour's (HM5e1: the townhouses' tall outriggers met there) */
         if ((role == ER_VERGE || role == ER_EAVES) && v->unit != HG_ROW_WIDE && v->unit < g->nunit) {
@@ -990,6 +995,48 @@ static void add_capped_bay(Ctx *C, const HVol *v, int vi, int unit, const Foot *
     add_slabs(C, v, vi, unit, R);
 }
 
+/* HM5n2b1: the colonial's front gable over its middle bays (home_xgable; its sheet's panel 1), near: the tympanum flush with
+ * the front wall from the main's wall plate up to its rakes (siding, the trim's white or cream over a brick front), its two
+ * slopes run back to just short of the main's ridge, buried in the main's roof behind the wall; no verge out past the
+ * tympanum (the kit's raking cornices are its edge) nor at the back (inside the main's roof). */
+static void add_xgable(Ctx *C, int u) {
+    const HGraph *g = C->g;
+    float xa, xb, pg, ft;
+    if (C->lod == HSH_FAR || !home_xgable(g, u, &xa, &xb, &pg, &ft)) return;
+    const int mi = home_main(g);
+    const HVol *m = &g->vol[mi];
+    HVol x;
+    memset(&x, 0, sizeof(x));
+    x.role = HV_MAIN; x.roof = HR_GABLE; x.ridgeX = 0; x.unit = (uint8_t)u; x.parent = -1; x.storeys = 1;
+    x.x0 = xa; x.x1 = xb; x.z0 = m->z0; x.z1 = 0.5f * (m->z0 + m->z1) - 0.3f;
+    x.eaves = ft; x.pitch = pg; x.overhang = m->overhang;
+    home_vol_top(&x);
+    Foot F;
+    foot_rect(x.x0, x.z0, x.x1, x.z1, &F);
+    Roof R;
+    roof_of(g, &x, &F, &F, 0, 0, &R);
+    for (int e = 0; e < R.F.n; ++e)
+        if (R.role[e] == ER_VERGE) R.ext[e] = 0.0;
+    const int first = C->ns;
+    Solid *s = solid_new(C, u, mi, 0);
+    s->kind = SK_BODY;
+    if (C->fin[u].wall == HW_BRICK) { s->wallFin = HW_SIDING; s->wallCol = C->fin[u].trimCol == 1 ? 1 : 0; }
+    for (int e = 0; e < F.n; ++e) {
+        edge_plane(s, &F, e, 0.0, HF_WALL);
+        s->noWin[s->np - 1] = 1;
+    }
+    plane_at(s, 0, -1, 0, 0, m->eaves, 0, NOFACE);
+    for (int e = 0; e < R.F.n; ++e) {
+        if (R.role[e] != ER_EAVES) continue;
+        double p4[4];
+        eaves_plane(&R, e, 0.0, p4);
+        add_plane4(s, p4, NOFACE);
+    }
+    add_slabs(C, &x, mi, u, &R);
+    const double dy = C->dy ? C->dy[u] : 0.0;
+    for (int i = first; i < C->ns; ++i) solid_lift(&C->s[i], dy);
+}
+
 /* One volume (or a slice of a row's main): body, roof, parapets. */
 static void add_volume(Ctx *C, int vi, int unit, double sx0, double sx1, int cutW, int cutE) {
     const HGraph *g = C->g;
@@ -1028,7 +1075,10 @@ static void add_volume(Ctx *C, int vi, int unit, double sx0, double sx1, int cut
         if (v->kind == HP_CANOPY && C->kit) return;   /* the kit's canopy on its brackets (home_character.c) */
         if (C->lod == HSH_FAR && v->kind != HP_ENCLOSED) return;
         /* its attic: a pediment and a ceiling (a flat-roofed one has none: its slab's soffit is its ceiling) */
-        if ((v->kind == HP_OPEN || v->kind == HP_VERANDA) && R.kind == HR_GABLE) C->body[vi][unit] = add_body(C, v, vi, unit, &R, R.E, 1);
+        /* (HM5n2b1: a colonial portico's from its entablature's top: its tympanum closes the frieze over the level cornice) */
+        if ((v->kind == HP_OPEN || v->kind == HP_VERANDA) && R.kind == HR_GABLE)
+            C->body[vi][unit] = add_body(C, v, vi, unit, &R, g->style == HS_BUILDERCOLONIAL && v->kind == HP_OPEN && C->kit ?
+                                         home_portico_foot(v) + PORTICO_S * PED_CORNICE_H : R.E, 1);
         else if (v->kind == HP_ENCLOSED) C->body[vi][unit] = add_body(C, v, vi, unit, &R, 0.0, 0);
         add_slabs(C, v, vi, unit, &R);
     } else if (home_carport(v)) {
@@ -1781,7 +1831,8 @@ static void add_windows(Ctx *C, int vi, int unit) {
                     const double ds = dr->x * e[0] + dr->z * e[1], dm = dr->x * m[0] + dr->z * m[1];
                     /* (HM5b2b: the Middle East's wider: its pointed door's carved surround stands round it) */
                     /* (HM5b2c: and the stone surround round a round one's reveal) */
-                    clash = fabs(dm - at) < 1.6 && fabs(ds - c) < 0.5 * (ww + dr->width) + (home_pointed(g) && dr->arch ? 1.2 : home_round_kit(g) && dr->arch ? 0.7 : 0.3);
+                    /* (HM5n2b1: the colonial's lights beside it its own) */
+                    clash = fabs(dm - at) < 1.6 && fabs(ds - c) < 0.5 * (ww + home_door_span(dr)) + (home_pointed(g) && dr->arch ? 1.2 : home_round_kit(g) && dr->arch ? 0.7 : 0.3);
                 }
                 if (clash) continue;
                 if (side && hash_float(hash3i(g->unit[unit].seed ^ 0x51DEu, vi * 8 + i, k, b)) < 0.4f) continue;
@@ -2161,7 +2212,8 @@ static void add_front(Ctx *C, int u) {
     const int kind = p ? p->kind : HP_CANOPY;
     double zf = m->z0;   /* where the steps start down */
     double stoopTread = 0.0;   /* a bare stoop's (home_stoop), else add_steps' own */
-    const double sw = fmin(1.6, d->width + 0.5);
+    /* (HM5n2b1: a colonial portico's steps as wide as its doorway and a little more, between its columns) */
+    const double sw = g->style == HS_BUILDERCOLONIAL && kind == HP_OPEN && p ? fmin(p->x1 - p->x0 - 0.3, home_door_span(d) + 0.4) : fmin(1.6, d->width + 0.5);
     /* a front on the street line, or a five-foot way or pilotis: no stoop or steps out over the pavement or the yard;
      * a step up at the door inside its reveal at most (HM5e1) */
     const int stoop = !street && kind != HP_ARCADE && kind != HP_PILOTIS;
@@ -2173,16 +2225,21 @@ static void add_front(Ctx *C, int u) {
         zf = p->z0;
         const double y0 = P > 0.02 ? P : 0.0, y1 = p->eaves;
         /* (HM5b2b: the bungalow's and the walled compound's round columns stand their plinths on the deck) */
-        const double inset = home_round_posts(g->style) ? 0.27 : 0.1;
-        const int nposts = kind == HP_VERANDA ? (int)fmax(2.0, ceil((p->x1 - p->x0) / 2.4) + 1.0) : 2;
+        /* (HM5n2b1: the colonial portico's round columns, paired where it is wide enough, to its entablature) */
+        const int portico = g->style == HS_BUILDERCOLONIAL && kind == HP_OPEN;
+        const double inset = home_round_posts(g->style) || portico ? 0.27 : 0.1;
+        const int paired = portico && p->x1 - p->x0 >= home_door_span(d) + PORTICO_PAIR - 0.02f;
+        const int nposts = kind == HP_VERANDA ? (int)fmax(2.0, ceil((p->x1 - p->x0) / 2.4) + 1.0) : paired ? 4 : 2;
+        const double ytop = portico ? home_portico_foot(p) : y1;
         for (int k = 0; k < nposts; ++k) {
-            const double x = p->x0 + inset + (p->x1 - p->x0 - 2.0 * inset) * k / (nposts - 1);
+            double x = p->x0 + inset + (p->x1 - p->x0 - 2.0 * inset) * k / (nposts - 1);
+            if (paired) x = k < 2 ? p->x0 + inset + PORTICO_COLS * k : p->x1 - inset - PORTICO_COLS * (3 - k);
             if (C->kit) {   /* the kit's posts (turned, a craftsman's column, square) */
                 const double dyu = C->dy ? C->dy[u] : 0.0;
                 GROW(C->post, C->npost, C->cappost);
                 HsPost *hp = &C->post[C->npost++];
-                hp->unit = (int8_t)u; hp->vol = (int8_t)pi; hp->x = x; hp->z = p->z0 + inset; hp->y0 = y0 + dyu; hp->y1 = y1 + dyu;
-            } else add_post(C, u, pi, x, p->z0 + inset, y0, y1);
+                hp->unit = (int8_t)u; hp->vol = (int8_t)pi; hp->x = x; hp->z = p->z0 + inset; hp->y0 = y0 + dyu; hp->y1 = ytop + dyu;
+            } else add_post(C, u, pi, x, p->z0 + inset, y0, y1);   /* (no entablature without the kit: to the pediment) */
         }
     } else if (kind == HP_ENCLOSED && p) {
         zf = p->z0;
@@ -2255,6 +2312,18 @@ static void add_front(Ctx *C, int u) {
             hd->unit = (int8_t)u; hd->vol = (int8_t)mi; hd->porch = 0; hd->arch = (uint8_t)(plank != 0);
             hd->pointed = (uint8_t)(rise > 0.0 && home_pointed(g));
             hd->x = d->x; hd->z = d->z; hd->w = d->width; hd->y0 = P + dyu; hd->y1 = P + d->height + dyu; hd->recess = 0.12;
+            hd->lights = d->lights;
+        }
+        /* HM5n2b1: the colonial's doorway (its sheet's panel 1): a sidelight each side (the kit's frame in each), a transom light
+         * over the door and both (its bars the shader's) */
+        if (d->lights) {
+            const double lw = DOOR_LIGHT_W, h = d->height, span = home_door_span(d);
+            for (int s = 0; s < 2; ++s) {
+                const double x0 = s ? d->x + 0.5 * d->width + DOOR_LIGHT_GAP : d->x - 0.5 * d->width - DOOR_LIGHT_GAP - lw;
+                add_opening(C, host, u, mm, e, x0, d->z, lw, P, P + h, 0.12, HF_GLASS, opening_aux(lw, h, HG_PLAIN) | (C->kit ? HOUSE_AUX_FRAMED : 0u));
+            }
+            add_opening(C, host, u, mm, e, d->x - 0.5 * span, d->z, span, P + h + 0.06, P + h + 0.06 + DOOR_TRANSOM, 0.12, HF_GLASS,
+                        opening_aux(span, DOOR_TRANSOM, HG_GRID));
         }
     }
     /* a shop front (HM5e1): a roller-shuttered opening in the ground storey, at the back of a five-foot way or in the front */
@@ -2267,17 +2336,34 @@ static void add_front(Ctx *C, int u) {
     }
 }
 
+int home_garage_door(const HGraph *g, int vi, double *x0, double *w, double *h) {
+    const HVol *v = &g->vol[vi];
+    const double W = v->x1 - v->x0;
+    double gw = fmin(W - 0.5, W > 4.8 ? 4.8 : 2.5), gh = fmin(2.1, v->eaves - 0.3);
+    /* HM5n2b1: the colonial's sectional doors, the kit's (its sheet's panel 1: a double on the double garage) */
+    if (g->style == HS_BUILDERCOLONIAL) { gw = W - 0.5 >= GARAGE_W2 ? GARAGE_W2 : W - 0.5 >= GARAGE_W1 ? GARAGE_W1 : 0.0; gh = fmin(GARAGE_H, v->eaves - 0.35); }    if (gw < 1.8) return 0;
+    *x0 = 0.5 * (v->x0 + v->x1) - 0.5 * gw; *w = gw; *h = gh;
+    return 1;
+}
 static void add_garage_door(Ctx *C, int vi) {
     const HGraph *g = C->g;
     const HVol *w = &g->vol[vi];
     const int u = w->unit < g->nunit ? w->unit : 0;
     const int host = C->body[vi][u];
-    if (host < 0) return;
-    const double W = w->x1 - w->x0, gw = fmin(W - 0.5, W > 4.8 ? 4.8 : 2.5);
-    if (gw < 1.8) return;
-    const double mm[2] = { 0.0, -1.0 }, e[2] = { 1.0, 0.0 }, x0 = 0.5 * (w->x0 + w->x1) - 0.5 * gw;
-    const double h = fmin(2.1, w->eaves - 0.3);
-    add_opening(C, host, u, mm, e, x0, w->z0, gw, 0.0, h, 0.15, HF_GARAGE, opening_aux(gw, h, 0));
+    double x0, gw, h;
+    if (host < 0 || !home_garage_door(g, vi, &x0, &gw, &h)) return;
+    const double mm[2] = { 0.0, -1.0 }, e[2] = { 1.0, 0.0 };
+    /* HM5n2b1: its door the user's art (house_surf.h HGD_*), by the style's taste: the colonial's raised panels mostly, the
+     * craftsman's boards, steel ribs elsewhere most */
+    const float r = hash_float(hash_combine(g->unit[u].seed, 0x6A2Du));
+    int kind;
+    switch (g->style) {
+    case HS_BUILDERCOLONIAL: kind = r < 0.65f ? HGD_PANEL : r < 0.85f ? HGD_RIBBED : HGD_TIMBER; break;
+    case HS_CRAFTSMAN:       kind = r < 0.55f ? HGD_TIMBER : HGD_PANEL; break;
+    case HS_MIDCENTURY:      kind = r < 0.5f ? HGD_RIBBED : r < 0.8f ? HGD_PANEL : HGD_TIMBER; break;
+    default:                 kind = r < 0.55f ? HGD_RIBBED : r < 0.85f ? HGD_PANEL : HGD_TIMBER; break;
+    }
+    add_opening(C, host, u, mm, e, x0, w->z0, gw, 0.0, h, 0.15, HF_GARAGE, opening_aux(gw, h, HGD_PATTERN + kind));
 }
 
 /* ---------------------------------------------------------------------------
@@ -2324,6 +2410,7 @@ static void shell_build(const HGraph *g, int lod, const float *dy, HShellFn fn, 
             }
         } else add_volume(&C, vi, v->unit < g->nunit ? v->unit : 0, 0.0, -1.0, 0, 0);
     }
+    for (int u = 0; u < g->nunit; ++u) add_xgable(&C, u);   /* HM5n2b1 */
     for (int i = 0; i < g->nparty; ++i) add_upstand(&C, &g->party[i]);
     for (int i = 0; i < g->nchim; ++i) add_stack(&C, &g->chim[i]);
     add_balcony_solids(&C);

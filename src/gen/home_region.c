@@ -24,6 +24,13 @@
  *            beside the door.
  * ========================================================================= */
 
+/* HM5n2b1: the graph's and shell's copies of the kit's sizes (home.h) */
+_Static_assert((int)(PED_CORNICE_H * 1000.0f + 0.5f) == (int)(HK_DENTIL_H * 1000.0f + 0.5f), "PED_CORNICE_H is HK_DENTIL_H");
+_Static_assert((int)(PED_CORNICE_D * 1000.0f + 0.5f) == (int)((HK_DENTIL_D + 0.035f) * 1000.0f + 0.5f), "PED_CORNICE_D is the dentil cornice's reach");
+_Static_assert((int)(DOOR_LIGHT_W * 1000.0f + 0.5f) == (int)(HK_SIDE_W * 1000.0f + 0.5f), "DOOR_LIGHT_W is HK_SIDE_W");
+_Static_assert((int)(GARAGE_W1 * 1000.0f + 0.5f) == (int)(HK_GARAGE_W * 1000.0f + 0.5f) && (int)(GARAGE_W2 * 1000.0f + 0.5f) == (int)(HK_GARAGE2_W * 1000.0f + 0.5f) &&
+               (int)(GARAGE_H * 1000.0f + 0.5f) == (int)(HK_GARAGE_H * 1000.0f + 0.5f), "GARAGE_* are the kit's");
+
 static int ch(uint32_t h, uint32_t k, float p) { return hash_float(hash_combine(h, k)) < p; }
 static double unit_dy(const DC *d, int u) { return d->C->dy && u >= 0 ? d->C->dy[u] : 0.0; }
 static double unit_w(const HGraph *g, int u) { return g->unit[u].x1 - g->unit[u].x0; }
@@ -971,6 +978,124 @@ static void mc_screen(DC *d, int u, int mi) {
     hc_done(d);
 }
 
+/* HM5n2b1: the builder's colonial (its sheet's panel 1). A run of the dentil cornice along a wall's face (m, at) from sa to sb
+ * (along e) with its foot at y, where it is clear of what stands there; returns (the cornice turned back along the side
+ * walls, butted as hk_pediment's) at the ends that are free corners. */
+static void dentil_run(DC *d, const double m[2], double at, double sa, double sb, double y, int retA, int retB) {
+    const double e[2] = { -m[1], m[0] }, D = PED_CORNICE_D;
+    const double p0[3] = { m[0] * at + e[0] * sa, y + 0.5 * PED_CORNICE_H, m[1] * at + e[1] * sa }, dir[3] = { e[0], 0.0, e[1] };
+    const double off[3] = { m[0] * 0.5 * D, 0.0, m[1] * 0.5 * D };
+    Ival r[8];
+    const int n = hc_clear_runs(d->C, p0, dir, off, 0.0, sb - sa, 0.1, 0.4, r, 8);
+    for (int k = 0; k < n; ++k) {
+        const double a = sa + r[k].a, b = sa + r[k].b;
+        const double L = hc_push_run_wall(d, m, e, at, a, b, y, 0.0);
+        hk_run(d->pm, PMK_H_CORNICE_DENTIL, (float)L, 1.0f);
+        hc_pop(d);
+        /* the returns: along the side wall at each free end, from the cornice's front back 0.1 m past the corner */
+        for (int s = 0; s < 2; ++s) {
+            if (!(s ? retB && b > sb - 0.05 : retA && a < sa + 0.05)) continue;
+            const double sm[2] = { s ? e[0] : -e[0], s ? e[1] : -e[1] }, se[2] = { -sm[1], sm[0] };
+            const double corner[2] = { m[0] * at + e[0] * (s ? b : a), m[1] * at + e[1] * (s ? b : a) };
+            const double sat = sm[0] * corner[0] + sm[1] * corner[1];
+            /* along the side wall: from D out in front of the front's face to 0.1 behind it */
+            const double s0 = se[0] * (corner[0] + m[0] * D) + se[1] * (corner[1] + m[1] * D), s1 = se[0] * (corner[0] - m[0] * 0.1) + se[1] * (corner[1] - m[1] * 0.1);
+            const double La = hc_push_run_wall(d, sm, se, sat, fmin(s0, s1), fmax(s0, s1), y, 0.0);
+            hk_run(d->pm, PMK_H_CORNICE_DENTIL, (float)La, 1.0f);
+            hc_pop(d);
+        }
+    }
+}
+static void colonial(DC *d, int u, int mi, const HVol *p) {
+    const HGraph *g = d->g;
+    const HCharSet *cs = &d->C->cs[u];
+    const HVol *m = &g->vol[mi];
+    const HUnit *un = &g->unit[u];
+    const double dy = unit_dy(d, u);
+    hc_begin(d, u);
+    /* the front gable over the middle bays dressed as a pediment: the level cornice across its foot (the eaves' run's height),
+     * the raking cornices up its rakes under the covering they carry; the link house's roundel as its vent */
+    float xa = 0.0f, xb = 0.0f, pg, ft;
+    const int xg = home_xgable(g, u, &xa, &xb, &pg, &ft);
+    const double yl = home_cornice_top(m) - PED_CORNICE_H + dy;
+    if (xg) {
+        const double hw = 0.5 * (xb - xa), xc = 0.5 * (xa + xb), rise = hw * tan(pg * 0.017453292519943295);
+        const double q[3] = { xc, yl, m->z0 };
+        hc_push_wall(d, q, FRONT_M[0], FRONT_M[1]);
+        hk_pediment(d->pm, (float)hw, pg, 0.0f);
+        hc_pop(d);
+        const double yv = 0.5 * (m->eaves + ft + rise - PED_HEAD_H) - 0.05;
+        if (yv - HK_VENT_R > m->eaves + 0.15 && yv + HK_VENT_R < ft + rise - PED_HEAD_H - 0.25) put_front(d, PMK_H_GABLE_VENT, xc, yv + dy, m->z0, 0.0, 1.0, 1.0);
+    }
+    /* the eaves' dentil cornice along the front (the main's slice of it), cut where the pediment's level one stands */
+    if (cs->dentil && m->roof != HR_FLAT) {
+        const double sa = fmax(m->x0, un->x0), sb = fmin(m->x1, un->x1);
+        const int freeA = m->x0 >= un->x0 - 0.01, freeB = m->x1 <= un->x1 + 0.01;   /* (not at a party wall) */
+        if (xg) {
+            dentil_run(d, FRONT_M, -m->z0, sa, xa, yl, freeA, 0);
+            dentil_run(d, FRONT_M, -m->z0, xb, sb, yl, 0, freeB);
+        } else dentil_run(d, FRONT_M, -m->z0, sa, sb, yl, freeA, freeB);
+        /* and the side-gabled garage's, along its front eaves, returned at its free end */
+        for (int i = 0; i < g->nvol; ++i) {
+            const HVol *w = &g->vol[i];
+            if (w->role != HV_WING || w->kind != HWING_GARAGE || w->unit != u || w->roof != HR_GABLE || !w->ridgeX) continue;
+            const int mainW = fabsf(w->x0 - m->x1) < 0.05f;
+            dentil_run(d, FRONT_M, -w->z0, w->x0, w->x1, home_cornice_top(w) - PED_CORNICE_H + dy, !mainW, mainW);
+        }
+    }
+    /* the portico's pediment: its entablature (the level cornice and its returns back to the wall) on the columns, the raking
+     * cornices its covering's edge, at PORTICO_S */
+    if (p && p->kind == HP_OPEN && p->roof == HR_GABLE) {
+        const double half = 0.5 * (p->x1 - p->x0), S = PORTICO_S;
+        const double q[3] = { 0.5 * (p->x0 + p->x1), home_portico_foot(p) + dy, p->z0 };
+        hc_push_wall(d, q, FRONT_M[0], FRONT_M[1]);
+        pm_scale(d->pm, (float)S, (float)S, (float)S);
+        hk_pediment(d->pm, (float)(half / S), p->pitch, (float)((p->z1 - p->z0 - 0.01) / S));
+        hc_pop(d);
+    }
+    /* by the garage doors (the shell's, the user's art: houseGarageDoor) */
+    for (int i = 0; i < g->nvol; ++i) {
+        const HVol *w = &g->vol[i];
+        double gx, gw, gh;
+        if (w->role != HV_WING || w->kind != HWING_GARAGE || w->unit != u || !home_garage_door(g, i, &gx, &gw, &gh)) continue;
+        /* a lantern beside it, on the side away from the house */
+        if (cs->ilantern & 2) {
+            const int mainW = fabsf(w->x0 - m->x1) < 0.05f;
+            const double x = mainW ? gx + gw + 0.38 : gx - 0.38, y = 1.95 + dy;
+            const double lo[3] = { x - 0.15, y - 0.4, w->z0 - 0.45 }, hi[3] = { x + 0.15, y + 0.3, w->z0 - 0.02 };
+            if (x > w->x0 + 0.15 && x < w->x1 - 0.15 && open_box(d, lo, hi)) { put_front(d, PMK_H_LANTERN_IRON, x, y, w->z0, 0.0, 0.85, 0.85); hc_occupy(d, lo, hi); }
+        }
+    }
+    /* iron lanterns either side of the doorway, both or none: in the wall between its frame and the nearest window's shutter */
+    if ((cs->ilantern & 1) && un->door >= 0) {
+        const Ctx *C = d->C;
+        const HDoor *dr = &g->door[un->door];
+        const double span = home_door_span(dr), y = g->plinth + 1.8 + dy;
+        double room = 0.9;
+        for (int i = 0; i < C->nwin; ++i) {
+            const HsWin *w = &C->win[i];
+            if (w->unit != u || w->storey != 0 || w->kind != HSW_WINDOW || w->m[1] > -0.7 || fabs(w->at + dr->z) > 0.05) continue;
+            const double near = fabs(w->a0 + 0.5 * w->w - dr->x) - 0.5 * w->w - (cs->shutters ? 0.5 * w->w + 0.06 : 0.06);
+            room = fmin(room, near - 0.5 * span - 0.08);
+        }
+        const double off = 0.5 * span + 0.08 + fmin(0.5 * room, 0.4);
+        double lo[2][3], hi[2][3];
+        int ok = room >= 0.3;
+        for (int s = 0; s < 2 && ok; ++s) {
+            const double x = dr->x + (s ? off : -off);
+            lo[s][0] = x - 0.13; lo[s][1] = y - 0.4; lo[s][2] = dr->z - 0.45;
+            hi[s][0] = x + 0.13; hi[s][1] = y + 0.3; hi[s][2] = dr->z - 0.02;
+            for (int k = 0; k < 8 && ok; ++k) ok = open_at(d, k & 1 ? hi[s][0] : lo[s][0], k & 2 ? hi[s][1] : lo[s][1], k & 4 ? hi[s][2] : lo[s][2]);
+        }
+        if (ok)
+            for (int s = 0; s < 2; ++s) {
+                put_front(d, PMK_H_LANTERN_IRON, dr->x + (s ? off : -off), y, dr->z, 0.0, 1.0, 1.0);
+                hc_occupy(d, lo[s], hi[s]);
+            }
+    }
+    hc_done(d);
+}
+
 /* ---------------------------------------------------------------------------
  * The driver
  * ------------------------------------------------------------------------- */
@@ -1006,6 +1131,8 @@ void hs_region(DC *d) {
             if (cs->beams) mc_beams(d, u, mi);
             if (cs->screen) mc_screen(d, u, mi);
             break;
+        /* HM5n2b1 */
+        case HS_BUILDERCOLONIAL: colonial(d, u, mi, p); break;
         case HS_MENA_VILLA: case HS_COURTYARD:
             if (cs->archSurround) arch_surround(d, u, mi, p);
             if (cs->mash) mashrabiya(d, u, mi);

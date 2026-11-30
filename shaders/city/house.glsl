@@ -282,6 +282,39 @@ float houseDoorPlanks(vec2 uv, vec2 s, float aa, inout vec3 alb) {
     return board * mix(0.3, 1.0, split);
 }
 
+/* HM5n2b1: a garage door, the user's art (house_garage_<kind>, tools/garage_pack.py: raised panels, ribbed steel, boards)
+ * fitted to its opening s a whole number of times each way, its relief parallax occlusion mapped and self-shadowed; the
+ * painted ones in the row's garage colour (the art is white), the boards as stained; a lift handle across its middle (the
+ * art has none). uv: metres from the opening's lower left; uvx, uvy their screen derivatives (taken in uniform flow). */
+vec3 houseGarageDoor(vec3 p, vec3 n, vec3 V, vec2 uv, vec2 uvx, vec2 uvy, vec2 s, uint col, int m, float h, float wet) {
+    vec2 tile = pbrTile(m);
+    vec2 cnt = max(vec2(1.0), floor(s / tile + 0.5));
+    vec2 k = tile * cnt / max(s, vec2(0.1));              // metres of art a metre of door
+    vec2 q = vec2(uv.x, s.y - uv.y) * k;                   // image right, image down
+    vec2 qx = vec2(uvx.x, -uvx.y) * k, qy = vec2(uvy.x, -uvy.y) * k;
+    vec3 px = dFdx(gWorld), py = dFdy(gWorld);
+    vec3 T = px * uvy.y - py * uvx.y, B = py * uvx.x - px * uvy.x;   // the ways uv.x and uv.y grow (a mirrored row's)
+    T = normalize(T - n * dot(T, n) + 1e-7); B = normalize(B - n * dot(B, n) + 1e-7);
+    Grain g = pbrGrainRelief(m, q, qx, qy, T, B, n, V);
+    vec3 alb = pbrAlbedoMean(m) * g.tint * g.ao * pbrParams(m).z;
+    if (m != PBR_HOUSE_GARAGE_TIMBER) alb *= H_GARAGE[col % 6u] / 0.66;
+    vec3 nn = g.n;
+    // the lift handle: a dark grip 0.24 m across, 0.45 m up the middle, standing proud (its top lit, its underside dark)
+    float aa = max(length(vec2(uvx.x, uvy.x)), length(vec2(uvx.y, uvy.y))) + 1e-4;
+    vec2 hd = abs(vec2(uv.x - 0.5 * s.x, uv.y - 0.45)) - vec2(0.12, 0.016);
+    float grip = 1.0 - smoothstep(0.0, aa, max(hd.x, hd.y));
+    if (grip > 0.0) {
+        alb = mix(alb, vec3(0.035, 0.034, 0.032), grip);
+        nn = normalize(mix(nn, normalize(n + B * clamp((uv.y - 0.45) / 0.016, -1.0, 1.0) * 0.9), grip));
+    }
+    alb *= mix(1.0, 0.75, wet);
+    vec3 spec;
+    reliefLightsOn();
+    vec3 diff = wallLighting(p, nn, V, mix(30.0, 60.0, wet), mix(0.08, 0.25, wet) * grainSpec(g), h, spec);
+    reliefLightsOff();
+    return alb * diff + spec;
+}
+
 vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint aux) {
     vec3 V = -normalize(rel);
     gLocalHouse = p;
@@ -392,6 +425,10 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
         float shade = 1.0;
         uint dpat = (aux >> HOUSE_AUX_PATTERN) & 15u;
         if (surf == HF_GARAGE && dpat == 1u) return houseShop(p, n, V, uv, s, seed, col, aa, h, wet);
+        if (surf == HF_GARAGE && dpat >= uint(HGD_PATTERN) && dpat < uint(HGD_PATTERN + HGD_COUNT)) {   /* HM5n2b1: the user's doors */
+            int gm = PBR_HOUSE_GARAGE_PANEL + int(dpat) - HGD_PATTERN;
+            if (pbrLoaded(gm)) return houseGarageDoor(p, n, V, uv, uvx, uvy, s, col, gm, h, wet);
+        }
         if (surf == HF_DOOR && dpat == 4u) shade = houseDoorPlanks(uv, s, aa, alb);
         else if (surf == HF_GARAGE) {
             shade = 1.0 - 0.35 * (1.0 - hStripe(uv.y / 0.53, 0.04, 1.0, aa / 0.53));   // the sections' joints

@@ -119,9 +119,9 @@ larger gardens; there are none yet (TODO "Residential buildings").
 | Rear yard | 8 m at least | eas, sas 2 m; sea, lat 2.5; mena, ssa 3; na 4; seu 4.5; uk 6 | Tokyo's two metres to a British terraced street's yards |
 | Detached sides | 2.0 m each side, 4 m between two houses | eas 0.5 m; sea, sas, lat 0.75; the rest 1.0 (twice that between two houses) | Japan's civil code half metre |
 | Semi open side | 1.2 m | as the detached sides | **na has no semis** (the region's archetypes) |
-| Garage wing | 1 m from the boundary, set back, lean-to or flat | the side clearance, a metre at most | rare: a row that parks in its front yard has none |
+| Garage wing | 1 m from the boundary, set back, lean-to or flat | the side clearance, a metre at most | rare: a row that parks in its front yard has none (HM5n2b1: but a builder's colonial's stands back from its pad, the drive its pad; its double side-gabled, its single a lean-to) |
 | Terrace unit | 4.2 m wide at least (4.2-6 m), a row at most 48 m | kept; 4.5-6.5 m in seu, sea, mena, ssa | |
-| Frontage | detached 10-18 m, semi halves 7-10 m | detached 7-10 m (eas, sas, lat), 8-11 (sea), 9-12.5 (na), 9-13 (uk, seu, mena, ssa); semi halves 5.5-8.5 | |
+| Frontage | detached 10-18 m, semi halves 7-10 m | detached 7-10 m (eas, sas, lat), 8-11 (sea), 9-12.5 (na), 9-13 (uk, seu, mena, ssa); semi halves 5.5-8.5 | HM5n2b1: a builder's colonial's lot 11.5-15 m (five bays and a garage wing: its sheet's panel 1; `home_style_frontage`) |
 | Plot depth | 25-45 m (§13's 60 m cell) | 13-18 m (eas) to 19-28 m (uk) by archetype | from the street frame's frontage |
 
 | Region | Pads (detached / semi / terrace: a row's chance of parking in its front yard) | Yards: paved / gravel / planted / soil |
@@ -339,7 +339,7 @@ pair is built as one and shares it; each unit then draws its upkeep and its owne
 | plastic gutters where the row's were iron, or a colour of their own | 30% (times upkeep), 12% |
 | a canopy of their own (flat for gabled, gabled for flat) | 12% |
 | a loft conversion's flat dormer at the back (Britain); a gabled one (craftsman, builder's colonial) | 20-35% by affluence; 10% |
-| a dormer on the street's slope (Victorian gabled, inter-war hipped, a builder's colonial's Cape Cod gabled; a craftsman row's flat ones as built) | 20%, 20%, 15% |
+| a dormer on the street's slope (Victorian gabled, inter-war hipped; a craftsman row's flat ones as built; HM5n2b1: the builder's colonial's three are its row's, not an owner's) | 20%, 20% |
 | window boxes on a kept house's upper street windows (Britain, North America) | 12% |
 | porch posts their own (turned for plain or the other way; spandrels with turned posts, half the time) | 15% |
 | rooflights on the back slope; a soil vent | modern 40%, Britain and southern Europe 20%, else 5%; Britain and North America 50% |
@@ -1442,6 +1442,42 @@ detached 852 near on average (a duplex's unit 655), the mid-century 293 (245). c
 cameras): a craftsman street at 9 m +0.05 ms, 16 m +0.11, over its roofs +0.06; a mid-century street at 16 m -0.19, over its
 roofs -0.09 (the kit pass 0.02-0.05 ms cheaper: fewer, larger pieces than HM5's drafts; the shells' city pass -0.07 to +0.06).
 
+### The builder's colonial (HM5n2b1)
+
+HM5n2b was split in two before starting (each style an L of its own): the builder's colonial here, the Spanish in HM5n2b2.
+The colonial is built to its sheet's panel 1, its dormers from panels 2, 4 and 6; every new draw from HM5n2a's `r6`, so the
+other 26 styles keep their houses (home_lab's rows for them identical to HEAD's at 10,000).
+
+| Part | The builder's colonial |
+|---|---|
+| Body | two storeys on 0.9, tall rooms (2.95-3.1 m: the portico's pediment under the middle upper window); side-gabled 0.75 at 30-36 degrees, else hipped; eaves 0.3-0.45 m; no bays; a detached main no deeper than it is wide (its ridge along the street); the lot 11.5-15 m (`home_style_frontage`) |
+| Front | the door always in the middle; an odd window rhythm (`home_bay_count`: the odd count nearest the front over 2.4 m, five on most, three on narrow ones; a row's narrow units as before), so the windows stand mirrored about it; 6/6 sashes a metre wide on stone sills (timber on siding), flat stone lintels on brick, casings on siding, louvred shutters on 0.85 of rows |
+| Front gable | on 0.6 of side-gabled detached rows (`HUnit.xgA..xgB`, `home_xgable`): three bays wide on a five-bay front, two (window to window) on a three-bay one, one where that won't keep its apex `PED_CLEAR` (0.45 m) under the ridge at 20 degrees; flush with the front, its tympanum in siding (the trim's white or cream over a brick front: panel 1), its rakes' foot on the eaves cornice's top plus the raking cornices' height, its roof run back into the main's slope and buried in it; no verge past the tympanum: the kit's raking cornices are its edge (`hk_pediment`, the level dentil cornice across its foot), the link house's roundel as its vent. Shell-only: no volume in the graph (the rules check it keeps to the front) |
+| Portico | on 0.7 of fronts (`HP_OPEN`), 1.2-1.8 m deep, as wide as the windows either side leave it: single round columns at its corners (the doorway plus `PORTICO_ONE`), paired ones where it holds them (`PORTICO_PAIR`); its entablature (the dentil cornice and returns back to the wall, at `PORTICO_S`) over the door, its transom and the ground windows' lintels, so the returns pass over them and their shutters; a pediment at 20-23 degrees on it (a departure from section 13.5's 25), flattened so its apex keeps 0.15 m under the middle upper window's sill; its tympanum closing the frieze (`add_body` from the entablature's top); else a flat hood on brackets |
+| Doorway | the six-panel door; under a portico, a sidelight each side and a transom light over all three on 0.6 (`HDoor.lights`: the shell's openings, the kit's `PMK_H_SIDELIGHT` in each, the transom's bars the shader's) where the portico still fits; iron lanterns either side on 0.6, set in the wall between the doorway and the nearest window's shutter (both or none) |
+| Eaves | the dentil cornice (`PMK_H_CORNICE_DENTIL`) under the front eaves on 0.8 of rows, under the soffit at its full reach, cut where the front gable's own level cornice stands, returned at free corners; the double garage's along its front |
+| Roof | three gabled dormers over the window columns nearest the middle on 0.4 of rows with no front gable (all three, else the middle one); stacks at the gable ends |
+| Garage | on 0.8 of detached rows, also where the row parks in its front yard (its drive is the pad: panel 1); a double (5 m and over) side-gabled, its ridge along the street, its eaves at 3.1 m so its cornice clears the door (a departure from the garage rule's lean-to or flat), a single a lean-to; an iron lantern beside it on 0.5. **Every style's garage doors** are now the user's art (2026-11-30, `assets_src/garage`: raised panels, ribbed steel, stained boards; `tools/garage_pack.py` lays their height, normal and ORM; materials `house_garage_<kind>`, ids in `HGD_*` order): `houseGarageDoor` fits the image to the opening a whole number of times each way, its relief parallax mapped and self-shadowed, the painted ones in the row's garage colour, with a lift handle the art lacks. The colonial's mostly panels, the craftsman's boards, the rest mostly ribs (`add_garage_door`). The kit's sectional doors (HM5n1) are no longer placed |
+| Finishes | red brick 0.45 (panel 1), lap siding 0.55 in greys, tans and creams (2-6); white or cream trim; shingle roofs |
+| Off (home_lab's leftovers) | gabled canopies, bay posts, panel shutters, turned or square posts, spandrels, bargeboards, quoins, casements |
+
+North America's terraces outside the north-east are all colonial (its only terrace style there), so about half the
+colonial's units in a city are narrow row houses: they keep the sashes, shutters, flat hoods, dentil cornice and dormers,
+but have no room for a portico, garage or front gable. home_lab checks those three on the detached houses alone
+(`WANTD`).
+
+**Measured** (home_lab, 10,000 rows): no failures; the detached colonials' coverage (a house with one at least): round
+columns 0.59, raking cornices 0.74, front-gable vents 0.37, sidelights 0.19, iron lanterns 0.49, dentil cornices 0.95,
+sectional garage doors 0.43, louvred shutters 0.61, gabled dormers 0.12; over all its units 6/6 sashes 0.84, dentil
+cornices 0.82, flat hoods 0.94, dormers 0.28. Shells: the colonial's detached house 573 triangles near (435 before), 31 far
+(27); the detached average 910.0 near (1,000) and 60.2 far (61); a pair's unit 352, a row's 296. ctest 25/25; city_test
+passes (North America's duplexes 907 pairs to 5,790 detached houses, 0.135: the wider lots hold fewer houses). The frame
+against HEAD (RTX 4080 SUPER, the best of two runs, the same cameras over the forced colonial slice): at 9 m +0.10 ms, at
+16 m +0.19 (the kit pass +0.09-0.13: 9% more kit triangles and five more draws for the cornices, pediments, columns and
+lights; the rest run-to-run noise in the clouds and terrain upload), over the roofs -0.12 (the wider lots, fewer houses). Boards
+`build/home/hm5n2b1/board_noon.jpg`, `board_before_after.jpg`, `board_closeups.jpg`, `board_night.jpg`, `board_rows.jpg`
+(captures `build/home/hm5n2b_buildercolonial`, `_semi`, `_terrace`).
+
 ## Massing and parts
 
 | Part | Size | Notes |
@@ -1449,7 +1485,7 @@ roofs -0.09 (the kit pass 0.02-0.05 ms cheaper: fewer, larger pieces than HM5's 
 | Storey | 2.7-3.0 m floor to floor (old houses' tall rooms more: courtyard 3.2-3.6, colonial 3.3-3.8, shophouse 3.1-3.5, Middle East villa 3.0-3.3); 1-4 storeys (HM5e1) | ground floor 0.15-0.45 m above the garden (a step or a stoop; rowhouse stoops to 1.5 m; on the street line 0.05-0.15) |
 | Storeys | 1 (mid-century low house, bungalows) to 3 (rowhouses, Georgian); 2 most | |
 | Main volume | a rectangle, depth 7-10 m (terraces 8-11, mid-century low house 9-12) | |
-| Roof | gable, hip or lean-to spanning the short side; pitch 25-50° (§13.5's 25° floor); span at most 12 m | mid-century low house 18-25°, a departure: real mid-century low houses are shallower than §13's floor; they are hips over short spans so they drain; HM5n2a: its front gable 12-18° (the user's), its flat roof open under deep eaves; the craftsman's porch roofs 15-24° |
+| Roof | gable, hip or lean-to spanning the short side; pitch 25-50° (§13.5's 25° floor); span at most 12 m | mid-century low house 18-25°, a departure: real mid-century low houses are shallower than §13's floor; they are hips over short spans so they drain; HM5n2a: its front gable 12-18° (the user's), its flat roof open under deep eaves; the craftsman's porch roofs 15-24°; HM5n2b1: the builder's colonial's portico pediments 20-23° (real porticos are low), its front gable as low as 20 to keep under the ridge |
 | Intersecting roofs | a wing's, outrigger's or rear extension's roof meets the main one: valleys, a lower ridge running in, a lean-to against a wall | HM3's hard geometry |
 | Eaves | overhang 0.2-0.6 m (craftsman 0.6-0.9, georgian 0 behind a parapet) | soffit, fascia; rafter tails or brackets by style |
 | Chimneys | stack 0.6-1.2 m wide, 0.45-0.6 m deep, 0.9-1.5 m over the ridge; a pot a flue | on a ridge, a gable end or a party wall, never mid-slope (§13.4) |

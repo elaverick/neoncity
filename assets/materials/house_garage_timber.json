@@ -1,0 +1,17 @@
+// Garage door, stained boards laid across (HGD_TIMBER)
+// The user's art (assets_src/garage/timber.png), its relief laid by tools/garage_pack.py.
+// Drawn by houseGarageDoor (shaders/city/house.glsl), fitted to the opening a whole number of times each way;
+// the three sets' ids run in HGD_* order (house_surf.h).
+{
+  "maps": {
+    "albedo": "../textures/house_garage/timber/albedo.png",
+    "normal": "../textures/house_garage/timber/normal.png",
+    "orm":    "../textures/house_garage/timber/orm.png"
+  },
+  "tile": [2.20, 2.20],          // metres an image would like to span (fitted to the opening)
+  "albedo_mean": [0.284, 0.093, 0.026],   // per channel: the tint divides by it
+  // the albedo's variation shown (1 all); the normal map's strength (1 as made); the art's albedo as it is
+  "params": [1.0, 1.0, 1.0],
+  // metres from the faces' tops down into the joints: parallax occlusion mapped (pbrGrainRelief)
+  "depth": 0.006
+}

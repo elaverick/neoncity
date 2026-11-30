@@ -176,6 +176,9 @@ _Static_assert(PBR_HOUSE_TILE_AZULEJO_B == PBR_HOUSE_TILE_AZULEJO_A + HWT_AZULEJ
                PBR_HOUSE_TILE_ZELLIGE_A == PBR_HOUSE_TILE_AZULEJO_A + HWT_ZELLIGE_A &&
                PBR_HOUSE_TILE_ZELLIGE_B == PBR_HOUSE_TILE_AZULEJO_A + HWT_ZELLIGE_B && HWT_AZULEJO_A == 0,
                "the tile sets' materials must run in HWT_* order");
+/* HM5n2b1: the garage doors' (assets/materials/house_garage_*.json) in HGD_* order: houseGarageDoor indexes them */
+_Static_assert(PBR_HOUSE_GARAGE_RIBBED == PBR_HOUSE_GARAGE_PANEL + HGD_RIBBED && PBR_HOUSE_GARAGE_TIMBER == PBR_HOUSE_GARAGE_PANEL + HGD_TIMBER &&
+               HGD_PANEL == 0, "the garage doors' materials must run in HGD_* order");
 
 typedef struct Vertex {
     float    pos[3];     /* chunk-local position, metres */

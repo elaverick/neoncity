@@ -434,7 +434,9 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
         /* a garage wing: set back from the front, a lean-to or flat roof, a metre off the boundary */
         if (home_car_wing(v) && v->parent >= 0) {
             const HVol *p = &g->vol[v->parent];
-            if (v->roof != HR_LEAN && v->roof != HR_FLAT) REJECT("garage", "garage %d has a %s roof", i, home_roof_name(v->roof));
+            /* (HM5n2b1: the colonial's double garage side-gabled, its ridge along the street: its sheet's panel 1) */
+            const int colonial = g->style == HS_BUILDERCOLONIAL && v->roof == HR_GABLE && v->ridgeX;
+            if (v->roof != HR_LEAN && v->roof != HR_FLAT && !colonial) REJECT("garage", "garage %d has a %s roof", i, home_roof_name(v->roof));
             if (v->z0 < p->z0 + 0.3f) REJECT("garage", "garage %d is not set back from the front wall", i);
             if (v->x0 < ux0 + home_garage_clear(YARD) - HEPS || v->x1 > ux1 - home_garage_clear(YARD) + HEPS) REJECT("garage clearance", "garage %d is under %.2f m from the plot's side", i, home_garage_clear(YARD));
         }
@@ -455,6 +457,14 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
         if (v->eaves > g->plinth + g->storeyH - 0.2f + HEPS) REJECT("recess", "%s %d reaches the first floor (%.2f m)", home_porch_name(v->kind), i, v->eaves);
         if (v->kind == HP_ARCADE && (v->x0 < g->unit[v->unit].x0 + ARCADE_PIER - HEPS || v->x1 > g->unit[v->unit].x1 - ARCADE_PIER + HEPS))
             REJECT("recess", "arcade %d leaves no piers", i);
+    }
+    /* HM5n2b1: a front gable over the middle of the front (the colonial's): on the main's front, clear of its corners */
+    for (int k = 0; k < g->nunit; ++k) {
+        float xa, xb;
+        if (!home_xgable(g, k, &xa, &xb, NULL, NULL)) continue;
+        const HVol *m = &g->vol[mi];
+        if (xa < fmaxf(m->x0, g->unit[k].x0) + 0.5f - HEPS || xb > fminf(m->x1, g->unit[k].x1) - 0.5f + HEPS)
+            REJECT("xgable", "unit %d's front gable (%.1f..%.1f) leaves its front (%.1f..%.1f)", k, xa, xb, m->x0, m->x1);
     }
     /* no volume overlaps another unless attached to it */
     for (int i = 0; i < g->nvol; ++i)

@@ -185,8 +185,17 @@ static double lay_rows(PlotCtx *P, const Strip *s, uint32_t road, int arch, doub
             add_plot(P, s, road, x + w, x + 2.0 * w, arch, 1, 2, rowSeed);
             end = x = x + 2.0 * w;
         } else {
-            double w = rng_range(r, (float)lo, (float)hi);
-            if (b - x < w) { if (b - x >= lo) w = b - x; else break; }
+            /* (HM5n2b1: a style's own frontage where it has one: the colonial's wider lot for its five bays and garage wing; the
+             * row's style first, as a terrace's) */
+            double dlo = lo, dhi = hi;
+            {
+                uint32_t built;
+                float flo, fhi;
+                home_style_frontage(row_style(P, road, arch, rowSeed, &built), arch, P->region, &flo, &fhi);
+                dlo = flo; dhi = fhi;
+            }
+            double w = rng_range(r, (float)dlo, (float)dhi);
+            if (b - x < w) { if (b - x >= dlo) w = b - x; else break; }
             add_plot(P, s, road, x, x + w, arch, 0, 1, rowSeed);
             end = x = x + w;
         }

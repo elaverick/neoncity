@@ -83,6 +83,7 @@ typedef struct HsDoor {
     uint8_t porch;          /* the porch's own door, in an enclosed porch's front */
     uint8_t arch;           /* an arched door (HM5e1): its leaves are the shell's (y1 its springing), no kit leaf */
     uint8_t pointed;        /* HM5b2b: ...a pointed one: the kit's studded leaves stand in it, stretched to it */
+    uint8_t lights;         /* HM5n2b1: a sidelight each side (HDoor.lights: their openings the shell's, the kit's frames in them) */
     double  x, z, w, y0, y1, recess;   /* centred at x in the wall at z (facing the street) */
 } HsDoor;
 typedef struct HsPost { int8_t unit, vol; double x, z, y0, y1; } HsPost;
