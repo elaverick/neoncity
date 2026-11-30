@@ -76,8 +76,11 @@ typedef struct HsWin {
     uint8_t kind;
     double  rE, rT, rL, rR;
 } HsWin;
-enum { HSW_WINDOW = 0, HSW_WALL, HSW_CLERESTORY, HSW_RIBBON };   /* a window; the mid-century's window wall and clerestory band;
+enum { HSW_WINDOW = 0, HSW_WALL, HSW_CLERESTORY, HSW_RIBBON,    /* a window; the mid-century's window wall and clerestory band;
                                                                     the craftsman's ribbon of lights in its front gable */
+       HSW_ROUND };   /* HM5n2b2: the Spanish's round-headed picture window (the kit's frame, PMK_H_WIN_ROUND, scaled whole) */
+#define SPAN_RWIN_W 1.40   /* (pmodel_region.h HK_RWIN_W, HK_RWIN_H: checked in home_region.c) */
+#define SPAN_RWIN_H 2.30
 typedef struct HsDoor {
     int8_t  unit, vol;
     uint8_t porch;          /* the porch's own door, in an enclosed porch's front */

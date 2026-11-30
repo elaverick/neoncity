@@ -1478,6 +1478,33 @@ lights; the rest run-to-run noise in the clouds and terrain upload), over the ro
 `build/home/hm5n2b1/board_noon.jpg`, `board_before_after.jpg`, `board_closeups.jpg`, `board_night.jpg`, `board_rows.jpg`
 (captures `build/home/hm5n2b_buildercolonial`, `_semi`, `_terrace`).
 
+### The Spanish (HM5n2b2)
+
+The Spanish colonial to its sheet's panel 1, its towers from panels 2 and 5 (the user's call: the original house's); every
+new draw from `r6`, so the other 26 styles keep their houses (home_lab's rows for them identical to HEAD's at 10,000).
+
+| Part | The Spanish |
+|---|---|
+| Body | one storey on 0.55, two on 0.45, of rough stucco (white, cream, sand, ochre, pale pink; spalled lightly by upkeep, the stacks the walls' stucco); tall rooms 3.0-3.3 m (the arches); a one-storey main's walls 0.3-0.6 m over its ceiling (`knee`: room for an arcade's lean-to under its eaves); plinth 0.35-0.6 m; barrel tile at 20-26 degrees on rafter tails, eaves 0.3-0.5 m; gable 0.5 (a detached main front-gabled: `frontGable`), hip 0.25, flat behind a parapet 0.25; the style's least pitch 14 (its arcades' lean-tos: barrel tile laid at 3 in 12, a departure from section 13.5's 25, as the craftsman's 15); no bays, no gutters |
+| Bell gable | on 0.7 of one-storey front-gabled detached mains without a tower, 0.25 of two-storey ones (a two-storey street gable carried up reads Dutch) (`HVol.gtop`, `home_bell_gable`): the street gable carried up flush as a parapet 0.32-0.44 m over the rakes (no verge before it), shoulders (quarter ellipses on 0.75, two steps on the rest) up the sides of a central tier 1.5-1.9 m wide whose round cap (or flat coping) stands about 2 m over the apex; a round-headed niche 0.95 m wide through the tier, the kit's bell on its yoke in it. Convex pieces unioned by the CSG; far, the tier alone |
+| Arcade | 0.6 of fronts (`home_arcade`): two or three round arches (one under 3.9 m) 1.3 m wide at least on piers 0.45-0.55 m, a half circle where the head has room, else a segment from 1.8 m; the kit's moulded caps under the springing and the same turned over as bases, azulejo panels (the row's set, `HW_TILE`) on the piers' fronts between them. **Projecting** (`HP_VERANDA`, 0.55-0.85 of the front on the door's side, 1.8-2.4 m deep): a tiled deck, a stucco front wall 0.45 m thick up into its own barrel-tile lean-to at 14-18 degrees (its top under the main's eaves), side walls back to the main each with an arch where the depth holds one. **Loggia** (`HP_RECESSED` 3.4 m wide or more): carved behind the main's front wall between its end piers, the arches through the wall into it, a window beside the door in its back wall. A projecting arcade the front yard can't hold becomes a loggia (or, on a narrow front, the arched reveal) |
+| Door | arched, always (the kit's studded leaves in the round arch stretched to it: `home_round_kit`): behind the arch nearest the unit's middle under an arcade, else in its own deep reveal; tiled steps as wide as its arch, their risers azulejo; iron lanterns on the arcade's end piers under their caps, else either side of the reveal (0.8) |
+| Towers | detached only, never both, never with a bell gable, in a front corner away from the door and the garage (the door and arcade take the front beside it): a **bell tower** (0.12, `HWING_TOWER`) 2.6-3.2 m square, 0.3-0.6 m before the front, its storeys the main's and a belfry over the main's roof where it stands (`home_belfry`: a chamber carved in its top, a round arch through each face, the bell in the front one) under a hipped barrel-tile cap on rafter tails, an azulejo panel in its front under the belfry; a **round tower** (0.08, `HWING_DRUM`) of 12 facets (8 far), radius 1.4-1.8 m, its middle on the front's line (a quarter of it into the side yard where that has room), 1.2-1.8 m over the main's eaves and 0.2 m over its ridge at least, under a cone of barrel tile, narrow casements in its three street facets a storey and in its top stage, an azulejo band round it near the main's eaves. Both stand in the main's corner (attached), exempt from "reaches its main's top" alone; the rules check they keep to the front's corner and rise over the main |
+| Windows | casements without sills, 0.2 m deep in the stucco; rejas on the street's ground windows on 0.7 of rows; the round-headed picture window on 0.65 of units, the ground floor's street bay farthest from the door (1.5 m off it at least), the kit's frame scaled whole to the bay and the storey (`HSW_ROUND`) |
+| Roof | the barrel tiles' ends along the street's and the sides' eaves, porches' too (`tileEnds`); rafter tails; the Spanish chimney top on every stack (a front-gabled main's at its back gable, clear of the bell gable); a flat roof's front parapet laid with barrel tiles along its coping, canales through it on 0.6 |
+| Off (home_lab's leftovers) | panelled, half-glazed and British doors, sills, square posts, panel shutters, gutters, flat canopies, bays |
+
+**Measured** (home_lab, 10,000 rows): no failures; the other styles' tables and coverage identical to HEAD's. Coverage (a unit
+with one at least, the lab's units mostly duplexes' halves): studded arched doors 1.00, tile ends 1.00, rafter tails 0.83,
+casements 0.83, iron lanterns 0.74, pier caps 0.57, Spanish chimney tops 0.40, round windows 0.28, rejas 0.19, canales 0.14;
+on detached houses bells 0.30, pier caps 0.62, rejas 0.37. Shells: the Spanish detached house 640 triangles near (377
+before), 38 far (23); a duplex's unit 464 (336); the detached average 920.1 near (1,000) and 60.8 far (61), a pair's unit
+732.5 (735). ctest 25/25. The frame against HEAD (RTX 4080 SUPER, the best of two runs, the same cameras over the forced
+Spanish slice): at 3 m and 10 m +0.07 ms (the city pass +0.21-0.22: the stucco's arcades, gables and azulejo, 88 more draws;
+the kit +0.03-0.04), over the roofs -0.14. Boards `build/home/hm5n2b2/board_noon.jpg`, `board_before_after.jpg`,
+`board_night.jpg`, `board_towers.jpg` (the towers and gables as home_lab renders: the forced slice has none of the towers;
+captures `build/home/hm5n2b_spanish`, `_spanish_semi`).
+
 ## Massing and parts
 
 | Part | Size | Notes |

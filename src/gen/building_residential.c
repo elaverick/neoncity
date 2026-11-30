@@ -30,10 +30,15 @@ static const HStyleDef STYLES[HS_COUNT] = {
         .garage = 0.15f, .extension = 0.3f,
         .porch = { 0.15f, 0, 0, 0, 0, 0.85f }, .chimney = 1.0f, .bound = { 0.7f, 0.05f, 0.1f, 0.15f }, .plinth0 = 0.8f, .plinth1 = 1.2f,
         .frontGable = 1, .knee0 = 0.6f, .knee1 = 0.9f, .chimMass = 0.6f },
-    [HS_SPANISH] = { .name = "spanish", .region = PLAN_REGION_NA, .arch = { 0.25f, 0.25f, 0.0f }, .storeys = { 0.6f, 0.4f, 0.0f },
-        .roof = { 0.4f, 0.3f, 0, 0.3f }, .pitch0 = 25, .pitch1 = 30, .minPitch = 25, .eave0 = 0.2f, .eave1 = 0.4f, .depth0 = 9.0f, .depth1 = 12.0f,
-        .bay = 0.05f, .garage = 0.35f, .extension = 0.2f,
-        .porch = { 0.3f, 0, 0, 0.4f, 0.3f, 0 }, .chimney = 0.5f, .bound = { 0.5f, 0.5f, 0, 0 }, .plinth0 = 0.15f, .plinth1 = 0.3f },
+    /* (HM5n2b2: the Spanish to its sheet's panels 1, 2, 5: one or two storeys of stucco under barrel tile at 20-26 degrees, tall
+     * rooms for its arches, a one-storey main's walls carried over its ceiling (room for an arcade's lean-to); front-gabled where
+     * gabled (the bell gable's); an arcade or an arched door in a deep reveal, every door arched; its arcade's lean-to as low
+     * as 14 degrees (barrel tile laid at 3 in 12: a departure from section 13.5's 25); no bays) */
+    [HS_SPANISH] = { .name = "spanish", .region = PLAN_REGION_NA, .arch = { 0.25f, 0.25f, 0.0f }, .storeys = { 0.55f, 0.45f, 0.0f },
+        .roof = { 0.5f, 0.25f, 0, 0.25f }, .pitch0 = 20, .pitch1 = 26, .minPitch = 14, .eave0 = 0.3f, .eave1 = 0.5f, .depth0 = 9.0f, .depth1 = 12.0f,
+        .garage = 0.35f, .extension = 0.2f,
+        .porch = { 0, 0, 0, 0.7f, 0, 0.3f }, .chimney = 0.6f, .bound = { 0.5f, 0.5f, 0, 0 }, .plinth0 = 0.35f, .plinth1 = 0.6f,
+        .arched = 1.0f, .storeyH0 = 3.0f, .storeyH1 = 3.3f, .frontGable = 1, .knee0 = 0.3f, .knee1 = 0.6f },
     /* (HM5n2a: the mid-century to its sheet's panels 1, 3, 4: a low front gable at 12-18 degrees over a window wall, its
      * triangle glazed (the user's departure from section 13.5's 25, 2026-11-30); flat under deep eaves on exposed beams,
      * no parapet; a low hip on a few. Carports on half the garages, a chimney mass at the front, the door in a recess) */
@@ -304,7 +309,7 @@ int home_style_storeys(int style, int arch, uint32_t h) {
     if (!n) n = 2;
     /* a semi-detached bungalow pair reads as a terrace stub; the pairs are two storeys (HM5n2a: but North America's duplexes of
      * the craftsman, a storey and a half, and the mid-century, its sheets' single storey: one in eight of their houses) */
-    if (arch == HOME_SEMI && n == 1 && style != HS_CRAFTSMAN && style != HS_MIDCENTURY) n = 2;
+    if (arch == HOME_SEMI && n == 1 && style != HS_CRAFTSMAN && style != HS_MIDCENTURY && style != HS_SPANISH) n = 2;   /* (HM5n2b2: and the Spanish's) */
     return n;
 }
 
@@ -425,8 +430,45 @@ int home_ornate(const HGraph *g) {
     return hash_float(hash_combine(g->seed, 0x0A7Eu)) < 0.25f + 0.6f * g->affluence;
 }
 int home_pointed(const HGraph *g) { return g->style == HS_MENA_VILLA || g->style == HS_COURTYARD; }
-int home_round_kit(const HGraph *g) { return g->style == HS_SEU_VILLA || g->style == HS_COLONIAL; }
+int home_round_kit(const HGraph *g) { return g->style == HS_SEU_VILLA || g->style == HS_COLONIAL || g->style == HS_SPANISH; }   /* (HM5n2b2: the Spanish's doors) */
 int home_arch_kind(const HGraph *g) { return home_pointed(g) ? 1 : home_round_kit(g) ? 2 : 0; }
+
+/* HM5n2b2: the Spanish arcade (home.h HArcade): three arches across 6.2 m or more, else two, else one, each 1.3 m wide at
+ * least; the crown under a projecting arcade's eaves by its frieze (0.35 m), under a loggia's ceiling by 0.25 m; a half circle
+ * where that leaves the springing 1.8 m up, else a segment from 1.8 m */
+int home_arcade(const HGraph *g, const HVol *p, HArcade *a) {
+    if (g->style != HS_SPANISH || !p || p->role != HV_PORCH || p->unit >= g->nunit) return 0;
+    const int proj = p->kind == HP_VERANDA;
+    const float L = p->x1 - p->x0;
+    if (!proj && !(p->kind == HP_RECESSED && L >= LOGGIA_MIN - 1e-3f)) return 0;
+    const float pier = 0.45f + 0.1f * hash_float(hash_combine(g->unit[p->unit].seed, 0xA4CAu));
+    int n = L >= 6.2f ? 3 : 2;
+    while (n > 1 && (L - (float)(n + 1) * pier) / (float)n < 1.3f) n--;
+    const float w = (L - (float)(n + 1) * pier) / (float)n;
+    if (w < 0.9f) return 0;
+    const float crown = (proj ? p->eaves - 0.35f : p->eaves - 0.25f) - g->plinth;
+    float rise = 0.5f * w, spring = crown - rise;
+    if (spring < 1.8f) { spring = 1.8f; rise = fmaxf(0.0f, crown - spring); }
+    a->n = n; a->x0 = p->x0; a->pier = pier; a->w = w; a->spring = spring; a->rise = rise;
+    return 1;
+}
+int home_bell_gable(const HGraph *g, const HVol *m, float *xc, float *hw, float *sill, float *nw, float *spring, float *top) {
+    if (g->style != HS_SPANISH || !m || !m->gtop || m->roof != HR_GABLE || m->ridgeX || m->role != HV_MAIN) return 0;
+    const float h = hash_float(hash_combine(g->seed, 0xBE11u));
+    *xc = 0.5f * (m->x0 + m->x1);
+    *hw = 0.75f + 0.2f * h;
+    *nw = BELL_NICHE;
+    *sill = m->top + 0.3f;
+    *spring = *sill + 0.85f;
+    *top = *spring + 0.5f * BELL_NICHE + 0.3f;
+    return 1;
+}
+void home_belfry(const HVol *t, float *sill, float *w, float *spring) {
+    const float T = fminf(t->x1 - t->x0, t->z1 - t->z0);
+    *w = fminf(1.3f, fmaxf(0.9f, T - 1.6f));
+    *spring = t->eaves - 0.45f - 0.5f * *w;
+    *sill = *spring - 1.0f;
+}
 int home_pointed_windows(const HGraph *g, int u) {
     return g->style == HS_MENA_VILLA && u >= 0 && u < g->nunit && hash_float(hash_combine(g->unit[u].seed, 0x9017u)) < 0.5f;
 }
@@ -488,6 +530,8 @@ typedef struct HCtx {
     int              porchGable;  /* a veranda under its own low front gable (else a lean-to) */
     int              carport, mass;   /* the garage a carport; a chimney mass */
     int              xgable;          /* HM5n2b1: the colonial's front gable over its middle bays */
+    int              bellGable, tower, loggia;   /* HM5n2b2: the Spanish's bell gable (HBG_*), its tower (HWING_TOWER, _DRUM, 0), a
+                                                    recessed porch widened to a loggia behind an arcade */
 } HCtx;
 
 static int wpick(Rng *r, const float *w, int n) {
@@ -728,19 +772,41 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     if (home_pointed(g) && kind == HP_RECESSED) pw = dw + 0.5f * (pw - dw);
     /* HM5b2c: as a round one's, under the stone surround (the villa's: its reveals the deep ones of a yard style) */
     if (home_round_kit(g) && kind == HP_RECESSED) pw = dw + 0.5f * (pw - dw);
+    /* HM5n2b2: the Spanish's arcade (its sheet's panels 1, 5): 0.55-0.85 of the front on the door's side, projecting 1.8-2.4 m
+     * under its own lean-to, or a loggia as wide carved as deep behind the front wall (a recessed porch on the loggia rows); a
+     * front too narrow for a loggia keeps its arched door in a deep reveal */
+    int loggia = 0, arcade = 0;
+    float aw = 0.0f, deep = 0.0f;
+    if (g->style == HS_SPANISH && c->level < 2 && (kind == HP_VERANDA || (kind == HP_RECESSED && c->loggia))) {
+        const float frac = rng_range(&c->r6, 0.55f, 0.85f);
+        deep = rng_range(&c->r6, 1.8f, 2.4f);
+        aw = fminf(W - 0.7f, fmaxf(LOGGIA_MIN + 0.2f, frac * W));
+        if (kind == HP_VERANDA) { pw = fminf(aw, W); pd = deep; arcade = 1; }
+        else if (aw >= LOGGIA_MIN) { pw = aw; pd = deep - 0.1f; loggia = arcade = 1; }
+    }
     /* a small front yard (HM2b): the porch the yard has room for, else a canopy over the door */
     /* (HM5n2a: a craftsman's deck leaves its steps' run in front of it) */
-    const float room = front - c->Y->proj - (g->style == HS_CRAFTSMAN ? 0.28f * fmaxf(0.0f, ceilf(g->plinth / 0.18f) - 1.0f) : 0.0f);
+    /* (HM5n2b2: so does a Spanish arcade's) */
+    const float room = front - c->Y->proj - (g->style == HS_CRAFTSMAN || (g->style == HS_SPANISH && arcade) ? 0.28f * fmaxf(0.0f, ceilf(g->plinth / 0.18f) - 1.0f) : 0.0f);
     if (!home_porch_recessed(kind) && kind != HP_CANOPY && pd > room) {
         /* (HM5b2b: the bungalow's veranda, its sheet's panel 1, kept on a narrower deck in South Asia's shallow yards) */
         const float least = kind == HP_VERANDA ? (g->style == HS_BUNGALOW ? 1.1f : 1.5f) : 1.2f;
         if (room >= least) pd = room;
+        /* (HM5n2b2: a Spanish arcade the yard can't hold carved into the front as a loggia, else its arched door in a reveal) */
+        else if (g->style == HS_SPANISH && c->level < 2) {
+            kind = HP_RECESSED;
+            if (arcade && aw >= LOGGIA_MIN) { pw = aw; pd = deep - 0.1f; loggia = 1; }
+            else { pw = dw + rng_range(&c->r6, 0.25f, 0.4f); pd = rng_range(&c->r6, 0.9f, 1.3f); arcade = 0; }
+        }
         else { kind = HP_CANOPY; pw = dw + rng_range(&c->r, 0.4f, 0.8f); pd = rng_range(&c->r, 0.8f, 1.1f); }
     }
     if (kind == HP_CANOPY && pd > room) pd = fmaxf(0.6f, room);
     if (kind != HP_OPEN) lights = 0;   /* (HM5n2b1: the lights under a portico alone) */
     if (pw > W) pw = W;
     float px0 = kind == HP_VERANDA ? 0.5f * (f.ux0 + f.ux1) - 0.5f * pw : dx - 0.5f * pw;
+    /* (HM5n2b2: the Spanish arcade on the door's side of the front, its door behind an arch: below) */
+    if (arcade && (kind == HP_VERANDA || kind == HP_RECESSED))
+        px0 = f.side < 0 ? f.ux0 + 0.35f : f.side > 0 ? f.ux1 - 0.35f - pw : 0.5f * (f.ux0 + f.ux1) - 0.5f * pw;
     if (kind == HP_ARCADE) {
         /* the colonnade's piers: half a shared one at each party wall, a whole one at a row's end */
         const float pl = f.ux0 > m->x0 + 0.05f ? ARCADE_PIER : 2.0f * ARCADE_PIER, pr = f.ux1 < m->x1 - 0.05f ? ARCADE_PIER : 2.0f * ARCADE_PIER;
@@ -760,7 +826,7 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
      * arch over it, both under the storey's head */
     float spring = 2.1f;
     uint8_t doorArch = 0;
-    if (c->arched && kind == HP_RECESSED) {
+    if (c->arched && kind == HP_RECESSED && !loggia) {
         spring = rng_range(&c->r5, 1.95f, 2.2f);
         const float head = g->storeyH - 0.3f;
         if (home_arch_kind(g)) {
@@ -824,9 +890,30 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
                 p->eaves = g->plinth + rng_range(&c->r6, 2.35f, 2.5f);
             }
         }
+        /* HM5n2b2: a Spanish arcade's own lean-to (its sheet's panel 1), barrel tile at 14-18 degrees, its eaves a frieze over the
+         * arches, its top under the main's eaves */
+        if (kind == HP_VERANDA && arcade) {
+            p->pitch = rng_range(&c->r6, 14.0f, 18.0f);
+            p->eaves = fminf(g->plinth + rng_range(&c->r6, 2.9f, 3.2f), m->eaves - 0.06f - tanf(p->pitch * 0.0174532925f) * (p->z1 - p->z0));
+        }
     }
     if (kind == HP_CANOPY) p->y0 = g->plinth + 2.25f;   /* on brackets over the door: supported_by its wall */
     home_vol_top(p);
+    /* HM5n2b2: a Spanish arcade's door behind the arch nearest the unit's middle, arched (the kit's studded leaves) under the
+     * loggia's ceiling or the lean-to's soffit at the wall */
+    if (arcade) {
+        HArcade a;
+        if (home_arcade(g, p, &a)) {
+            const float um = 0.5f * (f.ux0 + f.ux1);
+            float best = home_arch_mid(&a, 0);
+            for (int k = 1; k < a.n; ++k) if (fabsf(home_arch_mid(&a, k) - um) < fabsf(best - um)) best = home_arch_mid(&a, k);
+            dx = best;
+            const float head = fminf(g->storeyH - 0.3f, (kind == HP_RECESSED ? p->eaves - 0.1f : p->top - 0.35f) - g->plinth);
+            spring = fminf(2.05f, head / (1.0f + ROUND_RISE));
+            if (spring >= 1.7f) doorArch = (uint8_t)(ROUND_RISE * spring * 100.0f + 0.5f);
+            else spring = 2.1f;
+        }
+    }
     /* the door, in the main's front wall (at the back of a recessed porch) */
     if (g->ndoor < HG_MAX_DOOR) {
         HDoor *d = &g->door[g->ndoor];
@@ -1016,6 +1103,8 @@ static void chimneys_detached(HCtx *c, int mi) {
     for (int k = 0; k < n; ++k, end = !end) {
         const float pos = rng_range(&c->r, 0.2f, 0.4f);
         /* (HM5n2b1: the colonial's at its gable ends, clear of its front gable's roof) */
+        /* (HM5n2b2: a front-gabled Spanish main's at its back gable, clear of a bell gable on its street one) */
+        if (c->g->style == HS_SPANISH && m->roof == HR_GABLE && !m->ridgeX) end = 1;
         if (m->roof == HR_GABLE && (chance(&c->r, 0.6f) || c->g->style == HS_BUILDERCOLONIAL)) {
             /* a craftsman's stack stands outside a side gable */
             const int outside = c->g->style == HS_CRAFTSMAN && m->ridgeX;
@@ -1092,6 +1181,56 @@ static int add_mass(HCtx *c, int mi) {
     return 1;
 }
 
+/* HM5n2b2: the Spanish's tower in a front corner of main mi (east: its x1 end), the front f narrowed to what it leaves. A bell
+ * tower (its sheet's panel 2) 2.6-3.2 m square, 0.3-0.6 m before the front, a belfry over the main's roof where it stands
+ * under a hipped cap; a round tower (panel 5) a drum of radius 1.4-1.8 m, its middle on the front's line (a quarter of it
+ * past the side wall where the side yard has room), 1.2-1.8 m over the main's eaves and clear of its roof, under a cone. */
+static void add_tower(HCtx *c, int mi, int east, Front *f) {
+    HGraph *g = c->g;
+    const HVol *m = &g->vol[mi];
+    const HUnit *u = &g->unit[0];
+    const int drum = c->tower == HWING_DRUM;
+    const float r = drum ? rng_range(&c->r6, 1.4f, 1.8f) : 0.0f, T = drum ? 2.0f * r : rng_range(&c->r6, 2.6f, 3.2f);
+    const float proj = rng_range(&c->r6, 0.3f, 0.6f), lift = rng_range(&c->r6, 1.2f, 1.8f), pitch = rng_range(&c->r6, 26.0f, 32.0f);
+    if (m->x1 - m->x0 < T + 4.0f) { home_repair(g, c->log, "tower", "a %.1f m front: no tower", m->x1 - m->x0); return; }
+    float x0, z0;
+    if (drum) {
+        const float out = 0.25f * r, room = east ? u->x1 - m->x1 : m->x0 - u->x0;
+        const float o = room - out >= c->Y->side + 0.05f ? out : 0.0f;   /* (into the side yard where it has room) */
+        x0 = east ? m->x1 + o - T : m->x0 - o;
+        z0 = fmaxf(c->Y->proj + 0.1f, m->z0 + 0.05f - r);
+    } else {
+        x0 = east ? m->x1 - T : m->x0;
+        z0 = fmaxf(c->Y->proj + 0.1f, m->z0 - proj);
+    }
+    if (z0 + T > m->z1 - 1.0f) return;
+    const int ti = add_vol(g, HV_WING, 0, mi, x0, z0, x0 + T, z0 + T, m->storeys, HR_HIP);
+    if (ti < 0) return;
+    HVol *t = &g->vol[ti];
+    t->kind = (uint8_t)c->tower;
+    t->ridgeX = 1;
+    t->pitch = pitch;
+    t->overhang = drum ? 0.3f : 0.35f;
+    /* the main's roof over its footprint (inside the main) */
+    float rm = m->eaves;
+    for (int i = 0; i <= 4; ++i)
+        for (int j = 0; j <= 4; ++j) {
+            const float x = x0 + T * (float)i / 4.0f, z = z0 + T * (float)j / 4.0f;
+            if (x > m->x0 && x < m->x1 && z > m->z0 && z < m->z1) rm = fmaxf(rm, home_roof_y(m, x, z));
+        }
+    if (drum) t->eaves = fmaxf(fmaxf(m->eaves + lift, rm + 0.6f), m->top + 0.2f);   /* (its cone clear over the main's ridge: panel 5) */
+    else {
+        /* the belfry's sill 0.3 m over the roof, its arch (home_belfry) and 0.45 m of wall over its crown */
+        const float w = fminf(1.3f, fmaxf(0.9f, T - 1.6f));
+        t->eaves = fmaxf(rm, m->eaves) + 0.3f + 1.0f + 0.5f * w + 0.45f;
+    }
+    home_vol_top(t);
+    if (drum) t->top = t->eaves - 0.12f + tanf(t->pitch * 0.0174532925f) * (r + t->overhang);   /* (its cone's apex: home_shell.c add_drum) */
+    blog_printf(c->log, "  %s %.1f m at the %s corner, eaves %.2f\n", drum ? "round tower" : "bell tower", T, east ? "east" : "west", t->eaves);
+    if (east) f->ux1 = fminf(f->ux1, x0 - 0.3f);
+    else f->ux0 = fmaxf(f->ux0, x0 + T + 0.3f);
+}
+
 /* --- the archetypes --------------------------------------------------------- */
 
 /* A clearance: the region's least and up to 60% over it. */
@@ -1136,6 +1275,16 @@ static int build_detached(HCtx *c) {
     Front f = { x0, x1, formal && side < 0.6f ? 0 : side < 0.8f ? -1 : 1 };
     if (home_pointed(g)) f.side = 0;   /* HM5b2b: the Middle East's great arched door in the middle of its front, its surround round it */
     if (g->style == HS_BUILDERCOLONIAL && c->level < 2) f.side = 0;   /* HM5n2b1: the colonial's symmetric front */
+    /* HM5n2b2: the Spanish's bell gable on its street gable; its tower in a front corner (away from a garage), the front's
+     * door and arcade beside it */
+    if (g->style == HS_SPANISH && c->level < 2) {
+        HVol *m = &g->vol[mi];
+        if (c->bellGable && m->roof == HR_GABLE && !m->ridgeX) {
+            m->gtop = (uint8_t)c->bellGable;
+            blog_printf(c->log, "  bell gable, %s\n", c->bellGable == HBG_CURVED ? "curved" : "stepped");
+        }
+        if (c->tower) add_tower(c, mi, garage ? !gside : chance(&c->r6, 0.5f), &f);
+    }
     u->mirrored = (uint8_t)(f.side > 0);
     if (garage) {
         const float g0 = gside ? x1 : u->x0 + gclr, g1 = gside ? u->x1 - gclr : x0;
@@ -1555,7 +1704,7 @@ static void choose_row_hm5e(HCtx *c) {
 static void choose_row_na(HCtx *c) {
     const HStyleDef *S = c->S;
     HGraph *g = c->g;
-    c->knee = 0.0f; c->porchGable = 0; c->carport = 0; c->mass = 0; c->xgable = 0;
+    c->knee = 0.0f; c->porchGable = 0; c->carport = 0; c->mass = 0; c->xgable = 0; c->bellGable = c->tower = c->loggia = 0;
     if (c->level >= 2 || g->region != PLAN_REGION_NA) return;
     if (S->knee1 > 0.0f && c->P[0].storeys == 1) c->knee = rng_range(&c->r6, S->knee0, S->knee1);
     if (g->style == HS_CRAFTSMAN) c->porchGable = chance(&c->r6, 0.35f);
@@ -1568,6 +1717,17 @@ static void choose_row_na(HCtx *c) {
     /* HM5n2b1: the colonial's front gable (its sheet's panel 1) on most detached side-gabled rows; dormers on the rest (the kit's,
      * panels 2, 4, 6) */
     c->xgable = g->style == HS_BUILDERCOLONIAL && g->arch == HOME_DETACHED && chance(&c->r6, 0.6f);
+    /* HM5n2b2: the Spanish's (its sheet's panels 1, 2, 5): a bell tower on about one detached house in eight, a round tower on one
+     * in twelve (the user's: the original house's); a bell gable on most of the rest's street gables; a recessed porch widened to a
+     * loggia behind an arcade on three rows in seven (the arcade on 0.6 of fronts with the projecting ones) */
+    if (g->style == HS_SPANISH) {
+        const float t = rng_float(&c->r6);
+        if (g->arch == HOME_DETACHED) c->tower = t < 0.12f ? HWING_TOWER : t < 0.2f ? HWING_DRUM : 0;
+        /* (most on one storey, as panel 1's; a two-storey street gable carried up reads Dutch: fewer) */
+        if (!c->tower && g->arch == HOME_DETACHED && chance(&c->r6, c->P[0].storeys <= 1 ? 0.7f : 0.25f))
+            c->bellGable = chance(&c->r6, 0.75f) ? HBG_CURVED : HBG_STEPPED;
+        c->loggia = chance(&c->r6, 0.43f);
+    }
 }
 
 static void choose_row(HCtx *c) {
@@ -1619,7 +1779,7 @@ static void build_simplest(HCtx *c) {
     c->r = rng_make(hash_combine(g->seed, 0x5133u));
     c->r5 = rng_make(hash_combine(g->seed, 0x5134u));
     c->r6 = rng_make(hash_combine(g->seed, 0x5135u));
-    c->knee = 0.0f; c->porchGable = c->carport = c->mass = c->xgable = 0;
+    c->knee = 0.0f; c->porchGable = c->carport = c->mass = c->xgable = c->bellGable = c->tower = c->loggia = 0;
     c->ground = -1;
     c->arched = 0;
     g->storeyH = c->S->storeyH0 > 0.0f ? 0.5f * (c->S->storeyH0 + c->S->storeyH1) : 2.85f;

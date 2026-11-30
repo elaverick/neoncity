@@ -28,6 +28,8 @@
 _Static_assert((int)(PED_CORNICE_H * 1000.0f + 0.5f) == (int)(HK_DENTIL_H * 1000.0f + 0.5f), "PED_CORNICE_H is HK_DENTIL_H");
 _Static_assert((int)(PED_CORNICE_D * 1000.0f + 0.5f) == (int)((HK_DENTIL_D + 0.035f) * 1000.0f + 0.5f), "PED_CORNICE_D is the dentil cornice's reach");
 _Static_assert((int)(DOOR_LIGHT_W * 1000.0f + 0.5f) == (int)(HK_SIDE_W * 1000.0f + 0.5f), "DOOR_LIGHT_W is HK_SIDE_W");
+_Static_assert((int)(SPAN_RWIN_W * 1000.0 + 0.5) == (int)(HK_RWIN_W * 1000.0f + 0.5f) && (int)(SPAN_RWIN_H * 1000.0 + 0.5) == (int)(HK_RWIN_H * 1000.0f + 0.5f),
+               "SPAN_RWIN_* are the kit's round window's");
 _Static_assert((int)(GARAGE_W1 * 1000.0f + 0.5f) == (int)(HK_GARAGE_W * 1000.0f + 0.5f) && (int)(GARAGE_W2 * 1000.0f + 0.5f) == (int)(HK_GARAGE2_W * 1000.0f + 0.5f) &&
                (int)(GARAGE_H * 1000.0f + 0.5f) == (int)(HK_GARAGE_H * 1000.0f + 0.5f), "GARAGE_* are the kit's");
 
@@ -1096,6 +1098,84 @@ static void colonial(DC *d, int u, int mi, const HVol *p) {
     hc_done(d);
 }
 
+/* HM5n2b2: the Spanish (its sheet's panels 1, 2, 5). A module hung from (x, y) in a wall's thickness (the front's, z), facing the
+ * street, scaled s */
+static void put_in(DC *d, int module, double x, double y, double z, double s) {
+    const double p[3] = { x, y, z };
+    hc_push_wall(d, p, FRONT_M[0], FRONT_M[1]);
+    pm_scale(d->pm, (float)s, (float)s, (float)s);
+    pm_place(d->pm, module);
+    hc_pop(d);
+}
+static void spanish(DC *d, int u, int mi, const HVol *p) {
+    const HGraph *g = d->g;
+    const HCharSet *cs = &d->C->cs[u];
+    const HVol *m = &g->vol[mi];
+    const double dy = unit_dy(d, u), P = g->plinth;
+    hc_begin(d, u);
+    /* the bell in the bell gable's niche, its yoke in the niche's jambs, in the wall's thickness */
+    float xc, hw, sill, nw, spring, top;
+    if (u == 0 && home_bell_gable(g, m, &xc, &hw, &sill, &nw, &spring, &top))
+        put_in(d, PMK_H_BELL, xc, spring + 0.1 + dy, m->z0 + 0.5 * (PARAPET_W + 0.05), nw / 0.96);
+    /* ...and in a bell tower's front arch */
+    for (int i = 0; i < g->nvol; ++i) {
+        const HVol *t = &g->vol[i];
+        if (t->role != HV_WING || t->kind != HWING_TOWER || t->unit != u) continue;
+        float bs, bw, bsp;
+        home_belfry(t, &bs, &bw, &bsp);
+        put_in(d, PMK_H_BELL, 0.5 * (t->x0 + t->x1), bsp + 0.1 + dy, t->z0 + 0.5 * TOWER_WALL, fmin(1.3, fmax(0.9, bw / 0.96)));
+    }
+    /* the arcade's piers: their moulded caps under the springing, the same turned over as their bases */
+    HArcade a;
+    const int arc = home_arcade(g, p, &a);
+    const double zp = arc ? (p->kind == HP_VERANDA ? p->z0 : m->z0) : 0.0, zc = zp + 0.5 * ARC_WALL;
+    if (arc)
+        for (int j = 0; j <= a.n; ++j) {
+            const double x = home_pier_mid(&a, j), sx = a.pier / HK_PIER_W, sz = ARC_WALL / HK_PIER_W;
+            for (int b = 0; b < 2; ++b) {
+                const double q[3] = { x, b ? P + 0.3 + dy : P + a.spring - 0.3 + dy, zc };
+                hc_push_wall(d, q, FRONT_M[0], FRONT_M[1]);
+                if (b) pm_rotate_z(d->pm, 3.14159265f);
+                pm_scale(d->pm, (float)sx, 1.0f, (float)sz);
+                pm_place(d->pm, PMK_H_PIER_CAP);
+                hc_pop(d);
+            }
+        }
+    /* iron lanterns: on the arcade's end piers under their caps, else either side of the door's reveal */
+    if (cs->ilantern) {
+        double xs[2];
+        double y = P + 1.9 + dy, z = m->z0;
+        int n = 0;
+        if (arc) {
+            xs[0] = home_pier_mid(&a, 0); xs[1] = home_pier_mid(&a, a.n); n = 2;
+            y = P + a.spring - 0.65 + dy; z = zp;
+        } else if (g->unit[u].door >= 0) {
+            const HDoor *dr = &g->door[g->unit[u].door];
+            const double half = fmax(0.5 * dr->width + 0.2, p && p->kind == HP_RECESSED ? 0.5 * (p->x1 - p->x0) + 0.05 : 0.0) + 0.3;
+            xs[0] = dr->x - half; xs[1] = dr->x + half; n = 2;
+        }
+        for (int k = 0; k < n; ++k) {
+            const double lo[3] = { xs[k] - 0.15, y - 0.4, z - 0.45 }, hi[3] = { xs[k] + 0.15, y + 0.3, z - 0.02 };
+            if (!open_box(d, lo, hi)) continue;
+            put_front(d, PMK_H_LANTERN_IRON, xs[k], y, z, 0.0, 1.0, 1.0);
+            hc_occupy(d, lo, hi);
+        }
+    }
+    /* a flat roof's front parapet: barrel tiles laid along its coping, canales through it */
+    HVol own;
+    const HVol *mu = home_unit_vol(g, mi, u, &own);
+    if (mu->roof == HR_FLAT && mu->parapet == 2) {
+        const double sa = fmax(m->x0, g->unit[u].x0), sb = fmin(m->x1, g->unit[u].x1);
+        if (cs->tileEnds && sb - sa > 1.0) {
+            const double L = hc_push_run_wall(d, FRONT_M, FRONT_E, -m->z0, sa, sb, mu->top + dy, 0.04);
+            hk_run(d->pm, PMK_H_TILE_ENDS, (float)L, 1.0f);
+            hc_pop(d);
+        }
+    }
+    hc_done(d);
+    if (cs->spouts2) waterspouts(d, u, mi, unit_w(g, u) > 8.0 ? 2 : 1);
+}
+
 /* ---------------------------------------------------------------------------
  * The driver
  * ------------------------------------------------------------------------- */
@@ -1133,6 +1213,7 @@ void hs_region(DC *d) {
             break;
         /* HM5n2b1 */
         case HS_BUILDERCOLONIAL: colonial(d, u, mi, p); break;
+        case HS_SPANISH: spanish(d, u, mi, p); break;   /* HM5n2b2 */
         case HS_MENA_VILLA: case HS_COURTYARD:
             if (cs->archSurround) arch_surround(d, u, mi, p);
             if (cs->mash) mashrabiya(d, u, mi);

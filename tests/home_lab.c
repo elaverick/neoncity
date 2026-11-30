@@ -1743,7 +1743,12 @@ int main(int argc, char **argv) {
             { "rowhouse", "h_eaves_bracket", 0.8f }, { "rowhouse", "h_fanlight", 0.45f }, { "rowhouse", "h_arch_brick", 0.5f },
             { "rowhouse", "h_plinth", 0.8f },
             { "tripledecker", "h_bay_post", 0.5f }, { "tripledecker", "h_post_turned", 0.2f },
-            { "spanish", "h_grille", 0.4f }, { "spanish", "h_win_casement", 0.6f },
+            /* HM5n2b2: the Spanish's (its sheet's panels 1, 2, 5), at about four fifths of what it places (the lab's units mostly
+             * duplexes' halves: their arcades and arched reveals take most of the ground floor's street bays from the rejas) */
+            { "spanish", "h_win_casement", 0.65f }, { "spanish", "h_door_studded_round", 0.8f }, { "spanish", "h_lantern_iron", 0.6f },
+            { "spanish", "h_tile_ends", 0.8f }, { "spanish", "h_rafter_tail", 0.65f }, { "spanish", "h_pier_cap", 0.45f },
+            { "spanish", "h_win_round", 0.22f }, { "spanish", "h_reja", 0.15f }, { "spanish", "h_chimney_spanish", 0.3f },
+            { "spanish", "h_waterspout", 0.1f },
             /* HM5e3: each sheet's boundary and its gate */
             { "georgian", "h_rail_spear", 0.7f }, { "rowhouse", "h_rail_spear", 0.7f }, { "rowhouse", "h_bar_iron", 0.4f },
             { "victorian", "h_gate_iron", 0.4f }, { "japan", "r_fence_mesh", 0.6f }, { "linkhouse", "r_fence_steel", 0.7f },
@@ -1803,6 +1808,8 @@ int main(int argc, char **argv) {
         static const struct { const char *style, *module; float min; } WANTD[] = {
             { "buildercolonial", "h_column", 0.5f }, { "buildercolonial", "h_cornice_head", 0.5f }, { "buildercolonial", "h_sidelight", 0.15f },
             { "buildercolonial", "h_gable_vent", 0.2f }, { "buildercolonial", "h_lantern_iron", 0.4f },
+            /* HM5n2b2: the Spanish's bell (its bell gable's and its bell tower's) and its rejas */
+            { "spanish", "h_bell", 0.22f }, { "spanish", "h_reja", 0.28f }, { "spanish", "h_pier_cap", 0.5f },
         };
         int shortD = 0;
         for (size_t k = 0; k < sizeof(WANTD) / sizeof(WANTD[0]); ++k) {
@@ -1855,6 +1862,10 @@ int main(int argc, char **argv) {
              * six-panel doors and 6/6 sashes are British too) */
             { "buildercolonial", { "h_canopy_gable", "h_bay_post", "h_shutter_panel", "h_post_turned", "h_post_square", "h_spandrel",
                                    "h_barge_gothic", "h_barge_scallop", "h_quoin", "h_win_casement" }, 1 },
+            /* HM5n2b2: the Spanish's arched doors in the kit's studded leaves, casements without sills, no gutters, no canopies or posts
+             * (its arcades' piers are the shell's) */
+            { "spanish",    { "h_door_4p", "h_door_half", "h_sill_stone", "h_sill_timber", "h_sill_concrete", "h_post_square",
+                              "h_shutter_panel", "h_gutter_half", "h_canopy_flat", "h_bay_post" } },
         };
         int left = 0;
         for (size_t k = 0; k < sizeof(FORBID) / sizeof(FORBID[0]); ++k) {

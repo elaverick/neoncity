@@ -133,6 +133,10 @@ typedef struct HCharSet {
     uint8_t dormerN;                                 /* the street's dormers over the window columns nearest the middle (0: 1) */
     uint8_t dentil;                                  /* a dentil cornice under the front eaves (the garage's too) */
     uint8_t ilantern;                                /* iron lanterns: bit 1 either side of the door, bit 2 by the garage's */
+    /* HM5n2b2, the Spanish: */
+    uint8_t tileEnds;                                /* barrel tiles' ends along the street's and the sides' eaves (a flat roof's:
+                                                        along its front parapet's coping) */
+    uint8_t spouts2;                                 /* a flat roof's waterspouts (canales) through its front parapet */
     uint8_t region;                                  /* the style's PLAN_REGION_* */
 } HCharSet;
 enum { HK_POST_SQUARE = 0, HK_POST_TURNED, HK_POST_CRAFT, HK_POST_ROUND,

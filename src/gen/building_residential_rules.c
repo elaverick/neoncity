@@ -133,6 +133,7 @@ static void repair_height(HGraph *g, int i, float minPitch, BLog *log) {
     if (v->parent < 0) return;
     const HVol *p = &g->vol[v->parent];
     if (v->role == HV_PORCH && home_porch_recessed(v->kind)) return;
+    if (home_tower(v)) return;   /* (HM5n2b2: a Spanish tower stands up past its main's roof) */
     if (v->roof == HR_LEAN || (v->roof == HR_FLAT && v->role != HV_OUTRIGGER)) {
         const float cap = p->eaves - 0.05f;
         if (v->top <= cap + 1e-4f) return;
@@ -425,7 +426,8 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
         /* heights against the parent: lower; a lean-to or flat part under its eaves; a ridge running in under its ridge */
         if (v->parent >= 0 && v->parent < g->nvol && !(v->role == HV_PORCH && home_porch_recessed(v->kind))) {
             const HVol *p = &g->vol[v->parent];
-            if (v->top > p->top - 0.05f) REJECT("height", "%s %d (%.2f m) reaches its main's top (%.2f)", nm, i, v->top, p->top);
+            /* (HM5n2b2: but a Spanish tower, the original house's: its sheet's panels 2 and 5) */
+            if (v->top > p->top - 0.05f && !home_tower(v)) REJECT("height", "%s %d (%.2f m) reaches its main's top (%.2f)", nm, i, v->top, p->top);
             if ((v->roof == HR_LEAN || (v->roof == HR_FLAT && v->role != HV_OUTRIGGER)) && v->top > p->eaves - 0.05f + 1e-3f)
                 REJECT("height", "%s %d (%.2f m) rises over its main's eaves (%.2f)", nm, i, v->top, p->eaves);
             if (v->role == HV_EXTENSION && (v->eaves > p->eaves || v->storeys > 1)) REJECT("extension", "rear extension %d is not lower than its main", i);
@@ -465,6 +467,18 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
         const HVol *m = &g->vol[mi];
         if (xa < fmaxf(m->x0, g->unit[k].x0) + 0.5f - HEPS || xb > fminf(m->x1, g->unit[k].x1) - 0.5f + HEPS)
             REJECT("xgable", "unit %d's front gable (%.1f..%.1f) leaves its front (%.1f..%.1f)", k, xa, xb, m->x0, m->x1);
+    }
+    /* HM5n2b2: a Spanish tower in a front corner of its main, up past its roof (a bell tower's belfry over it); a bell gable on
+     * a front-gabled main's street gable alone */
+    for (int i = 0; i < g->nvol; ++i) {
+        const HVol *v = &g->vol[i];
+        if (v->gtop && (g->style != HS_SPANISH || v->role != HV_MAIN || v->roof != HR_GABLE || v->ridgeX)) REJECT("bell gable", "%s %d has a bell gable", home_role_name(v->role), i);
+        if (!home_tower(v)) continue;
+        const HVol *p = v->parent >= 0 ? &g->vol[v->parent] : NULL;
+        if (g->style != HS_SPANISH || !p || p->role != HV_MAIN) { REJECT("tower", "wing %d is a tower on a %s", i, home_style_name(g->style)); continue; }
+        if (v->z0 > p->z0 + 0.1f || v->z1 > 0.5f * (p->z0 + p->z1) + 0.5f) REJECT("tower", "tower %d is not at its main's front", i);
+        if (v->x0 > p->x0 + 0.05f && v->x1 < p->x1 - 0.05f) REJECT("tower", "tower %d is not at a corner", i);
+        if (v->eaves < p->eaves + 0.5f) REJECT("tower", "tower %d (eaves %.2f) does not rise over its main (%.2f)", i, v->eaves, p->eaves);
     }
     /* no volume overlaps another unless attached to it */
     for (int i = 0; i < g->nvol; ++i)

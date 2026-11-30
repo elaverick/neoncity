@@ -76,7 +76,9 @@ enum { HBAY_SQUARE = 0, HBAY_CANTED };
 #define CANT_FACE0    1.1f
 #define CANT_FACE1    1.5f
 #define CANT_FACE_MIN 1.0f
-enum { HWING_ROOM = 0, HWING_GARAGE, HWING_CARPORT };   /* HM5n2a: a carport, open on posts under a flat roof (the mid-century's) */
+/* (HM5n2a: a carport, open on posts under a flat roof, the mid-century's; HM5n2b2: the Spanish house's bell tower and round
+ * tower, the original house's, standing in a front corner of the main and up past its roof: home_tower) */
+enum { HWING_ROOM = 0, HWING_GARAGE, HWING_CARPORT, HWING_TOWER, HWING_DRUM };
 /* Boundaries: kinds, and where they run. A railing (HM5e3) is iron or steel bars on a kerb or a dwarf wall: Georgian and
  * brownstone area railings, the Victorian front's. */
 enum { HB_NONE = 0, HB_WALL, HB_HEDGE, HB_FENCE, HB_RAILING, HB_COUNT };
@@ -119,11 +121,17 @@ typedef struct HVol {
     uint8_t kind;                        /* HP_* of a porch, HBAY_* of a bay, HWING_* of a wing */
     uint8_t parapet;                     /* 1 a parapet along the front hides the roof (georgian), 2 all round (flat) */
     uint8_t arch;                        /* a recessed porch's: its head an arch (and its door's) */
+    uint8_t gtop;                        /* HM5n2b2: a front-gabled main's street gable carried up as a bell gable (HBG_*) */
     float   x0, z0, x1, z1;
     float   y0, eaves, top;              /* the ground, the wall plate, the ridge (a flat roof's parapet) */
     float   pitch, overhang;             /* degrees; the eaves' overhang (m) */
 } HVol;
 static inline int home_carport(const HVol *v) { return v->role == HV_WING && v->kind == HWING_CARPORT; }
+/* HM5n2b2: a tower wing (the Spanish house's bell tower or round tower: panels 2, 5), allowed up past its main's roof */
+static inline int home_tower(const HVol *v) { return v->role == HV_WING && (v->kind == HWING_TOWER || v->kind == HWING_DRUM); }
+/* HM5n2b2: the bell gable's outline (its sheet's panel 1): none, curved shoulders under a round-topped tier, or steps under a
+ * flat-topped one */
+enum { HBG_NONE = 0, HBG_CURVED, HBG_STEPPED };
 static inline int home_car_wing(const HVol *v) { return v->role == HV_WING && (v->kind == HWING_GARAGE || v->kind == HWING_CARPORT); }
 /* HM5n2a: the mid-century's flat roof, open under deep eaves (its sheet's panels 3, 4): a main's, no parapet */
 static inline int home_open_flat(int style, const HVol *v) { return style == HS_MIDCENTURY && v->roof == HR_FLAT && v->parapet == 0 && v->role <= HV_ROW; }
@@ -496,6 +504,26 @@ int         home_pointed_windows(const HGraph *g, int u);
 #define ROUND_RISE 0.35714f
 int         home_round_kit(const HGraph *g);
 int         home_arch_kind(const HGraph *g);
+/* HM5n2b2, the Spanish (its sheet's panels 1, 2, 5). An arcade: porch p's round arches on square piers, a projecting one's
+ * (HP_VERANDA under its own lean-to: a stucco front wall ARC_WALL thick pierced by them) or a loggia's (HP_RECESSED
+ * LOGGIA_MIN wide or more: carved behind the main's front wall, the arches through it): n arches w wide, the first pier's
+ * left face at x0, piers `pier` wide, springing at `spring` over the floor (the plinth), rising `rise` (a half circle where
+ * the head has room, else a segment); 0 where p is none. */
+#define ARC_WALL   0.45f
+#define LOGGIA_MIN 3.4f
+typedef struct HArcade { int n; float x0, pier, w, spring, rise; } HArcade;
+int         home_arcade(const HGraph *g, const HVol *p, HArcade *a);
+static inline float home_arch_mid(const HArcade *a, int k) { return a->x0 + a->pier + (float)k * (a->w + a->pier) + 0.5f * a->w; }
+static inline float home_pier_mid(const HArcade *a, int k) { return a->x0 + 0.5f * a->pier + (float)k * (a->w + a->pier); }
+/* ...the bell gable of main m (HVol.gtop, still a front gable after the repairs): its tier's middle and half width, its niche's
+ * sill, width and springing (a half circle over it), the tier's walls' top (a round cap over it when curved), y in the graph's
+ * frame; 0 where none */
+#define BELL_NICHE 0.95f
+int         home_bell_gable(const HGraph *g, const HVol *m, float *xc, float *hw, float *sill, float *nw, float *spring, float *top);
+/* ...a bell tower's belfry (HWING_TOWER t: its cap's eaves set over it): a round arch through each face w wide, its sill and
+ * springing (rise w / 2), the chamber behind them TOWER_WALL in from the faces */
+#define TOWER_WALL 0.35f
+void        home_belfry(const HVol *t, float *sill, float *w, float *spring);
 /* HM5b2b: the bungalow's flat Art Deco variant (its sheet's panel 5): a flat main behind a parapet, its veranda flat */
 int         home_deco(const HGraph *g);
 /* HM5b2b: the styles whose door canopy is a cast slab over the door (the RCC windows' chajja's kind: South Asia's, the walled

@@ -67,9 +67,14 @@ static void row_set(const HGraph *g, HCharSet *s) {
         break;
     }
     case HS_SPANISH:
-        s->frame = s->frameBack = HK_FRAME_CASEMENT; s->sill = HK_SILL_NONE; s->door = HK_DOOR_4P;
-        s->gutter = ch(h, 1, 0.5f) ? HK_GUTTER_HALF : 255; s->rain = HKR_BROWN; s->grilles = ch(h, 2, 0.5f) ? 1 : 0;
+        /* HM5n2b2 (its sheet's panels 1, 2, 5): casements deep in the stucco, no sills; rejas on the street's ground windows on
+         * most rows; the arched doors in the kit's studded leaves (a square one a transom door); no gutters: rafter tails and the
+         * barrel tiles' ends along the eaves; iron lanterns by the door or on the arcade's piers; planters under some windows;
+         * a flat row's tiled coping and canales */
+        s->frame = s->frameBack = HK_FRAME_CASEMENT; s->sill = HK_SILL_NONE; s->door = HK_DOOR_TRANSOM; s->studded = 1;
+        s->gutter = 255; s->rain = HKR_BROWN; s->grilles = ch(h, 2, 0.7f) ? 1 : 0; s->grille = HK_GRILLE_REJA;
         s->boxes = ch(h, 3, 0.3f);   /* iron-bracketed planters under the street's windows */
+        s->eaves = HCE_RAFTERS; s->tileEnds = 1; s->ilantern = (uint8_t)ch(h, 4, 0.8f); s->spouts2 = ch(h, 5, 0.6f);
         s->post = HK_POST_SQUARE; s->canopy = HCC_FLAT;
         break;
     case HS_MIDCENTURY:
@@ -357,7 +362,7 @@ void home_char_set(const HGraph *g, int unit, HCharSet *s) {
     if (s->shutters && ch(o, 11u, 0.2f * worn)) s->shutters = 0;
     s->boxes = ((s->boxes && ch(o, 12u, 0.6f)) || ((uk || na) && s->upkeep == HK_KEPT && ch(o, 21u, 0.12f))) && s->upkeep != HK_RUNDOWN;
     /* porch posts their own: a turned post for a plain one or the other way (not a craftsman's columns, nor round ones) */
-    if (s->post != HK_POST_CRAFT && s->post != HK_POST_ROUND && s->post != HK_POST_TAPER && !regional && !seuLat && ch(o, 22u, 0.15f))
+    if (s->post != HK_POST_CRAFT && s->post != HK_POST_ROUND && s->post != HK_POST_TAPER && !regional && !seuLat && g->style != HS_SPANISH && ch(o, 22u, 0.15f))
         s->post = s->post == HK_POST_TURNED ? HK_POST_SQUARE : HK_POST_TURNED;
     if (s->post == HK_POST_TURNED && (uk || na) && g->style != HS_CRAFTSMAN) s->spandrels = s->spandrels || ch(o, 23u, 0.5f);
     /* grilles: the run-down bar their ground floor windows anywhere; elsewhere the region's custom stands */
@@ -366,8 +371,8 @@ void home_char_set(const HGraph *g, int unit, HCharSet *s) {
     /* a canopy their own (Britain's and North America's kinds; a region's hood stays) */
     /* (HM5d2: not a tenement's: a fallback row's canopy over a close door stays the flat kind, its sheet showing no gables) */
     if ((s->canopy == HCC_GABLE || s->canopy == HCC_FLAT) && !regional && !seuLat && g->style != HS_TENEMENT && g->style != HS_CRAFTSMAN &&
-        g->style != HS_MIDCENTURY && g->style != HS_BUILDERCOLONIAL && ch(o, 15u, 0.12f))   /* (HM5n2a: nor the craftsman's or mid-century's
-                                                                                               flat hoods; HM5n2b1: nor the colonial's) */
+        g->style != HS_MIDCENTURY && g->style != HS_BUILDERCOLONIAL && g->style != HS_SPANISH && ch(o, 15u, 0.12f))   /* (HM5n2a: nor the craftsman's or
+                                                                                               mid-century's flat hoods; HM5n2b1: nor the colonial's; HM5n2b2: nor the Spanish's) */
         s->canopy = s->canopy == HCC_GABLE ? HCC_FLAT : HCC_GABLE;
     /* HM5b2a: the owners' own (Japan's storm shutters taken off, a Korean sleeve worn away, lanterns and couplets) */
     if (s->shutters == HK_SHUT_AMADO && ch(o, 25u, 0.15f * worn)) s->shutters = 0;
@@ -669,6 +674,20 @@ static void dress_glazing(DC *d, const HsWin *w) {
 static void dress_window(DC *d, const HsWin *w) {
     const int u = w->unit;
     if (w->kind == HSW_WALL || w->kind == HSW_CLERESTORY) { dress_glazing(d, w); return; }
+    if (w->kind == HSW_ROUND) {
+        /* HM5n2b2: the Spanish's round-headed picture window (its sheet's panel 2): the kit's frame scaled whole to the opening */
+        const double c = w->a0 + 0.5 * w->w, sc = w->w / HK_RWIN_W;
+        const double p[3] = { w->m[0] * w->at + w->e[0] * c, w->y0, w->m[1] * w->at + w->e[1] * c };
+        begin(d, u);
+        push_wall(d, p, w->m[0], w->m[1]);
+        pm_translate(d->pm, 0.0f, 0.0f, (float)-w->depth);
+        pm_scale(d->pm, (float)sc, (float)sc, (float)sc);
+        pm_place(d->pm, PMK_H_WIN_ROUND);
+        pop(d);
+        done(d);
+        d->D->st.windows++;
+        return;
+    }
     const HCharSet *cs = &d->C->cs[u];
     const int front = w->m[1] < -0.7;
     HkWindow k;
@@ -1356,6 +1375,12 @@ static void dress_eaves(DC *d, const HsRoof *hr) {
                 pop(d);
                 d->D->st.gutters++;
             }
+            /* HM5n2b2: the Spanish's barrel tiles' ends along the street's and the sides' eaves (a porch's too; lean: the street's) */
+            if (cs->tileEnds && !flat && m[1] < 0.7 && !(cs->lean && !front)) {
+                const double L = push_run_wall(d, m, e2, at, sa, sb, yTop, R->ov);
+                hk_run(d->pm, PMK_H_TILE_ENDS, (float)L, 1.0f);
+                pop(d);
+            }
             /* HM5b2a: China's and Korea's eave-end tiles along the covering's edge */
             if (cs->eaveTiles && !flat && v->role != HV_PORCH && !(cs->lean && !front)) {
                 const double L = push_run_wall(d, m, e2, at, sa, sb, yTop, R->ov);
@@ -1798,6 +1823,10 @@ static void dress_stacks(DC *d) {
         mesh_pt(d, p, o);
         pm_push(d->pm);
         pm_translate(d->pm, o[0], o[1], o[2]);
+        if (d->g->style == HS_SPANISH) {   /* HM5n2b2: its arched vents under a little tiled roof (its sheet's panel 6) */
+            pm_scale(d->pm, (float)(s->w / HK_SCHIM_W), 1.0f, (float)(s->d / HK_SCHIM_W));
+            pm_place(d->pm, PMK_H_CHIMNEY_SPANISH);
+        } else
         hk_chimney_top(d->pm, (float)s->w, (float)s->d, k->pots > 0 ? k->pots : 1, d->g->unit[s->unit].seed + (uint32_t)i * 7919u);
         pm_pop(d->pm);
         done(d);
