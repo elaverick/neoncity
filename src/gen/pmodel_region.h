@@ -49,7 +49,26 @@
  *                the shophouse's canvas awning shared
  *   Colonial     a carved timber corbel under the deep eave (panel 1); an iron reja with its scrolled crest (1, 4, 6);
  *                a stucco crest over windows and doors (2, 4, 6); a timber balcony's turned balusters and its carved
- *                brackets (2, 5); the arched surround, the transom door and the lattice grille shared */
+ *                brackets (2, 5); the arched surround, the transom door and the lattice grille shared
+ *
+ * HM5n1, North America (no new materials; the sheets "North American - *.png", the plan's paragraph for each):
+ *
+ *   Shared       an iron lantern on a scrolled bracket (Spanish 1, 2, 4; the colonial's carriage lanterns); a squared
+ *                timber member (stick trusses, stair rails, beams); a box cornice with dentils (colonial 1-6); a
+ *                bracketed cornice over a panelled frieze (brownstone 1, triple-decker 5)
+ *   Craftsman    a tapered square column on its pier's cap stone (1-6); a purlin's end under a verge; the stick truss in
+ *                a gable is an assembly of timber members (hk_gable_truss); the porch's braces are HM4's knee brace
+ *   Mid-century  a window wall's mullion bay (tall lights or a clerestory's short ones) and its transom bar (1, 3, 4); a
+ *                flush door with staggered lights; its beams the timber member
+ *   Colonial     a sidelight; a sectional garage door, single and double (1); the pediment an assembly of the dentil
+ *                cornice and cornice heads raking up from it (hk_pediment); the portico's columns the shophouse's, the
+ *                pediment's vent the link house's roundel
+ *   Spanish      a bell on its yoke (1, 2); a pier's moulded cap, turned over its base (1); a round-headed window's
+ *                frame (2); a chimney top with arched vents under a little tiled roof (6); barrel tiles' ends along an
+ *                eave (1-6). The bell gable, arcades, towers and walls are the shell's (HM5n2, HM5n3)
+ *   Triple-dk    a boxed porch column (1-6); a newel post (1); the bracketed cornice shared
+ *   Brownstone   pedimented and flat window hoods on consoles (1); the entrance's hood on long consoles; a pair of arched
+ *                doors under a fanlight (1); the bracketed cornice shared */
 
 /* usual sizes (m) */
 #define HK_SLIDE_W     1.60f   /* a Japanese sliding window: two sashes */
@@ -136,6 +155,31 @@
 #define HK_TBAL_H      1.00f   /* a timber balcony's handrail */
 #define HK_TBRACKET_L  0.85f   /* a balcony's carved bracket: out from the wall, down it */
 #define HK_TBRACKET_D  0.90f
+/* HM5n1 */
+#define HK_ILANTERN_Z  0.30f   /* an iron lantern's middle off the wall */
+#define HK_TMEMBER     0.14f   /* a timber member's section, square */
+#define HK_DENTIL_H    0.36f   /* a dentil cornice's height over its foot */
+#define HK_DENTIL_D    0.30f   /* ...its corona's reach (its cyma 0.035 more) */
+#define HK_BCORNICE_H  0.85f   /* a bracketed cornice's height over its foot */
+#define HK_BCORNICE_D  0.55f   /* ...its corona's reach (its cyma 0.06 more) */
+#define HK_TCOL_H      2.10f   /* a tapered column from its pier's top to the porch beam (stretched) */
+#define HK_PURLIN_OUT  0.70f   /* a purlin's end out from its gable wall */
+#define HK_SIDE_W      0.40f   /* a sidelight's opening (HK_DOOR_H tall) */
+#define HK_GARAGE_W    2.60f   /* a single garage door's opening */
+#define HK_GARAGE2_W   5.00f   /* ...a double one's */
+#define HK_GARAGE_H    2.20f
+#define HK_BELL_H      0.55f   /* a bell from its yoke's underside to its lip */
+#define HK_PIER_W      0.50f   /* the pier a moulded cap is built for (x and z stretched to the pier) */
+#define HK_RWIN_W      1.40f   /* a round-headed window's opening */
+#define HK_RWIN_H      2.30f   /* ...to its crown (springing HK_RWIN_H - HK_RWIN_W / 2) */
+#define HK_SCHIM_W     0.70f   /* the stack a Spanish chimney top stands on, square */
+#define HK_TILE_PITCH  0.20f   /* barrel tiles along an eave: five pans a metre */
+#define HK_BCOL_H      2.60f   /* a boxed porch column (stretched to its porch) */
+#define HK_NEWEL_H     1.15f   /* a newel post */
+#define HK_WHOOD_W     1.10f   /* the window a hood is built over */
+#define HK_DHOOD_W     1.70f   /* the door opening an entrance hood's consoles flank */
+#define HK_ADOOR_W     1.40f   /* a pair of arched doors' opening */
+#define HK_ADOOR_SPRING 2.40f  /* ...its springing (its crown HK_ADOOR_W / 2 more) */
 
 /* the builders (pmodel_kit.c's table holds them) */
 void m_h_win_sliding(Pm *pm);  void m_h_win_sliding_frost(Pm *pm);
@@ -163,6 +207,24 @@ void m_h_corbel_carved(Pm *pm); void m_h_reja(Pm *pm);         void m_h_win_cres
 void m_h_baluster_timber(Pm *pm); void m_h_bracket_timber(Pm *pm);
 /* HM5b2c */
 void m_h_door_studded_round(Pm *pm);
+/* HM5n1 */
+void m_h_lantern_iron(Pm *pm); void m_h_timber_member(Pm *pm); void m_h_cornice_dentil(Pm *pm); void m_h_cornice_bracket(Pm *pm);
+void m_h_column_taper(Pm *pm); void m_h_purlin_end(Pm *pm);
+void m_h_win_wall(Pm *pm);     void m_h_transom_bar(Pm *pm);   void m_h_door_flush(Pm *pm);
+void m_h_sidelight(Pm *pm);    void m_h_garage(Pm *pm);        void m_h_garage2(Pm *pm);
+void m_h_bell(Pm *pm);         void m_h_pier_cap(Pm *pm);      void m_h_win_round(Pm *pm);  void m_h_chimney_spanish(Pm *pm);
+void m_h_tile_ends(Pm *pm);
+void m_h_column_boxed(Pm *pm); void m_h_newel(Pm *pm);
+void m_h_hood_pediment(Pm *pm); void m_h_hood_flat(Pm *pm);    void m_h_door_hood(Pm *pm);  void m_h_door_arch2(Pm *pm);
+/* HM5n1's assemblies (each places modules with the builder's current transform as its frame):
+ * A craftsman's stick truss in a gable: its frame's origin the gable's foot (the eaves' level) at its middle on the
+ * wall's face, half its span `half`, the roof's pitch (degrees): a collar under the verges, a king post up to the apex,
+ * struts out from its foot to the verges; timber members proud of the wall. */
+void hk_gable_truss(Pm *pm, float half, float pitch);
+/* A pediment (the builder's colonial's front gable and portico): the level dentil cornice across the gable's foot (its
+ * frame's origin the foot's middle on the wall's face) from -half to half, returning `ret` back along each side (0:
+ * none), and the cornice heads raking up from its top's ends to the apex at `pitch` degrees, plumb-jointed there. */
+void hk_pediment(Pm *pm, float half, float pitch, float ret);
 /* A pointed arch's intrados (HK_ARCH_*, its jambs at x -HK_ARCH_W/2 and +HK_ARCH_W/2) grown by `grow` (a moulding's
  * outer line): its height over the opening's foot at x, where |x| is within its half span; and its apex. The
  * surround, the arched door and HM5b2's openings share it. */
@@ -258,4 +320,38 @@ float hk_arch_apex(float grow);
  *
  * HM5b2c:
  *   door_studded_round   as door_studded_arch, in an opening HK_RARCH_W wide under a half circle springing at
- *                        HK_RARCH_SPRING (the arch_stone's) */
+ *                        HK_RARCH_SPRING (the arch_stone's)
+ *
+ * HM5n1:
+ *   lantern_iron         on a wall: the plate's middle at the origin, the arm at y 0.2 out to the lantern HK_ILANTERN_Z out,
+ *                        the lantern hung under it down to y -0.32; its glass lit by night
+ *   timber_member        a run x 0..1 (stretched along the member): HK_TMEMBER square, centred on y, z 0..HK_TMEMBER
+ *   cornice_dentil       a run x 0..1 (whole metres): its foot at y 0, HK_DENTIL_H tall, out HK_DENTIL_D (+0.035)
+ *   cornice_bracket      a run x 0..1 (whole metres, a bracket at x 0.5): its foot at y 0, HK_BCORNICE_H tall, out
+ *                        HK_BCORNICE_D (+0.06)
+ *   column_taper         standing on its pier's top: a cap stone 0.74 square (y 0..0.12), the column to HK_TCOL_H
+ *                        (stretched to the beam)
+ *   purlin_end           on a gable wall under its verge: its top at y 0, 0.12 across (x centred), out HK_PURLIN_OUT
+ *   win_wall             a run x 0..1 and y 0..1 (both stretched): a mullion at x 0..0.05 through the glass's plane
+ *                        (z -0.04..0.09); end a run with one more
+ *   transom_bar          a run x 0..1: a rail centred on y 0 through the glass's plane (z -0.04..0.1)
+ *   door_flush           in an opening HK_DOOR_W x HK_DOOR_H: frame, slab z 0..0.04, four lights, a pull
+ *   sidelight            in an opening HK_SIDE_W x HK_DOOR_H: frame, a panel to 0.55, glass in five lights
+ *   garage / garage2     in an opening HK_GARAGE_W (HK_GARAGE2_W) x HK_GARAGE_H: trim round it on the wall (0.09 wide),
+ *                        the sections' faces z -0.03..0.01, lights in the top one
+ *   bell                 hung from its yoke's axle at the origin: the yoke across x -0.47..0.47, the bell's lip at
+ *                        y -0.06 - HK_BELL_H
+ *   pier_cap             standing on a pier's top (y 0), HK_PIER_W square (x and z stretched to it), 0.3 tall, 0.07 out
+ *                        all round; rotated half a turn about z (its foot at the pier's foot + 0.3) it is the base
+ *   win_round            in an opening HK_RWIN_W wide with a half-circle head, HK_RWIN_H to its crown: the frame z 0..0.07
+ *   chimney_spanish      standing on a stack's top (y 0), HK_SCHIM_W square centred: 0.9 tall to its roof's apex
+ *   tile_ends            a run x 0..1 (whole metres): the origin at the covering's lower edge, the tiles back along -z
+ *                        0.3, covers at x 0, 0.2, ... (the first 0.075 before the run's start), 0.12 tall
+ *   column_boxed         standing, y 0..HK_BCOL_H (stretched to its porch), 0.37 square at its capital
+ *   newel                standing, y 0..HK_NEWEL_H, 0.23 square at its cap
+ *   hood_pediment / hood_flat   on a wall over a window HK_WHOOD_W wide, the head's middle at the origin: consoles down
+ *                        to y -0.42 beside it, the cornice 1.58 across at y 0.24..0.37 out 0.23, the pediment to 0.71
+ *   door_hood            on a wall over a door's opening HK_DHOOD_W wide, the head's middle at the origin: consoles from
+ *                        y -1.28 beside it, the cornice 2.5 across at y 0.38..0.62 out 0.5
+ *   door_arch2           in an opening HK_ADOOR_W wide with a half-circle head springing at HK_ADOOR_SPRING: frame,
+ *                        fanlight, two leaves z 0..0.075 */

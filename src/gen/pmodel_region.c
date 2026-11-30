@@ -1,4 +1,5 @@
 #include "pmodel_region.h"
+#include "pmodel_house.h"
 #include "mathlib.h"
 #include <math.h>
 #include <string.h>
@@ -10,6 +11,8 @@
  *
  *   HM5b1a   Japan, China, Korea, the shophouse, the link house
  *   HM5b1b   RCC, the bungalow, the Middle Eastern villa and courtyard house, the block, the walled compound
+ *   HM5b1c   the Southern European villa and townhouse, the self-built house, the Latin colonial house
+ *   HM5n1    North America: the craftsman, mid-century, builder's colonial, Spanish colonial, triple-decker, brownstone
  * ========================================================================= */
 
 #define L0 (pm->lod == PM_LOD0)
@@ -1442,4 +1445,639 @@ void m_h_bracket_timber(Pm *pm) { quiet(pm);
     pm_pop(pm);
     cyl_x(pm, -hw - 0.008f, hw + 0.008f, -D + 0.07f, 0.1f, 0.06f, segs(pm, 10, 6));
     if (L0) for (int sd = 0; sd < 2; ++sd) { const float x0 = sd ? hw : -hw - 0.008f; bx(pm, x0, -0.07f, 0.05f, x0 + 0.008f, -0.04f, L - 0.14f, 0.0f); }
+}
+
+/* ======================================================= North America (HM5n1) === */
+/* Flat-faced solids (pmodel_house.c's own, for the pieces a lathe would round): a convex planar face of a closed
+ * solid whose inside holds `inside`, its normal outwards, its own vertices; a square frustum standing on y0. */
+static float dot3(const float a[3], const float b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+static int norm3(float a[3]) {
+    const float l = sqrtf(dot3(a, a));
+    if (l < 1e-9f) return 0;
+    a[0] /= l; a[1] /= l; a[2] /= l;
+    return 1;
+}
+static void flat_face(Pm *pm, const float (*p)[3], int n, const float inside[3]) {
+    float nn[3] = { 0, 0, 0 };
+    for (int k = 0; k < n; ++k) {   /* Newell */
+        const float *a = p[k], *b = p[(k + 1) % n];
+        nn[0] += (a[1] - b[1]) * (a[2] + b[2]); nn[1] += (a[2] - b[2]) * (a[0] + b[0]); nn[2] += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    if (!norm3(nn)) return;
+    const float d[3] = { p[0][0] - inside[0], p[0][1] - inside[1], p[0][2] - inside[2] };
+    if (dot3(d, nn) < 0.0f) { nn[0] = -nn[0]; nn[1] = -nn[1]; nn[2] = -nn[2]; }
+    float u[3] = { p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2] };
+    if (!norm3(u)) return;
+    const float v[3] = { nn[1] * u[2] - nn[2] * u[1], nn[2] * u[0] - nn[0] * u[2], nn[0] * u[1] - nn[1] * u[0] };
+    uint32_t i0 = 0;
+    for (int k = 0; k < n; ++k) {
+        const float e[3] = { p[k][0] - p[0][0], p[k][1] - p[0][1], p[k][2] - p[0][2] };
+        const uint32_t i = pm_vert(pm, p[k], nn, dot3(e, u), dot3(e, v));
+        if (k == 0) i0 = i;
+    }
+    for (int k = 1; k + 1 < n; ++k) pm_tri(pm, i0, i0 + (uint32_t)k, i0 + (uint32_t)k + 1);
+}
+/* a square frustum standing on y0, centred: half sides ax, az at y0 to bx_, bz at y1 */
+static void taper(Pm *pm, float y0, float y1, float ax, float az, float bx_, float bz) {
+    pm->shell++;
+    float c[8][3];
+    const float sx[4] = { -1.0f, 1.0f, 1.0f, -1.0f }, sz[4] = { -1.0f, -1.0f, 1.0f, 1.0f };
+    for (int k = 0; k < 4; ++k) {
+        c[k][0] = sx[k] * ax; c[k][1] = y0; c[k][2] = sz[k] * az;
+        c[k + 4][0] = sx[k] * bx_; c[k + 4][1] = y1; c[k + 4][2] = sz[k] * bz;
+    }
+    const float m[3] = { 0.0f, 0.5f * (y0 + y1), 0.0f };
+    const int F[6][4] = { { 0, 1, 2, 3 }, { 4, 5, 6, 7 }, { 0, 1, 5, 4 }, { 1, 2, 6, 5 }, { 2, 3, 7, 6 }, { 3, 0, 4, 7 } };
+    for (int f = 0; f < 6; ++f) {
+        float q[4][3];
+        for (int k = 0; k < 4; ++k) memcpy(q[k], c[F[f][k]], sizeof(q[k]));
+        flat_face(pm, (const float (*)[3])q, 4, m);
+    }
+}
+/* a scroll console on a wall, x0..x1 across: its back on the wall from yb up to yt, its top out to zt under what it
+ * carries, its face curving back in to zb at its foot; a roll at its foot and (L0) a curl at its top's front */
+static void console_yz(Pm *pm, float x0, float x1, float yb, float yt, float zt, float zb) {
+    float s[24][2];
+    int n = 0;
+    const int k1 = L0 ? 10 : L1 ? 6 : 2;
+    s[n][0] = 0.0f; s[n][1] = yb; n++;
+    s[n][0] = 0.0f; s[n][1] = yt; n++;
+    s[n][0] = zt; s[n][1] = yt; n++;
+    for (int k = 0; k <= k1; ++k) {   /* the face: down from the top's front, falling fast, then easing to the foot */
+        const float t = (float)k / (float)k1, e = 1.0f - (1.0f - t) * (1.0f - t);
+        s[n][0] = zt + (zb - zt) * e;
+        s[n][1] = yt - 0.05f * (yt - yb) - 0.9f * (yt - yb) * t;
+        n++;
+    }
+    s[n][0] = 0.6f * zb; s[n][1] = yb; n++;
+    run_x(pm, (const float (*)[2])s, n, x0, x1);
+    if (L2) return;
+    const float r = 0.55f * zb;
+    cyl_x(pm, x0 - 0.006f, x1 + 0.006f, yb + r, zb - 0.6f * r, r, segs(pm, 12, 6));   /* the roll at its foot */
+    if (L0) cyl_x(pm, x0 + 0.01f, x1 - 0.01f, yt - 0.06f, zt - 0.02f, 0.045f, 10);   /* the curl under its top */
+}
+
+/* ------------------------------------------------------- shared (HM5n1) --- */
+/* An iron lantern on a scrolled bracket (the Spanish Colonial sheet's panels 1, 2, 4; the Colonial's carriage lanterns
+ * beside the door and the garage, panel 1): a wall plate, an arm out with a curled strut under it, the lantern hung
+ * from the arm's end: six-sided glass (lit by night) in iron corner bars, a six-sided roof with its finial, a base and
+ * a drop. */
+void m_h_lantern_iron(Pm *pm) { quiet(pm);
+    pm_mat(pm, PMAT_HIRON);
+    const float Z = HK_ILANTERN_Z, ya = 0.2f;
+    bx(pm, -0.05f, -0.14f, 0.0f, 0.05f, 0.26f, 0.016f, 0.004f);                         /* the wall plate */
+    bx(pm, -0.012f, ya - 0.012f, 0.016f, 0.012f, ya + 0.012f, Z + 0.035f, 0.0f);         /* the arm */
+    pm_push(pm); pm_rotate_y(pm, -HALF_PI);   /* the strut and its curl in the yz plane: x out along +z */
+    bar_xy(pm, 0.016f, ya - 0.3f, 0.6f * Z, ya - 0.012f, 0.014f, -0.007f, 0.007f);
+    if (!L2) scroll_xy(pm, 0.11f, ya - 0.085f, 0.075f, 0.02f, HALF_PI, -0.85f, L0 ? 10 : 5, 0.012f, -0.006f, 0.006f);
+    pm_pop(pm);
+    pm_push(pm); pm_translate(pm, 0.0f, 0.0f, Z);
+    const int s6 = 6;
+    const float yr = ya - 0.13f, yg = ya - 0.4f;
+    /* the hanger, the roof, its band */
+    const PmProf h[5] = { { 0.0f, ya - 0.07f, 1 }, { 0.02f, ya - 0.07f, 1 }, { 0.026f, ya - 0.045f, 0 }, { 0.012f, ya - 0.012f, 1 }, { 0.0f, ya - 0.012f, 1 } };
+    pm_lathe(pm, h, 5, segs(pm, 10, 5), 0.0f, 0.0f);
+    const PmProf rf[4] = { { 0.0f, yr, 1 }, { 0.125f, yr, 1 }, { 0.03f, ya - 0.065f, 1 }, { 0.0f, ya - 0.065f, 1 } };
+    pm_lathe(pm, rf, 4, s6, 0.0f, 0.0f);
+    const PmProf bd[4] = { { 0.0f, yr - 0.025f, 1 }, { 0.105f, yr - 0.025f, 1 }, { 0.105f, yr, 1 }, { 0.0f, yr, 1 } };
+    pm_lathe(pm, bd, 4, s6, 0.0f, 0.0f);
+    /* the glass, flaring up */
+    pm_mat(pm, PMAT_HLAMP);
+    const PmProf g[4] = { { 0.0f, yg, 1 }, { 0.072f, yg, 1 }, { 0.095f, yr - 0.025f, 1 }, { 0.0f, yr - 0.025f, 1 } };
+    pm_lathe(pm, g, 4, s6, 0.0f, 0.0f);
+    pm_mat(pm, PMAT_HIRON);
+    /* the base and its drop */
+    const PmProf b[4] = { { 0.0f, yg - 0.05f, 1 }, { 0.05f, yg - 0.05f, 1 }, { 0.085f, yg, 1 }, { 0.0f, yg, 1 } };
+    pm_lathe(pm, b, 4, s6, 0.0f, 0.0f);
+    if (!L2) {
+        for (int k = 0; k < 6; ++k) {   /* the corner bars on the glass's corners */
+            const float a = 2.0f * PI_F * (float)k / 6.0f, c = cosf(a), sn = sinf(a);
+            const float p0[3] = { 0.075f * c, yg, 0.075f * sn }, p1[3] = { 0.098f * c, yr - 0.025f, 0.098f * sn };
+            pm_beam(pm, p0, p1, 0.012f, 0.012f, 0.0f, NULL);
+        }
+        const PmProf d[5] = { { 0.0f, yg - 0.12f, 0 }, { 0.012f, yg - 0.11f, 0 }, { 0.03f, yg - 0.08f, 0 }, { 0.014f, yg - 0.05f, 1 }, { 0.0f, yg - 0.05f, 1 } };
+        pm_lathe(pm, d, 5, segs(pm, 10, 5), 0.0f, 0.0f);
+    }
+    pm_pop(pm);
+}
+/* A squared timber member (the craftsman's stick truss in its gable, the triple-decker's stair rail and stringers, the
+ * mid-century's beams run out through the wall; a run x 0..1 stretched along it): HK_TMEMBER square, its arrises
+ * chamfered, centred on y, from the wall's face (z 0) out. */
+void m_h_timber_member(Pm *pm) { quiet(pm);
+    pm_mat(pm, PMAT_HTIMBER);
+    const float T = HK_TMEMBER, h = 0.5f * T, c = L2 ? 0.0f : 0.012f;
+    if (c == 0.0f) { bx(pm, 0.0f, -h, 0.0f, 1.0f, h, T, 0.0f); return; }
+    const float s[8][2] = { { c, -h }, { T - c, -h }, { T, -h + c }, { T, h - c }, { T - c, h }, { c, h }, { 0.0f, h - c }, { 0.0f, -h + c } };
+    run_x(pm, s, 8, 0.0f, 1.0f);
+}
+/* A box cornice with dentils (the Colonial sheet's panels 1-6 along the eaves and the pediments; a run x 0..1, whole
+ * metres, its foot on the wall at y 0): a frieze board, a bed moulding, eleven dentils a metre on their band, the
+ * corona with its drip, a cyma over it; HK_DENTIL_H tall, out HK_DENTIL_D. */
+void m_h_cornice_dentil(Pm *pm) { quiet(pm);
+    pm_mat(pm, PMAT_HTRIM);
+    const float D = HK_DENTIL_D, H = HK_DENTIL_H;
+    if (L2) {
+        const float s[6][2] = { { 0.0f, 0.0f }, { 0.035f, 0.0f }, { 0.11f, 0.17f }, { D, 0.25f }, { D, H }, { 0.0f, H } };
+        run_x(pm, s, 6, 0.0f, 1.0f);
+        return;
+    }
+    const float s[14][2] = { { 0.0f, 0.0f }, { 0.033f, 0.0f }, { 0.033f, 0.13f }, { 0.05f, 0.14f }, { 0.068f, 0.158f }, { 0.082f, 0.17f },
+                             { 0.082f, 0.25f }, { D - 0.01f, 0.25f }, { D - 0.01f, 0.262f }, { D, 0.262f }, { D, 0.312f },
+                             { D + 0.025f, 0.33f }, { D + 0.035f, H }, { 0.0f, H } };
+    run_x(pm, s, 14, 0.0f, 1.0f);
+    const int n = 11;
+    for (int k = 0; k < n; ++k) {   /* the dentils, sunk a little into their band */
+        const float x = ((float)k + 0.5f) / (float)n;
+        bx(pm, x - 0.024f, 0.174f, 0.076f, x + 0.024f, 0.247f, 0.128f, 0.0f);
+    }
+}
+/* A bracketed cornice (the Brownstone sheet's panel 1, the Triple-Decker's panel 5; a run x 0..1, whole metres, its
+ * foot on the wall at y 0): a frieze with raised panels, a scroll bracket a metre under a deep corona, a cyma on top;
+ * HK_BCORNICE_H tall, out HK_BCORNICE_D. */
+void m_h_cornice_bracket(Pm *pm) { quiet(pm);
+    pm_mat(pm, PMAT_HTRIM);
+    const float D = HK_BCORNICE_D, H = HK_BCORNICE_H, ys = 0.6f;   /* ys: the corona's soffit */
+    if (L2) {
+        const float s[6][2] = { { 0.0f, 0.0f }, { 0.05f, 0.0f }, { 0.05f, ys }, { D, ys }, { D, H }, { 0.0f, H } };
+        run_x(pm, s, 6, 0.0f, 1.0f);
+        console_yz(pm, 0.44f, 0.56f, 0.06f, ys, D - 0.08f, 0.16f);
+        return;
+    }
+    const float s[13][2] = { { 0.0f, 0.0f }, { 0.07f, 0.0f }, { 0.07f, 0.03f }, { 0.05f, 0.045f }, { 0.05f, ys - 0.06f }, { 0.08f, ys - 0.04f },
+                             { 0.1f, ys }, { D, ys }, { D, ys + 0.12f }, { D + 0.03f, ys + 0.14f }, { D + 0.05f, H - 0.05f },
+                             { D + 0.06f, H }, { 0.0f, H } };
+    run_x(pm, s, 13, 0.0f, 1.0f);
+    console_yz(pm, 0.44f, 0.56f, 0.06f, ys, D - 0.08f, 0.16f);
+    /* the frieze's raised panels between the brackets (a piece's halves meet the next piece's) */
+    bx(pm, 0.0f, 0.12f, 0.05f, 0.37f, ys - 0.12f, 0.068f, L0 ? 0.006f : 0.0f);
+    bx(pm, 0.63f, 0.12f, 0.05f, 1.0f, ys - 0.12f, 0.068f, L0 ? 0.006f : 0.0f);
+    if (L0) { const float mx[4] = { 0.12f, 0.3f, 0.7f, 0.88f }; for (int k = 0; k < 4; ++k) bx(pm, mx[k] - 0.03f, ys - 0.035f, 0.1f, mx[k] + 0.03f, ys - 0.002f, 0.13f, 0.0f); }   /* modillion blocks */
+}
+
+/* ---------------------------------------------------- craftsman (HM5n1) --- */
+/* A tapered square column on its pier's cap stone (the Craftsman sheet's panels 1-6; standing on the pier's top at
+ * y 0, stretched up to the porch beam's underside at HK_TCOL_H): the cap stone, a base block, the shaft tapering from
+ * 0.44 to 0.30 across, a capital of two boards. */
+void m_h_column_taper(Pm *pm) { quiet(pm);
+    const float H = HK_TCOL_H;
+    pm_mat(pm, PMAT_HSTONE);
+    bx(pm, -0.37f, 0.0f, -0.37f, 0.37f, 0.12f, 0.37f, 0.012f);
+    pm_mat(pm, PMAT_HTRIM);
+    bx(pm, -0.25f, 0.12f, -0.25f, 0.25f, 0.27f, 0.25f, 0.006f);
+    bx(pm, -0.265f, 0.27f, -0.265f, 0.265f, 0.3f, 0.265f, L2 ? 0.0f : 0.006f);   /* the base block's cap */
+    taper(pm, 0.3f, H - 0.2f, 0.22f, 0.22f, 0.15f, 0.15f);
+    bx(pm, -0.175f, H - 0.2f, -0.175f, 0.175f, H - 0.12f, 0.175f, 0.005f);
+    bx(pm, -0.2f, H - 0.12f, -0.2f, 0.2f, H, 0.2f, 0.006f);
+}
+/* A purlin's end under a verge (the Craftsman's gables, panels 1-6): a timber 0.12 across and 0.2 deep out of the
+ * gable wall (z 0) to HK_PURLIN_OUT, its end cut back underneath; its top at y 0, against the roof's underside. */
+void m_h_purlin_end(Pm *pm) { quiet(pm);
+    pm_mat(pm, PMAT_HTRIM);
+    const float o = HK_PURLIN_OUT;
+    if (L2) {
+        const float t[5][2] = { { -0.05f, -0.2f }, { o - 0.1f, -0.2f }, { o, -0.08f }, { o, 0.0f }, { -0.05f, 0.0f } };
+        run_x(pm, t, 5, -0.06f, 0.06f);
+        return;
+    }
+    const float s[8][2] = { { -0.05f, -0.2f }, { o - 0.16f, -0.2f }, { o - 0.09f, -0.18f }, { o - 0.06f, -0.13f },
+                            { o - 0.05f, -0.09f }, { o, -0.07f }, { o, 0.0f }, { -0.05f, 0.0f } };
+    run_x(pm, s, 8, -0.06f, 0.06f);
+    if (L0) { pm_mat(pm, PMAT_HTIMBER); cyl_x(pm, 0.058f, 0.066f, -0.1f, 0.06f, 0.014f, 8); }   /* a peg through the wall plate */
+}
+
+/* -------------------------------------------------- mid-century (HM5n1) --- */
+/* A window wall's bay (the Mid-Century sheet's panels 1, 4: floor-to-ceiling glass, slim mullions; and its clerestory
+ * bands, panel 3; a run x 0..1, y 0..1, both stretched: the bay's width, the lights' height): a mullion at x 0 through
+ * the glass's plane (z 0), deep outside as a fin, a cover strip on its face. The glass is the shell's; a run ends with
+ * one mullion more; the head, sill and transom are the transom bar's. */
+void m_h_win_wall(Pm *pm) { quiet(pm);
+    pm_mat(pm, PMAT_HTRIM);
+    bx(pm, 0.0f, 0.0f, -0.04f, 0.05f, 1.0f, 0.075f, 0.0f);
+    if (!L2) bx(pm, -0.006f, 0.0f, 0.075f, 0.056f, 1.0f, 0.09f, 0.0f);
+}
+/* A window wall's transom bar (the Mid-Century's head, sill and transom rails, and the bar under a glazed gable; a run
+ * x 0..1): a rail 0.09 tall centred on y 0 through the glass's plane, its top weathered outwards. */
+void m_h_transom_bar(Pm *pm) { quiet(pm);
+    pm_mat(pm, PMAT_HTRIM);
+    if (L2) { bx(pm, 0.0f, -0.045f, -0.04f, 1.0f, 0.045f, 0.1f, 0.0f); return; }
+    const float s[7][2] = { { -0.04f, -0.045f }, { 0.1f, -0.045f }, { 0.1f, 0.03f }, { 0.085f, 0.045f }, { 0.0f, 0.05f }, { -0.04f, 0.05f }, { -0.04f, 0.0f } };
+    run_x(pm, s, 7, 0.0f, 1.0f);
+    if (L0) bx(pm, 0.0f, -0.058f, 0.07f, 1.0f, -0.045f, 0.1f, 0.0f);   /* the drip under its front */
+}
+/* A flush front door (the Mid-Century's panels 1, 3; in an opening HK_DOOR_W x HK_DOOR_H): a frame, a plain slab, four
+ * small square lights stepping up across it, a long pull. */
+void m_h_door_flush(Pm *pm) { quiet(pm);
+    const float x0 = -0.5f * HK_DOOR_W, x1 = 0.5f * HK_DOOR_W, H = HK_DOOR_H, f = 0.05f, zs = 0.04f;
+    pm_mat(pm, PMAT_HTRIM);
+    rect_frame(pm, x0, 0.0f, x1, H, f, 0.015f, f, 0.0f, 0.065f, L2 ? 0.0f : 0.003f);
+    pm_mat(pm, PMAT_HDOOR);
+    const float lx0 = x0 + f, lx1 = x1 - f, ly0 = 0.015f, ly1 = H - f;
+    if (L2) { bx(pm, lx0, ly0, 0.0f, lx1, ly1, zs, 0.0f); return; }
+    /* the slab round its lights: a band under, beside and over each light's row */
+    const float q = 0.13f, lx[4] = { -0.2f, -0.07f, 0.06f, 0.19f }, ly[4] = { 1.05f, 1.25f, 1.45f, 1.65f };
+    float yb = ly0;
+    for (int k = 0; k < 4; ++k) {
+        bx(pm, lx0, yb, 0.0f, lx1, ly[k], zs, 0.0f);
+        bx(pm, lx0, ly[k], 0.0f, lx[k] - 0.5f * q, ly[k] + q, zs, 0.0f);
+        bx(pm, lx[k] + 0.5f * q, ly[k], 0.0f, lx1, ly[k] + q, zs, 0.0f);
+        yb = ly[k] + q;
+    }
+    bx(pm, lx0, yb, 0.0f, lx1, ly1, zs, 0.0f);
+    for (int k = 0; k < 4; ++k) {
+        pm_mat(pm, PMAT_HGLASS);
+        bx(pm, lx[k] - 0.5f * q, ly[k], 0.014f, lx[k] + 0.5f * q, ly[k] + q, 0.02f, 0.0f);
+        if (!L0) continue;
+        pm_mat(pm, PMAT_HTRIM);   /* the lights' beads */
+        rect_frame(pm, lx[k] - 0.5f * q - 0.012f, ly[k] - 0.012f, lx[k] + 0.5f * q + 0.012f, ly[k] + q + 0.012f, 0.014f, 0.014f, 0.014f, zs - 0.002f, zs + 0.01f, 0.0f);
+    }
+    pm_mat(pm, PMAT_HIRON);   /* the pull: a bar on two stand-offs */
+    bx(pm, x1 - f - 0.1f, 0.8f, zs + 0.045f, x1 - f - 0.08f, 1.4f, zs + 0.065f, 0.0f);
+    for (int k = 0; k < 2; ++k) { const float y = k ? 1.32f : 0.88f; bx(pm, x1 - f - 0.097f, y - 0.01f, zs, x1 - f - 0.083f, y + 0.01f, zs + 0.045f, 0.0f); }
+}
+
+/* ----------------------------------------------------- colonial (HM5n1) --- */
+/* A sidelight beside a front door (the Colonial sheet's panel 1; in an opening HK_SIDE_W x HK_DOOR_H): a frame, a
+ * fielded panel at its foot, glass over it in five lights. */
+void m_h_sidelight(Pm *pm) { quiet(pm);
+    const float x0 = -0.5f * HK_SIDE_W, x1 = 0.5f * HK_SIDE_W, H = HK_DOOR_H, f = 0.05f, yp = 0.55f;
+    pm_mat(pm, PMAT_HTRIM);
+    rect_frame(pm, x0, 0.0f, x1, H, f, 0.04f, f, 0.0f, 0.07f, L2 ? 0.0f : 0.004f);
+    bx(pm, x0 + f, yp - 0.04f, 0.0f, x1 - f, yp + 0.03f, 0.065f, L2 ? 0.0f : 0.003f);   /* the rail over the panel */
+    bx(pm, x0 + f, 0.04f, 0.0f, x1 - f, yp - 0.04f, 0.035f, 0.0f);
+    if (!L2) bx(pm, x0 + f + 0.04f, 0.1f, 0.035f, x1 - f - 0.04f, yp - 0.1f, 0.05f, L0 ? 0.008f : 0.0f);   /* its field */
+    pm_mat(pm, PMAT_HGLASS);
+    bx(pm, x0 + f, yp + 0.03f, 0.02f, x1 - f, H - f, 0.026f, 0.0f);
+    if (L2) return;
+    pm_mat(pm, PMAT_HTRIM);
+    for (int k = 1; k < 5; ++k) { const float y = yp + 0.03f + (H - f - yp - 0.03f) * (float)k / 5.0f; bx(pm, x0 + f, y - 0.012f, 0.012f, x1 - f, y + 0.012f, 0.05f, 0.0f); }
+}
+/* A sectional garage door, raised panels (the Colonial's panel 1: a double door, a row of lights in its top section;
+ * in an opening w x HK_GARAGE_H, `across` panels in each of its four sections): the jambs' trim, the sections with a
+ * dark joint between each, their panels, the lights, a lift handle. In the trim's paint. */
+static void garage(Pm *pm, float W, int across) {
+    const float x0 = -0.5f * W, x1 = 0.5f * W, H = HK_GARAGE_H, t = 0.09f, bv = L2 ? 0.0f : 0.004f;
+    const int ns = 4;
+    pm_mat(pm, PMAT_HTRIM);
+    bx(pm, x0 - t, 0.0f, 0.0f, x0, H, 0.05f, bv);   /* the jambs' trim and the head's */
+    bx(pm, x1, 0.0f, 0.0f, x1 + t, H, 0.05f, bv);
+    bx(pm, x0 - t, H, 0.0f, x1 + t, H + t, 0.05f, bv);
+    pm_mat(pm, PMAT_HDOOR);
+    const float sh = H / (float)ns, j = 0.012f;
+    if (L2) { pm_mat(pm, PMAT_HTRIM); bx(pm, x0, 0.0f, -0.03f, x1, H, 0.0f, 0.0f); return; }
+    bx(pm, x0, 0.0f, -0.05f, x1, H, -0.03f, 0.0f);   /* dark behind the joints */
+    pm_mat(pm, PMAT_HTRIM);
+    for (int s = 0; s < ns; ++s) {
+        const float y0 = sh * (float)s + (s ? 0.5f * j : 0.0f), y1 = sh * (float)(s + 1) - (s + 1 < ns ? 0.5f * j : 0.0f);
+        bx(pm, x0, y0, -0.03f, x1, y1, 0.0f, 0.0f);
+        const float pw = W / (float)across;
+        for (int k = 0; k < across; ++k) {
+            const float px0 = x0 + pw * (float)k + 0.07f, px1 = x0 + pw * (float)(k + 1) - 0.07f, py0 = y0 + 0.08f, py1 = y1 - 0.08f;
+            if (s == ns - 1) {   /* the top section: lights */
+                pm_mat(pm, PMAT_HGLASS);
+                bx(pm, px0, py0, -0.012f, px1, py1, -0.006f, 0.0f);
+                pm_mat(pm, PMAT_HTRIM);
+                if (L0) rect_frame(pm, px0 - 0.015f, py0 - 0.015f, px1 + 0.015f, py1 + 0.015f, 0.02f, 0.02f, 0.02f, -0.01f, 0.008f, 0.0f);
+                continue;
+            }
+            bx(pm, px0, py0, -0.004f, px1, py1, 0.012f, L0 ? 0.01f : 0.0f);
+        }
+    }
+    if (L0) { pm_mat(pm, PMAT_HIRON); bx(pm, -0.12f, 0.3f, 0.0f, 0.12f, 0.33f, 0.04f, 0.0f); for (int k = 0; k < 2; ++k) bx(pm, k ? 0.1f : -0.12f, 0.29f, 0.0f, k ? 0.12f : -0.1f, 0.34f, 0.025f, 0.0f); }
+}
+void m_h_garage(Pm *pm) { quiet(pm); garage(pm, HK_GARAGE_W, 4); }
+void m_h_garage2(Pm *pm) { quiet(pm); garage(pm, HK_GARAGE2_W, 8); }
+
+/* ------------------------------------------------------ Spanish (HM5n1) --- */
+/* A bronze bell on its yoke (the Spanish Colonial sheet's panel 1, in the bell gable's niche; panel 2's bell tower):
+ * the yoke a timber beam across the niche (x -0.45..0.45) on iron gudgeons into its jambs, the axle at the origin;
+ * the bell hung under it, HK_BELL_H to its lip, hollow, its clapper inside. Bronze going green. */
+void m_h_bell(Pm *pm) { quiet(pm);
+    pm_mat(pm, PMAT_HTIMBER);
+    bx(pm, -0.4f, -0.07f, -0.08f, 0.4f, 0.1f, 0.08f, 0.01f);
+    pm_mat(pm, PMAT_HIRON);
+    cyl_x(pm, -0.47f, -0.4f, 0.0f, 0.0f, 0.025f, segs(pm, 10, 6));
+    cyl_x(pm, 0.4f, 0.47f, 0.0f, 0.0f, 0.025f, segs(pm, 10, 6));
+    if (!L2) for (int s = 0; s < 2; ++s) { const float x = s ? 0.07f : -0.09f; bx(pm, x, -0.12f, -0.085f, x + 0.02f, 0.105f, 0.085f, 0.0f); }   /* the straps */
+    pm_mat(pm, PMAT_HCOPPER);
+    const float H = HK_BELL_H, y0 = -0.06f;
+    if (L2) {
+        const PmProf q[5] = { { 0.0f, y0 - H, 1 }, { 0.25f, y0 - H, 1 }, { 0.14f, y0 - 0.25f, 0 }, { 0.11f, y0 - 0.05f, 0 }, { 0.0f, y0, 1 } };
+        pm_lathe(pm, q, 5, 8, 0.0f, 0.0f);
+        return;
+    }
+    /* inside: down from the crown to the lip; outside: up the flare, waist and shoulder to the crown */
+    const PmProf p[14] = { { 0.0f, y0 - 0.1f, 0 }, { 0.09f, y0 - 0.12f, 0 }, { 0.115f, y0 - 0.25f, 0 }, { 0.17f, y0 - 0.4f, 0 },
+                           { 0.225f, y0 - H + 0.015f, 1 }, { 0.25f, y0 - H, 1 }, { 0.262f, y0 - H + 0.03f, 0 }, { 0.245f, y0 - H + 0.08f, 0 },
+                           { 0.19f, y0 - 0.36f, 0 }, { 0.15f, y0 - 0.24f, 0 }, { 0.14f, y0 - 0.12f, 0 }, { 0.12f, y0 - 0.05f, 0 },
+                           { 0.06f, y0 - 0.015f, 0 }, { 0.0f, y0 - 0.01f, 0 } };
+    pm_lathe(pm, p, 14, segs(pm, 20, 8), 0.0f, 0.0f);
+    if (L0) {   /* the lines cast round its shoulder and sound bow */
+        pm_push(pm); pm_translate(pm, 0.0f, y0 - 0.13f, 0.0f); pm_torus(pm, 0.142f, 0.008f, 20, 4); pm_pop(pm);
+        pm_push(pm); pm_translate(pm, 0.0f, y0 - H + 0.09f, 0.0f); pm_torus(pm, 0.243f, 0.01f, 20, 4); pm_pop(pm);
+    }
+    pm_mat(pm, PMAT_HIRON);   /* the clapper */
+    pm_push(pm); pm_translate(pm, 0.0f, y0 - 0.1f, 0.0f); pm_cyl(pm, -0.3f, 0.0f, 0.014f, 6); pm_pop(pm);
+    const PmProf c[5] = { { 0.0f, y0 - 0.46f, 0 }, { 0.03f, y0 - 0.44f, 0 }, { 0.042f, y0 - 0.41f, 0 }, { 0.025f, y0 - 0.38f, 0 }, { 0.0f, y0 - 0.37f, 0 } };
+    pm_lathe(pm, c, 5, segs(pm, 10, 6), 0.0f, 0.0f);
+}
+/* A pier's moulded cap (the Spanish Colonial's arcade piers, panel 1; standing on a pier HK_PIER_W square at y 0, x
+ * and z stretched to it; turned over (rotated about z) it is the pier's base): an astragal, a neck, an ovolo flaring to
+ * the abacus. */
+void m_h_pier_cap(Pm *pm) { quiet(pm);
+    pm_mat(pm, PMAT_HSTONE);
+    const float h = 0.5f * HK_PIER_W;
+    bx(pm, -h - 0.025f, 0.0f, -h - 0.025f, h + 0.025f, 0.045f, h + 0.025f, 0.008f);   /* the astragal */
+    bx(pm, -h - 0.006f, 0.045f, -h - 0.006f, h + 0.006f, 0.12f, h + 0.006f, 0.0f);    /* the neck */
+    if (L2) { bx(pm, -h - 0.07f, 0.12f, -h - 0.07f, h + 0.07f, 0.28f, h + 0.07f, 0.0f); return; }
+    taper(pm, 0.12f, 0.19f, h + 0.012f, h + 0.012f, h + 0.06f, h + 0.06f);                /* the ovolo */
+    bx(pm, -h - 0.07f, 0.19f, -h - 0.07f, h + 0.07f, 0.28f, h + 0.07f, L0 ? 0.01f : 0.0f);  /* the abacus */
+    if (L0) bx(pm, -h - 0.045f, 0.28f, -h - 0.045f, h + 0.045f, 0.3f, h + 0.045f, 0.004f);
+}
+/* A round-headed window's frame (the Spanish Colonial's big arched picture window, panel 2; in an opening HK_RWIN_W
+ * wide whose head is a half circle, HK_RWIN_H to its crown): the frame up the jambs and round the head, a sill rail,
+ * glazing bars in a grid below the springing and a fan of bars in the head round a small half wheel. The glass is the
+ * shell's. */
+void m_h_win_round(Pm *pm) { quiet(pm);
+    pm_mat(pm, PMAT_HTRIM);
+    const float R = 0.5f * HK_RWIN_W, S = HK_RWIN_H - R, f = 0.07f, zf = 0.07f;
+    bx(pm, -R, 0.0f, 0.0f, R, 0.08f, zf + 0.01f, L2 ? 0.0f : 0.004f);
+    for (int s = 0; s < 2; ++s) { const float x = s ? R - f : -R; bx(pm, x, 0.08f, 0.0f, x + f, S, zf, 0.0f); }
+    const int nh = L0 ? 14 : L1 ? 9 : 6;
+    for (int k = 0; k < nh; ++k) {
+        const float a0 = PI_F * (float)k / (float)nh, a1 = PI_F * (float)(k + 1) / (float)nh;
+        const float q[4][2] = { { (R - f) * cosf(a0), S + (R - f) * sinf(a0) }, { R * cosf(a0), S + R * sinf(a0) },
+                                { R * cosf(a1), S + R * sinf(a1) }, { (R - f) * cosf(a1), S + (R - f) * sinf(a1) } };
+        run_z(pm, q, 4, 0.0f, zf);
+    }
+    if (L2) return;
+    const float b = 0.024f, z0 = 0.02f, z1 = 0.05f;
+    bx(pm, -R + f, S - 0.025f, 0.0f, R - f, S + 0.025f, zf, 0.0f);   /* the transom at the springing */
+    for (int k = 1; k < 3; ++k) { const float x = -R + f + (2.0f * (R - f)) * (float)k / 3.0f; bx(pm, x - 0.5f * b, 0.08f, z0, x + 0.5f * b, S - 0.025f, z1, 0.0f); }
+    for (int k = 1; k < 4; ++k) { const float y = 0.08f + (S - 0.105f) * (float)k / 4.0f; bx(pm, -R + f, y - 0.5f * b, z0, R - f, y + 0.5f * b, z1, 0.0f); }
+    /* the head: a small half wheel at the springing's middle, bars out from it to the frame */
+    const float rw = 0.16f;
+    const int nr = L0 ? 5 : 3, nw = L0 ? 8 : 5;
+    for (int k = 0; k < nw; ++k) {
+        const float a0 = PI_F * (float)k / (float)nw, a1 = PI_F * (float)(k + 1) / (float)nw;
+        bar_xy(pm, rw * cosf(a0), S + 0.025f + rw * sinf(a0), rw * cosf(a1), S + 0.025f + rw * sinf(a1), b, z0, z1);
+    }
+    for (int k = 1; k <= nr; ++k) {
+        const float a = PI_F * (float)k / ((float)nr + 1.0f);
+        bar_xy(pm, rw * cosf(a), S + 0.025f + rw * sinf(a), (R - f + 0.01f) * cosf(a), S + (R - f + 0.01f) * sinf(a), b, z0, z1);
+    }
+}
+/* A Spanish chimney top (the Spanish Colonial's panel 6; standing on a stack's top at y 0, the stack HK_SCHIM_W
+ * square, centred): piers at its corners, an arched vent between them on each side, a slab over them and a little
+ * hipped roof in the house's tiles. In the stucco's stone (HM5n2 gives the Spanish house a lime-washed one). */
+void m_h_chimney_spanish(Pm *pm) { quiet(pm);
+    const float h = 0.5f * HK_SCHIM_W, p = 0.15f, ys = 0.3f, yt = 0.56f, w = 0.09f;
+    pm_mat(pm, PMAT_HSTONE);
+    for (int k = 0; k < 4; ++k) { const float x = k & 1 ? h - p : -h, z = k & 2 ? h - p : -h; bx(pm, x, 0.0f, z, x + p, yt, z + p, 0.0f); }
+    /* the arches between the piers, a wall w thick on each side */
+    const float r = h - p, nseg = L0 ? 8.0f : L1 ? 5.0f : 3.0f;
+    float q[16][2];
+    int n = 0;
+    q[n][0] = -r; q[n][1] = yt; n++;
+    for (int k = 0; k <= (int)nseg; ++k) { const float a = PI_F - PI_F * (float)k / nseg; q[n][0] = r * cosf(a); q[n][1] = ys + r * sinf(a) * 0.9f; n++; }
+    q[n][0] = r; q[n][1] = yt; n++;
+    for (int f = 0; f < 4; ++f) {
+        pm_push(pm); pm_rotate_y(pm, HALF_PI * (float)f); pm_translate(pm, 0.0f, 0.0f, h - w);
+        run_z(pm, (const float (*)[2])q, n, 0.0f, w);
+        pm_pop(pm);
+    }
+    bx(pm, -h - 0.06f, yt, -h - 0.06f, h + 0.06f, yt + 0.06f, h + 0.06f, L2 ? 0.0f : 0.008f);   /* the slab */
+    pm_mat(pm, PMAT_HROOF);
+    taper(pm, yt + 0.06f, yt + 0.09f, h + 0.1f, h + 0.1f, h + 0.08f, h + 0.08f);                 /* the tiles' eaves */
+    taper(pm, yt + 0.09f, yt + 0.34f, h + 0.08f, h + 0.08f, 0.03f, 0.03f);                        /* the hips */
+    if (L0) for (int k = 0; k < 4; ++k) {   /* hip rolls */
+        const float sx = k & 1 ? 1.0f : -1.0f, sz = k & 2 ? 1.0f : -1.0f;
+        const float a[3] = { sx * (h + 0.06f), yt + 0.1f, sz * (h + 0.06f) }, b[3] = { sx * 0.03f, yt + 0.345f, sz * 0.03f };
+        pm_beam(pm, a, b, 0.05f, 0.04f, 0.0f, NULL);
+    }
+}
+/* Barrel tiles' ends along an eave (the Spanish Colonial's panels 1-6; a run x 0..1, whole metres, the origin at the
+ * covering's lower edge, the tiles running back along -z): five pans a metre, concave, and the covers over the joints
+ * between them, convex, each cover's mouth stopped with mortar a little back. In the house's tiles. */
+void m_h_tile_ends(Pm *pm) { quiet(pm);
+    const float P = HK_TILE_PITCH, rc = 0.075f, rp = 0.09f, t = 0.014f, back = 0.3f;
+    const int ns = L0 ? 6 : L1 ? 4 : 2;
+    pm_mat(pm, PMAT_HROOF);
+    if (L2) {   /* far: the pans as one band, the covers as blocks over it */
+        bx(pm, 0.0f, 0.04f, -back, 1.0f, 0.09f, 0.0f, 0.0f);
+        for (int k = 0; k < 5; ++k) bx(pm, P * (float)k - 0.06f, 0.09f, -back, P * (float)k + 0.06f, 0.12f, 0.02f, 0.0f);
+        return;
+    }
+    for (int k = 0; k < 5; ++k) {
+        const float xp = P * ((float)k + 0.5f), xc = P * (float)k;
+        float q[16][2];
+        int n = 0;
+        /* the pan: a trough, the inside arc then the outside */
+        for (int i = 0; i <= ns; ++i) { const float a = PI_F + PI_F * (float)i / (float)ns; q[n][0] = xp + (rp - t) * cosf(a); q[n][1] = rp + (rp - t) * sinf(a) * 0.55f; n++; }
+        for (int i = ns; i >= 0; --i) { const float a = PI_F + PI_F * (float)i / (float)ns; q[n][0] = xp + rp * cosf(a); q[n][1] = rp + rp * sinf(a) * 0.55f; n++; }
+        run_z(pm, (const float (*)[2])q, n, -back, 0.0f);
+        /* the cover over the joint at the piece's start (the next piece's start covers its end) */
+        n = 0;
+        const float yc = 0.055f;
+        for (int i = 0; i <= ns; ++i) { const float a = PI_F * (float)i / (float)ns; q[n][0] = xc + rc * cosf(a); q[n][1] = yc + rc * sinf(a) * 0.8f; n++; }
+        for (int i = ns; i >= 0; --i) { const float a = PI_F * (float)i / (float)ns; q[n][0] = xc + (rc - t) * cosf(a); q[n][1] = yc + (rc - t) * sinf(a) * 0.8f; n++; }
+        run_z(pm, (const float (*)[2])q, n, -back, 0.02f);
+        if (!L0) continue;
+        pm_mat(pm, PMAT_HCEMENT);   /* the mortar in the cover's mouth */
+        n = 0;
+        for (int i = 0; i <= ns; ++i) { const float a = PI_F * (float)i / (float)ns; q[n][0] = xc + (rc - t) * cosf(a); q[n][1] = yc + (rc - t) * sinf(a) * 0.8f; n++; }
+        run_z(pm, (const float (*)[2])q, n, -0.09f, -0.03f);
+        pm_mat(pm, PMAT_HROOF);
+    }
+}
+
+/* ------------------------------------------------ triple-decker (HM5n1) --- */
+/* A boxed porch column (the Triple-Decker sheet's panels 1-6, on each of the three porches; standing, y 0..HK_BCOL_H
+ * stretched to the porch's height): a plinth, the boxed shaft 0.26 square with a raised frame round a panel on each
+ * face, a necking band and a capital of two boards. */
+void m_h_column_boxed(Pm *pm) { quiet(pm);
+    pm_mat(pm, PMAT_HTRIM);
+    const float H = HK_BCOL_H, h = 0.13f;
+    bx(pm, -0.165f, 0.0f, -0.165f, 0.165f, 0.2f, 0.165f, 0.006f);
+    bx(pm, -h, 0.2f, -h, h, H - 0.28f, h, L2 ? 0.0f : 0.004f);
+    bx(pm, -0.15f, H - 0.28f, -0.15f, 0.15f, H - 0.24f, 0.15f, 0.0f);
+    bx(pm, -0.16f, H - 0.24f, -0.16f, 0.16f, H - 0.12f, 0.16f, 0.004f);
+    bx(pm, -0.185f, H - 0.12f, -0.185f, 0.185f, H, 0.185f, 0.006f);
+    if (!L0) return;
+    for (int f = 0; f < 4; ++f) {   /* each face's raised frame round its panel */
+        pm_push(pm); pm_rotate_y(pm, HALF_PI * (float)f);
+        const float y0 = 0.32f, y1 = H - 0.4f, a = 0.095f, w = 0.022f;
+        bx(pm, -a, y0, h, a, y0 + w, h + 0.012f, 0.0f);
+        bx(pm, -a, y1 - w, h, a, y1, h + 0.012f, 0.0f);
+        bx(pm, -a, y0 + w, h, -a + w, y1 - w, h + 0.012f, 0.0f);
+        bx(pm, a - w, y0 + w, h, a, y1 - w, h + 0.012f, 0.0f);
+        pm_pop(pm);
+    }
+}
+/* A newel post (the Triple-Decker's front stair, panel 1; standing, y 0..HK_NEWEL_H): a base block, a panelled shaft,
+ * a collar, a cap and a ball. The balusters are HM4's square post, the handrail the timber member. */
+void m_h_newel(Pm *pm) { quiet(pm);
+    pm_mat(pm, PMAT_HTRIM);
+    const float H = HK_NEWEL_H;
+    bx(pm, -0.105f, 0.0f, -0.105f, 0.105f, 0.16f, 0.105f, 0.005f);
+    bx(pm, -0.085f, 0.16f, -0.085f, 0.085f, H - 0.2f, 0.085f, L2 ? 0.0f : 0.004f);
+    bx(pm, -0.1f, H - 0.2f, -0.1f, 0.1f, H - 0.15f, 0.1f, 0.003f);
+    bx(pm, -0.115f, H - 0.15f, -0.115f, 0.115f, H - 0.09f, 0.115f, L2 ? 0.0f : 0.006f);
+    const PmProf b[6] = { { 0.0f, H - 0.09f, 1 }, { 0.035f, H - 0.09f, 1 }, { 0.03f, H - 0.07f, 0 }, { 0.055f, H - 0.035f, 0 }, { 0.04f, H - 0.005f, 0 }, { 0.0f, H, 0 } };
+    pm_lathe(pm, b, 6, segs(pm, 12, 6), 0.0f, 0.0f);
+    if (!L0) return;
+    for (int f = 0; f < 4; ++f) {   /* a sunk panel's frame on each face */
+        pm_push(pm); pm_rotate_y(pm, HALF_PI * (float)f);
+        bx(pm, -0.06f, 0.26f, 0.085f, 0.06f, 0.28f, 0.095f, 0.0f);
+        bx(pm, -0.06f, H - 0.3f, 0.085f, 0.06f, H - 0.28f, 0.095f, 0.0f);
+        bx(pm, -0.06f, 0.28f, 0.085f, -0.04f, H - 0.3f, 0.095f, 0.0f);
+        bx(pm, 0.04f, 0.28f, 0.085f, 0.06f, H - 0.3f, 0.095f, 0.0f);
+        pm_pop(pm);
+    }
+}
+
+/* --------------------------------------------------- brownstone (HM5n1) --- */
+/* a window hood over a head (y 0) round an opening w wide: consoles beside it from y -0.42 up to its frieze, the frieze,
+ * a cornice over it, and (pediment) a triangular pediment on that, its raking cornice cut plumb at the apex */
+static void hood(Pm *pm, float w, int pediment) {
+    pm_mat(pm, PMAT_HSTONE);
+    const float hw = 0.5f * w, cx = hw + 0.08f, cw = 0.075f, yf = 0.24f, yc = yf + 0.13f, e = hw + 0.24f;
+    for (int s = 0; s < 2; ++s) { const float x = s ? cx : -cx; console_yz(pm, x - cw, x + cw, -0.42f, yf + 0.025f, 0.17f, 0.07f); }
+    bx(pm, -cx, 0.0f, 0.0f, cx, yf, 0.07f, L2 ? 0.0f : 0.004f);   /* the frieze, its ends inside the consoles */
+    if (L2) {
+        const float s[4][2] = { { 0.0f, yf }, { 0.22f, yf }, { 0.22f, yc }, { 0.0f, yc } };
+        run_x(pm, s, 4, -e, e);
+    } else {
+        const float s[8][2] = { { 0.0f, yf }, { 0.12f, yf }, { 0.14f, yf + 0.02f }, { 0.2f, yf + 0.03f }, { 0.2f, yc - 0.04f },
+                                { 0.22f, yc - 0.02f }, { 0.23f, yc }, { 0.0f, yc } };
+        run_x(pm, s, 8, -e, e);
+    }
+    if (!pediment) return;
+    /* the tympanum and the raking cornices: each run along its slope in a frame whose y stays plumb, so the two meet in
+     * a plumb joint at the apex */
+    const float pitch = 24.0f * DEG, tp = tanf(pitch), rise = e * tp;
+    const float tri[3][2] = { { -e + 0.1f, yc }, { e - 0.1f, yc }, { 0.0f, yc + rise - 0.1f / cosf(pitch) } };
+    run_z(pm, tri, 3, 0.0f, 0.08f);
+    const float ey[3] = { 0.0f, 1.0f, 0.0f }, ez[3] = { 0.0f, 0.0f, 1.0f };
+    const float r[6][2] = { { 0.0f, -0.02f }, { 0.12f, -0.02f }, { 0.2f, 0.02f }, { 0.22f, 0.06f }, { 0.22f, 0.12f }, { 0.0f, 0.12f } };
+    for (int s = 0; s < 2; ++s) {   /* the left one up from the eaves, the right one down from the apex */
+        const float o[3] = { s ? 0.0f : -e, s ? yc + rise : yc, 0.0f }, ex[3] = { e, s ? -e * tp : e * tp, 0.0f };
+        pm_push(pm); pm_frame(pm, o, ex, ey, ez); run_x(pm, r, 6, 0.0f, 1.0f); pm_pop(pm);
+    }
+}
+/* A pedimented window hood (the Brownstone sheet's panel 1, on the parlour floor; on a wall over a window HK_WHOOD_W
+ * wide, its head's middle at the origin; stretched along x within a quarter) and the flat cornice hood (the floors
+ * over it): consoles, a frieze, a cornice, and the pediment. In the house's stone (brownstone from HM5n2). */
+void m_h_hood_pediment(Pm *pm) { quiet(pm); hood(pm, HK_WHOOD_W, 1); }
+void m_h_hood_flat(Pm *pm) { quiet(pm); hood(pm, HK_WHOOD_W, 0); }
+/* The entrance's hood (the Brownstone's panel 1; on a wall over a door's opening HK_DHOOD_W wide, the head's middle at
+ * the origin): long scroll consoles down the jambs from y -1.1, a deep entablature over the head with a panelled
+ * frieze, a heavy cornice out 0.5. */
+void m_h_door_hood(Pm *pm) { quiet(pm);
+    pm_mat(pm, PMAT_HSTONE);
+    const float hw = 0.5f * HK_DHOOD_W, cx = hw + 0.12f, cw = 0.1f, yf = 0.38f, yc = yf + 0.24f, e = hw + 0.4f;
+    for (int s = 0; s < 2; ++s) {
+        const float x = s ? cx : -cx;
+        console_yz(pm, x - cw, x + cw, -1.1f, yf + 0.06f, 0.36f, 0.1f);   /* its top tucked under the cornice's bed */
+        bx(pm, x - cw - 0.02f, -1.28f, 0.0f, x + cw + 0.02f, -1.1f, 0.12f, L2 ? 0.0f : 0.006f);   /* the block under it */
+    }
+    bx(pm, -cx, 0.0f, 0.0f, cx, yf, 0.1f, L2 ? 0.0f : 0.005f);   /* the frieze, its ends inside the consoles */
+    if (!L2) bx(pm, -cx + cw + 0.08f, 0.08f, 0.1f, cx - cw - 0.08f, yf - 0.08f, 0.118f, L0 ? 0.008f : 0.0f);   /* its panel */
+    if (L2) {
+        const float s[4][2] = { { 0.0f, yf }, { 0.5f, yf }, { 0.5f, yc }, { 0.0f, yc } };
+        run_x(pm, s, 4, -e, e);
+        return;
+    }
+    const float s[11][2] = { { 0.0f, yf }, { 0.14f, yf }, { 0.17f, yf + 0.03f }, { 0.22f, yf + 0.05f }, { 0.4f, yf + 0.06f }, { 0.4f, yf + 0.08f },
+                             { 0.42f, yf + 0.08f }, { 0.42f, yc - 0.08f }, { 0.47f, yc - 0.05f }, { 0.5f, yc }, { 0.0f, yc } };
+    run_x(pm, s, 11, -e, e);
+    if (L0) for (int k = 0; k < 14; ++k) { const float x = -e + 0.12f + (2.0f * e - 0.24f) * ((float)k + 0.5f) / 14.0f; bx(pm, x - 0.035f, yf + 0.06f - 0.05f, 0.2f, x + 0.035f, yf + 0.06f, 0.36f, 0.0f); }   /* modillions */
+}
+/* A pair of arched doors under a fanlight (the Brownstone's panel 1; in an opening HK_ADOOR_W wide, a half circle over
+ * it springing at HK_ADOOR_SPRING): a frame up the jambs and round the head, the transom at the springing, the fanlight's
+ * glass and its bars; two leaves of heavy panels, the upper ones round-topped together, knobs and a letter plate. */
+void m_h_door_arch2(Pm *pm) { quiet(pm);
+    const float R = 0.5f * HK_ADOOR_W, S = HK_ADOOR_SPRING, f = 0.08f;
+    pm_mat(pm, PMAT_HTRIM);
+    for (int s = 0; s < 2; ++s) { const float x = s ? R - f : -R; bx(pm, x, 0.0f, 0.0f, x + f, S, 0.09f, L2 ? 0.0f : 0.004f); }
+    const int nh = L0 ? 14 : L1 ? 9 : 6;
+    for (int k = 0; k < nh; ++k) {
+        const float a0 = PI_F * (float)k / (float)nh, a1 = PI_F * (float)(k + 1) / (float)nh;
+        const float q[4][2] = { { (R - f) * cosf(a0), S + (R - f) * sinf(a0) }, { R * cosf(a0), S + R * sinf(a0) },
+                                { R * cosf(a1), S + R * sinf(a1) }, { (R - f) * cosf(a1), S + (R - f) * sinf(a1) } };
+        run_z(pm, q, 4, 0.0f, 0.09f);
+    }
+    bx(pm, -R + f, S - 0.1f, 0.0f, R - f, S, 0.1f, L2 ? 0.0f : 0.004f);   /* the transom */
+    pm_mat(pm, PMAT_HGLASS);
+    {
+        float q[20][2];
+        int n = 0;
+        const int ng = L0 ? 12 : 6;
+        for (int k = 0; k <= ng; ++k) { const float a = PI_F * (float)k / (float)ng; q[n][0] = (R - f) * cosf(a); q[n][1] = S + (R - f) * sinf(a); n++; }
+        run_z(pm, (const float (*)[2])q, n, 0.02f, 0.026f);
+    }
+    if (!L2) {
+        pm_mat(pm, PMAT_HTRIM);
+        for (int k = 1; k < 4; ++k) { const float a = PI_F * (float)k / 4.0f; bar_xy(pm, 0.0f, S, (R - f + 0.01f) * cosf(a), S + (R - f + 0.01f) * sinf(a), 0.025f, 0.015f, 0.05f); }
+    }
+    pm_mat(pm, PMAT_HDOOR);
+    const float yl = S - 0.1f;
+    for (int s = 0; s < 2; ++s) {
+        const float x0 = s ? 0.004f : -R + f, x1 = s ? R - f : -0.004f;
+        bx(pm, x0, 0.02f, 0.0f, x1, yl, 0.055f, 0.0f);
+        if (L2) continue;
+        const float st = 0.11f;
+        bx(pm, x0, 0.02f, 0.055f, x0 + st, yl, 0.075f, 0.0f);
+        bx(pm, x1 - st, 0.02f, 0.055f, x1, yl, 0.075f, 0.0f);
+        bx(pm, x0 + st, 0.02f, 0.055f, x1 - st, 0.24f, 0.075f, 0.0f);
+        bx(pm, x0 + st, 0.92f, 0.055f, x1 - st, 1.06f, 0.075f, 0.0f);
+        bx(pm, x0 + st, yl - 0.12f, 0.055f, x1 - st, yl, 0.075f, 0.0f);
+        if (!L0) continue;
+        /* the panels: a low one, a tall one round-topped (its head a half circle over the leaf's middle) */
+        bx(pm, x0 + st + 0.04f, 0.28f, 0.055f, x1 - st - 0.04f, 0.88f, 0.068f, 0.01f);
+        const float px0 = x0 + st + 0.04f, px1 = x1 - st - 0.04f, pc = 0.5f * (px0 + px1), pr = 0.5f * (px1 - px0), ps = yl - 0.16f - pr;
+        bx(pm, px0, 1.1f, 0.055f, px1, ps, 0.068f, 0.01f);
+        float q[12][2];
+        int n = 0;
+        for (int k = 0; k <= 8; ++k) { const float a = PI_F * (float)k / 8.0f; q[n][0] = pc + pr * cosf(a); q[n][1] = ps + pr * sinf(a); n++; }
+        run_z(pm, (const float (*)[2])q, n, 0.055f, 0.068f);
+    }
+    pm_mat(pm, PMAT_HCOPPER);   /* brass: knobs, a letter plate */
+    for (int s = 0; s < 2; ++s) cyl_z(pm, 0.075f, 0.11f, s ? 0.09f : -0.09f, 1.0f, 0.03f, 10);
+    if (L0) bx(pm, -R + f + 0.14f, 0.99f, 0.075f, -0.14f, 1.03f, 0.08f, 0.0f);
+}
+
+/* ------------------------------------------------------------ assemblies --- */
+/* a timber member from (ax, ay) to (bx_, by) in the wall's plane, standing dz further out than its usual z 0 */
+static void member(Pm *pm, float ax, float ay, float bx_, float by, float dz) {
+    const float dx = bx_ - ax, dy = by - ay, l = sqrtf(dx * dx + dy * dy);
+    if (l < 1e-3f) return;
+    pm_push(pm); pm_translate(pm, ax, ay, dz); pm_rotate_z(pm, atan2f(dy, dx)); pm_scale(pm, l, 1.0f, 1.0f); pm_place(pm, PMK_H_TIMBER_MEMBER); pm_pop(pm);
+}
+void hk_gable_truss(Pm *pm, float half, float pitch) {
+    const float tp = tanf(pitch * DEG), T = HK_TMEMBER, top = half * tp, yc = 0.42f * top, ym = yc + 0.5f * (top - yc);
+    /* the collar, its ends under the verges; the king post on it (proudest); the struts from its foot (behind) */
+    const float xc = half - yc / tp - 0.6f * T / sinf(pitch * DEG);
+    member(pm, -xc, yc, xc, yc, 0.0f);
+    member(pm, 0.0f, yc - 0.5f * T, 0.0f, top - 0.9f * T / cosf(pitch * DEG), 0.02f);
+    const float xs = half - ym / tp - 0.6f * T / sinf(pitch * DEG);
+    for (int s = 0; s < 2; ++s) { const float sg = s ? 1.0f : -1.0f; member(pm, sg * 0.5f * T, yc + 0.5f * T, sg * xs, ym, -0.012f); }
+}
+void hk_pediment(Pm *pm, float half, float pitch, float ret) {
+    const float tp = tanf(pitch * DEG), D = HK_DENTIL_D + 0.035f, H = HK_DENTIL_H;   /* D: the cyma's reach */
+    pm_push(pm); pm_translate(pm, -half, 0.0f, 0.0f); hk_run(pm, PMK_H_CORNICE_DENTIL, 2.0f * half, 1.0f); pm_pop(pm);
+    if (ret > 0.0f) {
+        pm_push(pm); pm_translate(pm, half, 0.0f, D); pm_rotate_y(pm, HALF_PI); hk_run(pm, PMK_H_CORNICE_DENTIL, D + ret, 1.0f); pm_pop(pm);
+        pm_push(pm); pm_translate(pm, -half, 0.0f, -ret); pm_rotate_y(pm, -HALF_PI); hk_run(pm, PMK_H_CORNICE_DENTIL, D + ret, 1.0f); pm_pop(pm);
+    }
+    /* the raking cornices on the level one's top, each in a frame whose y stays plumb: they meet in a plumb joint at the
+     * apex and stand plumb over the level cornice's ends */
+    const float ey[3] = { 0.0f, 1.0f, 0.0f }, ez[3] = { 0.0f, 0.0f, 1.0f };
+    {
+        const float o[3] = { -half, H, 0.0f }, ex[3] = { 1.0f, tp, 0.0f };
+        pm_push(pm); pm_frame(pm, o, ex, ey, ez); hk_run(pm, PMK_H_CORNICE_HEAD, half, 0.0f); pm_pop(pm);
+    }
+    {
+        const float o[3] = { 0.0f, H + half * tp, 0.0f }, ex[3] = { 1.0f, -tp, 0.0f };
+        pm_push(pm); pm_frame(pm, o, ex, ey, ez); hk_run(pm, PMK_H_CORNICE_HEAD, half, 0.0f); pm_pop(pm);
+    }
 }

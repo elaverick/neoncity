@@ -397,6 +397,16 @@ enum {
     PMK_H_DOOR_STUDDED_ROUND,
     /* HM5d1: a Georgian roof balustrade in stone (pmodel_house.c) */
     PMK_H_BALUSTRADE_STONE,
+    /* HM5n1: North America (pmodel_region.c). Shared: an iron lantern, a timber member, a dentil cornice, a bracketed
+     * cornice. The craftsman: a tapered column on its cap stone, a purlin's end. Mid-century: a window wall's mullion
+     * bay, its transom bar, a flush door. The colonial: a sidelight, sectional garage doors (single, double). Spanish: a
+     * bell, a pier's cap, a round-headed window, a chimney top, barrel tiles' ends. The triple-decker: a boxed column,
+     * a newel post. The brownstone: window hoods (pedimented, flat), the entrance hood, arched double doors. */
+    PMK_H_LANTERN_IRON, PMK_H_TIMBER_MEMBER, PMK_H_CORNICE_DENTIL, PMK_H_CORNICE_BRACKET,
+    PMK_H_COLUMN_TAPER, PMK_H_PURLIN_END, PMK_H_WIN_WALL, PMK_H_TRANSOM_BAR, PMK_H_DOOR_FLUSH,
+    PMK_H_SIDELIGHT, PMK_H_GARAGE, PMK_H_GARAGE2,
+    PMK_H_BELL, PMK_H_PIER_CAP, PMK_H_WIN_ROUND, PMK_H_CHIMNEY_SPANISH, PMK_H_TILE_ENDS,
+    PMK_H_COLUMN_BOXED, PMK_H_NEWEL, PMK_H_HOOD_PEDIMENT, PMK_H_HOOD_FLAT, PMK_H_DOOR_HOOD, PMK_H_DOOR_ARCH2,
     PMK_COUNT
 };
 typedef struct PmModuleDef {
@@ -425,7 +435,7 @@ static inline int pm_module_is_retrofit(int id) { return id >= PMK_R_SOLAR_PANEL
 /* Whether a house module carries a light (HM5c1: its glow shares the unit's seed, so a house's lights go on together). */
 static inline int home_kit_light(int id) { return id == PMK_R_DOWNLIGHT || id == PMK_R_LED_STRIP || id == PMK_R_LANTERN || id == PMK_R_BULKHEAD ||
                                                   id == PMK_H_LANTERN_PAPER || id == PMK_H_WIN_SLIDING_FROST || id == PMK_H_LATTICE ||
-                                                  id == PMK_H_LATTICE_KR || id == PMK_H_MASHRABIYA; }
+                                                  id == PMK_H_LATTICE_KR || id == PMK_H_MASHRABIYA || id == PMK_H_LANTERN_IRON; }
 static inline int pm_mat_is_house(int mat) { return mat >= PMAT_HTRIM && mat < PMAT_COUNT; }
 #define PM_ICON_SIZE 0.36f   /* the icons' square, which instances scale to their housing */
 /* Builds module id at a level into out (cleared first) and bakes its occlusion and wear. */

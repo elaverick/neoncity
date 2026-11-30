@@ -1383,6 +1383,32 @@ sills, the sill course, plinth, architraves, fanlights, finials, hoppers, gabled
 rails, lanterns; the leftovers' table bars quoins, bargeboards, half-timbering, hung tiles, gabled canopies, bay posts and
 aprons and shutters from it.
 
+**HM5n1, North America** (23 modules, `PMK_H_LANTERN_IRON` to `PMK_H_DOOR_ARCH2`, and two assemblies; no new materials):
+
+| Style (sheet, panels) | Modules |
+|---|---|
+| Shared | iron lantern on a scrolled bracket, six-sided glass lit by night (Spanish 1, 2, 4; the colonial's carriage lanterns); squared timber member; box cornice with dentils (eleven a metre); bracketed cornice over a panelled frieze (a scroll bracket a metre) |
+| Craftsman (1-6) | tapered square column on its pier's cap stone; purlin's end under a verge; `hk_gable_truss` (collar, king post, struts of timber members); the porch braces are HM4's knee brace turned onto the columns |
+| Mid-century (1, 3, 4) | window wall's mullion bay (a run stretched in x and y: tall lights, a clerestory's short ones, the mullions on up into a glazed gable); transom bar (head, sill, transom); flush door with four staggered lights |
+| Builder's colonial (1) | sidelight; sectional garage door, single and double (raised panels, lights in the top section); `hk_pediment` (the level dentil cornice with returns, cornice heads raking up to the apex) |
+| Spanish colonial (1, 2, 6) | bell on its yoke (hollow, its clapper, bronze); pier's moulded cap, turned half over as its base; round-headed window frame (grid, a fan round a half wheel); chimney top with arched vents under a hipped tiled roof; barrel tiles' ends along an eave (pans and covers, mortar in the covers' mouths) |
+| Triple-decker (1, 5) | boxed porch column (raised frames round its panels); newel post; the bracketed cornice shared |
+| Brownstone (1) | pedimented and flat window hoods on consoles; the entrance's hood on long consoles with a modillioned cornice; a pair of arched doors under a fanlight, round-topped panels |
+
+The raking cornices (`hk_pediment`, the pedimented hood) run along the slope in a frame whose y stays plumb (`pm_frame`
+with ex along the slope, ey up), so the two sides meet in a plumb joint at the apex and stand plumb over the level
+cornice's ends: no overlap there to z-fight, at any pitch. The pier's cap stretches in x and z to its pier; turned half
+a turn about z it is the base. The bell gable's outline, arcades, towers, porch stacks, window walls' openings, carports
+and garage wings are the shell's (HM5n2); the stucco, rubble, shingle and brown sandstone finishes too.
+
+**Measured** (`pmodel_lab --only house`, 2026-11-30): every module closed, deterministic, no bad normals; L0 24-1,872
+triangles (the double garage door the most, then the single and the bell), L1 24-588, L2 12-188; 18,654 over the three
+levels together, the library at 488,916, its cap raised from 480,000 to 500,000. Vignettes on stand-ins of each sheet's
+panel 1 (craftsman_na, midcentury, buildercolonial, spanish, tripledecker, brownstone): 31-118 instances (the
+triple-decker's 118, its three porches' balustrades and the bay the most), within a house's 150. Boards
+`build/home/hm5n1/board_vignettes.jpg` (each sheet's panel 1 beside its vignette) and `board_modules.jpg`. Not yet seen in
+the game: nothing places them until HM5n2.
+
 ## Massing and parts
 
 | Part | Size | Notes |

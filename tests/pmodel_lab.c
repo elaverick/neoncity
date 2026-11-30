@@ -1683,6 +1683,434 @@ static void vig_colonial2(Pm *pm) {
     pm_push(pm); pm_translate(pm, -0.4f, ry, rz); hk_ridge(pm, 0, W + 0.8f); pm_pop(pm);
 }
 
+/* HM5n1, North America. */
+/* a run module along a slope in a frame whose y stays plumb (a stair's rail, its pickets upright): from (x, y, z) along
+ * +z for `run` metres rising `rise`, stretched to it (y by sy) */
+static void run_plumb_z(Pm *pm, int module, float x, float y, float z, float run, float rise, float sy) {
+    const float o[3] = { x, y, z }, ex[3] = { 0.0f, rise, run }, ey[3] = { 0.0f, sy, 0.0f }, ez[3] = { -1.0f, 0.0f, 0.0f };
+    pm_push(pm); pm_frame(pm, o, ex, ey, ez); pm_place(pm, module); pm_pop(pm);
+}
+/* a timber member from a to b (world points in the vignette's frame), its section's z along `side` */
+static void lab_member(Pm *pm, float ax, float ay, float az, float bx_, float by, float bz) {
+    const float a[3] = { ax, ay, az }, d[3] = { bx_ - ax, by - ay, bz - az };
+    const float l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (l < 1e-3f) return;
+    /* x along d, z level and square to it, y their cross (up-ish) */
+    float ez[3] = { -d[2], 0.0f, d[0] };
+    float lz = sqrtf(ez[0] * ez[0] + ez[2] * ez[2]);
+    if (lz < 1e-4f) { ez[0] = 0.0f; ez[2] = 1.0f; lz = 1.0f; }
+    ez[0] /= lz; ez[2] /= lz;
+    const float ex[3] = { d[0], d[1], d[2] };
+    float ey[3] = { ez[1] * d[2] - ez[2] * d[1], ez[2] * d[0] - ez[0] * d[2], ez[0] * d[1] - ez[1] * d[0] };
+    const float ly = sqrtf(ey[0] * ey[0] + ey[1] * ey[1] + ey[2] * ey[2]);
+    for (int i = 0; i < 3; ++i) ey[i] /= ly;
+    const float o[3] = { a[0] - 0.5f * HK_TMEMBER * ez[0], a[1], a[2] - 0.5f * HK_TMEMBER * ez[2] };   /* centred across */
+    pm_push(pm); pm_frame(pm, o, ex, ey, ez); pm_place(pm, PMK_H_TIMBER_MEMBER); pm_pop(pm);
+}
+/* 27. The craftsman bungalow (its sheet's panel 1): siding over a raised stone basement; a low front gable with deep
+ * verges on knee braces and purlin ends, a stick truss over a ribbon of three gridded windows; a full-width porch on
+ * tapered columns standing on stone piers with a solid stone parapet, braces from the columns to the beam; stone steps
+ * between cheek walls; a retaining wall at the street; rafter tails along the side. */
+static void vig_craftsman_na(Pm *pm) {
+    const float W = 10.0f, deck = 0.9f, wall = 3.9f, pitch = 30.0f, tp = tanf(pitch * PI_F / 180.0f), ov = 0.8f, cx = 5.0f;
+    const float rise = 0.5f * W * tp, pz = 2.9f, beam = deck + 2.6f;
+    const float o[5][4] = { { cx - 0.45f, deck, cx + 0.45f, deck + 2.05f }, { 1.2f, deck + 0.9f, 2.2f, deck + 2.3f }, { 2.4f, deck + 0.9f, 3.4f, deck + 2.3f },
+                            { 6.6f, deck + 0.9f, 7.6f, deck + 2.3f }, { 7.8f, deck + 0.9f, 8.8f, deck + 2.3f } };
+    si_box(pm, SI_DARK, 0.0f, 0.0f, -8.0f, W, deck, 0.0f);                       /* the rubble basement */
+    si_wall(pm, SI_SIDING, 0.0f, deck, W, wall - deck, 0.25f, o, 5, 0.1f);
+    si_gable(pm, SI_SIDING, 0.0f, W, wall, rise, 0.25f);
+    pm_push(pm); pm_translate(pm, cx, deck, 0.0f); hk_door(pm, HK_DOOR_CRAFT, HK_CASE_NONE, 0.9f, 2.05f, 0.1f); pm_pop(pm);
+    for (int k = 1; k < 5; ++k) {
+        HkWindow w = { HK_FRAME_GRID, HK_SILL_TIMBER, HK_HEAD_CASING, 0, 0, 0, 1.0f, 1.4f, 0.1f, 0, 0.0f, 0.0f };
+        pm_push(pm); pm_translate(pm, 0.5f * (o[k][0] + o[k][2]), o[k][1], 0.0f); hk_window(pm, &w); pm_pop(pm);
+    }
+    /* the gable: a ribbon of three windows, the stick truss over them */
+    for (int k = 0; k < 3; ++k) {
+        const float x = cx - 1.1f + 1.1f * (float)k, y = wall + 0.3f;
+        pm_mat(pm, PMAT_HGLASS); pm_box(pm, x - 0.5f, y, -0.01f, x + 0.5f, y + 1.4f, 0.004f);
+        HkWindow w = { HK_FRAME_GRID, k == 1 ? HK_SILL_TIMBER : HK_SILL_NONE, HK_HEAD_NONE, 0, 0, 0, 1.0f, 1.4f, 0.0f, 0, 0.0f, 0.0f };
+        pm_push(pm); pm_translate(pm, x, y, 0.0f); hk_window(pm, &w); pm_pop(pm);
+    }
+    {
+        const float yb = wall + 1.85f, half = 0.5f * W - 1.85f / tp;
+        pm_push(pm); pm_translate(pm, cx, yb, 0.0f); hk_gable_truss(pm, half, pitch); pm_pop(pm);
+    }
+    /* the roof: two slopes, the verges ov out over the gable; under them knee braces and purlin ends */
+    si(pm, SI_DARK);
+    for (int s = 0; s < 2; ++s) {
+        const float a = pitch * PI_F / 180.0f, run = (0.5f * W + 0.6f) / cosf(a);
+        pm_push(pm); pm_translate(pm, cx, wall + rise + 0.05f, 0.0f); pm_rotate_z(pm, s ? -a : a);
+        if (s) pm_box(pm, 0.0f, 0.0f, -9.0f, run, 0.15f, ov); else pm_box(pm, -run, 0.0f, -9.0f, 0.0f, 0.15f, ov);
+        pm_pop(pm);
+    }
+    si_end(pm);
+    const float under[6] = { 0.45f, 1.9f, 3.4f, 6.6f, 8.1f, 9.55f };
+    for (int k = 0; k < 6; ++k) {
+        const float y = wall + (0.5f * W - fabsf(under[k] - cx)) * tp + 0.05f;
+        if (k == 0 || k == 5) { pm_push(pm); pm_translate(pm, under[k], y, 0.0f); pm_scale(pm, 1.0f, 1.0f, ov / 0.75f); pm_place(pm, PMK_H_KNEE_BRACE); pm_pop(pm); }
+        else put(pm, PMK_H_PURLIN_END, under[k], y, 0.0f, 1.0f, 1.0f);
+    }
+    pm_push(pm); pm_translate(pm, W, wall, 0.0f); pm_rotate_y(pm, 0.5f * PI_F); hk_rafter_tails(pm, 7.0f, 0.6f, pitch, ov); pm_pop(pm);
+    si_box(pm, SI_SIDING, W - 0.25f, deck, -8.0f, W, wall, 0.0f);
+    /* the porch: its deck, piers rising past it with the parapet between, the columns on their cap stones, the beam, the
+     * braces, a shed roof back to the wall */
+    si_box(pm, SI_DARK, 0.0f, 0.0f, 0.0f, W, deck, pz + 0.3f);
+    const float px[4] = { 0.4f, 3.75f, 6.25f, 9.6f }, ptop = deck + 0.95f;
+    for (int k = 0; k < 4; ++k) {
+        si_box(pm, SI_DARK, px[k] - 0.38f, 0.0f, pz - 0.38f, px[k] + 0.38f, ptop, pz + 0.38f);
+        put(pm, PMK_H_COLUMN_TAPER, px[k], ptop, pz, 1.0f, (beam - ptop) / HK_TCOL_H);
+    }
+    si_box(pm, SI_DARK, px[0] + 0.38f, deck, pz - 0.15f, px[1] - 0.38f, deck + 0.8f, pz + 0.15f);
+    si_box(pm, SI_DARK, px[2] + 0.38f, deck, pz - 0.15f, px[3] - 0.38f, deck + 0.8f, pz + 0.15f);
+    pm_mat(pm, PMAT_HTRIM); pm_box(pm, 0.0f, beam, pz - 0.2f, W, beam + 0.4f, pz + 0.2f);
+    for (int k = 0; k < 4; ++k)
+        for (int s = 0; s < 2; ++s) {
+            if ((k == 0 && !s) || (k == 3 && s)) continue;
+            pm_push(pm); pm_translate(pm, px[k] + (s ? 0.2f : -0.2f), beam, pz); pm_rotate_y(pm, s ? 0.5f * PI_F : -0.5f * PI_F);
+            pm_scale(pm, 1.0f, 1.0f, 0.8f); pm_place(pm, PMK_H_KNEE_BRACE); pm_pop(pm);
+        }
+    {
+        si(pm, SI_DARK);
+        const float a = atan2f(0.55f, pz + 0.6f);
+        pm_push(pm); pm_translate(pm, -0.2f, beam + 0.4f, pz + 0.6f); pm_rotate_x(pm, a); pm_box(pm, 0.0f, 0.0f, -(pz + 0.6f) / cosf(a), W + 0.4f, 0.14f, 0.0f); pm_pop(pm);
+        si_end(pm);
+    }
+    /* steps between cheek walls, the retaining wall at the street */
+    for (int k = 0; k < 5; ++k) si_box(pm, SI_DARK, 4.15f, 0.0f, pz + 0.3f, 5.85f, deck - 0.18f * (float)k, pz + 0.3f + 0.36f * (float)(k + 1));
+    for (int s = 0; s < 2; ++s) { const float x = s ? 5.85f : 3.85f; si_box(pm, SI_DARK, x, 0.0f, pz + 0.3f, x + 0.3f, deck + 0.3f, pz + 2.2f); }
+    si_box(pm, SI_DARK, -1.0f, 0.0f, 6.0f, 4.15f, 0.75f, 6.35f);
+    si_box(pm, SI_DARK, 5.85f, 0.0f, 6.0f, W + 1.0f, 0.75f, 6.35f);
+    put(pm, PMK_R_LANTERN, cx - 0.85f, deck + 1.8f, 0.0f, 1.0f, 1.0f);
+}
+/* 28. The mid-century house (its sheet's panel 1): long and low under very deep overhangs; a brick wing with a picture
+ * window; the living room's window wall under a shallow glazed gable, its mullions run up to the rake; beams out through
+ * the wall under the flat roofs; the flush door with its staggered lights; a rubble chimney mass; a clerestory band in
+ * the far wing; a breeze-block screen wall in front. */
+static void vig_midcentury(Pm *pm) {
+    const float pl = 0.45f, eaves = 3.15f, ov = 1.3f, pitch = 12.0f, tp = tanf(pitch * PI_F / 180.0f);
+    const float gx0 = 4.0f, gx1 = 9.2f, gc = 0.5f * (gx0 + gx1), gh = 0.5f * (gx1 - gx0);
+    si_box(pm, SI_DARK, -0.5f, 0.0f, -7.0f, 16.0f, pl, 1.2f);   /* the slab and its step */
+    /* the brick wing and its picture window */
+    {
+        const float o[1][4] = { { 0.9f, pl + 0.8f, 2.9f, pl + 2.1f } };
+        si_wall(pm, SI_BRICK, 0.0f, pl, gx0, eaves - pl, 0.25f, o, 1, 0.1f);
+        HkWindow w = { HK_FRAME_PICTURE, HK_SILL_NONE, HK_HEAD_NONE, 0, 0, 0, 2.0f, 1.3f, 0.1f, 0, 0.0f, 0.0f };
+        pm_push(pm); pm_translate(pm, 1.9f, pl + 0.8f, 0.0f); hk_window(pm, &w); pm_pop(pm);
+    }
+    /* the window wall: tall lights, a transom at the eaves, the gable's triangle glazed over it up to the rake */
+    pm_mat(pm, PMAT_HGLASS);
+    pm_box(pm, gx0, pl, -0.03f, gx1, eaves, -0.01f);
+    {
+        const float tri[3][2] = { { gx0, eaves }, { gx1, eaves }, { gc, eaves + gh * tp } };
+        pm_extrude(pm, tri, 3, -0.03f, -0.01f);
+    }
+    const int nb = 4;
+    const float bw = (gx1 - gx0) / (float)nb;
+    pm_push(pm); pm_translate(pm, gx0, pl, 0.0f); pm_scale(pm, 1.0f, eaves - pl, 1.0f); hk_run(pm, PMK_H_WIN_WALL, gx1 - gx0, bw); pm_pop(pm);
+    put(pm, PMK_H_WIN_WALL, gx1 - 0.05f, pl, 0.0f, 1.0f, eaves - pl);
+    for (int k = 0; k <= nb; ++k) {   /* the mullions on up into the gable */
+        const float x = gx0 + bw * (float)k - (k == nb ? 0.05f : 0.0f), top = eaves + (gh - fabsf(x + 0.025f - gc)) * tp - 0.04f;
+        if (top > eaves + 0.06f) put(pm, PMK_H_WIN_WALL, x, eaves + 0.045f, 0.0f, 1.0f, top - eaves - 0.045f);
+    }
+    const float bars[3] = { pl + 0.045f, pl + 2.15f, eaves };
+    for (int k = 0; k < 3; ++k) { pm_push(pm); pm_translate(pm, gx0, bars[k], 0.0f); hk_run(pm, PMK_H_TRANSOM_BAR, gx1 - gx0, 0.0f); pm_pop(pm); }
+    /* the door's bay, the chimney mass, the far wing */
+    {
+        const float o[2][4] = { { 9.7f, pl, 10.6f, pl + 2.05f }, { 9.65f, pl + 2.15f, 10.65f, eaves - 0.15f } };
+        si_wall(pm, SI_RENDER, gx1, pl, 1.6f, eaves - pl, 0.25f, o, 2, 0.06f);
+        pm_push(pm); pm_translate(pm, 10.15f, pl, -0.06f); pm_place(pm, PMK_H_DOOR_FLUSH); pm_pop(pm);
+        pm_push(pm); pm_translate(pm, 9.65f, pl + 2.15f, 0.0f); hk_run(pm, PMK_H_TRANSOM_BAR, 1.0f, 0.0f); pm_pop(pm);
+    }
+    si_box(pm, SI_DARK, 10.8f, 0.0f, -1.2f, 12.6f, 4.7f, 0.5f);
+    {
+        const float o[1][4] = { { 13.1f, eaves - 0.75f, 15.4f, eaves - 0.1f } };
+        si_wall(pm, SI_BRICK, 12.6f, pl, 3.4f, eaves - pl, 0.25f, o, 1, 0.08f);
+        pm_push(pm); pm_translate(pm, 13.1f, eaves - 0.75f, 0.0f); pm_scale(pm, 1.0f, 0.65f, 1.0f); hk_run(pm, PMK_H_WIN_WALL, 2.3f, 0.6f); pm_pop(pm);
+        put(pm, PMK_H_WIN_WALL, 15.35f, eaves - 0.75f, 0.0f, 1.0f, 0.65f);
+        pm_push(pm); pm_translate(pm, 13.1f, eaves - 0.75f, 0.0f); hk_run(pm, PMK_H_TRANSOM_BAR, 2.3f, 0.0f); pm_pop(pm);
+    }
+    /* the roofs: flat and thin with deep overhangs, the gable's two shallow slopes out over the window wall */
+    si_box(pm, SI_DARK, -ov, eaves + 0.14f, -7.0f, gx0, eaves + 0.3f, ov);
+    si_box(pm, SI_DARK, gx1, eaves + 0.14f, -7.0f, 16.0f + ov, eaves + 0.3f, ov);
+    si(pm, SI_DARK);
+    for (int s = 0; s < 2; ++s) {
+        const float a = pitch * PI_F / 180.0f, run = (gh + 0.4f) / cosf(a);
+        pm_push(pm); pm_translate(pm, gc, eaves + gh * tp + 0.02f, 0.0f); pm_rotate_z(pm, s ? -a : a);
+        if (s) pm_box(pm, 0.0f, 0.0f, -7.0f, run, 0.16f, ov + 0.3f); else pm_box(pm, -run, 0.0f, -7.0f, 0.0f, 0.16f, ov + 0.3f);
+        pm_pop(pm);
+    }
+    si_end(pm);
+    /* the beams out through the walls under the flat roofs */
+    for (int k = 0; k < 4; ++k) { const float x = 0.3f + 1.15f * (float)k; lab_member(pm, x, eaves + 0.07f, -0.6f, x, eaves + 0.07f, ov - 0.1f); }
+    for (int k = 0; k < 4; ++k) { const float x = 12.9f + 1.0f * (float)k; lab_member(pm, x, eaves + 0.07f, -0.6f, x, eaves + 0.07f, ov - 0.1f); }
+    /* the breeze-block screen in front of the brick wing: two courses of panels on a low plinth */
+    si_box(pm, SI_DARK, 0.2f, pl, 2.6f, 4.0f, pl + 0.15f, 2.8f);
+    for (int k = 0; k < 3; ++k) put(pm, PMK_R_BREEZE_RING, 0.3f + 1.2f * (float)k, pl + 0.15f, 2.7f, 1.0f, 1.0f);
+    /* the steps up to the slab by the door */
+    si_box(pm, SI_DARK, 9.2f, 0.0f, 1.2f, 11.0f, 0.3f, 1.6f);
+    si_box(pm, SI_DARK, 9.2f, 0.0f, 1.6f, 11.0f, 0.15f, 2.0f);
+}
+/* 29. The builder's colonial (its sheet's panel 1): two storeys of brick, five bays of 6/6 sashes between louvred
+ * shutters under flat lintels; a box cornice with dentils along the eaves; the middle three bays under a front gable
+ * dressed as a pediment with a round vent; the door with its sidelights and transom in a portico of paired round
+ * columns under its own pediment; carriage lanterns; the garage wing with its double door. */
+static void vig_buildercolonial(Pm *pm) {
+    const float W = 12.0f, pl = 0.3f, gh = 3.1f, sh = 3.0f, eaves = pl + gh + sh, cx = 6.0f, pitch = 32.0f;
+    const float wx[5] = { 1.3f, 3.6f, 6.0f, 8.4f, 10.7f };
+    float o[11][4];
+    int n = 0;
+    o[n][0] = cx - 1.0f; o[n][1] = pl; o[n][2] = cx + 1.0f; o[n][3] = pl + 2.75f; n++;   /* the door, sidelights, transom */
+    for (int f = 0; f < 2; ++f)
+        for (int k = 0; k < 5; ++k) {
+            if (!f && k == 2) continue;
+            o[n][0] = wx[k] - 0.5f; o[n][2] = wx[k] + 0.5f; o[n][1] = pl + gh * (float)f + (f ? 0.6f : 0.75f); o[n][3] = o[n][1] + 1.6f; n++;
+        }
+    si_wall(pm, SI_BRICK, 0.0f, 0.0f, W, eaves, 0.3f, (const float (*)[4])o, n, 0.12f);
+    for (int k = 1; k < n; ++k) {
+        HkWindow w = { HK_FRAME_GEORGIAN, HK_SILL_STONE, HK_HEAD_LINTEL, HK_SHUT_LOUVRE, 0, 0, 1.0f, 1.6f, 0.12f, 0, 0.0f, 0.0f };
+        pm_push(pm); pm_translate(pm, 0.5f * (o[k][0] + o[k][2]), o[k][1], 0.0f); hk_window(pm, &w); pm_pop(pm);
+    }
+    /* the doorway: the six-panel door, a sidelight each side, the fanlight across them */
+    pm_push(pm); pm_translate(pm, cx, pl, 0.0f); hk_door(pm, HK_DOOR_6P, HK_CASE_NONE, 1.0f, 2.2f, 0.12f); pm_pop(pm);
+    for (int s = 0; s < 2; ++s) put(pm, PMK_H_SIDELIGHT, cx + (s ? 0.75f : -0.75f), pl, -0.1f, 1.0f, 2.2f / HK_DOOR_H);
+    put(pm, PMK_H_FANLIGHT, cx, pl + 2.25f, -0.1f, 2.0f / HK_FAN_W, 0.5f / HK_FAN_H);
+    /* the portico: a step, paired columns, the entablature, its pediment and roof back to the wall */
+    const float pd = 1.8f, ptop = pl + 3.0f;
+    si_box(pm, SI_DARK, cx - 1.8f, 0.0f, 0.0f, cx + 1.8f, pl, pd + 0.4f);
+    const float cols[4] = { cx - 1.45f, cx - 1.0f, cx + 1.0f, cx + 1.45f };
+    for (int k = 0; k < 4; ++k) put(pm, PMK_H_COLUMN, cols[k], pl, pd - 0.25f, 1.0f, (ptop - pl - 0.35f) / HK_COL_H);
+    pm_mat(pm, PMAT_HTRIM); pm_box(pm, cx - 1.75f, ptop - 0.35f, 0.0f, cx + 1.75f, ptop, pd);
+    pm_push(pm); pm_translate(pm, cx, ptop, pd); hk_pediment(pm, 1.75f, 25.0f, pd); pm_pop(pm);
+    {
+        const float rise = 1.75f * tanf(25.0f * PI_F / 180.0f) + HK_DENTIL_H;
+        const float tri[3][2] = { { cx - 1.75f, ptop }, { cx + 1.75f, ptop }, { cx, ptop + rise } };
+        si(pm, SI_SIDING); pm_extrude(pm, tri, 3, 0.0f, pd - 0.02f); si_end(pm);
+    }
+    for (int s = 0; s < 2; ++s) put(pm, PMK_H_LANTERN_IRON, cx + (s ? 1.35f : -1.35f), pl + 1.75f, 0.0f, 1.0f, 1.0f);
+    /* the eaves' dentil cornice, and the middle three bays' gable dressed as a pediment, its round vent */
+    const float half = 3.6f, H = HK_DENTIL_H, ce = eaves - H;
+    pm_push(pm); pm_translate(pm, 0.0f, ce, 0.0f); hk_run(pm, PMK_H_CORNICE_DENTIL, cx - half, 1.0f); pm_pop(pm);
+    pm_push(pm); pm_translate(pm, cx + half, ce, 0.0f); hk_run(pm, PMK_H_CORNICE_DENTIL, W - cx - half, 1.0f); pm_pop(pm);
+    pm_push(pm); pm_translate(pm, cx, ce, 0.0f); hk_pediment(pm, half, pitch, 0.0f); pm_pop(pm);
+    const float rise = half * tanf(pitch * PI_F / 180.0f);
+    si_gable(pm, SI_SIDING, cx - half, cx + half, eaves, rise, 0.3f);
+    put(pm, PMK_H_GABLE_VENT, cx, eaves + 0.42f * rise, 0.0f, 1.0f, 1.0f);
+    float ry, rz;
+    si_roof(pm, SI_SLATE, -0.2f, cx - half, eaves, 0.4f, 9.0f, 34.0f, 0.12f, &ry, &rz);
+    si_roof(pm, SI_SLATE, cx + half, W + 0.2f, eaves, 0.4f, 9.0f, 34.0f, 0.12f, &ry, &rz);
+    si_roof(pm, SI_SLATE, cx - half, cx + half, eaves, -0.3f, 7.6f, 34.0f, 0.12f, &ry, &rz);
+    si(pm, SI_SLATE);   /* the front gable's roof back to the main one */
+    for (int s = 0; s < 2; ++s) {
+        const float a = pitch * PI_F / 180.0f, run = (half + 0.15f) / cosf(a);
+        pm_push(pm); pm_translate(pm, cx, eaves + rise + 0.25f, 0.0f); pm_rotate_z(pm, s ? -a : a);
+        if (s) pm_box(pm, 0.0f, 0.0f, -4.0f, run, 0.12f, 0.45f); else pm_box(pm, -run, 0.0f, -4.0f, 0.0f, 0.12f, 0.45f);
+        pm_pop(pm);
+    }
+    si_end(pm);
+    /* the garage wing, set back, its double door and a lantern; its eaves' cornice */
+    const float gx = W + 0.3f, gw = 6.0f, gz = -1.8f, ge = 3.0f;
+    {
+        const float og[1][4] = { { gx + 0.5f, 0.0f, gx + 0.5f + HK_GARAGE2_W, HK_GARAGE_H } };
+        pm_push(pm); pm_translate(pm, 0.0f, 0.0f, gz); si_wall(pm, SI_BRICK, gx, 0.0f, gw, ge, 0.3f, og, 1, 0.2f); pm_pop(pm);
+        put(pm, PMK_H_GARAGE2, gx + 0.5f + 0.5f * HK_GARAGE2_W, 0.0f, gz - 0.12f, 1.0f, 1.0f);
+        put(pm, PMK_H_LANTERN_IRON, gx + 0.25f, 1.9f, gz, 0.8f, 0.8f);
+        pm_push(pm); pm_translate(pm, gx, ge - H, gz); hk_run(pm, PMK_H_CORNICE_DENTIL, gw, 1.0f); pm_pop(pm);
+        si_roof(pm, SI_SLATE, gx - 0.1f, gx + gw + 0.3f, ge, gz + 0.4f, 7.0f, 22.0f, 0.12f, &ry, &rz);
+    }
+}
+/* 30. The Spanish colonial house (its sheet's panel 1, with panel 6's chimney): stucco under red barrel tiles on rafter
+ * tails; the street gable rising into a bell gable with the bell in its niche; a reja over the window beside it; the
+ * loggia behind an arcade of two round arches on piers with moulded caps and bases; iron lanterns; tiled steps; a low
+ * wall at the street; the chimney with its arched vents. */
+static void vig_spanish(Pm *pm) {
+    const float eaves = 3.4f, fz = 1.9f, pitch = 22.0f;
+    /* the street gable's wall (x 0..4.6) at the arcade's plane, its window, the bell gable over it */
+    {
+        const float o[1][4] = { { 1.4f, 0.9f, 2.8f, 2.5f } };
+        pm_push(pm); pm_translate(pm, 0.0f, 0.0f, fz); si_wall(pm, SI_RENDER, 0.0f, 0.0f, 4.6f, eaves, 0.5f, o, 1, 0.15f); pm_pop(pm);
+        HkWindow w = { HK_FRAME_CASEMENT, HK_SILL_NONE, HK_HEAD_NONE, 0, 0, 0, 1.4f, 1.6f, 0.15f, 0, 0.0f, 0.0f };
+        pm_push(pm); pm_translate(pm, 2.1f, 0.9f, fz); hk_window(pm, &w); pm_pop(pm);
+        put(pm, PMK_H_REJA, 2.1f, 0.8f, fz, 1.4f / HK_REJA_W, 1.15f);
+        /* the gable stepping up to the bell's niche: a round-headed opening, the bell in it */
+        si_box(pm, SI_RENDER, 0.0f, eaves, fz - 0.5f, 4.6f, eaves + 0.9f, fz);
+        si_box(pm, SI_RENDER, 0.8f, eaves + 0.9f, fz - 0.5f, 3.8f, eaves + 1.5f, fz);
+        const float nw = 0.9f, nx = 2.3f, ny = eaves + 1.5f, R = 0.5f * nw, S = 0.9f;
+        const float on[1][4] = { { nx - R, ny, nx + R, ny + S + R } };
+        pm_push(pm); pm_translate(pm, 0.0f, 0.0f, fz); si_wall(pm, SI_RENDER, 1.5f, ny, 1.6f, S + R + 0.35f, 0.5f, on, 1, 0.45f); pm_pop(pm);
+        pm_push(pm); pm_translate(pm, 0.0f, 0.0f, fz); si_arch_fill(pm, SI_RENDER, nx, ny, R, S, 0.5f); pm_pop(pm);
+        si_box(pm, SI_RENDER, 1.45f, ny + S + R + 0.35f, fz - 0.5f, 3.15f, ny + S + R + 0.47f, fz + 0.05f);
+        put(pm, PMK_H_BELL, nx, ny + S + 0.1f, fz - 0.25f, 0.9f, 0.9f);
+    }
+    /* the arcade (x 4.6..11.1): two round arches springing at S on piers, caps under the springing, bases at the foot */
+    const float R = 1.25f, S = 2.0f, x0 = 4.6f, pw = 0.5f;
+    const float ox[2] = { x0 + pw, x0 + pw + 2.0f * R + pw };
+    {
+        float o[2][4];
+        for (int k = 0; k < 2; ++k) { o[k][0] = ox[k]; o[k][1] = 0.0f; o[k][2] = ox[k] + 2.0f * R; o[k][3] = S + R; }
+        pm_push(pm); pm_translate(pm, 0.0f, 0.0f, fz); si_wall(pm, SI_RENDER, x0, 0.0f, 3.0f * pw + 4.0f * R, eaves, pw, (const float (*)[4])o, 2, fz + 0.6f); pm_pop(pm);   /* open: its "glass" behind the loggia's wall */
+        for (int k = 0; k < 2; ++k) { pm_push(pm); pm_translate(pm, 0.0f, 0.0f, fz); si_arch_fill(pm, SI_RENDER, ox[k] + R, 0.0f, R, S, pw); pm_pop(pm); }
+        for (int k = 0; k < 3; ++k) {
+            const float px = x0 + 0.5f * pw + (float)k * (2.0f * R + pw);
+            put(pm, PMK_H_PIER_CAP, px, S - 0.3f, fz - 0.5f * pw, 1.0f, 1.0f);
+            pm_push(pm); pm_translate(pm, px, 0.3f, fz - 0.5f * pw); pm_rotate_z(pm, PI_F); pm_place(pm, PMK_H_PIER_CAP); pm_pop(pm);
+        }
+    }
+    /* the loggia's back wall, its door and window, a lantern inside */
+    {
+        const float o[2][4] = { { 6.3f, 0.2f, 7.3f, 2.4f }, { 8.6f, 0.9f, 9.8f, 2.4f } };
+        si_wall(pm, SI_RENDER, 4.6f, 0.0f, 6.5f, eaves, 0.3f, o, 2, 0.12f);
+        put(pm, PMK_H_DOOR_STUDDED, 6.8f, 0.2f, -0.12f, 1.0f / HK_ARCH_W, 2.2f / HK_STUD_H);
+        HkWindow w = { HK_FRAME_CASEMENT, HK_SILL_NONE, HK_HEAD_NONE, 0, 0, 0, 1.2f, 1.5f, 0.12f, 0, 0.0f, 0.0f };
+        pm_push(pm); pm_translate(pm, 9.2f, 0.9f, 0.0f); hk_window(pm, &w); pm_pop(pm);
+        si_box(pm, SI_DARK, 4.6f, 0.0f, 0.0f, 11.1f, 0.2f, fz - 0.5f);   /* the loggia's tiled floor */
+        put(pm, PMK_H_LANTERN_IRON, 7.8f, 2.3f, 0.0f, 1.0f, 1.0f);
+    }
+    put(pm, PMK_H_LANTERN_IRON, 4.35f, 2.4f, fz, 1.0f, 1.0f);
+    /* the roof over the arcade and loggia: barrel tiles on rafter tails, the tiles' ends along the eave */
+    {
+        float ry, rz;
+        const float ez = fz + 0.55f;
+        si_roof(pm, SI_CLAY, 4.4f, 11.5f, eaves, ez, 7.5f, pitch, 0.12f, &ry, &rz);
+        pm_push(pm); pm_translate(pm, 4.4f, ry, rz); hk_ridge(pm, 0, 7.1f); pm_pop(pm);
+        pm_push(pm); pm_translate(pm, 4.6f, eaves, fz); hk_rafter_tails(pm, 6.4f, 0.55f, pitch, 0.5f); pm_pop(pm);
+        pm_push(pm); pm_translate(pm, 4.4f, eaves - 0.02f, ez + 0.02f); hk_run(pm, PMK_H_TILE_ENDS, 7.0f, 1.0f); pm_pop(pm);
+        /* the chimney stack through the roof, its top */
+        si_box(pm, SI_RENDER, 9.6f - 0.35f, ry - 1.4f, rz - 0.35f, 9.6f + 0.35f, ry + 0.6f, rz + 0.35f);
+        put(pm, PMK_H_CHIMNEY_SPANISH, 9.6f, ry + 0.6f, rz, 1.0f, 1.0f);
+    }
+    /* tiled steps up to the left arch; the low wall at the street with its piers */
+    for (int k = 0; k < 3; ++k) si_box(pm, SI_DARK, ox[0] + 0.1f, 0.0f, fz, ox[0] + 2.0f * R - 0.1f, 0.2f - 0.065f * (float)k + 0.0f, fz + 0.4f * (float)(k + 1));
+    si_box(pm, SI_RENDER, -0.5f, 0.0f, 4.6f, ox[0] - 0.4f, 1.0f, 4.9f);
+    si_box(pm, SI_RENDER, ox[0] + 2.0f * R + 0.4f, 0.0f, 4.6f, 12.0f, 1.0f, 4.9f);
+    for (int s = 0; s < 2; ++s) { const float x = s ? ox[0] + 2.0f * R + 0.4f : ox[0] - 1.0f; si_box(pm, SI_RENDER, x, 0.0f, 4.5f, x + 0.6f, 1.35f, 5.0f); }
+}
+/* 31. The triple-decker (its sheet's panel 1): three storeys of shingle over a stone basement; three porches stacked on
+ * the left, boxed columns and balustrades on all three; a full-height canted bay beside them; a timber stair with newels
+ * up to the first porch; the front gable with its returned cornice. */
+static void vig_tripledecker(Pm *pm) {
+    const float W = 8.6f, base = 1.0f, sh = 2.9f, eaves = base + 3.0f * sh, pd = 2.4f, px1 = 4.6f, pitch = 35.0f;
+    float o[6][4];
+    for (int s = 0; s < 3; ++s) {
+        const float y = base + sh * (float)s;
+        o[2 * s][0] = 2.0f; o[2 * s][1] = y; o[2 * s][2] = 2.9f; o[2 * s][3] = y + 2.05f;
+        o[2 * s + 1][0] = 3.3f; o[2 * s + 1][1] = y + 0.8f; o[2 * s + 1][2] = 4.2f; o[2 * s + 1][3] = y + 2.3f;
+    }
+    si_box(pm, SI_DARK, 0.0f, 0.0f, -9.0f, W, base, 0.0f);
+    si_wall(pm, SI_SIDING, 0.0f, base, W, eaves - base, 0.25f, (const float (*)[4])o, 6, 0.1f);
+    for (int s = 0; s < 3; ++s) {
+        pm_push(pm); pm_translate(pm, 2.45f, base + sh * (float)s, 0.0f); hk_door(pm, HK_DOOR_4P, HK_CASE_NONE, 0.9f, 2.05f, 0.1f); pm_pop(pm);
+        HkWindow w = { HK_FRAME_SASH, HK_SILL_TIMBER, HK_HEAD_CASING, 0, 0, 0, 0.9f, 1.5f, 0.1f, 0, 0.0f, 0.0f };
+        pm_push(pm); pm_translate(pm, 3.75f, o[2 * s + 1][1], 0.0f); hk_window(pm, &w); pm_pop(pm);
+    }
+    /* the porches: floors and ceilings, boxed columns, balustrades across their fronts */
+    const float cx[3] = { 0.2f, 2.3f, px1 - 0.2f };
+    for (int s = 0; s < 3; ++s) {
+        const float y = base + sh * (float)s;
+        si_box(pm, SI_DARK, 0.0f, y - 0.2f, 0.0f, px1, y, pd);
+        for (int k = 0; k < 3; ++k) put(pm, PMK_H_COLUMN_BOXED, cx[k], y, pd - 0.2f, 1.0f, (sh - 0.25f) / HK_BCOL_H);
+        for (int k = 0; k < 2; ++k) {
+            if (s == 0 && k == 0) continue;   /* the stair comes up through the first porch's left bay */
+            pm_push(pm); pm_translate(pm, cx[k] + 0.18f, y, pd - 0.2f); hk_balustrade(pm, cx[k + 1] - cx[k] - 0.36f); pm_pop(pm);
+        }
+    }
+    si_box(pm, SI_DARK, -0.1f, eaves - 0.25f, 0.0f, px1 + 0.1f, eaves, pd + 0.1f);   /* the top porch's roof */
+    /* the bay: three storeys, canted, beside the porches; its cornice under the eaves */
+    {
+        HkBay b = { HK_BAY_CANTED, 3, HK_FRAME_SASH, HK_SILL_TIMBER, 1.5f, 0.75f, sh, 0.85f, 2.35f };
+        const float bc = 6.6f, F = b.front, P = b.proj;
+        const float c[4][2] = { { -0.5f * F - P, 0 }, { -0.5f * F, P }, { 0.5f * F, P }, { 0.5f * F + P, 0 } };
+        for (int f = 0; f < 3; ++f) {
+            const float dx = c[f + 1][0] - c[f][0], dz = c[f + 1][1] - c[f][1], len = sqrtf(dx * dx + dz * dz), light = len - 0.13f;
+            const float ex[3] = { dx / len, 0, dz / len }, ey[3] = { 0, 1, 0 }, ez[3] = { -dz / len, 0, dx / len };
+            const float org[3] = { bc + 0.5f * (c[f][0] + c[f + 1][0]), 0.0f, 0.5f * (c[f][1] + c[f + 1][1]) };
+            pm_push(pm); pm_frame(pm, org, ex, ey, ez);
+            float oo[3][4];
+            for (int s = 0; s < 3; ++s) { oo[s][0] = -0.5f * light; oo[s][2] = 0.5f * light; oo[s][1] = base + sh * (float)s + b.sillH; oo[s][3] = base + sh * (float)s + b.headH; }
+            si_wall(pm, SI_SIDING, -0.5f * len, base, len, eaves - base - 0.85f, 0.25f, (const float (*)[4])oo, 3, 0.08f);
+            pm_pop(pm);
+        }
+        pm_push(pm); pm_translate(pm, bc, base, 0.0f); hk_bay(pm, &b); pm_pop(pm);
+        si_box(pm, SI_DARK, bc - 0.5f * F - P - 0.05f, eaves - 0.85f, 0.0f, bc + 0.5f * F + P + 0.05f, eaves - 0.8f, P + 0.05f);
+        pm_push(pm); pm_translate(pm, bc - 0.5f * F - P - 0.3f, eaves - 0.85f, P); hk_run(pm, PMK_H_CORNICE_BRACKET, F + 2.0f * P + 0.6f, 1.0f); pm_pop(pm);
+    }
+    /* the front gable with its returned cornice */
+    const float half = 0.5f * W, rise = half * tanf(pitch * PI_F / 180.0f), H = HK_DENTIL_H;
+    pm_push(pm); pm_translate(pm, half, eaves, 0.0f); hk_pediment(pm, half, pitch, 0.6f); pm_pop(pm);
+    si_gable(pm, SI_SIDING, 0.0f, W, eaves + H, rise, 0.25f);
+    {
+        HkWindow w = { HK_FRAME_SASH, HK_SILL_TIMBER, HK_HEAD_CASING, 0, 0, 0, 0.8f, 1.2f, 0.1f, 0, 0.0f, 0.0f };
+        pm_mat(pm, PMAT_HGLASS); pm_box(pm, half - 0.4f, eaves + H + 0.6f, -0.01f, half + 0.4f, eaves + H + 1.8f, 0.004f);
+        pm_push(pm); pm_translate(pm, half, eaves + H + 0.6f, 0.0f); hk_window(pm, &w); pm_pop(pm);
+    }
+    si(pm, SI_SLATE);
+    for (int s = 0; s < 2; ++s) {
+        const float a = pitch * PI_F / 180.0f, run = (half + 0.45f) / cosf(a);
+        pm_push(pm); pm_translate(pm, half, eaves + H + rise + 0.32f, 0.0f); pm_rotate_z(pm, s ? -a : a);
+        if (s) pm_box(pm, 0.0f, 0.0f, -10.0f, run, 0.12f, 0.45f); else pm_box(pm, -run, 0.0f, -10.0f, 0.0f, 0.12f, 0.45f);
+        pm_pop(pm);
+    }
+    si_end(pm);
+    /* the stair: treads up to the first porch, a newel at each end of each side, the handrail and balusters between */
+    const float sx0 = 0.3f, sx1 = 1.9f, run = 1.9f, nst = 6.0f;
+    for (int k = 0; k < (int)nst; ++k) si_box(pm, SI_DARK, sx0, 0.0f, pd, sx1, base - base / nst * (float)k, pd + run * (float)(k + 1) / nst);
+    for (int s = 0; s < 2; ++s) {
+        const float x = s ? sx1 - 0.1f : sx0 + 0.1f;
+        put(pm, PMK_H_NEWEL, x, 0.0f, pd + run + 0.05f, 1.0f, 1.0f);
+        put(pm, PMK_H_NEWEL, x, base, pd - 0.05f, 1.0f, 0.9f);
+        lab_member(pm, x, HK_NEWEL_H - 0.25f, pd + run, x, base + 0.95f, pd);
+        for (int k = 1; k < 6; ++k) {
+            const float t = (float)k / 6.0f, z = pd + run * (1.0f - t), y = base * t + 0.06f;
+            put(pm, PMK_H_POST_SQUARE, x, y, z, 0.45f, 0.75f / HK_POST_H);
+        }
+    }
+}
+/* 32. The brownstone (its sheet's panel 1): four storeys, the parlour floor over a raised basement, a high stoop with
+ * iron rails up to a pair of arched doors under the entrance's hood on long consoles; pedimented hoods over the parlour's
+ * windows, flat cornice hoods above; the bracketed cornice over a panelled frieze along the top; area railings. */
+static void vig_brownstone(Pm *pm) {
+    const float W = 6.0f, pf = 1.9f, s1 = 3.5f, s2 = 3.0f, s3 = 2.8f, top = pf + s1 + s2 + s3, dx = 1.5f;
+    const float R = 0.5f * HK_ADOOR_W, S = HK_ADOOR_SPRING;
+    const float wx[2] = { 3.35f, 4.85f }, ux[3] = { 1.5f, 3.35f, 4.85f };
+    float o[12][4];
+    int n = 0;
+    o[n][0] = dx - R; o[n][1] = pf; o[n][2] = dx + R; o[n][3] = pf + S + R; n++;
+    for (int k = 0; k < 2; ++k) { o[n][0] = wx[k] - 0.5f; o[n][1] = pf + 0.5f; o[n][2] = wx[k] + 0.5f; o[n][3] = pf + 3.0f; n++; }
+    for (int f = 0; f < 2; ++f)
+        for (int k = 0; k < 3; ++k) { const float y = pf + s1 + (f ? s2 : 0.0f) + 0.6f; o[n][0] = ux[k] - 0.5f; o[n][1] = y; o[n][2] = ux[k] + 0.5f; o[n][3] = y + (f ? 1.8f : 2.0f); n++; }
+    for (int k = 0; k < 2; ++k) { o[n][0] = wx[k] - 0.45f; o[n][1] = 0.4f; o[n][2] = wx[k] + 0.45f; o[n][3] = 1.4f; n++; }
+    si_wall(pm, SI_BRICK, 0.0f, 0.0f, W, top, 0.35f, (const float (*)[4])o, n, 0.14f);
+    si_arch_fill(pm, SI_BRICK, dx, pf, R, S, 0.35f);
+    put(pm, PMK_H_DOOR_ARCH2, dx, pf, -0.2f, 1.0f, 1.0f);
+    put(pm, PMK_H_DOOR_HOOD, dx, pf + S + R, 0.0f, (HK_ADOOR_W + 0.1f) / HK_DHOOD_W, 1.0f);
+    for (int k = 1; k < n; ++k) {
+        const float cx = 0.5f * (o[k][0] + o[k][2]), w = o[k][2] - o[k][0], h = o[k][3] - o[k][1];
+        HkWindow hw = { HK_FRAME_SASH, HK_SILL_STONE, HK_HEAD_NONE, 0, k >= 9 ? HK_GRILLE_BARS : 0, 0, w, h, 0.14f, 0, 0.0f, 0.0f };
+        pm_push(pm); pm_translate(pm, cx, o[k][1], 0.0f); hk_window(pm, &hw); pm_pop(pm);
+        if (k >= 9) continue;
+        put(pm, k < 3 ? PMK_H_HOOD_PEDIMENT : PMK_H_HOOD_FLAT, cx, o[k][3], 0.0f, w / HK_WHOOD_W, 1.0f);
+    }
+    pm_push(pm); pm_translate(pm, 0.0f, top - HK_BCORNICE_H, 0.0f); hk_run(pm, PMK_H_CORNICE_BRACKET, W, 1.0f); pm_pop(pm);
+    pm_push(pm); pm_translate(pm, 0.0f, pf - 0.1f, 0.0f); hk_run(pm, PMK_H_STRING_COURSE, W, 0.0f); pm_pop(pm);
+    /* the stoop: a landing at the door, steps down towards the street, iron rails each side along its slope */
+    const float land = 1.3f, run = 3.2f, sx0 = dx - 0.85f, sx1 = dx + 0.85f, nst = 10.0f;
+    si_box(pm, SI_DARK, sx0, 0.0f, 0.0f, sx1, pf, land);
+    for (int k = 0; k < (int)nst; ++k) si_box(pm, SI_DARK, sx0, 0.0f, land, sx1, pf - pf / nst * (float)(k + 1), land + run * (float)(k + 1) / nst);
+    for (int s = 0; s < 2; ++s) {
+        const float x = s ? sx1 - 0.05f : sx0 + 0.05f;
+        pm_push(pm); pm_translate(pm, x, pf, 0.0f); pm_rotate_y(pm, -0.5f * PI_F); pm_scale(pm, land, 0.95f, 1.0f); pm_place(pm, PMK_H_RAIL_SPEAR); pm_pop(pm);
+        for (int k = 0; k < 3; ++k) {   /* in whole metres down the slope */
+            const float z0 = land + run * (float)k / 3.0f, y0 = pf - pf * (float)k / 3.0f;
+            run_plumb_z(pm, PMK_H_RAIL_SPEAR, x, y0, z0, run / 3.0f, -pf / 3.0f, 0.95f);
+        }
+    }
+    /* the area railings along the street, the area behind them */
+    pm_push(pm); pm_translate(pm, sx1 + 0.05f, 0.0f, land + 1.6f); hk_run(pm, PMK_H_RAIL_SPEAR, W - sx1 - 0.05f, 1.0f); pm_pop(pm);
+    si_box(pm, SI_DARK, sx1, -0.01f, 0.0f, W, 0.0f, land + 1.6f);
+    /* the neighbours */
+    si_box(pm, SI_BRICK, -4.0f, 0.0f, -0.35f, 0.0f, top + 0.4f, 0.0f);
+    si_box(pm, SI_BRICK, W, 0.0f, -0.35f, W + 4.0f, top - 0.3f, 0.0f);
+}
+
 typedef void (*VigFn)(Pm *pm);
 static const struct { const char *name; VigFn fn; float az, el; } VIG[] = {
     { "victorian", vig_victorian, 0.42f, 0.16f }, { "georgian", vig_georgian, 0.38f, 0.10f }, { "craftsman", vig_craftsman, 0.75f, 0.02f },
@@ -1696,6 +2124,9 @@ static const struct { const char *name; VigFn fn; float az, el; } VIG[] = {
     { "courtyard", vig_courtyard, 0.35f, 0.1f }, { "block", vig_block, 0.45f, 0.14f }, { "walled", vig_walled, 0.42f, 0.16f },
     { "villa_seu", vig_villa_seu, 0.42f, 0.12f }, { "townhouse", vig_townhouse, 0.4f, 0.1f }, { "selfbuilt", vig_selfbuilt, 0.42f, 0.12f },
     { "colonial", vig_colonial, 0.38f, 0.1f }, { "colonial2", vig_colonial2, 0.42f, 0.1f },
+    { "craftsman_na", vig_craftsman_na, 0.42f, 0.08f }, { "midcentury", vig_midcentury, 0.4f, 0.08f },
+    { "buildercolonial", vig_buildercolonial, 0.4f, 0.1f }, { "spanish", vig_spanish, 0.4f, 0.1f },
+    { "tripledecker", vig_tripledecker, 0.45f, 0.08f }, { "brownstone", vig_brownstone, 0.38f, 0.06f },
 };
 #define NVIG ((int)(sizeof(VIG) / sizeof(VIG[0])))
 
@@ -1808,8 +2239,8 @@ int main(int argc, char **argv) {
         stbi_write_png(path, im.w, im.h, 3, im.p, im.w * 3);
         free(im.p); im.p = NULL;
     }
-    printf("library: %ld triangles over its levels (budget 480000: NB0's 300000 raised for SF1's trades, HM4's house kit, HM5c1's retrofit kit, HM5b1's regional kits)\n", total);
-    if (!only) CHECK(total <= 480000, "the library holds %ld triangles over its levels, over 480000", total);
+    printf("library: %ld triangles over its levels (budget 500000: NB0's 300000 raised for SF1's trades, HM4's house kit, HM5c1's retrofit kit, HM5b1's and HM5n1's regional kits)\n", total);
+    if (!only) CHECK(total <= 500000, "the library holds %ld triangles over its levels, over 500000", total);
     if (house_only) {
         house_section(out, NULL);
         printf("\n%s (%d failures)\n", g_fail ? "FAILED" : "ok", g_fail);
