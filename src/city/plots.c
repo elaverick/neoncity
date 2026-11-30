@@ -66,10 +66,12 @@ static int orect_overlap(const ORect *p, const ORect *q) {
 }
 
 /* The archetypes' weights by region (detached, semi, terrace): docs/residential-target.md,
- * "Regions". North America has no semis, and rowhouses only in the north-east's old cities. */
+ * "Regions". North America's pairs are duplexes, one house in eight beside its detached ones (HM5n2a, the user's: a pair's
+ * halves 6-8 m to a house's 9-12.5, 0.18 of the houses' street sides in pairs build one in eight: city_test measures it), and rowhouses
+ * only in the north-east's old cities. */
 static void region_weights(int region, double lat, double lon, float w[HOME_ARCH_COUNT]) {
     static const float W[PLAN_REGION_COUNT][HOME_ARCH_COUNT] = {
-        { 0.90f, 0.00f, 0.10f },   /* na */
+        { 0.738f, 0.162f, 0.10f },   /* na */
         { 0.31f, 0.31f, 0.38f },   /* uk: section 13.9's suburb weights over its houses */
         { 0.40f, 0.00f, 0.60f },   /* seu: terraced townhouses, detached villas */
         { 0.60f, 0.00f, 0.40f },   /* eas */
@@ -80,7 +82,7 @@ static void region_weights(int region, double lat, double lon, float w[HOME_ARCH
         { 0.15f, 0.00f, 0.85f },   /* lat: attached rows */
     };
     for (int k = 0; k < HOME_ARCH_COUNT; ++k) w[k] = W[region][k];
-    if (region == PLAN_REGION_NA && lon > -82.0 && lat > 37.0) { w[0] = 0.45f; w[2] = 0.55f; }   /* the north-east's rowhouses */
+    if (region == PLAN_REGION_NA && lon > -82.0 && lat > 37.0) { w[0] = 0.369f; w[1] = 0.081f; w[2] = 0.55f; }   /* the north-east's rowhouses */
 }
 
 /* Frontage of a plot (m), per unit of a terrace, a half of a pair or a detached house: the region's (HM2b). */
@@ -152,6 +154,8 @@ static void add_plot(PlotCtx *P, const Strip *s, uint32_t road, double u0, doubl
     /* a style built on the street line (HM5e1: townhouses, shophouses, courtyard houses, colonial and self-built rows)
      * has no front yard, and parks in the street */
     if (home_style_street(p->style)) { p->front = 0.0f; p->pad = 0; }
+    /* HM5n2a: a craftsman's raised veranda and its steps want the yard a stoop's run deeper (its sheet's panels 1-6) */
+    if (p->style == HS_CRAFTSMAN && !p->pad) p->front = fminf(p->front + 1.5f, fmaxf(p->front, p->depth - HOME_HOUSE_MIN - home_yard(P->region)->rearMin));
     P->n++;
 }
 

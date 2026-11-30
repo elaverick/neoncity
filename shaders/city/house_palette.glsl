@@ -26,6 +26,11 @@ const vec3 H_TILE[6] = vec3[](vec3(0.34, 0.35, 0.43), vec3(0.42, 0.38, 0.34), ve
                               vec3(0.32, 0.32, 0.28), vec3(0.03, 0.12, 0.08));   // tile_pack's means x its files' scale
 const vec3 H_CLAYB[4] = vec3[](vec3(0.44, 0.21, 0.10), vec3(0.37, 0.15, 0.08), vec3(0.50, 0.32, 0.19), vec3(0.28, 0.13, 0.08));
 const vec3 H_TIMBER[4] = vec3[](vec3(0.034, 0.032, 0.030), vec3(0.048, 0.040, 0.033), vec3(0.090, 0.060, 0.040), vec3(0.13, 0.125, 0.12));
+// HM5n2a: rubble stone (house_rubble's tints: a warm grey-brown fieldstone, grey, buff, a dark brown) and cedar shingles
+// (house_cedar's: weathered brown, silvered grey, a dark brown stain; painted sage, olive-brown, grey-blue)
+const vec3 H_RUBBLE[4] = vec3[](vec3(0.34, 0.30, 0.25), vec3(0.30, 0.30, 0.29), vec3(0.42, 0.36, 0.27), vec3(0.22, 0.18, 0.14));
+const vec3 H_CEDAR[6] = vec3[](vec3(0.26, 0.17, 0.10), vec3(0.30, 0.29, 0.26), vec3(0.15, 0.10, 0.065), vec3(0.30, 0.36, 0.27),
+                               vec3(0.22, 0.20, 0.13), vec3(0.30, 0.35, 0.40));
 const vec3 H_CLAY[4] = vec3[](vec3(0.30, 0.10, 0.05), vec3(0.40, 0.17, 0.08), vec3(0.22, 0.11, 0.07), vec3(0.16, 0.09, 0.07));
 const vec3 H_SLATE[3] = vec3[](vec3(0.065, 0.075, 0.085), vec3(0.055, 0.055, 0.06), vec3(0.085, 0.075, 0.085));
 const vec3 H_CONC[4] = vec3[](vec3(0.18, 0.12, 0.09), vec3(0.18, 0.18, 0.18), vec3(0.09, 0.09, 0.09), vec3(0.25, 0.11, 0.07));
@@ -55,6 +60,8 @@ vec3 houseWallColour(uint fin, uint c) {
     if (fin == HW_TILE)   return H_TILE[min(c & 7u, 5u)];
     if (fin == HW_CLAY)   return H_CLAYB[c & 3u];
     if (fin == HW_TIMBER) return H_TIMBER[c & 3u];
+    if (fin == HW_RUBBLE) return H_RUBBLE[c & 3u];
+    if (fin == HW_SHINGLE) return houseSoot(H_CEDAR[c % 6u]);
     return houseSoot(H_BLOCK[c % 6u]);
 }
 vec3 houseRoofColour(uint fin, uint c) {

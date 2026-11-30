@@ -44,7 +44,10 @@
                              render's palette entry beside it (a whole tiled front's margins) */
 #define HW_CLAY      7    /* HM5b2d: bare clay brick and block, the self-built infill (house_clay_block) */
 #define HW_TIMBER    8    /* HM5b2d: charred timber boards, upright (house_charred) */
-#define HW_COUNT     9
+#define HW_RUBBLE    9    /* HM5n2a: squared rubble stone (house_rubble): North America's basements, piers, cheek walls,
+                             parapets and chimney masses */
+#define HW_SHINGLE   10   /* HM5n2a: cedar shingles on a wall (house_cedar): the craftsman's gables, the triple-decker's walls */
+#define HW_COUNT     11
 
 /* Tile sets (HW_TILE's colour, low 3 bits): the materials house_tile_<set>, the user's art (tools/tile_pack.py), in this order */
 #define HWT_AZULEJO_A   0   /* blue and white */

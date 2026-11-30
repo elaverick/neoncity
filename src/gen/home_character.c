@@ -43,12 +43,29 @@ static void row_set(const HGraph *g, HCharSet *s) {
     s->post = HK_POST_SQUARE;
     s->canopy = HCC_FLAT;
     switch (g->style) {
-    case HS_CRAFTSMAN:
+    case HS_CRAFTSMAN: {
+        /* HM5n2a (its sheet's panel 1): gridded-top sashes in casings on timber sills, the craftsman door; rafter tails along the
+         * eaves, knee braces and purlins' ends under the verges' deep overhang, a stick truss in the front gable over its ribbon;
+         * the veranda's tapered columns on their rubble piers (the shell's parapet in place of a balustrade); a dormer on a side
+         * slope of the front-gabled on some, a gabled one each over a duplex's halves on its street slope */
+        const int mi = home_main(g);
+        const int frontGabled = mi >= 0 && g->vol[mi].roof == HR_GABLE && !g->vol[mi].ridgeX;
         s->frame = s->frameBack = HK_FRAME_GRID; s->sill = HK_SILL_TIMBER; s->head = s->headBack = HK_HEAD_CASING;
         s->door = HK_DOOR_CRAFT; s->gutter = HK_GUTTER_OGEE; s->rain = ch(h, 1, 0.6f) ? HKR_WHITE : HKR_BROWN;
-        s->eaves = HCE_RAFTERS; s->knees = 1; s->post = HK_POST_CRAFT; s->balustrade = ch(h, 2, 0.5f); s->canopy = HCC_GABLE;
-        s->dormer = ch(h, 3, 0.3f) ? 1 + HK_DORMER_FLAT : 0;
+        s->eaves = HCE_RAFTERS; s->knees = 1; s->purlins = 1; s->truss = ch(h, 10, 0.75f);
+        s->post = HK_POST_TAPER; s->balustrade = 0; s->canopy = HCC_FLAT;
+        if (frontGabled) {
+            /* (on the side away from a chimney mass standing up that side) */
+            int east = ch(h, 11, 0.5f);
+            for (int i = 0; i < g->nchim; ++i)
+                if (g->chim[i].on == HC_MASS) east = g->chim[i].x < 0.5f * (g->vol[mi].x0 + g->vol[mi].x1);
+            const HVol *mv = &g->vol[mi];   /* (where the roof is tall enough over its side slope for one) */
+            const int room = 0.5f * (mv->x1 - mv->x0) * tanf(mv->pitch * 0.0174532925f) >= 2.35f;
+            s->dormerSide = room && ch(h, 3, 0.45f) ? (uint8_t)(1 + (east ? HSIDE_E : HSIDE_W)) : 0;
+            s->dormer = s->dormerSide ? (uint8_t)(1 + (ch(h, 12, 0.6f) ? HK_DORMER_FLAT : HK_DORMER_GABLE)) : 0;
+        } else s->dormer = ch(h, 3, 0.85f) ? 1 + HK_DORMER_GABLE : 0;
         break;
+    }
     case HS_SPANISH:
         s->frame = s->frameBack = HK_FRAME_CASEMENT; s->sill = HK_SILL_NONE; s->door = HK_DOOR_4P;
         s->gutter = ch(h, 1, 0.5f) ? HK_GUTTER_HALF : 255; s->rain = HKR_BROWN; s->grilles = ch(h, 2, 0.5f) ? 1 : 0;
@@ -56,9 +73,12 @@ static void row_set(const HGraph *g, HCharSet *s) {
         s->post = HK_POST_SQUARE; s->canopy = HCC_FLAT;
         break;
     case HS_MIDCENTURY:
-        s->frame = HK_FRAME_PICTURE; s->frameBack = HK_FRAME_UPVC; s->sill = HK_SILL_TIMBER;
-        s->door = ch(h, 1, 0.5f) ? HK_DOOR_6P : HK_DOOR_HALF; s->gutter = HK_GUTTER_OGEE; s->rain = ch(h, 2, 0.6f) ? HKR_WHITE : HKR_BROWN;
-        s->shutters = ch(h, 3, 0.3f) ? HK_SHUT_PANEL : 0; s->canopy = HCC_FLAT;
+        /* HM5n2a (its sheet's panels 1, 3, 4): picture windows on the street, aluminium sliders round the back, no sills; the
+         * flush door with its staggered lights; the window wall's and clerestory's mullions (dress_glazing); beams out under a
+         * flat roof's deep eaves; a breeze-block screen beside the door on some */
+        s->frame = HK_FRAME_PICTURE; s->frameBack = HK_FRAME_SLIDING; s->sill = HK_SILL_NONE;
+        s->door = HK_DOOR_FLUSH; s->gutter = ch(h, 1, 0.5f) ? HK_GUTTER_HALF : 255; s->rain = ch(h, 2, 0.6f) ? HKR_GREY : HKR_BROWN;
+        s->canopy = HCC_FLAT; s->beams = 1; s->screen = ch(h, 3, 0.4f);
         break;
     case HS_BUILDERCOLONIAL:
         s->frame = s->frameBack = ch(h, 1, 0.45f) ? HK_FRAME_UPVC : HK_FRAME_GRID; s->sill = HK_SILL_TIMBER;
@@ -317,8 +337,8 @@ void home_char_set(const HGraph *g, int unit, HCharSet *s) {
         s->frameBack = HK_FRAME_UPVC;
     } else if (s->frameBack != HK_FRAME_UPVC && ch(o, 3u, 0.12f * worn)) s->frameBack = HK_FRAME_UPVC;   /* the back done first */
     /* the door their own: a plastic one in Britain, a steel six-panel in North America (a transom door kept) */
-    if (s->door != HK_DOOR_TRANSOM && ch(o, 4u, 0.18f * worn))
-        s->door = uk || seuLat ? HK_DOOR_UPVC : na ? HK_DOOR_6P : pick(o, 5u, 2) ? HK_DOOR_UPVC : HK_DOOR_HALF;
+    if (s->door != HK_DOOR_TRANSOM && s->door != HK_DOOR_FLUSH && ch(o, 4u, 0.18f * worn))
+        s->door = uk || seuLat ? HK_DOOR_UPVC : na ? (g->style == HS_CRAFTSMAN ? HK_DOOR_HALF : HK_DOOR_6P) : pick(o, 5u, 2) ? HK_DOOR_UPVC : HK_DOOR_HALF;
     /* their own gutters: plastic replacing iron, a colour of their own */
     if (s->rain == HKR_IRON && ch(o, 6u, 0.3f * worn)) s->rain = ch(o, 7u, 0.6f) ? HKR_GREY : HKR_WHITE;
     else if (ch(o, 8u, 0.12f)) s->rain = (uint8_t)pick(o, 9u, 4);
@@ -327,7 +347,7 @@ void home_char_set(const HGraph *g, int unit, HCharSet *s) {
     if (s->shutters && ch(o, 11u, 0.2f * worn)) s->shutters = 0;
     s->boxes = ((s->boxes && ch(o, 12u, 0.6f)) || ((uk || na) && s->upkeep == HK_KEPT && ch(o, 21u, 0.12f))) && s->upkeep != HK_RUNDOWN;
     /* porch posts their own: a turned post for a plain one or the other way (not a craftsman's columns, nor round ones) */
-    if (s->post != HK_POST_CRAFT && s->post != HK_POST_ROUND && !regional && !seuLat && ch(o, 22u, 0.15f))
+    if (s->post != HK_POST_CRAFT && s->post != HK_POST_ROUND && s->post != HK_POST_TAPER && !regional && !seuLat && ch(o, 22u, 0.15f))
         s->post = s->post == HK_POST_TURNED ? HK_POST_SQUARE : HK_POST_TURNED;
     if (s->post == HK_POST_TURNED && (uk || na) && g->style != HS_CRAFTSMAN) s->spandrels = s->spandrels || ch(o, 23u, 0.5f);
     /* grilles: the run-down bar their ground floor windows anywhere; elsewhere the region's custom stands */
@@ -335,7 +355,8 @@ void home_char_set(const HGraph *g, int unit, HCharSet *s) {
     if (s->grilles == 1 && aff < 0.35f && ch(o, 14u, 0.3f)) s->grilles = 2;
     /* a canopy their own (Britain's and North America's kinds; a region's hood stays) */
     /* (HM5d2: not a tenement's: a fallback row's canopy over a close door stays the flat kind, its sheet showing no gables) */
-    if ((s->canopy == HCC_GABLE || s->canopy == HCC_FLAT) && !regional && !seuLat && g->style != HS_TENEMENT && ch(o, 15u, 0.12f))
+    if ((s->canopy == HCC_GABLE || s->canopy == HCC_FLAT) && !regional && !seuLat && g->style != HS_TENEMENT && g->style != HS_CRAFTSMAN &&
+        g->style != HS_MIDCENTURY && ch(o, 15u, 0.12f))   /* (HM5n2a: nor the craftsman's or mid-century's flat hoods) */
         s->canopy = s->canopy == HCC_GABLE ? HCC_FLAT : HCC_GABLE;
     /* HM5b2a: the owners' own (Japan's storm shutters taken off, a Korean sleeve worn away, lanterns and couplets) */
     if (s->shutters == HK_SHUT_AMADO && ch(o, 25u, 0.15f * worn)) s->shutters = 0;
@@ -600,8 +621,44 @@ static void occupy_wall(DC *d, const HsWin *w, double s0, double s1, double y0, 
 
 static double unit_dyc(const DC *d, int u) { return d->C->dy && u >= 0 ? d->C->dy[u] : 0.0; }
 
+/* HM5n2a: the mid-century's window wall and clerestory band (its sheet's panels 1, 3, 4): mullion bays along the opening
+ * (PMK_H_WIN_WALL stretched to its height) through the glass's plane, a mullion more at its end; transom bars at its foot and
+ * head, and at a door's height in a tall one; under a front gable the mullions run on up into the glazed triangle to just under
+ * the rakes. */
+static void dress_glazing(DC *d, const HsWin *w) {
+    const int u = w->unit;
+    const double sa = w->a0, sb = w->a0 + w->w, H = w->y1 - w->y0, L = w->w;
+    const int n = (int)fmax(1.0, floor(L / 1.15 + 0.5));
+    const double piece = L / n;
+    const int alongE = kit_dir_along(d) > 0.0;
+    begin(d, u);
+    push_run_wall(d, w->m, w->e, w->at, sa, sb, w->y0, -w->depth);
+    pm_push(d->pm); pm_scale(d->pm, 1.0f, (float)H, 1.0f); hk_run(d->pm, PMK_H_WIN_WALL, (float)L, (float)piece); pm_pop(d->pm);
+    pm_push(d->pm); pm_translate(d->pm, (float)(L - 0.05), 0.0f, 0.0f); pm_scale(d->pm, 1.0f, (float)H, 1.0f); pm_place(d->pm, PMK_H_WIN_WALL); pm_pop(d->pm);
+    double bars[3];
+    int nbar = 0;
+    bars[nbar++] = 0.045;
+    if (w->kind == HSW_WALL && H > 2.7) bars[nbar++] = 2.15;
+    bars[nbar++] = H - (w->rT > 0.0 ? 0.0 : 0.045);
+    for (int k = 0; k < nbar; ++k) { pm_push(d->pm); pm_translate(d->pm, 0.0f, (float)bars[k], 0.0f); hk_run(d->pm, PMK_H_TRANSOM_BAR, (float)L, 0.0f); pm_pop(d->pm); }
+    if (w->rT > 0.0) {
+        /* the mullions on up into the glazed gable, each to just under its rake */
+        for (int k = 0; k <= n; ++k) {
+            const double x = k < n ? k * piece : L - 0.05, xs = x + 0.025, s = alongE ? sa + xs : sb - xs;
+            const double top = w->rE + w->rT * fmin(s - w->rL, w->rR - s) - 0.05 - w->y1;
+            if (top < 0.12) continue;
+            pm_push(d->pm); pm_translate(d->pm, (float)x, (float)(H + 0.045), 0.0f); pm_scale(d->pm, 1.0f, (float)(top - 0.045), 1.0f);
+            pm_place(d->pm, PMK_H_WIN_WALL); pm_pop(d->pm);
+        }
+    }
+    pop(d);
+    done(d);
+    d->D->st.windows++;
+}
+
 static void dress_window(DC *d, const HsWin *w) {
     const int u = w->unit;
+    if (w->kind == HSW_WALL || w->kind == HSW_CLERESTORY) { dress_glazing(d, w); return; }
     const HCharSet *cs = &d->C->cs[u];
     const int front = w->m[1] < -0.7;
     HkWindow k;
@@ -626,6 +683,7 @@ static void dress_window(DC *d, const HsWin *w) {
     if (head == HK_HEAD_ARCHITRAVE && d->g->style == HS_TENEMENT && w->storey + 1 >= d->g->vol[w->vol].storeys) head = HK_HEAD_LINTEL;
     const int pointed = w->spring > 0.0;   /* HM5b2b: a villa's pointed window: no lintel over the point, its grille to the springing */
     if (pointed) head = HK_HEAD_NONE;
+    if (w->kind == HSW_RIBBON) head = HK_HEAD_NONE;   /* (HM5n2a: the gable's ribbon: its lights' frames side by side, a sill) */
     k.head = (uint8_t)head;
     k.w = (float)w->w; k.h = (float)(w->y1 - w->y0); k.reveal = (float)w->depth;
     if (pointed) k.gh = (float)(w->spring - w->y0);
@@ -684,7 +742,7 @@ static void dress_window(DC *d, const HsWin *w) {
         !front_blocked(d, w, w->a0 + 0.5 * w->w, 0.5 * (w->y0 + w->y1), HK_CAGE_D + 0.05) &&
         !front_blocked(d, w, w->a0 - 0.1, w->y1 + 0.1, HK_CAGE_D) && !front_blocked(d, w, w->a0 + w->w + 0.1, w->y0 - 0.1, HK_CAGE_D))
         k.grille = HK_GRILLE_CAGE;
-    k.box = (uint8_t)(!french && front && cs->boxes && !cs->lean && !k.grille && (w->storey >= 1 || region_boxes_ground(d->g)) &&
+    k.box = (uint8_t)(!french && front && cs->boxes && !cs->lean && !k.grille && w->kind != HSW_RIBBON && (w->storey >= 1 || region_boxes_ground(d->g)) &&
                       ch(d->g->unit[u].seed, 0xB0u + (uint32_t)(w->a0 * 10.0) + w->storey * 97u, 0.6f));
     const double c = w->a0 + 0.5 * w->w;
     const double p[3] = { w->m[0] * w->at + w->e[0] * c, w->y0, w->m[1] * w->at + w->e[1] * c };
@@ -1094,21 +1152,24 @@ static void dress_door(DC *d, const HsDoor *dr) {
 static void dress_posts(DC *d) {
     const Ctx *C = d->C;
     const HGraph *g = d->g;
-    static const int POST[4] = { PMK_H_POST_SQUARE, PMK_H_POST_TURNED, PMK_H_POST_CRAFT, PMK_H_COLUMN };
+    static const int POST[5] = { PMK_H_POST_SQUARE, PMK_H_POST_TURNED, PMK_H_POST_CRAFT, PMK_H_COLUMN, PMK_H_COLUMN_TAPER };
     for (int i = 0; i < C->npost; ++i) {
         const HsPost *hp = &C->post[i];
         const int u = hp->unit;
         const HCharSet *cs = &C->cs[u];
         const HVol *p = &g->vol[hp->vol];
         begin(d, u);
+        /* the beam's underside over the post: an open porch's pediment's foot (HM5n2a: a gabled veranda's), a lean-to's soffit */
+        const double tp = tan(p->pitch * PI_D / 180.0);
+        const double beam = p->kind == HP_OPEN || p->roof == HR_GABLE ? hp->y1 : hp->y1 - SLAB_T + tp * 0.1;
+        /* HM5n2a: the craftsman's tapered columns carry a deep beam along the porch's front (its sheet's panel 1) */
+        const int taper = cs->post == HK_POST_TAPER;
+        const double ctop = taper ? beam - 0.3 : hp->y1;
         const double q[3] = { hp->x, hp->y0, hp->z };
         push_wall(d, q, 0.0, -1.0);
-        pm_scale(d->pm, 1.0f, (float)((hp->y1 - hp->y0) / (cs->post == HK_POST_ROUND ? HK_COL_H : HK_POST_H)), 1.0f);
-        pm_place(d->pm, POST[cs->post < 4 ? cs->post : 0]);
+        pm_scale(d->pm, 1.0f, (float)((ctop - hp->y0) / (cs->post == HK_POST_ROUND ? HK_COL_H : taper ? HK_TCOL_H : HK_POST_H)), 1.0f);
+        pm_place(d->pm, POST[cs->post < 5 ? cs->post : 0]);
         pop(d);
-        /* the beam's underside over the post: an open porch's pediment's foot, a lean-to's soffit */
-        const double tp = tan(p->pitch * PI_D / 180.0);
-        const double beam = p->kind == HP_OPEN ? hp->y1 : hp->y1 - SLAB_T + tp * 0.1;
         /* its neighbours along the porch's front */
         double prev = -1e9, next = 1e9;
         for (int j = 0; j < C->npost; ++j) {
@@ -1116,6 +1177,30 @@ static void dress_posts(DC *d) {
             if (j == i || o->vol != hp->vol) continue;
             if (o->x < hp->x && o->x > prev) prev = o->x;
             if (o->x > hp->x && o->x < next) next = o->x;
+        }
+        if (taper) {
+            /* HM5n2a: braces from each column's head out under the beam towards its neighbours (HM4's knee brace turned onto
+             * it); the beam along the porch's front, a little past its end columns (the craftsman's sheet's panel 1) */
+            for (int s = 0; s < 2; ++s) {
+                const double nb = s ? next : prev;
+                if (fabs(nb) > 1e8 || fabs(nb - hp->x) < 1.4) continue;
+                const double a[3] = { hp->x + (s ? 0.2 : -0.2), ctop, hp->z };
+                push_wall(d, a, s ? 1.0 : -1.0, 0.0);
+                pm_scale(d->pm, 1.0f, 1.0f, 0.8f);
+                pm_place(d->pm, PMK_H_KNEE_BRACE);
+                pop(d);
+            }
+            if (prev < -1e8 && next < 1e8) {
+                double last = next;
+                for (int j = 0; j < C->npost; ++j)
+                    if (C->post[j].vol == hp->vol && C->post[j].x > last) last = C->post[j].x;
+                /* (push_along's z is the mesh's x across: a mirrored unit's runs the other way) */
+                const double a[3] = { hp->x - 0.25, ctop + 0.15, hp->z + (d->sx > 0 ? -0.11 : 0.11) }, dd[3] = { 1.0, 0.0, 0.0 };
+                push_along(d, a, dd);
+                pm_scale(d->pm, (float)(last - hp->x + 0.5), 0.3f / HK_TMEMBER, 0.22f / HK_TMEMBER);
+                pm_place(d->pm, PMK_H_TIMBER_MEMBER);
+                pop(d);
+            }
         }
         if (cs->spandrels && cs->post == HK_POST_TURNED) {
             for (int s = 0; s < 2; ++s) {
@@ -1390,9 +1475,40 @@ static void dress_verges(DC *d, const HsRoof *hr) {
                 pop(d);
             }
         }
+        /* HM5n2a: the craftsman's stick truss in its street gable (its sheet's panel 1), over the ribbon of lights in it: its
+         * collar clear of their heads, the gable's triangle over its foot a metre tall at least */
+        if (street && cs->truss && v->role <= HV_ROW && v->unit != HG_ROW_WIDE) {
+            double rib = R->E + hr->dy;
+            for (int i = 0; i < d->C->nwin; ++i)
+                if (d->C->win[i].kind == HSW_RIBBON && d->C->win[i].unit == u && d->C->win[i].vol == hr->vol) rib = fmax(rib, d->C->win[i].y1);
+            const double apexU = R->E - SLAB_T + R->t * half + hr->dy;
+            const double yb = fmax(R->E + hr->dy, (rib + 0.15 - 0.42 * apexU) / 0.58);
+            if (apexU - yb >= 1.0) {
+                const double q[3] = { mx, yb, mz };
+                push_wall(d, q, m[0], m[1]);
+                hk_gable_truss(d->pm, (float)((apexU - yb) / R->t), (float)pitch);
+                pop(d);
+            } else repair(d, HDR_BARGE, "a gable %.1f m wide has no room over its lights for a truss", u, L);
+        }
         if (cs->knees && R->ext[f] > 0.25) {
+            /* (HM5n2a: the craftsman's braces at the eaves' ends, its purlins' ends between them) */
             const double fr[3] = { 0.12, 0.5, 0.88 };
+            if (cs->purlins) {
+                const double pf[3] = { 0.3, 0.5, 0.7 };
+                for (int k = 0; k < 3; ++k) {
+                    const double s = pf[k] * L, din = fmin(s, L - s);
+                    const double y = R->E - SLAB_T + R->t * din + hr->dy;
+                    const double q[3] = { a[0] + (b[0] - a[0]) * pf[k], y, a[1] + (b[1] - a[1]) * pf[k] };
+                    const double t[3] = { q[0] + m[0] * 0.15, y - 0.12, q[2] + m[1] * 0.15 };
+                    if (hs_inside(d->C, t, -1, 0.003) >= 0) continue;
+                    push_wall(d, q, m[0], m[1]);
+                    pm_scale(d->pm, 1.0f, 1.0f, (float)((R->ext[f] - 0.03) / HK_PURLIN_OUT));
+                    pm_place(d->pm, PMK_H_PURLIN_END);
+                    pop(d);
+                }
+            }
             for (int k = 0; k < 3; ++k) {
+                if (cs->purlins && k == 1) continue;
                 const double s = fr[k] * L, din = fmin(s, L - s);
                 const double y = R->E - SLAB_T + R->t * din + hr->dy;
                 const double q[3] = { a[0] + (b[0] - a[0]) * fr[k], y, a[1] + (b[1] - a[1]) * fr[k] };
@@ -1555,7 +1671,9 @@ static void dress_slopes(DC *d, const HsRoof *hr) {
     for (int e = 0; e < 4; ++e) {
         if (R->role[e] != ER_EAVES) continue;
         const double *m = R->F.m[e];
-        const int front = m[1] < -0.7, back = m[1] > 0.7;
+        /* (HM5n2a: a front-gabled main's street dormer on the side slope its set names) */
+        const int sideSlope = cs->dormerSide && fabs(m[0]) > 0.7 && (m[0] < 0.0) == (cs->dormerSide - 1 == HSIDE_W);
+        const int front = (m[1] < -0.7 && !cs->dormerSide) || sideSlope, back = m[1] > 0.7;
         if (!front && !back) continue;
         double dd[2], len, t0, t1;
         eaves_line(R, e, dd, &len, &t0, &t1);

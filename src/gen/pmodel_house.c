@@ -1508,6 +1508,9 @@ void hk_door(Pm *pm, int kind, int surround, float w, float h, float recess) {
     if (kind == HK_DOOR_TRANSOM) {
         pm_push(pm); pm_translate(pm, 0.0f, 0.0f, -recess); pm_scale(pm, w / HK_DDOOR_W, h / HK_DDOOR_H, 1.0f);
         pm_place(pm, PMK_H_DOOR_TRANSOM); pm_pop(pm);
+    } else if (kind == HK_DOOR_FLUSH) {
+        pm_push(pm); pm_translate(pm, 0.0f, 0.0f, -recess); pm_scale(pm, w / HK_DOOR_W, h / HK_DOOR_H, 1.0f);
+        pm_place(pm, PMK_H_DOOR_FLUSH); pm_pop(pm);
     } else if (kind >= 0 && kind <= HK_DOOR_UPVC) {
         pm_push(pm); pm_translate(pm, 0.0f, 0.0f, -recess); pm_scale(pm, w / HK_DOOR_W, h / HK_DOOR_H, 1.0f);
         pm_place(pm, LEAF[kind]); pm_pop(pm);

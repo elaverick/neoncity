@@ -18,7 +18,7 @@ America and Britain are built to final quality first (HM3-HM5); the other region
 
 | Code | Region | Where (the city's centre) | Cities | Styles | Archetypes |
 |---|---|---|---|---|---|
-| na | North America | west of 30° W, north of 24° N | 17 (Los Angeles, home) | craftsman, spanish, midcentury (mid-century low house, formerly ranch), buildercolonial (builder's colonial, formerly tract); rowhouse and tripledecker in the north-east | detached most, rowhouse terraces in the north-east, no semis |
+| na | North America | west of 30° W, north of 24° N | 17 (Los Angeles, home) | craftsman, spanish, midcentury (mid-century low house, formerly ranch), buildercolonial (builder's colonial, formerly tract); rowhouse and tripledecker in the north-east | detached most, rowhouse terraces in the north-east; duplexes one house in eight (HM5n2a) |
 | uk | Britain and NW Europe | 45° N and north, 30° W to 60° E; Australia and New Zealand | 42 | victorian, georgian, interwar, postwar, modern; tenement (HM5d2: terraces of closes) | §13.9's weights: terraces, semis, detached |
 | seu | Southern Europe | 36° to 45° N | 15 | villa, townhouse | terraced townhouses, detached villas |
 | eas | East Asia | east of 92° E, 22° N and north | 33 | japan, china, korea | detached (japan), low-rise rows and courtyards (china), walk-up villas (korea) |
@@ -1409,6 +1409,39 @@ triple-decker's 118, its three porches' balustrades and the bay the most), withi
 `build/home/hm5n1/board_vignettes.jpg` (each sheet's panel 1 beside its vignette) and `board_modules.jpg`. Not yet seen in
 the game: nothing places them until HM5n2.
 
+### The craftsman and the mid-century (HM5n2a)
+
+HM5n2 builds North America's bodies to their sheets' panel 1 and places HM5n1's kit on them, in three steps (the user's,
+2026-11-30): the craftsman and the mid-century with the shared machinery (HM5n2a), the builder's colonial and the Spanish
+(HM5n2b), the triple-decker and the brownstone (HM5n2c). Every new draw comes from a stream of its own (`r6`), so the 21
+styles outside North America keep their houses: home_lab's tables for them are identical to HEAD's at 10,000 rows.
+
+| Part | The craftsman (its sheet's panel 1) | The mid-century (panels 1, 3, 4) |
+|---|---|---|
+| Body | a storey and a half on 0.7 (one storey and a knee wall of 0.6-0.9 m: rooms in the roof), two storeys on 0.3; front-gabled at 30-34 degrees (`frontGable`: a detached main no wider than it is deep, its ridge running back), eaves 0.6-0.9 m; a raised basement of 0.8-1.2 m; no bays | one storey, 9-16 m long; a low front gable at 12-18 degrees (0.45: the user's departure from section 13.5's 25), flat with an open deep overhang of 0.9-1.5 m and no parapet (0.45, `home_open_flat`), a low hip at 18-25 (0.1); the door in a recess (0.7) or under a flat hood |
+| Porch | a veranda across the whole front on 0.85 (else 0.6-0.8 of it), 2.0-2.5 m deep, under a lean-to at 15-20 degrees or (0.35) a low gable of its own at 18-24 before the main's (its eaves 2.6-2.75 m so they clear the windows behind); its deck rubble to the floor; battered rubble piers (0.72 m at the foot, 0.58 under the cap stone) at its corners and about every 3.3 m, each carrying the kit's tapered column, braces to a deep beam; a solid rubble parapet between them with its coping, returning along the sides to 0.45 m off the wall; broad steps (2.0-2.5 m) between rubble cheek walls, as far out as the risers need (the yard a stoop's run deeper: `plots.c`, +1.5 m where the row has no pad) | none: the deep eaves cover the door |
+| Front | a ribbon of three gridded lights in the street gable over the porch's roof (two where the gable is narrow; `HSW_RIBBON`), a stick truss over it (0.75, `hk_gable_truss`), purlins' ends between knee braces under the verges, rafter tails along the eaves | the window wall (`HSW_WALL`): floor to eaves across the longest stretch the door and a chimney mass leave, under a front gable the whole stretch and on up into the triangle under the rakes, else 3.5-5 m of it; mullion bays (`PMK_H_WIN_WALL`), transom bars at its foot, head and a door's height; a clerestory band (`HSW_CLERESTORY`) high in the free bays on half the flat-roofed rows; picture windows beside it, aluminium sliders round the back |
+| Stacks | a rubble stack on a side wall where the side yard has room (`HC_MASS`, 0.6; on the ground against the wall, 0.6 m over the roof within 3 m, the usual rule), else on the ridge | a chimney mass at the front (0.6): 1.6-2.2 m wide, 1.0-1.3 deep, 0.6 m proud of the wall at the end away from the door, rubble or brick, 0.2-0.6 m over the least height the rule allows |
+| Other | a dormer on a side slope where the roof is tall enough (0.45 of those), away from the side stack | a carport on half the garages (`HWING_CARPORT`: a thin flat roof on posts, under the main's eaves, the drive under it); beams out under the open eaves about every 1.15 m (`mc_beams`); a breeze-block screen in the yard beside the door (0.4, `mc_screen`); the flush door with its staggered lights (`HK_DOOR_FLUSH`) |
+| Finishes | cedar shingles (`HW_SHINGLE`, house_cedar from ambientCG WoodSiding013: 0.6) or lap siding; the basement in rubble (`HW_RUBBLE`, house_rubble from Bricks089, the lower zone: to the floor on 0.65, to the sills on the rest), the porch and stacks in the same stone | Roman brick in tans and browns (0.4), render, boards; masses rubble (0.5) or brick |
+| Off (home_lab's leftovers) | HM5's slim posts on brick piers, square posts, turned balustrades, bays, quoins, panel shutters; British pieces | panelled and half-glazed doors, shutters, timber sills, bays; British pieces |
+
+**Duplexes** (the user's, 2026-11-30: one house in eight of the craftsman, the Spanish and the mid-century): North America's
+street sides are pairs at 0.162 of the weight (0.081 in the north-east): city_test counts 907 pairs to 6,024 detached houses
+in the home city's suburbs, 0.131 (it checks 0.08-0.18); the four detached styles take the same share of pairs as of detached
+houses. A
+craftsman pair is side-gabled under one roof, a storey and a half, a gabled dormer over each half's veranda; a mid-century pair
+is long and low, a window wall each. Both stay one storey (the other styles' pairs are two).
+
+**Measured** (home_lab, 10,000 rows): no failures; the craftsman on a rubble basement on every unit, cedar on 0.62; coverage
+(a unit with one at least) tapered columns 0.82, purlins' ends 0.59, timber members (trusses, beams) 0.83, gabled dormers 0.63
+(the pairs'), the mid-century's window walls 0.78, transom bars 0.78, flush doors 1.00, sliders 1.00, beams 0.42, breeze
+screens 0.26. Budgets met: near 904.7 a detached house (1,000), 727.9 a semi's unit (735), far 60.0 (61); the craftsman
+detached 852 near on average (a duplex's unit 655), the mid-century 293 (245). ctest 25/25. Boards `build/home/hm5n2a/board_noon.jpg`, `board_before_after.jpg`,
+`board_night.jpg`, `board_materials.jpg`. The frame against HEAD (RTX 4080 SUPER, the best of two runs, the same
+cameras): a craftsman street at 9 m +0.05 ms, 16 m +0.11, over its roofs +0.06; a mid-century street at 16 m -0.19, over its
+roofs -0.09 (the kit pass 0.02-0.05 ms cheaper: fewer, larger pieces than HM5's drafts; the shells' city pass -0.07 to +0.06).
+
 ## Massing and parts
 
 | Part | Size | Notes |
@@ -1416,7 +1449,7 @@ the game: nothing places them until HM5n2.
 | Storey | 2.7-3.0 m floor to floor (old houses' tall rooms more: courtyard 3.2-3.6, colonial 3.3-3.8, shophouse 3.1-3.5, Middle East villa 3.0-3.3); 1-4 storeys (HM5e1) | ground floor 0.15-0.45 m above the garden (a step or a stoop; rowhouse stoops to 1.5 m; on the street line 0.05-0.15) |
 | Storeys | 1 (mid-century low house, bungalows) to 3 (rowhouses, Georgian); 2 most | |
 | Main volume | a rectangle, depth 7-10 m (terraces 8-11, mid-century low house 9-12) | |
-| Roof | gable, hip or lean-to spanning the short side; pitch 25-50° (§13.5's 25° floor); span at most 12 m | mid-century low house 18-25°, a departure: real mid-century low houses are shallower than §13's floor; they are hips over short spans so they drain |
+| Roof | gable, hip or lean-to spanning the short side; pitch 25-50° (§13.5's 25° floor); span at most 12 m | mid-century low house 18-25°, a departure: real mid-century low houses are shallower than §13's floor; they are hips over short spans so they drain; HM5n2a: its front gable 12-18° (the user's), its flat roof open under deep eaves; the craftsman's porch roofs 15-24° |
 | Intersecting roofs | a wing's, outrigger's or rear extension's roof meets the main one: valleys, a lower ridge running in, a lean-to against a wall | HM3's hard geometry |
 | Eaves | overhang 0.2-0.6 m (craftsman 0.6-0.9, georgian 0 behind a parapet) | soffit, fascia; rafter tails or brackets by style |
 | Chimneys | stack 0.6-1.2 m wide, 0.45-0.6 m deep, 0.9-1.5 m over the ridge; a pot a flue | on a ridge, a gable end or a party wall, never mid-slope (§13.4) |
@@ -1458,6 +1491,8 @@ craftsman roofs sheet.
 | Barrel and glazed tiles | `roof_tiles` (RoofingTiles012A, the city's) | the rolled form | na spanish; China, Korea and Japan's kawara |
 | Corrugated sheet | `house_sheet` ([CorrugatedSteel003](https://ambientcg.com/view?id=CorrugatedSteel003)) | paint scuffed, dirt down its fall | sas, ssa, lat, Japan, Korea; some na |
 | Bare clay brick (HM5b2d) | `house_clay_block` ([Bricks090](https://ambientcg.com/view?id=Bricks090)) | orange, mortar smeared over the faces, half rendered | lat self-built's walls and what their render falls to |
+| Rubble stone (HM5n2a) | `house_rubble` ([Bricks089](https://ambientcg.com/view?id=Bricks089)) | squared rubble, its mortar pale and proud, lichen | na craftsman's basements, piers, parapets, cheek walls and stacks; the mid-century's chimney masses |
+| Cedar shingles (HM5n2a) | `house_cedar` ([WoodSiding013](https://ambientcg.com/view?id=WoodSiding013)) | weathered, moss along the courses' butts | na craftsman's walls (0.6); the triple-decker's (HM5n2c) |
 | Charred timber (HM5b2d) | `house_charred` ([Planks023A](https://ambientcg.com/view?id=Planks023A)) | rough boards, turned upright and tinted to char | Japan |
 | Glazed tiles (HM5b2d) | `house_tile_*` (the user's art, `tools/tile_pack.py`) | grime, rain and spalling from the shader | seu townhouse, sea shophouse, mena villa and courtyard |
 | Flat roofs | `roof_gravel`, `concrete` (the city's) | | everywhere |

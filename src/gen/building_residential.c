@@ -22,18 +22,26 @@ static const HStyleDef STYLES[HS_COUNT] = {
     /* North America: craftsman bungalows with deep verandas, Spanish revival in stucco and clay,
      * mid-century low houses (the departure: 18-25 degree hips), builder's colonials with garages; the north-east's
      * rowhouses on stoops and triple-deckers with stacked porches */
-    [HS_CRAFTSMAN] = { .name = "craftsman", .region = PLAN_REGION_NA, .arch = { 0.30f, 0.30f, 0.00f }, .storeys = { 0.45f, 0.55f, 0.0f },
-        .roof = { 0.8f, 0.2f, 0, 0 }, .pitch0 = 25, .pitch1 = 35, .minPitch = 25, .eave0 = 0.6f, .eave1 = 0.9f, .depth0 = 8.5f, .depth1 = 11.0f,
-        .bay = 0.15f, .canted = 0.5f, .garage = 0.15f, .extension = 0.3f,
-        .porch = { 0.2f, 0, 0, 0, 0, 0.8f }, .chimney = 1.0f, .bound = { 0.7f, 0.05f, 0.1f, 0.15f }, .plinth0 = 0.4f, .plinth1 = 0.8f },
-    [HS_SPANISH] = { .name = "spanish", .region = PLAN_REGION_NA, .arch = { 0.25f, 0.20f, 0.0f }, .storeys = { 0.6f, 0.4f, 0.0f },
+    /* (HM5n2a: the craftsman to its sheet's panel 1: a storey and a half on most (a knee wall, rooms in the roof lit by the front
+     * gable's ribbon), front-gabled at 30-34 degrees over a full-width veranda on rubble piers, a raised rubble basement; its
+     * porch roofs as low as 15 degrees, a departure from section 13.5's 25; no bays) */
+    [HS_CRAFTSMAN] = { .name = "craftsman", .region = PLAN_REGION_NA, .arch = { 0.30f, 0.30f, 0.00f }, .storeys = { 0.7f, 0.3f, 0.0f },
+        .roof = { 1.0f, 0, 0, 0 }, .pitch0 = 30, .pitch1 = 34, .minPitch = 15, .eave0 = 0.6f, .eave1 = 0.9f, .depth0 = 9.5f, .depth1 = 12.0f,
+        .garage = 0.15f, .extension = 0.3f,
+        .porch = { 0.15f, 0, 0, 0, 0, 0.85f }, .chimney = 1.0f, .bound = { 0.7f, 0.05f, 0.1f, 0.15f }, .plinth0 = 0.8f, .plinth1 = 1.2f,
+        .frontGable = 1, .knee0 = 0.6f, .knee1 = 0.9f, .chimMass = 0.6f },
+    [HS_SPANISH] = { .name = "spanish", .region = PLAN_REGION_NA, .arch = { 0.25f, 0.25f, 0.0f }, .storeys = { 0.6f, 0.4f, 0.0f },
         .roof = { 0.4f, 0.3f, 0, 0.3f }, .pitch0 = 25, .pitch1 = 30, .minPitch = 25, .eave0 = 0.2f, .eave1 = 0.4f, .depth0 = 9.0f, .depth1 = 12.0f,
         .bay = 0.05f, .garage = 0.35f, .extension = 0.2f,
         .porch = { 0.3f, 0, 0, 0.4f, 0.3f, 0 }, .chimney = 0.5f, .bound = { 0.5f, 0.5f, 0, 0 }, .plinth0 = 0.15f, .plinth1 = 0.3f },
-    [HS_MIDCENTURY] = { .name = "midcentury", .region = PLAN_REGION_NA, .arch = { 0.25f, 0.30f, 0.0f }, .storeys = { 1.0f, 0.0f, 0.0f },
-        .roof = { 0.3f, 0.7f, 0, 0 }, .pitch0 = 18, .pitch1 = 25, .minPitch = 18, .eave0 = 0.4f, .eave1 = 0.7f, .depth0 = 9.0f, .depth1 = 12.0f,
-        .bay = 0.1f, .canted = 0.3f, .garage = 0.7f, .extension = 0.25f,
-        .porch = { 0.2f, 0.3f, 0, 0.3f, 0.2f, 0 }, .chimney = 0.5f, .bound = { 0.85f, 0, 0.1f, 0.05f }, .plinth0 = 0.15f, .plinth1 = 0.3f },
+    /* (HM5n2a: the mid-century to its sheet's panels 1, 3, 4: a low front gable at 12-18 degrees over a window wall, its
+     * triangle glazed (the user's departure from section 13.5's 25, 2026-11-30); flat under deep eaves on exposed beams,
+     * no parapet; a low hip on a few. Carports on half the garages, a chimney mass at the front, the door in a recess) */
+    [HS_MIDCENTURY] = { .name = "midcentury", .region = PLAN_REGION_NA, .arch = { 0.25f, 0.25f, 0.0f }, .storeys = { 1.0f, 0.0f, 0.0f },
+        .roof = { 0.45f, 0.1f, 0, 0.45f }, .pitch0 = 18, .pitch1 = 25, .minPitch = 12, .eave0 = 0.6f, .eave1 = 0.9f, .depth0 = 9.0f, .depth1 = 12.0f,
+        .garage = 0.7f, .extension = 0.25f,
+        .porch = { 0, 0, 0, 0.7f, 0.3f, 0 }, .chimney = 0.0f, .bound = { 0.85f, 0, 0.1f, 0.05f }, .plinth0 = 0.15f, .plinth1 = 0.45f,
+        .frontGable = 1, .carport = 0.5f, .chimMass = 0.6f },
     [HS_BUILDERCOLONIAL] = { .name = "buildercolonial", .region = PLAN_REGION_NA, .arch = { 0.20f, 0.20f, 0.10f }, .storeys = { 0.25f, 0.75f, 0.0f },
         .roof = { 0.6f, 0.4f, 0, 0 }, .pitch0 = 25, .pitch1 = 35, .minPitch = 25, .eave0 = 0.3f, .eave1 = 0.5f, .depth0 = 8.0f, .depth1 = 11.0f,
         .bay = 0.1f, .canted = 0.4f, .garage = 0.8f, .extension = 0.25f,
@@ -287,7 +295,9 @@ int home_style_storeys(int style, int arch, uint32_t h) {
     for (int k = HOME_STOREYS_MAX - 1; k >= 0 && !n; --k)
         if (S->storeys[k] > 0.0f) n = k + 1;
     if (!n) n = 2;
-    if (arch == HOME_SEMI && n == 1) n = 2;   /* a semi-detached bungalow pair reads as a terrace stub; the pairs are two storeys */
+    /* a semi-detached bungalow pair reads as a terrace stub; the pairs are two storeys (HM5n2a: but North America's duplexes of
+     * the craftsman, a storey and a half, and the mid-century, its sheets' single storey: one in eight of their houses) */
+    if (arch == HOME_SEMI && n == 1 && style != HS_CRAFTSMAN && style != HS_MIDCENTURY) n = 2;
     return n;
 }
 
@@ -349,7 +359,7 @@ int home_unit_pad(const HGraph *g, int u, float *x0, float *x1, float *z1) {
         int garage = 0;
         for (int j = 0; j < g->nvol && !garage; ++j) {
             const HVol *w = &g->vol[j];
-            garage = w->role == HV_WING && w->kind == HWING_GARAGE && w->unit == u && w->x1 > s->x0 + 0.1f && w->x0 < s->x1 - 0.1f;
+            garage = home_car_wing(w) && w->unit == u && w->x1 > s->x0 + 0.1f && w->x0 < s->x1 - 0.1f;
         }
         if (garage) continue;
         if (x0) *x0 = s->x0;
@@ -434,6 +444,11 @@ typedef struct HCtx {
     int              ground;      /* the row's ground floor: HP_ARCADE, HP_PILOTIS, or -1 a house's */
     int              arched;      /* its doors under arches */
     float            groundD;     /* the arcade's or the pilotis' depth */
+    /* HM5n2's (North America's), from a stream of their own (r6): the other styles' houses keep theirs */
+    Rng              r6;
+    float            knee;        /* a one-storey main's knee wall (its rooms in the roof) */
+    int              porchGable;  /* a veranda under its own low front gable (else a lean-to) */
+    int              carport, mass;   /* the garage a carport; a chimney mass */
 } HCtx;
 
 static int wpick(Rng *r, const float *w, int n) {
@@ -502,6 +517,10 @@ static void roof_main(HCtx *c, HVol *m) {
     if (m->roof == HR_FLAT) set_flat(m);
     else if (c->S->parapet) m->parapet = 1;
     m->eaves = c->g->plinth + m->storeys * c->g->storeyH;
+    /* HM5n2a: a storey and a half (the craftsman's knee wall, its rooms in the roof); the mid-century's flat roof open under
+     * deep eaves, no parapet (home_open_flat) */
+    if (m->storeys == 1 && c->knee > 0.0f && m->roof != HR_FLAT) m->eaves += c->knee;
+    if (m->roof == HR_FLAT && c->g->style == HS_MIDCENTURY) { m->parapet = 0; m->overhang = c->eave; }
 }
 
 /* A lean-to roof against its parent: rising to the side it touches. */
@@ -599,7 +618,7 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     float dw = c->S->parapet ? 1.1f : rng_range(&c->r, 1.0f, 1.1f);
     if (c->S->doorW0 > 0.0f) dw = fminf(rng_range(&c->r5, c->S->doorW0, c->S->doorW1), W - 1.0f);   /* a style's wide doors (double leaves) */
     if (dw < 1.0f) dw = 1.0f;
-    const float margin = rng_range(&c->r, 0.35f, 0.65f);
+    const float margin = rng_range(&c->r, 0.35f, 0.65f) + (g->style == HS_CRAFTSMAN ? 0.9f : 0.0f);   /* (HM5n2a: the craftsman's door off its corner piers, its steps between them) */
     float dx = f.side < 0 ? f.ux0 + margin + 0.5f * dw : f.side > 0 ? f.ux1 - margin - 0.5f * dw : 0.5f * (f.ux0 + f.ux1);
     /* the porch: the row's kind, an owner's own one time in seven */
     int kind = c->porch;
@@ -619,6 +638,11 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     case HP_ARCADE: case HP_PILOTIS: pw = W; pd = c->groundD; break;
     default:          pw = dw + rng_range(&c->r, 0.8f, 1.6f); pd = rng_range(&c->r, 1.2f, 2.0f); break;
     }
+    /* HM5n2a: the craftsman's veranda across the whole front on most (its sheet's panel 1), deep */
+    if (kind == HP_VERANDA && g->style == HS_CRAFTSMAN) {
+        pw = chance(&c->r6, 0.85f) ? W : W * rng_range(&c->r6, 0.6f, 0.8f);
+        pd = rng_range(&c->r6, 2.0f, 2.5f);
+    }
     /* a street-line front's door reveal: shallower (0.3-0.7 m) */
     if (c->S->street && kind == HP_RECESSED) { pd = rng_range(&c->r5, 0.3f, 0.7f); pw = dw + rng_range(&c->r5, 0.25f, 0.5f); }
     /* HM5b2b: a pointed door's reveal hugs it (its carved surround, the reveal's width stretched, needs the front's room) */
@@ -626,7 +650,8 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     /* HM5b2c: as a round one's, under the stone surround (the villa's: its reveals the deep ones of a yard style) */
     if (home_round_kit(g) && kind == HP_RECESSED) pw = dw + 0.5f * (pw - dw);
     /* a small front yard (HM2b): the porch the yard has room for, else a canopy over the door */
-    const float room = front - c->Y->proj;
+    /* (HM5n2a: a craftsman's deck leaves its steps' run in front of it) */
+    const float room = front - c->Y->proj - (g->style == HS_CRAFTSMAN ? 0.28f * fmaxf(0.0f, ceilf(g->plinth / 0.18f) - 1.0f) : 0.0f);
     if (!home_porch_recessed(kind) && kind != HP_CANOPY && pd > room) {
         /* (HM5b2b: the bungalow's veranda, its sheet's panel 1, kept on a narrower deck in South Asia's shallow yards) */
         const float least = kind == HP_VERANDA ? (g->style == HS_BUNGALOW ? 1.1f : 1.5f) : 1.2f;
@@ -695,6 +720,19 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     else {
         lean_against(p, &g->vol[mi], fmaxf(c->S->minPitch, c->pitch - 5.0f));
         p->eaves = g->plinth + (kind == HP_CANOPY ? 2.45f : rng_range(&c->r, 2.3f, 2.6f));
+        /* HM5n2a: the craftsman's veranda (its sheet's panels 1, 4): under a low lean-to across the front, or a low front gable
+         * of its own before the main's (run back into its gable wall), its eaves a beam's height over the piers' columns */
+        if (kind == HP_VERANDA && g->style == HS_CRAFTSMAN && c->level < 2) {
+            if (c->porchGable && m->roof == HR_GABLE && !m->ridgeX) {
+                p->roof = HR_GABLE;
+                p->ridgeX = 0;
+                p->pitch = rng_range(&c->r6, 18.0f, 24.0f);
+                p->eaves = g->plinth + rng_range(&c->r6, 2.6f, 2.75f);   /* (its side eaves clear the windows' heads behind it) */
+            } else {
+                p->pitch = rng_range(&c->r6, 15.0f, 20.0f);
+                p->eaves = g->plinth + rng_range(&c->r6, 2.35f, 2.5f);
+            }
+        }
     }
     if (kind == HP_CANOPY) p->y0 = g->plinth + 2.25f;   /* on brackets over the door: supported_by its wall */
     home_vol_top(p);
@@ -822,6 +860,15 @@ static int add_garage(HCtx *c, int ui, int mi, float x0, float x1) {
     w->kind = HWING_GARAGE;
     if (flat) { set_flat(w); w->eaves = 2.7f; }
     else { lean_against(w, m, fmaxf(c->S->minPitch, c->pitch - 5.0f)); w->eaves = 2.6f; }
+    /* HM5n2a: the mid-century's carport (its sheet's panel 3): open on posts, a thin flat roof out beyond them, under the
+     * main's eaves */
+    if (c->carport && c->level < 2) {
+        w->kind = HWING_CARPORT;
+        set_flat(w);
+        w->parapet = 0;
+        w->overhang = 0.3f;
+        w->eaves = fminf(2.65f, m->eaves - 0.35f);
+    }
     home_vol_top(w);
     return gi;
 }
@@ -880,6 +927,67 @@ static void chimneys_detached(HCtx *c, int mi) {
     }
 }
 
+/* HM5n2a: a chimney mass (HC_MASS), standing on the ground against an outer wall and up past the roof: the mid-century's
+ * at its front (its sheet's panel 1: rubble or brick, wide, 0.6 m proud of the wall, beside the window wall at the end away
+ * from the door), the craftsman's on a side wall (rubble, a third of the way back, on the side away from a garage) where the
+ * side yard has room. False where it has none: the house takes its usual stacks. */
+/* A volume's roof over (x, z) (its covering's plane; a flat one's top), and the least top a mass at (x, z) may have: 0.6 m
+ * over the roof anywhere within 3 m of it (the usual rule, in place of a stack's over its ridge) */
+float home_roof_y(const HVol *v, float x, float z) {
+    if (v->roof == HR_FLAT) return v->top;
+    const float t = tanf(v->pitch * 0.0174532925f);
+    const float ix = fminf(x - v->x0, v->x1 - x), iz = fminf(z - v->z0, v->z1 - z);
+    if (ix < 0.0f || iz < 0.0f) return v->eaves;
+    float in = v->roof == HR_HIP ? fminf(ix, iz) : v->ridgeX ? iz : ix;
+    return fminf(v->top, v->eaves + t * in);
+}
+float home_mass_top_min(const HVol *v, float x, float z) {
+    float y = v->eaves;
+    for (int i = 0; i <= 6; ++i)
+        for (int j = 0; j <= 6; ++j) y = fmaxf(y, home_roof_y(v, x - 3.0f + i, z - 3.0f + j));
+    return y + 0.6f;
+}
+
+static int add_mass(HCtx *c, int mi) {
+    HGraph *g = c->g;
+    if (g->nchim >= HG_MAX_CHIM || c->level >= 2) return 0;
+    const HVol *m = &g->vol[mi];
+    const HUnit *u = &g->unit[0];
+    float x, z, w, d;
+    /* (the mid-century's at the end of its front away from the door, the window wall between them) */
+    if (g->style == HS_MIDCENTURY) {
+        w = rng_range(&c->r6, 1.6f, 2.2f); d = rng_range(&c->r6, 1.0f, 1.3f);
+        const HDoor *dr = u->door >= 0 ? &g->door[u->door] : NULL;
+        const int right = dr ? dr->x < 0.5f * (m->x0 + m->x1) : chance(&c->r6, 0.5f);
+        x = right ? m->x1 - 0.5f * w - rng_range(&c->r6, 0.15f, 0.5f) : m->x0 + 0.5f * w + rng_range(&c->r6, 0.15f, 0.5f);
+        z = m->z0 - 0.6f + 0.5f * d;
+        /* clear of the porch and the door */
+        for (int i = 0; i < g->nvol; ++i) {
+            const HVol *v = &g->vol[i];
+            if (v->role != HV_PORCH) continue;
+            if (x + 0.5f * w > v->x0 - 0.3f && x - 0.5f * w < v->x1 + 0.3f) return 0;
+        }
+        if (dr && fabsf(dr->x - x) < 0.5f * (w + dr->width) + 0.4f) return 0;
+        if (m->z0 - 0.6f < c->Y->proj) return 0;
+    } else {
+        w = rng_range(&c->r6, 1.0f, 1.3f); d = rng_range(&c->r6, 0.55f, 0.7f);
+        int east = chance(&c->r6, 0.5f);
+        for (int i = 0; i < g->nvol; ++i)   /* the side away from a garage */
+            if (home_car_wing(&g->vol[i])) east = g->vol[i].x1 < m->x0 + 0.1f;
+        const float room = east ? u->x1 - m->x1 : m->x0 - u->x0;
+        if (room < d + c->Y->side + 0.05f) return 0;
+        x = east ? m->x1 + 0.5f * d : m->x0 - 0.5f * d;
+        z = m->z0 + rng_range(&c->r6, 0.3f, 0.5f) * (m->z1 - m->z0);
+        const float t = w; w = d; d = t;   /* (w along x, d along z) */
+    }
+    HChimney *k = &g->chim[g->nchim++];
+    memset(k, 0, sizeof(*k));
+    k->vol = (int8_t)mi; k->unit = 0; k->on = HC_MASS; k->pots = 0;
+    k->x = x; k->z = z; k->w = w; k->d = d;
+    k->top = home_mass_top_min(m, x, z) + rng_range(&c->r6, 0.2f, 0.6f);
+    return 1;
+}
+
 /* --- the archetypes --------------------------------------------------------- */
 
 /* A clearance: the region's least and up to 60% over it. */
@@ -895,6 +1003,9 @@ static int build_detached(HCtx *c) {
     const float gclr = home_garage_clear(c->Y) + rng_range(&c->r, 0.0f, 0.6f);
     if (chance(&c->r, 0.4f * c->aff)) gw = rng_range(&c->r, 5.4f, 6.0f);   /* a double garage */
     float maxW = c->g->style == HS_MIDCENTURY ? 16.0f : 13.0f;
+    /* HM5n2a: a front-gabled style's main no wider than it is deep, so its ridge runs back from the street (its gable the
+     * front: the craftsman's, the mid-century's glazed gable) */
+    if (c->S->frontGable && c->roof == HR_GABLE && c->level < 2) maxW = fminf(maxW, fminf(SPAN_MAX, c->depth - 0.3f));
     if (garage) { if (gside) cr = gclr + gw; else cl = gclr + gw; }
     if (garage && W - cl - cr < MIN_MAIN_W + 1.0f) {
         home_repair(g, c->log, "garage", "plot %.1f m wide: no room for a %.1f m garage", W, gw);
@@ -928,7 +1039,7 @@ static int build_detached(HCtx *c) {
         const float frac = rng_range(&c->r, 0.5f, 1.0f), ew = frac * (x1 - x0), at = rng_range(&c->r, 0.0f, (x1 - x0) - ew);
         add_extension(c, 0, mi, x0 + at, x0 + at + ew);
     }
-    chimneys_detached(c, mi);
+    if (!(c->mass && add_mass(c, mi))) chimneys_detached(c, mi);
     return 1;
 }
 
@@ -1112,6 +1223,11 @@ static int rect_clear(const HGraph *g, float x0, float z0, float x1, float z1, f
         if (s->kind == HE_FRONT || s->kind == HE_REAR) continue;
         if (x1 > s->x0 && x0 < s->x1 && z1 > s->z0 && z0 < s->z1) return 0;
     }
+    /* (HM5n2a: a chimney mass stands out into the yard) */
+    for (int i = 0; i < g->nchim; ++i) {
+        const HChimney *k = &g->chim[i];
+        if (k->on == HC_MASS && x1 + pad > k->x - 0.5f * k->w && x0 - pad < k->x + 0.5f * k->w && z1 + pad > k->z - 0.5f * k->d && z0 - pad < k->z + 0.5f * k->d) return 0;
+    }
     return 1;
 }
 
@@ -1165,7 +1281,7 @@ static void lay_site(HCtx *c) {
         }
         for (int i = 0; i < g->nvol; ++i) {
             const HVol *w = &g->vol[i];
-            if (w->role != HV_WING || w->kind != HWING_GARAGE || w->unit != k) continue;
+            if (!home_car_wing(w) || w->unit != k) continue;   /* (HM5n2a: a carport's drive as a garage's) */
             add_site(g, HE_DRIVE, k, w->x0, 0.0f, w->x1, w->z0);
             if (w->z0 >= 5.2f && chance(&c->r, 0.55f)) {
                 const float cx = 0.5f * (w->x0 + w->x1);
@@ -1312,6 +1428,24 @@ static void choose_row_hm5e(HCtx *c) {
     }
 }
 
+/* HM5n2: North America's choices for the row (their sheets' panel 1), from their own stream: the craftsman's storey and a
+ * half and its veranda's roof; the mid-century's roofs (a low front gable over its glazed gable, a low hip, flat under deep
+ * eaves); carports; chimney masses. */
+static void choose_row_na(HCtx *c) {
+    const HStyleDef *S = c->S;
+    HGraph *g = c->g;
+    c->knee = 0.0f; c->porchGable = 0; c->carport = 0; c->mass = 0;
+    if (c->level >= 2 || g->region != PLAN_REGION_NA) return;
+    if (S->knee1 > 0.0f && c->P[0].storeys == 1) c->knee = rng_range(&c->r6, S->knee0, S->knee1);
+    if (g->style == HS_CRAFTSMAN) c->porchGable = chance(&c->r6, 0.35f);
+    if (g->style == HS_MIDCENTURY) {
+        if (c->roof == HR_GABLE) { c->pitch = rng_range(&c->r6, 12.0f, 18.0f); c->eave = rng_range(&c->r6, 0.8f, 1.2f); }
+        else if (c->roof == HR_FLAT) c->eave = rng_range(&c->r6, 0.9f, 1.5f);
+    }
+    c->carport = chance(&c->r6, S->carport);
+    c->mass = g->arch == HOME_DETACHED && chance(&c->r6, S->chimMass);
+}
+
 static void choose_row(HCtx *c) {
     const HStyleDef *S = c->S;
     HGraph *g = c->g;
@@ -1349,6 +1483,7 @@ static void choose_row(HCtx *c) {
         c->porch = HP_CANOPY;
     }
     choose_row_hm5e(c);
+    choose_row_na(c);
 }
 
 /* The simplest valid house (after level 2): the plain main at the least clearances, a canopy and a path. */
@@ -1357,6 +1492,8 @@ static void build_simplest(HCtx *c) {
     c->level = 3;
     c->r = rng_make(hash_combine(g->seed, 0x5133u));
     c->r5 = rng_make(hash_combine(g->seed, 0x5134u));
+    c->r6 = rng_make(hash_combine(g->seed, 0x5135u));
+    c->knee = 0.0f; c->porchGable = c->carport = c->mass = 0;
     c->ground = -1;
     c->arched = 0;
     g->storeyH = c->S->storeyH0 > 0.0f ? 0.5f * (c->S->storeyH0 + c->S->storeyH1) : 2.85f;
@@ -1395,6 +1532,7 @@ void home_build_at(const HomePlot *row, int n, float affluence, int first, HGrap
         c.level = level;
         c.r = rng_make(hash_combine(hash_combine(row[0].seed, 0x40E5u), (uint32_t)level));   /* stream(seed, "home", level) */
         c.r5 = rng_make(hash_combine(hash_combine(row[0].seed, 0x45E1u), (uint32_t)level));  /* HM5e1's choices */
+        c.r6 = rng_make(hash_combine(hash_combine(row[0].seed, 0x45E2u), (uint32_t)level));  /* HM5n2's */
         init_graph(&c, row, n);
         choose_row(&c);
         blog_printf(log, " level %d: %s roof at %.0f deg, main %.1f m deep%s%s%s\n", level, home_roof_name(c.roof), c.pitch, c.depth,

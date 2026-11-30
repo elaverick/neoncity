@@ -44,9 +44,12 @@ typedef struct FinishDef {
 } FinishDef;
 
 static const FinishDef FIN[HS_COUNT] = {
-    [HS_CRAFTSMAN]    = { { 0.15f, 0.15f, 0.70f, 0, 0 }, { "014", "125f", "34ab9017", "", "" }, { [HRM_SHINGLE] = 0.8f, [HRM_METAL] = 0.1f, [HRM_CLAY] = 0.1f }, "0153", HG_GRID, HST_TIMBER, 1.0f, 1.4f },
+    /* (HM5n2a: the craftsman's cedar shingles (0.6) or lap siding over its rubble basement, its stone steps) */
+    [HS_CRAFTSMAN]    = { { [HW_SIDING] = 0.4f, [HW_SHINGLE] = 0.6f }, { [HW_SIDING] = "34ab9017", [HW_RUBBLE] = "0012", [HW_SHINGLE] = "000112345" },
+                          { [HRM_SHINGLE] = 0.8f, [HRM_METAL] = 0.1f, [HRM_CLAY] = 0.1f }, "0153", HG_GRID, HST_STONE, 1.0f, 1.4f },
     [HS_SPANISH]      = { { 0, 1, 0, 0, 0 }, { "", "01285", "", "", "" }, { [HRM_BARREL] = 0.9f, [HRM_CLAY] = 0.1f }, "503", HG_CASEMENT, HST_TILE, 1.0f, 1.3f },
-    [HS_MIDCENTURY]   = { { 0.40f, 0.25f, 0.35f, 0, 0 }, { "0143", "01235", "05961", "", "" }, { [HRM_SHINGLE] = 0.6f, [HRM_CONCRETE] = 0.25f, [HRM_METAL] = 0.15f }, "015", HG_PLAIN, HST_CONCRETE, 1.5f, 1.1f },
+    /* (HM5n2a: the mid-century's Roman brick in tans and browns, render, boards) */
+    [HS_MIDCENTURY]   = { { 0.40f, 0.30f, 0.30f, 0, 0 }, { "34713", "0123f5", "05961b", "", "", "", "", "", "", "0123" }, { [HRM_SHINGLE] = 0.6f, [HRM_CONCRETE] = 0.25f, [HRM_METAL] = 0.15f }, "015", HG_PLAIN, HST_CONCRETE, 1.5f, 1.1f },
     [HS_BUILDERCOLONIAL] = { { 0.20f, 0.30f, 0.50f, 0, 0 }, { "043", "1235", "015689", "", "" }, { [HRM_SHINGLE] = 0.8f, [HRM_CONCRETE] = 0.2f }, "01", HG_PLAIN, HST_CONCRETE, 1.2f, 1.3f },
     [HS_ROWHOUSE]     = { { 0.70f, 0, 0, 0.30f, 0 }, { "0124", "", "", "220", "" }, { [HRM_SLATE] = 0.6f, [HRM_SHINGLE] = 0.4f }, "22536", HG_SASH, HST_STONE, 0.95f, 1.7f },
     [HS_TRIPLEDECKER] = { { 0, 0, 1, 0, 0 }, { "", "", "01234589", "", "" }, { [HRM_SHINGLE] = 1.0f }, "01", HG_SASH, HST_TIMBER, 0.9f, 1.5f },
@@ -150,6 +153,16 @@ static void finish_zones(const HGraph *g, int unit, uint32_t own, HFinish *f) {
     case HS_RCC:
         if (r0 < 0.4f) { zf = HW_RENDER; zc = pick_hex("447be", hash_combine(z, 6u)); lo = 0.5f; hi = 0.9f; }
         break;
+    /* HM5n2a, North America: the craftsman's raised basement in rubble (its sheet's panels 1-6), on some up to the sills
+     * (4-6), its side stack the same stone; the mid-century's chimney mass in rubble or brick (1, 3) */
+    case HS_CRAFTSMAN:
+        zf = HW_RUBBLE; zc = pick_hex(FIN[HS_CRAFTSMAN].col[HW_RUBBLE], hash_combine(hash_combine(g->seed, 0x20E6u), 1u));
+        if (r0 < 0.65f) { lo = -0.02f; hi = 0.0f; } else { lo = 0.75f; hi = 0.9f; }
+        f->stack = HW_RUBBLE; f->stackCol = (uint8_t)zc;
+        break;
+    case HS_MIDCENTURY:
+        if (r0 < 0.5f) { f->stack = HW_RUBBLE; f->stackCol = (uint8_t)pick_hex(FIN[HS_MIDCENTURY].col[HW_RUBBLE], hash_combine(z, 9u)); }
+        break;
     default: break;
     }
     if (zf >= 0) {
@@ -180,7 +193,7 @@ void home_finish(const HGraph *g, int unit, HFinish *f) {
      * their own (one in five), the door always their own */
     const int painted = f->wall == HW_BRICK && hash_float(hash_combine(own, 1u)) < 0.08f;
     if (painted) { f->wall = HW_RENDER; f->wallCol = (uint8_t)pick_hex("0123", hash_combine(own, 2u)); }
-    else if ((f->wall == HW_RENDER || f->wall == HW_SIDING) && hash_float(hash_combine(own, 3u)) < 0.3f)
+    else if ((f->wall == HW_RENDER || f->wall == HW_SIDING || f->wall == HW_SHINGLE) && hash_float(hash_combine(own, 3u)) < 0.3f)
         f->wallCol = (uint8_t)pick_hex(D->col[f->wall], hash_combine(own, 4u));
     if (hash_float(hash_combine(own, 5u)) < 0.2f) f->trimCol = (uint8_t)pick_hex(D->trim, hash_combine(own, 6u));
     f->doorCol = (uint8_t)(hash_combine(own, 7u) % 12u);
@@ -627,7 +640,7 @@ static int side_of(const Foot *F, int e) {   /* HSIDE_* of an edge (by its norma
     return fabs(mx) > fabs(mz) ? (mx < 0.0 ? HSIDE_W : HSIDE_E) : (mz < 0.0 ? HSIDE_S : HSIDE_N);
 }
 
-static int habitable(const HVol *v) { return v->role <= HV_EXTENSION || v->role == HV_OUTRIGGER || v->role == HV_BAY; }
+static int habitable(const HVol *v) { return (v->role <= HV_EXTENSION || v->role == HV_OUTRIGGER || v->role == HV_BAY) && !home_carport(v); }
 
 /* A far body's walls' window rhythm (house_surf.h), or 0 for a garage or a porch. */
 static uint32_t window_rhythm(const HGraph *g, const HVol *v) {
@@ -1015,9 +1028,23 @@ static void add_volume(Ctx *C, int vi, int unit, double sx0, double sx1, int cut
         if (v->kind == HP_CANOPY && C->kit) return;   /* the kit's canopy on its brackets (home_character.c) */
         if (C->lod == HSH_FAR && v->kind != HP_ENCLOSED) return;
         /* its attic: a pediment and a ceiling (a flat-roofed one has none: its slab's soffit is its ceiling) */
-        if (v->kind == HP_OPEN && R.kind != HR_FLAT) C->body[vi][unit] = add_body(C, v, vi, unit, &R, R.E, 1);
+        if ((v->kind == HP_OPEN || v->kind == HP_VERANDA) && R.kind == HR_GABLE) C->body[vi][unit] = add_body(C, v, vi, unit, &R, R.E, 1);
         else if (v->kind == HP_ENCLOSED) C->body[vi][unit] = add_body(C, v, vi, unit, &R, 0.0, 0);
         add_slabs(C, v, vi, unit, &R);
+    } else if (home_carport(v)) {
+        /* HM5n2a: a carport (the mid-century's, its sheet's panel 3): its thin flat roof out past posts at its free corners (the
+         * main's side wall carries the rest), no walls; nothing far */
+        if (C->lod == HSH_FAR) return;
+        add_slabs(C, v, vi, unit, &R);
+        const HVol *par = v->parent >= 0 ? &g->vol[v->parent] : NULL;
+        const int mainW = par && fabs(v->x0 - par->x1) < 0.05;   /* the main on its x0 side */
+        const double px = mainW ? v->x1 - 0.12 : v->x0 + 0.12, D = v->z1 - v->z0;
+        const int n = (int)fmax(2.0, ceil(D / 3.2) + 1.0);
+        for (int k = 0; k < n; ++k) {
+            const double z = v->z0 + 0.12 + (D - 0.24) * k / (n - 1);
+            Solid *ps = solid_new(C, unit, vi, 0);
+            box_planes(ps, px - 0.06, 0.0, z - 0.06, px + 0.06, v->eaves, z + 0.06, HF_TRIM, NOFACE, NOFACE);
+        }
     } else if (gabled) add_gabled_bay(C, v, vi, unit, &Wc, &R);
     else if (capped) add_capped_bay(C, v, vi, unit, &Wc, &R);
     else {
@@ -1085,12 +1112,12 @@ static void add_stack(Ctx *C, const HChimney *k) {
     if (k->on == HC_PARTY && unit + 1 < g->nunit && C->dy && C->dy[unit + 1] > C->dy[unit]) unit++;
     const double x0 = k->x - 0.5 * k->w, x1 = k->x + 0.5 * k->w, z0 = k->z - 0.5 * k->d, z1 = k->z + 0.5 * k->d;
     const int outside = x1 < v->x0 + 0.01f || x0 > v->x1 - 0.01f || z1 < v->z0 + 0.01f || z0 > v->z1 - 0.01f;
-    const double yb = outside ? 0.0 : v->eaves - 0.6, top = k->top;
+    const double yb = outside || k->on == HC_MASS ? 0.0 : v->eaves - 0.6, top = k->top;
     const double dy = C->dy ? C->dy[unit] : 0.0;
     Solid *s = solid_new(C, unit, k->vol, 0);
     s->wallFin = C->fin[unit].stack; s->wallCol = C->fin[unit].stackCol;
     if (C->lod == HSH_FAR) { box_planes(s, x0, yb, z0, x1, top, z1, HF_CHIMNEY, HF_COPING, NOFACE); solid_lift(s, dy); return; }
-    if (C->kit) {
+    if (C->kit && k->on != HC_MASS) {   /* (HM5n2a: a mass takes the plain cap below, no pots) */
         /* the kit's corbelled cap and its pots (hk_chimney_top) stand over the stack's top */
         box_planes(s, x0, yb, z0, x1, top, z1, HF_CHIMNEY, HF_COPING, NOFACE);
         solid_lift(s, dy);
@@ -1603,6 +1630,64 @@ static void add_balcony_carves(Ctx *C) {
     }
 }
 
+/* HM5n2a: the mid-century's front (its sheet's panels 1, 3, 4): what its door, a porch or canopy and a chimney mass take of
+ * it; in the longest stretch left, a window wall [*wa, *wb] along it: the whole stretch under a front gable (its triangle
+ * glazed over it), else 3.5-5 m of it; on half the flat-roofed rows a clerestory band high in every bay clear of all of them. */
+static void mc_front(const Ctx *C, const HVol *v, int unit, const double m[2], const double e[2], double at, double s0, double s1,
+                     double bw, int nb, double *wa, double *wb, uint32_t *clere) {
+    const HGraph *g = C->g;
+    double tk[16][2];
+    int nt = 0;
+    *wa = *wb = 0.0; *clere = 0;
+    const uint32_t h = hash_combine(g->unit[unit].seed, 0x3C17u);
+    for (int d = 0; d < g->ndoor && nt < 16; ++d) {
+        const HDoor *dr = &g->door[d];
+        if (dr->unit != unit || fabs(dr->x * m[0] + dr->z * m[1] - at) > 1.6) continue;
+        const double ds = dr->x * e[0] + dr->z * e[1];
+        tk[nt][0] = ds - 0.5 * dr->width - 0.35; tk[nt][1] = ds + 0.5 * dr->width + 0.35; nt++;
+    }
+    for (int i = 0; i < g->nvol && nt < 16; ++i) {
+        const HVol *p = &g->vol[i];
+        if (p->role != HV_PORCH || p->unit != unit) continue;
+        const double a = p->x0 * e[0] + p->z1 * e[1], b = p->x1 * e[0] + p->z1 * e[1];
+        tk[nt][0] = fmin(a, b) - 0.15; tk[nt][1] = fmax(a, b) + 0.15; nt++;
+    }
+    for (int i = 0; i < g->nchim && nt < 16; ++i) {
+        const HChimney *k = &g->chim[i];
+        if (k->on != HC_MASS || fabs(k->z - 0.5 * k->d - (v->z0 - 0.6)) > 0.8) continue;
+        const double a = (k->x - 0.5 * k->w) * e[0] + k->z * e[1], b = (k->x + 0.5 * k->w) * e[0] + k->z * e[1];
+        tk[nt][0] = fmin(a, b) - 0.2; tk[nt][1] = fmax(a, b) + 0.2; nt++;
+    }
+    /* the longest free stretch of [s0, s1]: the taken stretches sorted and merged, the gaps between them */
+    for (int t = 1; t < nt; ++t)
+        for (int q = t; q > 0 && tk[q][0] < tk[q - 1][0]; --q) {
+            const double t0 = tk[q][0], t1 = tk[q][1];
+            tk[q][0] = tk[q - 1][0]; tk[q][1] = tk[q - 1][1]; tk[q - 1][0] = t0; tk[q - 1][1] = t1;
+        }
+    double fa = 0.0, fb = 0.0, x = s0 + 0.25;
+    const double end = s1 - 0.25;
+    for (int t = 0; t <= nt; ++t) {
+        const double gap1 = t < nt ? fmin(tk[t][0], end) : end;
+        if (gap1 - x > fb - fa) { fa = x; fb = gap1; }
+        if (t < nt) x = fmax(x, tk[t][1]);
+    }
+    const int gable = v->roof == HR_GABLE && !v->ridgeX;
+    if (fb - fa >= 2.4) {
+        if (gable) { *wa = fa; *wb = fb; }
+        else {
+            const double L = fmin(fb - fa, 3.5 + 1.5 * hash_float(hash_combine(h, 1u)));
+            *wa = fa + (fb - fa - L) * hash_float(hash_combine(h, 3u)); *wb = *wa + L;
+        }
+    }
+    if (v->roof == HR_FLAT && hash_float(hash_combine(h, 2u)) < 0.5f && nb <= 30)
+        for (int b = 0; b < nb; ++b) {
+            const double c0 = s0 + b * bw + 0.1, c1 = c0 + bw - 0.2;
+            int free = !(*wb > *wa && c1 > *wa - 0.1 && c0 < *wb + 0.1);
+            for (int t = 0; t < nt && free; ++t) free = !(c1 > tk[t][0] && c0 < tk[t][1]);
+            if (free) *clere |= 1u << b;
+        }
+}
+
 static void add_windows(Ctx *C, int vi, int unit) {
     const HGraph *g = C->g;
     HVol own;
@@ -1640,6 +1725,10 @@ static void add_windows(Ctx *C, int vi, int unit) {
         const double bw = L / nb;
         /* the courtyard house's street walls (HM5e1): blank but for a few small windows, the ground floor's set high */
         const int blank = g->style == HS_COURTYARD && !bay;
+        /* HM5n2a: the mid-century's window wall and clerestory band (mc_front): their bays' own windows give way */
+        double wwa = 0.0, wwb = 0.0;
+        uint32_t clere = 0;
+        if (g->style == HS_MIDCENTURY && v->role <= HV_ROW && m[1] < -0.7 && !bay) mc_front(C, v, unit, m, e, at, s0, s1, bw, nb, &wwa, &wwb, &clere);
         for (int k = 0; k < v->storeys; ++k) {
             const double floorY = g->plinth + k * g->storeyH;
             double sill = floorY + (k == 0 ? 0.75 : 0.85), head = fmin(floorY + home_win_head(g), v->eaves - (home_bay_gabled(v) ? BAYG_DROP + 0.15 : 0.25));
@@ -1658,6 +1747,7 @@ static void add_windows(Ctx *C, int vi, int unit) {
             for (int b = 0; b < nb; ++b) {
                 const double c = s0 + (b + 0.5) * bw;
                 double ww = ww0, sill = sill0, head = head0;
+                if (k == 0 && ((wwb > wwa && c + 0.5 * ww0 + 0.15 > wwa && c - 0.5 * ww0 - 0.15 < wwb) || (clere >> b & 1u))) continue;
                 /* a balcony in front of it (HM5e2): a carved one's windows are at its back; else a French window */
                 const int fb = k > 0 && v->role <= HV_ROW && m[1] < -0.7 ? balc_at(g, unit, k, c) : -1;
                 if (fb >= 0 && home_balcony_carved(g->balc[fb].kind)) continue;
@@ -1734,6 +1824,7 @@ static void add_windows(Ctx *C, int vi, int unit) {
                 if (opened >= 0 && C->kit) {
                     GROW(C->win, C->nwin, C->capwin);
                     HsWin *w = &C->win[C->nwin++];
+                    memset(w, 0, sizeof(*w));
                     w->unit = (int8_t)unit; w->vol = (int8_t)vi; w->storey = (uint8_t)k; w->bay = (uint8_t)bay; w->host = host;
                     w->balc = (int8_t)fb;
                     w->m[0] = m[0]; w->m[1] = m[1]; w->e[0] = e[0]; w->e[1] = e[1]; w->at = at;
@@ -1750,6 +1841,89 @@ static void add_windows(Ctx *C, int vi, int unit) {
                         C->st.windows++;
                 }
                 C->st.windows++;
+            }
+        }
+        /* HM5n2a: the mid-century's window wall (its sheet's panels 1, 3, 4): floor to eaves across its bays, under a front gable
+         * on up into the triangle to just under the rakes; its clerestory band high in the bays it takes */
+        const double dyu = C->dy ? C->dy[unit] : 0.0, P = g->plinth, E = v->eaves;
+        if (wwb > wwa) {
+            const int gable = v->roof == HR_GABLE && !v->ridgeX;
+            const double a = wwa, ww = wwb - wwa, t = tan(v->pitch * PI_D / 180.0);
+            const double rE = E - SLAB_T - 0.12, half = 0.5 * (v1 - v0);
+            const double y0 = P + 0.03, y1 = gable ? rE + t * half : E - 0.12;
+            const double ax = m[0] * at + e[0] * a, az = m[1] * at + e[1] * a;
+            const int r = add_opening_arch(C, host, unit, m, e, ax, az, ww, y0, y1, 0.1, HF_GLASS,
+                                           opening_aux(ww, (gable ? E : y1) - y0, HG_CURTAIN) | (C->kit ? HOUSE_AUX_FRAMED : 0u), 0.0, 0);
+            if (r >= 0 && gable) {
+                /* the rakes: y - t (s - v0) <= rE, y + t (s - v1) <= rE (dy lifted, as the rest) */
+                Solid *o = &C->s[r];
+                for (int side = 0; side < 2; ++side) {
+                    const double sg = side ? 1.0 : -1.0, sv = side ? v1 : v0;
+                    plane_at(o, sg * t * e[0], 1.0, sg * t * e[1], m[0] * at + e[0] * sv, rE + dyu, m[1] * at + e[1] * sv, HF_REVEAL);
+                }
+            }
+            if (r >= 0 && C->kit) {
+                GROW(C->win, C->nwin, C->capwin);
+                HsWin *w = &C->win[C->nwin++];
+                memset(w, 0, sizeof(*w));
+                w->unit = (int8_t)unit; w->vol = (int8_t)vi; w->storey = 0; w->host = host; w->balc = -1; w->kind = HSW_WALL;
+                w->m[0] = m[0]; w->m[1] = m[1]; w->e[0] = e[0]; w->e[1] = e[1]; w->at = at;
+                w->a0 = a; w->w = ww; w->s0 = s0; w->s1 = s1;
+                w->y0 = y0 + dyu; w->y1 = (gable ? E : y1) + dyu; w->depth = 0.1; w->floorY = P + dyu;
+                if (gable) { w->rE = rE + dyu; w->rT = t; w->rL = v0; w->rR = v1; }
+            }
+            if (r >= 0) C->st.windows++;
+        }
+        for (int b = 0; b < nb && clere; ++b) {
+            if (!(clere >> b & 1u)) continue;
+            int b1 = b;
+            while (b1 + 1 < nb && (clere >> (b1 + 1) & 1u)) b1++;
+            const double a = s0 + b * bw + 0.12, ww = (b1 - b + 1) * bw - 0.24, y0 = E - 0.72, y1 = E - 0.12;
+            const double ax = m[0] * at + e[0] * a, az = m[1] * at + e[1] * a;
+            const int r = add_opening_arch(C, host, unit, m, e, ax, az, ww, y0, y1, 0.1, HF_GLASS,
+                                           opening_aux(ww, y1 - y0, HG_CURTAIN) | (C->kit ? HOUSE_AUX_FRAMED : 0u), 0.0, 0);
+            if (r >= 0 && C->kit) {
+                GROW(C->win, C->nwin, C->capwin);
+                HsWin *w = &C->win[C->nwin++];
+                memset(w, 0, sizeof(*w));
+                w->unit = (int8_t)unit; w->vol = (int8_t)vi; w->storey = 0; w->host = host; w->balc = -1; w->kind = HSW_CLERESTORY;
+                w->m[0] = m[0]; w->m[1] = m[1]; w->e[0] = e[0]; w->e[1] = e[1]; w->at = at;
+                w->a0 = a; w->w = ww; w->s0 = s0; w->s1 = s1;
+                w->y0 = y0 + dyu; w->y1 = y1 + dyu; w->depth = 0.1; w->floorY = P + dyu;
+            }
+            if (r >= 0) C->st.windows++;
+            b = b1;
+        }
+        /* HM5n2a: the craftsman's ribbon of gridded lights in its front gable (its sheet's panel 1), lighting the rooms in its roof:
+         * over the attic's floor and the porch's roof, clear of the rakes; three where the gable has the room, else two */
+        if (g->style == HS_CRAFTSMAN && v->role <= HV_ROW && v->unit != HG_ROW_WIDE && v->roof == HR_GABLE && !v->ridgeX && m[1] < -0.7 && !bay) {
+            const double t = tan(v->pitch * PI_D / 180.0), half = 0.5 * (v1 - v0), sc = 0.5 * (v0 + v1);
+            const double yA = P + v->storeys * g->storeyH;
+            double ptop = -1.0;
+            for (int i2 = 0; i2 < g->nvol; ++i2) {
+                const HVol *p = &g->vol[i2];
+                if (p->role == HV_PORCH && p->unit == unit && fabs(p->z1 - v->z0) < 0.05) ptop = fmax(ptop, p->top);
+            }
+            const double sill = fmax(yA + 0.45, ptop + 0.25);
+            for (int n = 3; n >= 2; --n) {
+                const double lw = 0.9 + 0.1 * hash_float(hash_combine(g->unit[unit].seed, 0x51B0u)), Wr = n * lw;
+                const double rake = E - SLAB_T - 0.15 + t * (half - 0.5 * Wr - 0.1);
+                const double head = fmin(sill + 1.3, rake);
+                if (head - sill < 0.85 || Wr > 2.0 * half - 1.0) continue;
+                const double a = sc - 0.5 * Wr, ax = m[0] * at + e[0] * a, az = m[1] * at + e[1] * a;
+                const int r = add_opening_arch(C, host, unit, m, e, ax, az, Wr, sill, head, 0.1, HF_GLASS,
+                                               opening_aux(Wr, head - sill, HG_GRID) | (C->kit ? HOUSE_AUX_FRAMED : 0u), 0.0, 0);
+                if (r >= 0 && C->kit) {
+                    GROW(C->win, C->nwin, C->capwin);
+                    HsWin *w = &C->win[C->nwin++];
+                    memset(w, 0, sizeof(*w));
+                    w->unit = (int8_t)unit; w->vol = (int8_t)vi; w->storey = (uint8_t)v->storeys; w->host = host; w->balc = -1; w->kind = HSW_RIBBON;
+                    w->m[0] = m[0]; w->m[1] = m[1]; w->e[0] = e[0]; w->e[1] = e[1]; w->at = at;
+                    w->a0 = a; w->w = Wr; w->s0 = s0; w->s1 = s1;
+                    w->y0 = sill + dyu; w->y1 = head + dyu; w->depth = 0.1; w->floorY = yA + dyu;
+                }
+                if (r >= 0) C->st.windows++;
+                break;
             }
         }
     }
@@ -1842,6 +2016,132 @@ static void add_arcade_through(Ctx *C, int u, const HVol *m, const HVol *p, int 
     }
 }
 
+/* HM5n2a: the craftsman's porch (its sheet's panels 1-6): steps as wide as a pier's bay, centred on the door; the deck's front
+ * and sides rubble to its floor; battered rubble piers at its corners and between, each under a cap stone that the kit's
+ * tapered column stands on (HsPost), a solid rubble parapet between them with its coping, open at the steps. */
+int home_craft_porch(const HGraph *g, const HVol *p) {
+    return g->style == HS_CRAFTSMAN && p && (p->kind == HP_VERANDA || p->kind == HP_OPEN) && g->plinth >= 0.5f;
+}
+void home_craft_steps(const HGraph *g, int u, double *x0, double *x1) {
+    const HUnit *un = &g->unit[u];
+    const HDoor *d = un->door >= 0 ? &g->door[un->door] : NULL;
+    const double w = 2.0 + 0.5 * hash_float(hash_combine(un->seed, 0x57E9u));
+    const double cx = d ? d->x : 0.5 * (un->x0 + un->x1);
+    *x0 = cx - 0.5 * w; *x1 = cx + 0.5 * w;
+}
+#define CRAFT_PIER0 0.36   /* a pier's half side at its foot */
+#define CRAFT_PIER1 0.29   /* ...under its cap */
+#define CRAFT_CAP   0.08
+static Solid *rubble_solid(Ctx *C, int u, int vi) {
+    Solid *s = solid_new(C, u, vi, 0);
+    s->wallFin = HW_RUBBLE;
+    s->wallCol = C->fin[u].zoneFin == HW_RUBBLE ? C->fin[u].zoneCol : 0;
+    return s;
+}
+static void craft_porch(Ctx *C, int u, int pi, const HVol *m, const HVol *p) {
+    const HGraph *g = C->g;
+    const double P = g->plinth, dyu = C->dy ? C->dy[u] : 0.0;
+    const uint32_t h = hash_combine(g->unit[u].seed, 0x9C3Eu);
+    double sx0, sx1;
+    home_craft_steps(g, u, &sx0, &sx1);
+    {   /* between the corner piers with room for the cheek walls */
+        const double lo = p->x0 + 2.0 * CRAFT_PIER0 + 0.32, hi = p->x1 - 2.0 * CRAFT_PIER0 - 0.32;
+        if (sx1 - sx0 > hi - lo) { sx0 = lo; sx1 = hi; }
+        else if (sx0 < lo) { sx1 += lo - sx0; sx0 = lo; }
+        else if (sx1 > hi) { sx0 -= sx1 - hi; sx1 = hi; }
+    }
+    /* the deck: rubble walls to the floor, a stone top */
+    Solid *dk = rubble_solid(C, u, pi);
+    box_planes(dk, p->x0, 0.0, p->z0, p->x1, P, m->z0, HF_WALL, HF_STEP, NOFACE);
+    dk->stepFin = HST_STONE;
+    /* a pair's or a row's decks meet at the party line: the side there is the neighbour's deck's, unless it stands lower */
+    for (int side = 0; side < 2; ++side) {
+        const int nb = side ? u + 1 : u - 1;
+        const double edge = side ? g->unit[u].x1 : g->unit[u].x0;
+        if (nb < 0 || nb >= g->nunit || fabs((side ? p->x1 : p->x0) - edge) > 0.02) continue;
+        if ((C->dy ? C->dy[nb] : 0.0) >= dyu - 1e-3) dk->surf[side] = NOFACE;
+    }
+    solid_lift(dk, dyu);
+    /* the piers: at the corners and about every 3.3 m between, none in the steps' way */
+    const double ptop = P + 0.85 + 0.15 * hash_float(hash_combine(h, 1u)), zc = p->z0 + CRAFT_PIER0 - 0.04;
+    double px[8];
+    int np = 0;
+    /* (a corner pier at a party line keeps to its own side: the neighbour's stands across it) */
+    const int partyW = u > 0 && fabs(p->x0 - g->unit[u].x0) < 0.02, partyE = u + 1 < g->nunit && fabs(p->x1 - g->unit[u].x1) < 0.02;
+    const double a = p->x0 + CRAFT_PIER0 + (partyW ? 0.02 : -0.04), b = p->x1 - CRAFT_PIER0 - (partyE ? 0.02 : -0.04);
+    const int mid = (int)fmax(0.0, floor((b - a) / 3.3 + 0.5) - 1.0);
+    px[np++] = a;
+    for (int k = 1; k <= mid && np < 7; ++k) {
+        double x = a + (b - a) * k / (mid + 1);
+        if (x + CRAFT_PIER0 > sx0 - 0.05 && x - CRAFT_PIER0 < sx1 + 0.05) {
+            /* moved to the steps' nearer side, if it stays clear of its neighbours */
+            x = x < 0.5 * (sx0 + sx1) ? sx0 - 0.05 - CRAFT_PIER0 : sx1 + 0.05 + CRAFT_PIER0;
+            if (x - a < 1.2 || b - x < 1.2) continue;
+        }
+        px[np++] = x;
+    }
+    px[np++] = b;
+    for (int k = 0; k < np; ++k) {
+        /* battered: its faces lean in from CRAFT_PIER0 at the foot to CRAFT_PIER1 under the cap */
+        Solid *s = rubble_solid(C, u, pi);
+        const double lean = (CRAFT_PIER0 - CRAFT_PIER1) / ptop;
+        for (int q = 0; q < 4; ++q) {
+            const double nx = q == 0 ? -1.0 : q == 1 ? 1.0 : 0.0, nz = q == 2 ? -1.0 : q == 3 ? 1.0 : 0.0;
+            plane_at(s, nx, lean, nz, px[k] + nx * CRAFT_PIER0, 0.0, zc + nz * CRAFT_PIER0, HF_WALL);
+        }
+        plane_at(s, 0, 1, 0, 0, ptop, 0, NOFACE);
+        plane_at(s, 0, -1, 0, 0, 0.0, 0, NOFACE);
+        solid_lift(s, dyu);
+        Solid *c = rubble_solid(C, u, pi);
+        box_planes(c, px[k] - CRAFT_PIER1 - 0.05, ptop, zc - CRAFT_PIER1 - 0.05, px[k] + CRAFT_PIER1 + 0.05, ptop + CRAFT_CAP, zc + CRAFT_PIER1 + 0.05,
+                   HF_COPING, HF_COPING, HF_COPING);
+        solid_lift(c, dyu);
+        if (C->kit) {
+            GROW(C->post, C->npost, C->cappost);
+            HsPost *hp = &C->post[C->npost++];
+            hp->unit = (int8_t)u; hp->vol = (int8_t)pi; hp->x = px[k]; hp->z = zc; hp->y0 = ptop + CRAFT_CAP + dyu; hp->y1 = p->eaves + dyu;
+        } else add_post(C, u, pi, px[k], zc, ptop + CRAFT_CAP, p->eaves);
+    }
+    /* the parapet between them along the front and back along the sides, open at the steps */
+    const double pt = 0.3, top = P + 0.78;
+    for (int k = 0; k + 1 < np; ++k) {
+        const double r0 = px[k] + CRAFT_PIER1, r1 = px[k + 1] - CRAFT_PIER1;
+        double run[2][2];
+        int nrun = 0;
+        if (sx1 + 0.02 <= r0 || sx0 - 0.02 >= r1) { run[0][0] = r0; run[0][1] = r1; nrun = 1; }
+        else {
+            if (sx0 - 0.02 - r0 >= 0.15) { run[nrun][0] = r0; run[nrun][1] = sx0 - 0.02; nrun++; }
+            if (r1 - sx1 - 0.02 >= 0.15) { run[nrun][0] = sx1 + 0.02; run[nrun][1] = r1; nrun++; }
+        }
+        for (int q = 0; q < nrun; ++q) {
+            const double q0 = run[q][0], q1 = run[q][1];
+            Solid *s = rubble_solid(C, u, pi);
+            box_planes(s, q0, P - 0.05, zc - 0.5 * pt, q1, top, zc + 0.5 * pt, HF_WALL, HF_COPING, NOFACE);
+            solid_lift(s, dyu);
+        }
+    }
+    for (int side = 0; side < 2; ++side) {
+        /* (stopping short of the wall: a window may stand behind its end) */
+        const double x = side ? b : a, z0 = zc + CRAFT_PIER1, z1 = m->z0 - 0.45;
+        if (z1 - z0 < 0.3) continue;
+        Solid *s = rubble_solid(C, u, pi);
+        box_planes(s, x - 0.5 * pt, P - 0.05, z0, x + 0.5 * pt, top, z1, HF_WALL, HF_COPING, NOFACE);
+        solid_lift(s, dyu);
+    }
+    /* the steps down from the deck between rubble cheek walls with cap stones */
+    const int nr = (int)ceil(P / 0.18);
+    double tread = 0.28;
+    if (nr > 1 && p->z0 - 0.1 < tread * (nr - 1)) tread = fmax(0.2, (p->z0 - 0.1) / (nr - 1));
+    const double run = tread * (nr - 1) + 0.1, zs = fmax(0.05, p->z0 - run);
+    add_steps(C, u, pi, sx0, sx1, p->z0, P, HST_STONE, tread);
+    for (int side = 0; side < 2; ++side) {
+        const double x0 = side ? sx1 : sx0 - 0.3, x1 = x0 + 0.3;
+        Solid *s = rubble_solid(C, u, pi);
+        box_planes(s, x0, 0.0, zs, x1, P + 0.25, p->z0 + 0.01, HF_WALL, HF_COPING, NOFACE);
+        solid_lift(s, dyu);
+    }
+}
+
 static void add_front(Ctx *C, int u) {
     const HGraph *g = C->g;
     const HUnit *un = &g->unit[u];
@@ -1865,7 +2165,8 @@ static void add_front(Ctx *C, int u) {
     /* a front on the street line, or a five-foot way or pilotis: no stoop or steps out over the pavement or the yard;
      * a step up at the door inside its reveal at most (HM5e1) */
     const int stoop = !street && kind != HP_ARCADE && kind != HP_PILOTIS;
-    if (p && (kind == HP_OPEN || kind == HP_LEAN || kind == HP_VERANDA)) {
+    if (p && home_craft_porch(g, p)) { craft_porch(C, u, pi, m, p); zf = p->z0; }
+    else if (p && (kind == HP_OPEN || kind == HP_LEAN || kind == HP_VERANDA)) {
         /* the porch's floor, its posts */
         const int deckFin = fin->step == HST_TIMBER || kind == HP_VERANDA ? HST_TIMBER : fin->step;
         add_step_box(C, u, pi, p->x0, p->z0, p->x1, m->z0, P, deckFin);   /* to the wall: its back face and the wall's meet and go */
@@ -1914,7 +2215,7 @@ static void add_front(Ctx *C, int u) {
         add_step_box(C, u, mi, d->x - 0.5 * sw, m->z0 - depth, d->x + 0.5 * sw, m->z0, P, fin->step);
         zf = m->z0 - depth;
     }
-    if (stoop) add_steps(C, u, mi, d->x - 0.5 * sw, d->x + 0.5 * sw, zf, P, fin->step, stoopTread);
+    if (stoop && !(p && home_craft_porch(g, p))) add_steps(C, u, mi, d->x - 0.5 * sw, d->x + 0.5 * sw, zf, P, fin->step, stoopTread);
     /* a recessed porch: carved out of the front, the door at its back; a street-line front's reveal from the pavement,
      * a five-foot way at the ground floor's level behind its piers (HM5e1) */
     if (p && (kind == HP_RECESSED || kind == HP_ARCADE) && host >= 0) {

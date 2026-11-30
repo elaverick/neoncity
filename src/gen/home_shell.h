@@ -124,9 +124,15 @@ typedef struct HCharSet {
                                                         door's reveal (the colonial's) */
     uint8_t leaded;                                  /* HM5d1: diamond leaded lights in the street's casements' top lights
                                                         (the inter-war's; HG_LEADED) */
+    /* HM5n2a, North America: */
+    uint8_t purlins, truss;                          /* purlins' ends under the verges; a stick truss in the street's gable */
+    uint8_t dormerSide;                              /* the street dormer on a front-gabled main's side slope: 1 + HSIDE_W/E */
+    uint8_t beams, screen;                           /* beams out under a flat roof's deep eaves; a breeze-block screen by the
+                                                        door (the mid-century's) */
     uint8_t region;                                  /* the style's PLAN_REGION_* */
 } HCharSet;
-enum { HK_POST_SQUARE = 0, HK_POST_TURNED, HK_POST_CRAFT, HK_POST_ROUND };
+enum { HK_POST_SQUARE = 0, HK_POST_TURNED, HK_POST_CRAFT, HK_POST_ROUND,
+       HK_POST_TAPER };   /* HM5n2a: the craftsman's tapered column on its rubble pier's cap stone */
 /* Unit u's upkeep (HK_*; pure: its set's, and its finishes' spalling) */
 int  home_upkeep(const HGraph *g, int unit);
 /* Unit u's set (pure: the shell and the city read the same). */

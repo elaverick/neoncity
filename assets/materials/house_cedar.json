@@ -1,0 +1,14 @@
+// Cedar shingles, weathered, their courses' butts in shadow: the craftsman's gables and upper walls and the
+// triple-decker's walls (HW_SHINGLE, shadeHouse), under the unit's stain or paint (house_palette.glsl H_CEDAR; pbrGrain).
+// WoodSiding013 (ambientCG, CC0), packed at 1024 by tools/pbr_pack.c.
+{
+  "maps": {
+    "albedo": "../textures/wood_siding_013/albedo.png",
+    "normal": "../textures/wood_siding_013/normal.png",
+    "orm":    "../textures/wood_siding_013/orm.png"
+  },
+  "tile": 1.4,                 // metres per image: eight courses, 17.5 cm to the weather
+  "albedo_mean": [0.137, 0.102, 0.062],   // per channel (pbr_pack): the tint divides by it
+  // how much of the albedo's variation shows (1 all); how strongly the normal map bends the surface (1 as authored)
+  "params": [0.9, 1.0]
+}

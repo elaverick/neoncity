@@ -71,7 +71,13 @@ typedef struct HsWin {
     double  y0, y1, depth;  /* sill and head; the glass's depth behind the face */
     double  floorY;         /* its storey's floor */
     double  spring;         /* HM5b2b: a pointed window's springing (its head the point), else 0 */
+    /* HM5n2a: its kind (HSW_*); a window wall's glazed gable over it: the rakes' foot E at the gable's sides rL and rR (along
+     * e) rising at tan t (rT 0: none) */
+    uint8_t kind;
+    double  rE, rT, rL, rR;
 } HsWin;
+enum { HSW_WINDOW = 0, HSW_WALL, HSW_CLERESTORY, HSW_RIBBON };   /* a window; the mid-century's window wall and clerestory band;
+                                                                    the craftsman's ribbon of lights in its front gable */
 typedef struct HsDoor {
     int8_t  unit, vol;
     uint8_t porch;          /* the porch's own door, in an enclosed porch's front */
@@ -125,6 +131,10 @@ void     hs_lift(Solid *s, double dy);
 int      hs_opening(Ctx *C, int host, int unit, const double m[2], const double e[2], double ax, double az, double w,
                     double y0, double y1, double depth, int back, uint32_t aux);
 uint32_t hs_opening_aux(double w, double h, int pattern);
+
+/* HM5n2a: the craftsman's porch on rubble piers (home_shell.c craft_porch): whether a porch is one; its steps' span along x */
+int  home_craft_porch(const HGraph *g, const HVol *p);
+void home_craft_steps(const HGraph *g, int u, double *x0, double *x1);
 
 /* home_shell_ins.c (HM5c2): the insertions' solids (both levels, before the windows are cut, so none is cut behind one) and
  * their own openings (near) */

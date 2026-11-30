@@ -133,7 +133,8 @@ typedef struct HkWindow {
 void hk_window(Pm *pm, const HkWindow *w);
 
 enum { HK_DOOR_4P = 0, HK_DOOR_6P, HK_DOOR_CRAFT, HK_DOOR_HALF, HK_DOOR_UPVC,
-       HK_DOOR_TRANSOM };   /* HM5b2: a tall double door under its transom light (the shophouse's, the townhouse's) */
+       HK_DOOR_TRANSOM,     /* HM5b2: a tall double door under its transom light (the shophouse's, the townhouse's) */
+       HK_DOOR_FLUSH };     /* HM5n2a: the mid-century's flush door with its staggered lights */
 enum { HK_CASE_NONE = 0, HK_CASE_FLAT, HK_CASE_PEDIMENT, HK_CASE_FANLIGHT };
 /* A front door in its opening (w x h, the leaf's plane `recess` behind the wall's face), and its surround on the
  * wall: a doorcase (pilasters, an entablature or a pediment, a fanlight over the door) or a fanlight alone. */

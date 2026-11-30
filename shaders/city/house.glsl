@@ -35,6 +35,8 @@ int houseWallSet(uint fin, uint col) {
     if (fin == HW_CONCRETE) return PBR_CONCRETE;
     if (fin == HW_CLAY)   return PBR_HOUSE_CLAY_BLOCK;
     if (fin == HW_TIMBER) return PBR_HOUSE_CHARRED;
+    if (fin == HW_RUBBLE) return PBR_HOUSE_RUBBLE;
+    if (fin == HW_SHINGLE) return PBR_HOUSE_CEDAR;
     if (fin == HW_TILE)   return -1;   // houseTile
     return PBR_HOUSE_ROUGHCAST;
 }

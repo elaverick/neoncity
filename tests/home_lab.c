@@ -84,7 +84,8 @@ static int make_row(int arch, int style, uint32_t seed, HomePlot *P) {
     const int pad = rng_float(&r) < Y->pad[arch] && room >= HOME_PAD0;
     const float fg = pad ? rng_range(&r, HOME_PAD0, HOME_PAD1) : rng_range(&r, Y->front0, Y->front1);
     const int street = home_style_street(style);   /* HM5e1: a street-line front has no yard (src/city/plots.c) */
-    const float front = street ? 0.0f : fmaxf(Y->frontMin, fminf(fg, room));
+    float front = street ? 0.0f : fmaxf(Y->frontMin, fminf(fg, room));
+    if (style == HS_CRAFTSMAN && !pad) front = fminf(front + 1.5f, fmaxf(front, room));   /* (HM5n2a: src/city/plots.c's deeper yard) */
     const int storeys = home_style_storeys(style, arch, hash_combine(seed, 0x5701u));
     for (int k = 0; k < n; ++k) {
         HomePlot *p = &P[k];
@@ -354,7 +355,7 @@ static int bite(HGraph *g, int k) {
     case 5: if (!g->ndoor || g->door[0].path < 0) return 0; g->site[g->door[0].path].z1 = m->z0 + 1.0f; return 1;
     case 6: if (g->arch != HOME_DETACHED) return 0; m->x0 = g->unit[0].x0 + 0.5f * home_yard(g->region)->side; return 1;
     case 7: if (!g->ndoor) return 0; g->door[0].width = 0.8f; return 1;
-    case 8: if (!pitched) return 0; m->pitch = 15.0f; return 1;
+    case 8: if (!pitched) return 0; m->pitch = fminf(15.0f, home_style_min_pitch(g->style) - 5.0f); return 1;   /* (HM5n2a: the craftsman's porches go to 15, the mid-century's gable to 12) */
     case 9: if (!g->nparty) return 0; g->party[0].x += 0.5f; return 1;
     case 10: if (g->nbound >= HG_MAX_BOUND) return 0;
              { HBound *b = &g->bound[g->nbound++]; memset(b, 0, sizeof(*b)); b->kind = HB_FENCE; b->role = HBR_SIDE;
@@ -668,7 +669,7 @@ static void survey_ins(const HGraph *g) {
 }
 /* HM5b2d: the finishes by style (docs/residential-target.md "Finishes (HM5b2d)"): a unit's tiled front, its lower zone's
  * kind (a tile dado, a painted band, a rendered ground storey under timber), charred timber and clay walls, spalling */
-typedef struct Fin { long units, front, dado, band, under, timber, clay, spalled, spall; } Fin;
+typedef struct Fin { long units, front, dado, band, under, timber, clay, spalled, spall, rubble, shingle; } Fin;
 static Fin g_fin[HS_COUNT];
 static void survey_fin(const HGraph *g) {
     if (g->empty) return;
@@ -685,6 +686,8 @@ static void survey_fin(const HGraph *g) {
         b->clay += f.wall == HW_CLAY;
         b->spalled += f.spall > 0;
         b->spall += f.spall;
+        b->rubble += f.zoneFin == HW_RUBBLE;   /* (HM5n2a: a raised rubble basement) */
+        b->shingle += f.wall == HW_SHINGLE;
     }
 }
 static int fin_check(void) {
@@ -694,24 +697,27 @@ static int fin_check(void) {
         { HS_MENA_VILLA, "dado", 0.2, 0.4 }, { HS_COURTYARD, "dado", 0.2, 0.4 }, { HS_JAPAN, "timber", 0.22, 0.38 },
         { HS_SELFBUILT, "clay", 0.28, 0.45 }, { HS_SELFBUILT, "spalled", 0.4, 0.62 }, { HS_COLONIAL, "band", 0.65, 0.9 },
         { HS_COLONIAL, "spalled", 0.99, 1.0 }, { HS_BLOCK, "band", 0.35, 0.6 }, { HS_RCC, "band", 0.25, 0.5 },
+        { HS_CRAFTSMAN, "rubble", 0.99, 1.0 }, { HS_CRAFTSMAN, "shingle", 0.45, 0.75 },   /* HM5n2a */
     };
     int failures = 0;
     printf("\nthe finishes by style (HM5b2d): a unit's share with a tiled front, a tile dado, a painted band, a rendered ground storey\n"
            "under timber, charred timber walls, clay walls, spalled render (and its mean, 0-7, where spalled)\n");
-    printf("  %-11s %6s %6s %6s %6s %6s %6s %6s %6s %5s\n", "style", "units", "front", "dado", "band", "under", "timber", "clay", "spall", "mean");
+    printf("  %-11s %6s %6s %6s %6s %6s %6s %6s %6s %5s %6s %6s\n", "style", "units", "front", "dado", "band", "under", "timber", "clay", "spall", "mean",
+           "rubble", "shingl");
     for (int st = 0; st < HS_COUNT; ++st) {
         const Fin *b = &g_fin[st];
         if (!b->units) continue;
         const double U = (double)b->units;
-        printf("  %-11s %6ld %6.2f %6.2f %6.2f %6.2f %6.2f %6.2f %6.2f %5.1f\n", home_style_name(st), b->units, b->front / U, b->dado / U, b->band / U,
-               b->under / U, b->timber / U, b->clay / U, b->spalled / U, b->spalled ? (double)b->spall / b->spalled : 0.0);
+        printf("  %-11s %6ld %6.2f %6.2f %6.2f %6.2f %6.2f %6.2f %6.2f %5.1f %6.2f %6.2f\n", home_style_name(st), b->units, b->front / U, b->dado / U, b->band / U,
+               b->under / U, b->timber / U, b->clay / U, b->spalled / U, b->spalled ? (double)b->spall / b->spalled : 0.0, b->rubble / U, b->shingle / U);
     }
     for (size_t k = 0; k < sizeof(WANT) / sizeof(WANT[0]); ++k) {
         const Fin *b = &g_fin[WANT[k].style];
         const double U = b->units ? (double)b->units : 1.0;
         const char *w = WANT[k].what;
         const double v = (strcmp(w, "front") == 0 ? b->front : strcmp(w, "dado") == 0 ? b->dado : strcmp(w, "band") == 0 ? b->band :
-                          strcmp(w, "timber") == 0 ? b->timber : strcmp(w, "clay") == 0 ? b->clay : b->spalled) / U;
+                          strcmp(w, "timber") == 0 ? b->timber : strcmp(w, "clay") == 0 ? b->clay : strcmp(w, "rubble") == 0 ? b->rubble :
+                          strcmp(w, "shingle") == 0 ? b->shingle : b->spalled) / U;
         if (v < WANT[k].min || v > WANT[k].max) {
             printf("FAIL: %s's %s on %.2f of its units, not %.2f-%.2f\n", home_style_name(WANT[k].style), w, v, WANT[k].min, WANT[k].max);
             failures++;
@@ -724,6 +730,8 @@ static int fin_check(void) {
         if (!tiles && (b->front || b->dado)) { printf("FAIL: %s wears tiles its sheet never shows\n", home_style_name(st)); failures++; }
         if (st != HS_JAPAN && b->timber) { printf("FAIL: %s wears charred timber\n", home_style_name(st)); failures++; }
         if (st != HS_SELFBUILT && b->clay) { printf("FAIL: %s wears bare clay\n", home_style_name(st)); failures++; }
+        if (st != HS_CRAFTSMAN && b->rubble) { printf("FAIL: %s stands on a rubble basement\n", home_style_name(st)); failures++; }
+        if (st != HS_CRAFTSMAN && b->shingle) { printf("FAIL: %s wears cedar shingles\n", home_style_name(st)); failures++; }
     }
     return failures;
 }
@@ -1001,7 +1009,8 @@ static void face_colour(const HShellFace *f, float c[3]) {
         return;
     }
     static const float WALL[HW_COUNT][3] = { { 0.62f, 0.30f, 0.22f }, { 0.86f, 0.82f, 0.72f }, { 0.68f, 0.76f, 0.80f }, { 0.78f, 0.70f, 0.56f }, { 0.60f, 0.60f, 0.58f },
-                                             { 0.74f, 0.72f, 0.66f } };
+                                             { 0.74f, 0.72f, 0.66f }, { 0.5f, 0.7f, 0.8f }, { 0.7f, 0.35f, 0.2f }, { 0.12f, 0.1f, 0.1f },
+                                             { 0.55f, 0.52f, 0.46f }, { 0.52f, 0.40f, 0.30f } };
     static const float ROOF[HRM_COUNT][3] = { { 0.62f, 0.26f, 0.16f }, { 0.26f, 0.28f, 0.32f }, { 0.42f, 0.34f, 0.30f }, { 0.30f, 0.30f, 0.30f }, { 0.55f, 0.58f, 0.60f },
                                               { 0.75f, 0.36f, 0.20f }, { 0.22f, 0.26f, 0.32f }, { 0.20f, 0.20f, 0.20f }, { 0.50f, 0.50f, 0.48f } };
     const float *s;
@@ -1713,10 +1722,13 @@ int main(int argc, char **argv) {
             /* (HM5c2: panels 2, 4 and 6 rebuild the inter-war bays, about a quarter of the units' since, so fewer keep the posts) */
             { "interwar", "h_hung_tiles", 0.3f }, { "interwar", "h_bay_post", 0.4f }, { "interwar", "h_soldier", 0.3f },
             { "postwar", "h_lintel_concrete", 0.8f }, { "postwar", "h_win_casement", 0.35f }, { "postwar", "h_canopy_flat", 0.3f },
-            { "craftsman", "h_rafter_tail", 0.9f }, { "craftsman", "h_knee_brace", 0.5f }, { "craftsman", "h_post_craft", 0.8f },
+            { "craftsman", "h_rafter_tail", 0.9f }, { "craftsman", "h_knee_brace", 0.5f },
             { "craftsman", "h_win_grid", 0.75f }, { "craftsman", "h_casing", 0.9f }, { "craftsman", "h_door_craft", 0.6f },
+            /* HM5n2a: the craftsman's and the mid-century's own (their sheets' panel 1), at about four fifths of what they place */
+            { "craftsman", "h_column_taper", 0.55f }, { "craftsman", "h_purlin_end", 0.5f }, { "craftsman", "h_timber_member", 0.5f },
+            { "midcentury", "h_win_wall", 0.6f }, { "midcentury", "h_transom_bar", 0.6f }, { "midcentury", "h_door_flush", 0.6f },
+            { "midcentury", "h_win_sliding", 0.5f },
             { "buildercolonial", "h_shutter_louvre", 0.15f }, { "buildercolonial", "h_door_6p", 0.8f }, { "buildercolonial", "h_casing", 0.3f },
-            { "midcentury", "h_win_picture", 0.8f },
             { "rowhouse", "h_eaves_bracket", 0.8f }, { "rowhouse", "h_fanlight", 0.45f }, { "rowhouse", "h_arch_brick", 0.5f },
             { "rowhouse", "h_plinth", 0.8f },
             { "tripledecker", "h_bay_post", 0.5f }, { "tripledecker", "h_post_turned", 0.2f },
@@ -1803,6 +1815,10 @@ int main(int argc, char **argv) {
             { "townhouse",  { "h_door_4p", "h_door_half" } },
             { "selfbuilt",  { "h_door_4p", "h_door_half", "h_canopy_flat" } },
             { "colonial",   { "h_door_4p", "h_door_half", "h_shutter_panel", "h_rafter_tail" } },
+            /* HM5n2a: the craftsman's columns on their piers for HM5's slim posts and balustrade, no bays; the mid-century's flush
+             * door, no shutters, sills or bays */
+            { "craftsman",  { "h_post_craft", "h_post_square", "h_balustrade", "h_bay_post", "h_quoin", "h_shutter_panel" } },
+            { "midcentury", { "h_door_4p", "h_door_half", "h_shutter_panel", "h_shutter_louvre", "h_sill_timber", "h_bay_post" } },
         };
         int left = 0;
         for (size_t k = 0; k < sizeof(FORBID) / sizeof(FORBID[0]); ++k) {

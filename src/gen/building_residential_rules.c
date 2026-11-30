@@ -97,7 +97,7 @@ static int inside_outline(const HVol *v, float x, float z, float m) {
 
 /* Things standing on the ground: everything but a canopy on its brackets. */
 static int grounded(const HVol *v) { return !(v->role == HV_PORCH && v->kind == HP_CANOPY); }
-static int habitable(const HVol *v) { return v->role <= HV_EXTENSION || v->role == HV_OUTRIGGER; }
+static int habitable(const HVol *v) { return (v->role <= HV_EXTENSION || v->role == HV_OUTRIGGER) && !home_carport(v); }
 static int main_index(const HGraph *g) {
     for (int i = 0; i < g->nvol; ++i)
         if (g->vol[i].role <= HV_ROW) return i;
@@ -121,7 +121,7 @@ static float lean_run(const HVol *v) { return v->high == HSIDE_S || v->high == H
 static float least_eaves(const HGraph *g, const HVol *v) {
     switch (v->role) {
     case HV_PORCH: return g->plinth + (v->kind == HP_CANOPY ? 2.4f : 2.2f);
-    case HV_WING:  return v->kind == HWING_GARAGE ? 2.3f : g->plinth + 2.3f;
+    case HV_WING:  return home_car_wing(v) ? 2.3f : g->plinth + 2.3f;
     default:       return g->plinth + 2.3f;
     }
 }
@@ -205,6 +205,9 @@ static void shift_house(HGraph *g, float dz) {
  * outside the wall, on the ridge's line), or on a party wall, never mid-slope. */
 static int chimney_placed(const HGraph *g, const HChimney *c) {
     const HVol *v = &g->vol[c->vol];
+    /* HM5n2a: a mass stands on the ground against an outer wall (any roof): touching it, never inside */
+    if (c->on == HC_MASS) return rect_vol_gap(c->x - 0.5f * c->w, c->z - 0.5f * c->d, c->x + 0.5f * c->w, c->z + 0.5f * c->d, v) <= 0.05f &&
+                                 !inside_outline(v, c->x, c->z, 0.0f);
     if (v->roof != HR_GABLE && v->roof != HR_HIP) return 0;
     const float along = v->ridgeX ? c->x : c->z, across = v->ridgeX ? c->z : c->x;
     const float L0 = v->ridgeX ? v->x0 : v->z0, L1 = v->ridgeX ? v->x1 : v->z1;
@@ -215,6 +218,7 @@ static int chimney_placed(const HGraph *g, const HChimney *c) {
         return onRidgeLine && along >= fminf(h0, h1) - 0.3f && along <= fmaxf(h0, h1) + 0.3f;
     }
     if (c->on == HC_GABLE) return v->roof == HR_GABLE && onRidgeLine && (fabsf(along - L0) <= 0.8f || fabsf(along - L1) <= 0.8f);
+    if (c->on == HC_MASS) return 1;
     for (int p = 0; p < g->nparty; ++p)
         if (g->party[p].vol == c->vol && fabsf(c->x - g->party[p].x) <= 0.05f && c->z >= v->z0 && c->z <= v->z1) return 1;
     return 0;
@@ -325,6 +329,7 @@ static void repair_chimneys(HGraph *g, int mi, BLog *log) {
     g->nchim = n;
     for (int i = 0; i < g->nchim; ++i) {
         HChimney *c = &g->chim[i];
+        if (c->on == HC_MASS) { c->top = fmaxf(c->top, home_mass_top_min(&g->vol[c->vol], c->x, c->z)); continue; }   /* (placed with its clearance) */
         if (c->top < m->top + 0.9f) c->top = m->top + 0.9f;
         if (c->on == HC_PARTY) continue;   /* it straddles its party wall */
         const HUnit *u = &g->unit[c->unit >= 0 && c->unit < g->nunit ? c->unit : 0];
@@ -413,7 +418,8 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
                 if (!faces) REJECT("lean", "%s %d rises away from its parent's wall", nm, i);
             }
             if (v->pitch < minPitch - 0.01f || v->pitch > 60.0f) REJECT("pitch", "%s %d leans at %.1f deg", nm, i, v->pitch);
-        } else if (habitable(v) && v->parapet != 2 && !home_vol_cast(g, i))   /* (HM5c2c2: a deck cast for a new storey's walls) */
+        } else if (habitable(v) && v->parapet != 2 && !home_vol_cast(g, i) && !home_open_flat(g->style, v))   /* (HM5c2c2: a deck cast for a
+                                                                                                   new storey's walls; HM5n2a: the mid-century's open eaves) */
             REJECT("parapet", "%s %d has a flat roof without a parapet", nm, i);
         if (v->top < v->eaves - 1e-4f || v->eaves <= v->y0) REJECT("height", "%s %d: eaves %.2f, top %.2f", nm, i, v->eaves, v->top);
         /* heights against the parent: lower; a lean-to or flat part under its eaves; a ridge running in under its ridge */
@@ -426,7 +432,7 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
             if (v->storeys > p->storeys) REJECT("storeys", "%s %d has more storeys (%d) than its main (%d)", nm, i, v->storeys, p->storeys);
         }
         /* a garage wing: set back from the front, a lean-to or flat roof, a metre off the boundary */
-        if (v->role == HV_WING && v->kind == HWING_GARAGE && v->parent >= 0) {
+        if (home_car_wing(v) && v->parent >= 0) {
             const HVol *p = &g->vol[v->parent];
             if (v->roof != HR_LEAN && v->roof != HR_FLAT) REJECT("garage", "garage %d has a %s roof", i, home_roof_name(v->roof));
             if (v->z0 < p->z0 + 0.3f) REJECT("garage", "garage %d is not set back from the front wall", i);
@@ -512,7 +518,7 @@ static int check_plot(const HGraph *g, int mi, BLog *log) {
             int unit;
             if (i < g->nvol) {
                 const HVol *v = &g->vol[i];
-                if (v->role == HV_WING && v->kind == HWING_GARAGE) continue;
+                if (home_car_wing(v)) continue;
                 x0 = v->x0; x1 = v->x1; unit = v->unit;
             } else {
                 const HChimney *c = &g->chim[i - g->nvol];
@@ -588,10 +594,11 @@ static int check_chimneys(const HGraph *g, BLog *log) {
         const HChimney *c = &g->chim[i];
         if (c->vol < 0 || c->vol >= g->nvol) { REJECT("chimney", "stack %d stands on nothing", i); continue; }
         const HVol *v = &g->vol[c->vol];
-        if (v->roof != HR_GABLE && v->roof != HR_HIP) { REJECT("chimney", "stack %d on a %s roof", i, home_roof_name(v->roof)); continue; }
+        if (v->roof != HR_GABLE && v->roof != HR_HIP && c->on != HC_MASS) { REJECT("chimney", "stack %d on a %s roof", i, home_roof_name(v->roof)); continue; }
         const int okPlace = chimney_placed(g, c);
         if (!okPlace) REJECT("chimney mid-slope", "stack %d (%.1f, %.1f) is not on a ridge, gable end or party wall", i, c->x, c->z);
-        if (c->top < v->top + 0.6f) REJECT("chimney height", "stack %d tops out %.2f m over the ridge", i, c->top - v->top);
+        if (c->on == HC_MASS ? c->top < home_mass_top_min(v, c->x, c->z) - 1e-3f : c->top < v->top + 0.6f)
+            REJECT("chimney height", "stack %d tops out %.2f m over the ridge", i, c->top - v->top);
         if (c->x - 0.5f * c->w < g->unit[0].x0 - HEPS || c->x + 0.5f * c->w > g->unit[g->nunit - 1].x1 + HEPS)
             REJECT("site", "stack %d leaves the plot", i);
         for (int j = i + 1; j < g->nchim; ++j)

@@ -76,7 +76,7 @@ enum { HBAY_SQUARE = 0, HBAY_CANTED };
 #define CANT_FACE0    1.1f
 #define CANT_FACE1    1.5f
 #define CANT_FACE_MIN 1.0f
-enum { HWING_ROOM = 0, HWING_GARAGE };
+enum { HWING_ROOM = 0, HWING_GARAGE, HWING_CARPORT };   /* HM5n2a: a carport, open on posts under a flat roof (the mid-century's) */
 /* Boundaries: kinds, and where they run. A railing (HM5e3) is iron or steel bars on a kerb or a dwarf wall: Georgian and
  * brownstone area railings, the Victorian front's. */
 enum { HB_NONE = 0, HB_WALL, HB_HEDGE, HB_FENCE, HB_RAILING, HB_COUNT };
@@ -103,8 +103,9 @@ typedef struct HBoundSet {
 #define BOUND_T     0.22f   /* a wall's thickness (a railing's kerb's 0.3) */
 #define BOUND_KERB  0.30f
 #define BOUND_COPE  0.04f   /* a coping's overhang each side */
-/* Chimney stacks: on a ridge, at a gable end (on or outside its wall), on a party wall (section 13.4). */
-enum { HC_RIDGE = 0, HC_GABLE, HC_PARTY };
+/* Chimney stacks: on a ridge, at a gable end (on or outside its wall), on a party wall (section 13.4); HM5n2a: a mass, standing
+ * on the ground against an outer wall and up past its roof (the mid-century's at its front, the craftsman's on a side wall) */
+enum { HC_RIDGE = 0, HC_GABLE, HC_PARTY, HC_MASS };
 /* Site elements (section 13.2): gardens, paths, drives, sheds, parked cars and the places a tree may
  * stand (whether one does is HM7's call). */
 enum { HE_FRONT = 0, HE_REAR, HE_PATH, HE_DRIVE, HE_SHED, HE_CAR, HE_TREE, HE_KIOSK, HE_COUNT };   /* HE_KIOSK: a walled
@@ -122,6 +123,10 @@ typedef struct HVol {
     float   y0, eaves, top;              /* the ground, the wall plate, the ridge (a flat roof's parapet) */
     float   pitch, overhang;             /* degrees; the eaves' overhang (m) */
 } HVol;
+static inline int home_carport(const HVol *v) { return v->role == HV_WING && v->kind == HWING_CARPORT; }
+static inline int home_car_wing(const HVol *v) { return v->role == HV_WING && (v->kind == HWING_GARAGE || v->kind == HWING_CARPORT); }
+/* HM5n2a: the mid-century's flat roof, open under deep eaves (its sheet's panels 3, 4): a main's, no parapet */
+static inline int home_open_flat(int style, const HVol *v) { return style == HS_MIDCENTURY && v->roof == HR_FLAT && v->parapet == 0 && v->role <= HV_ROW; }
 
 typedef struct HUnit {
     float    x0, x1, depth;      /* its plot: x0..x1 by 0..depth */

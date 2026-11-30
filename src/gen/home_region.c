@@ -1,6 +1,7 @@
 #include "home_char_internal.h"
 #include "pmodel_house.h"
 #include "pmodel_region.h"
+#include "pmodel_retrofit.h"   /* (HM5n2a: the breeze-block panels) */
 #include <math.h>
 #include <string.h>
 
@@ -915,6 +916,61 @@ static void canvas_awning(DC *d, int u, int mi, const HVol *p) {
     hc_done(d);
 }
 
+/* HM5n2a: the mid-century's beams out under its flat roof's deep eaves (its sheet's panels 3, 4): squared timbers from inside
+ * the front wall to just short of the fascia under the slab, about every 1.15 m along the front where nothing stands under
+ * them. */
+static void mc_beams(DC *d, int u, int mi) {
+    const HGraph *g = d->g;
+    const HVol *m = &g->vol[mi];
+    if (!home_open_flat(g->style, m) || m->overhang < 0.6f) return;
+    const double dy = unit_dy(d, u), zf = m->z0, len = m->overhang - 0.08 + 0.3;
+    const double x0 = fmax(m->x0, g->unit[u].x0) + 0.35, x1 = fmin(m->x1, g->unit[u].x1) - 0.35;
+    const int n = (int)floor((x1 - x0) / 1.15 + 0.5);
+    if (n < 1) return;
+    hc_begin(d, u);
+    for (int k = 0; k <= n; ++k) {
+        const double x = x0 + (x1 - x0) * k / n, y = m->eaves - 0.5 * HK_TMEMBER + dy;
+        const double lo[3] = { x - 0.1, y - 0.1, zf - m->overhang + 0.1 }, hi[3] = { x + 0.1, y + 0.05, zf - 0.05 };
+        if (!open_box(d, lo, hi)) continue;
+        const double a[3] = { x + (d->sx > 0 ? -0.5 : 0.5) * HK_TMEMBER, y, zf + 0.3 }, dir[3] = { 0.0, 0.0, -1.0 };
+        hc_push_along(d, a, dir);
+        pm_scale(d->pm, (float)len, 1.0f, 1.0f);
+        pm_place(d->pm, PMK_H_TIMBER_MEMBER);
+        hc_pop(d);
+    }
+    hc_done(d);
+}
+/* HM5n2a: a breeze-block screen wall in the front yard beside the mid-century's door (its sheet's panel 1): two of the
+ * retrofit kit's ring panels on the ground, a metre out from the wall, on the side away from its chimney mass. */
+static void mc_screen(DC *d, int u, int mi) {
+    const HGraph *g = d->g;
+    const HUnit *un = &g->unit[u];
+    if (un->door < 0) return;
+    const HDoor *dr = &g->door[un->door];
+    const double zf = g->vol[mi].z0, z = zf - 1.0, dy = unit_dy(d, u), W = 2.0 * HR_BREEZE;
+    if (z < 0.6) return;
+    double mass = 1e9;
+    for (int i = 0; i < g->nchim; ++i) if (g->chim[i].on == HC_MASS) mass = g->chim[i].x;
+    const int first = mass < 1e8 ? mass < dr->x : (int)(un->seed & 1u);
+    hc_begin(d, u);
+    for (int t = 0; t < 2; ++t) {
+        const int right = (t == 0) == first;
+        const double xa = right ? dr->x + 0.5 * dr->width + 0.7 : dr->x - 0.5 * dr->width - 0.7 - W, xb = xa + W;
+        if (xa < un->x0 + 0.3 || xb > un->x1 - 0.3) continue;
+        const double lo[3] = { xa, dy + 0.05, z - 0.12 }, hi[3] = { xb, dy + HR_BREEZE, z + 0.12 };
+        if (!open_box(d, lo, hi)) continue;
+        for (int k = 0; k < 2; ++k) {
+            const double p[3] = { d->sx > 0 ? xa + (k + 1) * HR_BREEZE : xa + k * HR_BREEZE, dy, z };   /* (the kit's x runs along -sx) */
+            hc_push_wall(d, p, FRONT_M[0], FRONT_M[1]);
+            pm_place(d->pm, PMK_R_BREEZE_RING);
+            hc_pop(d);
+        }
+        hc_occupy(d, lo, hi);
+        break;
+    }
+    hc_done(d);
+}
+
 /* ---------------------------------------------------------------------------
  * The driver
  * ------------------------------------------------------------------------- */
@@ -945,6 +1001,11 @@ void hs_region(DC *d) {
         /* HM5b2b */
         case HS_RCC: if (cs->awning) rcc_awning(d, u, mi, p); break;
         case HS_BUNGALOW: if (cs->deco) deco_roundel(d, u, mi, p); break;
+        /* HM5n2a */
+        case HS_MIDCENTURY:
+            if (cs->beams) mc_beams(d, u, mi);
+            if (cs->screen) mc_screen(d, u, mi);
+            break;
         case HS_MENA_VILLA: case HS_COURTYARD:
             if (cs->archSurround) arch_surround(d, u, mi, p);
             if (cs->mash) mashrabiya(d, u, mi);

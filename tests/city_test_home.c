@@ -447,7 +447,7 @@ static int home_cams(int argc, char **argv) {
  * ------------------------------------------------------------------------- */
 
 typedef struct PlotStats {
-    int    blocks, plots, rows, arch[HOME_ARCH_COUNT], semisNA;
+    int    blocks, plots, rows, arch[HOME_ARCH_COUNT], semisNA, detachedNA;
     int    houses, levels[4], repairs, closeDetached;   /* HM2: the houses built on them */
     int    pads, cars, yards, surface[HY_COUNT];        /* HM2b: rows parking in their front yards, cars, the yards' surfaces */
     double lotArea, plotArea, ms;
@@ -623,6 +623,7 @@ static void check_block_plots(const Block *b, PlotStats *st) {
         if (p->arch == HOME_TERRACE) CHECK(p->units >= home_style_min_units(p->style, p->arch) && p->units <= 12, "block %08x plot %d's terrace has %d units", b->seed, i, p->units);
         if (p->arch == HOME_SEMI) CHECK(p->units == 2, "block %08x plot %d's pair has %d halves", b->seed, i, p->units);
         if (p->arch == HOME_SEMI && p->region == PLAN_REGION_NA) st->semisNA++;
+        if (p->arch == HOME_DETACHED && p->region == PLAN_REGION_NA) st->detachedNA++;
         rowLen[p->row % HOME_MAX_PLOTS] += w;
         if (p->row != lastRow) { st->rows++; lastRow = p->row; }
         st->arch[p->arch % 3]++;
@@ -751,7 +752,11 @@ static void check_suburbs(void) {
     print_plot_stats("the ring's plots", &st);
     CHECK(st.blocks >= 20, "only %d suburb blocks along 8 rays through the ring", st.blocks);
     CHECK(st.plotArea >= 0.45 * st.lotArea, "the ring's plots take only %.0f%% of their blocks' land", 100.0 * st.plotArea / fmax(st.lotArea, 1.0));
-    CHECK(st.semisNA == 0, "%d semi-detached houses in North America", st.semisNA);
+    {   /* HM5n2a (the user's): North America's duplexes one house in eight (a pair two plots) */
+        const double pairs = 0.5 * st.semisNA, share = pairs / fmax(1.0, pairs + st.detachedNA);
+        printf("  North America's duplexes: %.0f pairs to %d detached houses, %.3f of them (one in eight wanted)\n", pairs, st.detachedNA, share);
+        CHECK(st.detachedNA < 50 || (share >= 0.08 && share <= 0.18), "North America's duplexes %.3f of its houses, not about one in eight", share);
+    }
     CHECK(st.arch[HOME_DETACHED] > st.arch[HOME_TERRACE], "the home city's suburbs have more terraced (%d) than detached (%d) houses",
           st.arch[HOME_TERRACE], st.arch[HOME_DETACHED]);
     free(pa);

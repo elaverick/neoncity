@@ -57,9 +57,18 @@ typedef struct HStyleDef {
     uint8_t     bayPair;                 /* a unit's two bays flanking its door, in the front's window columns (a close's) */
     float       bayCap;                  /* a row's full-height bays under pyramid caps (home_bay_capped) */
     float       unitW0, unitW1;          /* a terrace unit's frontage, where the style's own (0: the region's) */
+    /* HM5n2: North America's (their sheets' panel 1) */
+    uint8_t     frontGable;              /* a detached gabled main no wider than it is deep: its ridge runs back, its gable the
+                                            street front (the craftsman's, the mid-century's glazed gable) */
+    float       knee0, knee1;            /* a one-storey main's knee wall (m): rooms in the roof, a storey and a half */
+    float       carport;                 /* a garage's chance of being a carport, open on posts under a flat roof */
+    float       chimMass;                /* a detached house's chance of a chimney mass on the ground against its wall */
 } HStyleDef;
 
 const HStyleDef *home_style_def(int s);
+/* HM5n2a: a volume's roof over (x, z); the least top of a chimney mass there (0.6 m over the roof within 3 m) */
+float home_roof_y(const HVol *v, float x, float z);
+float home_mass_top_min(const HVol *v, float x, float z);
 /* building_residential.c */
 void  home_repair(HGraph *g, BLog *log, const char *tag, const char *fmt, ...);
 void  home_vol_top(HVol *v);
