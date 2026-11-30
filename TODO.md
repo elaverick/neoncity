@@ -1152,7 +1152,7 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
   variant (signed off and pushed 2026-11-29, 9c85c15), **HM5b2c** Southern Europe and Latin America with the
   colonial's second storey (signed off and pushed 2026-11-29, 6ac006f). **HM5d** re-scoped 2026-11-29 (the brownstone to HM5n, the
   Glasgow tenement in): **HM5d1** inter-war gabled bays, leaded lights, the Georgian balustrade (signed off and pushed
-  2026-11-29, d54e017); **HM5d2** the Glasgow tenement, a new style, with the steps to the railings and the dormers' cheeks fix (signed off and pushed 2026-11-29, 42162c0); next **HM5n1**. **HM5b2d** the wall
+  2026-11-29, d54e017); **HM5d2** the Glasgow tenement, a new style, with the steps to the railings and the dormers' cheeks fix (signed off and pushed 2026-11-29, 42162c0). **HM5n1** North America's kit, 23 modules and two assemblies (signed off and pushed 2026-11-30, d3666d7); next **HM5n2**. **HM5b2d** the wall
   finishes signed off and pushed 2026-11-24 (465ceb7); the user's tiles pushed 2026-11-25 (21d14b3, tools/tile_pack.py). HM5b1 is done: HM5b1a (East and South-East Asia) pushed 2026-11-24 (0f306ff), HM5b1b (South Asia, the
   Middle East, Africa) (e78a847), HM5b1c (Southern Europe, Latin America) (7b1d519). HM5c2 is done:
   HM5c2a (6e73b64), HM5c2b (8bfedeb) pushed 2026-11-23, HM5c2c1 (stairs, stair towers) 2026-11-23, HM5c2c2 (unfinished
