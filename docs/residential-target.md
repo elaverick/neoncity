@@ -1603,6 +1603,55 @@ slice): a craftsman street at 3 m -0.07 ms, 10 m -0.02, over the roofs +0.04 (th
 -0.36 (its high walls hide the yards behind them), 10 m -0.02, over the roofs +0.06. Boards `build/home/hm5n3a/board_noon.jpg`,
 `board_night.jpg`, `board_before_after.jpg` (captures `build/home/hm5n3a_<style>`).
 
+## North America's insertions (HM5n3b1)
+
+HM5n3b was split in two before starting: three of the sheets' forms are new geometry (box dormers through a front-gabled
+roof's side slope, solid towers rising past a pitched roof, the triple-decker's concrete porch stack), HM5n3b2's. This step
+switches the five styles' draws on with their final tables (`IST`, from panels 2-6) and builds every kind the HM5c2 machinery
+does; a unit whose drawn kind takes one of HM5n3b2's forms stays plain until then (`home_insert_later`), as HM5c2's steps did.
+Every new rule and draw is keyed to the five styles (`na5`) or drawn from a hash of its own: home_lab's rows for the other 21
+styles are identical to HEAD's at 10,000.
+
+| Style | Kinds (a retrofitted unit's draw) | Forms |
+|---|---|---|
+| craftsman | box 0.35, frame 0.25, round 0.2, roof room 0.15, screen 0.1, fins 0.1 | its upper box hung over the veranda's lean-to (6), the roof resting in under it; where its upper rooms are in its roof (one-storey houses, the pairs) the box's weight goes to a roof room, a box dormer (call 3: through a pair's street slope now, a detached house's side slope at HM5n3b2); frames angled, breeze blocks in a cell on 0.6 (3); cedar slat screens, stained brown or silvered (4); its rounded bay in its basement's rubble on half (5) |
+| mid-century | frame 0.4, screen 0.3, roof room 0.2, fins 0.15, round 0.15 | angled frames with breeze blocks on 0.7 (2, 6); a breeze screen strip (3); a concrete room on the flat roof (4); cedar slats (4); the rounded bay in rubble, on the ground in a front bay's place, the window wall moving to the longest stretch it leaves (5) |
+| builder's colonial | tower 0.35, box 0.3, frame 0.25, screen 0.1 | a glass box across the first floor (4), the door's hood kept under it; an **arch** round the door (5) where the doorway has no portico to clear, else a portal with its corners cut **centred over the portico** (6); towers on detached houses only: glass (0.2) now, screen and rubble HM5n3b2's |
+| Spanish | frame 0.35, box 0.3, roof room 0.25, screen 0.1 | angled frames (3); an **arch** round the door (6); glass and pierced screen boxes (5, 6), on a one-storey house on the ground in a front bay's place; glass rooms on the flat roofs and hips (4; on a front gable through its side slope, HM5n3b2's) |
+| triple-decker | round 0.3, frame 0.25, tower 0.2, screen 0.15, fins 0.1 | the bay rebuilt as a drum the full height (3); a frame with its corners cut **round the porch stack**, in front of it (4); slats (3); its screen tower (6) HM5n3b2's |
+
+**The rules added** (`member_fault`, `ins_fault`, feasibility): a grounded insertion keeps off a North American door's way (the
+steps' width, a craftsman's broad 2.6 m, out past the porch in front of the door by 1.8 m: `door_approach`), a loggia's mouth
+(the Spanish arcade carved behind the front) and a chimney mass standing before the wall (the mid-century's); members keep off
+the chimney mass at any height; a one-storey house's frames, fins and strips stand on the ground beside the door's way, never
+on corbels (those only over a pavement); a hung box or drum may rest on a lean-to porch roof whose covering runs up to 0.7 m
+into its underside (craftsman 6); a tower stands on a detached house beside the door's way and porch. **Arched frames**
+(`HIS_ARCH`): two legs, a head, a round arch under it (its spandrels eight upright convex strips over its chords), a half circle
+where the springing clears 2.4 m and 0.3 m over what stands under it, else a segment no flatter than 0.6 of one, else refused;
+it projects as the sheets' do, its legs 1.25 m clear of the wall at least. The front's window list the insertions keep clear of
+(`home_front_windows`) now has the Spanish round window at its real size, and on the five a tie back to the wall keeps clear of
+the windows' margins outright (the shell's "something in front" test has no tolerance: a head slab a centimetre into the round
+window's margin had left it uncut).
+
+**Measured** (home_lab, 10,000 rows): no failures; the other 21 styles' rows identical to HEAD's. Retrofitted 0.58-0.60 of each
+style's units. Found (of the units drawing each kind; HM5n3b2's forms apart): craftsman box 0.84, round 0.54, frame 0.61, fins
+0.67, screen 0.74, roof room 0.94; Spanish box 0.92, frame 0.83, screen 0.70, room 1.00; mid-century round 0.86, frame 0.79,
+fins 0.73, screen 0.64, room 1.00; colonial box 0.96, frame 0.77, screen 0.79, glass tower 0.58; triple-decker round 0.87,
+frame 0.95, fins 0.87, screen 0.85. Arches 0.13 of the Spanish's frames, a quarter of the colonial's on detached houses (its rows'
+narrow fronts hold none); frames centred on the porch stack 0.30 of the triple-decker's. Left plain for HM5n3b2 in the lab:
+84 craftsman roof rooms (side slopes), 52 colonial and 63 triple-decker towers. Shells near / far (HEAD's in brackets), detached:
+craftsman 1,184 / 42 (1,147 / 41), Spanish 1,037 / 50 (953 / 46), mid-century 426 / 30 (365 / 28), colonial 803 / 35 (742 / 31),
+triple-decker 942 / 36 (874 / 37); a pair's unit 775.9 near (765.5) and the detached far average 62.8 (62.4): **the semi's near
+budget is 780 and the detached far budget 63** (were 770 and 62.5: the five retrofitted as every other sheet's are). The Spanish
+round window's coverage floor is 0.18 (0.22: a one-storey house's grounded box takes its bay on some). ctest 25/25. The
+frame against HEAD (RTX 4080 SUPER, the best of two runs, the same cameras over each style's forced slice at noon): every
+street view within 0.03 ms but the colonial's at 16 m, +0.07 in the city pass (+0.15 in all, its runs 0.18 apart); over the
+roofs the Spanish's +0.07, the triple-decker's city pass +0.08 (-0.03 in all), the rest within 0.02; the kit pass unchanged or
+cheaper (the triple-decker's -0.02 to -0.07: a drum or tower in a bay's place carries fewer pieces). Boards
+`build/home/hm5n3b1/board_noon.jpg`, `board_night.jpg` (each style's sheet beside three of its insertions near the slice and the
+slice at 10 m), `board_before_after.jpg` (HM5n3a's slice beside this one's), `board_lab.jpg` (the new forms in home_lab's view);
+captures `build/home/hm5n3b1_<style>`.
+
 ## Massing and parts
 
 | Part | Size | Notes |
@@ -1683,10 +1732,10 @@ view is proxies.
 
 | What | Budget | Why |
 |---|---|---|
-| Near shell (walls, roofs, reveals, merged; a near layer within ~150 m) | **1,000 triangles a detached house, 770 a semi half or terrace unit** (shared walls, narrower fronts); 735 before HM5n3a's North American boundaries; 1,200 before HM2b; 700 before HM5b2b drew the boundary copings' and pier caps' undersides; 725 before HM5d1's inter-war bay gables and Georgian balustrade piers (the semis' average 720.9 to 725.2) | 60 houses a chunk at ~850 = 51k triangles, 6.1 MB; ~12 chunks near = ~75 MB of the 504 MB pool |
+| Near shell (walls, roofs, reveals, merged; a near layer within ~150 m) | **1,000 triangles a detached house, 780 a semi half or terrace unit** (shared walls, narrower fronts); 770 before HM5n3b1's North American insertions; 735 before HM5n3a's North American boundaries; 1,200 before HM2b; 700 before HM5b2b drew the boundary copings' and pier caps' undersides; 725 before HM5d1's inter-war bay gables and Georgian balustrade piers (the semis' average 720.9 to 725.2) | 60 houses a chunk at ~850 = 51k triangles, 6.1 MB; ~12 chunks near = ~75 MB of the 504 MB pool |
 | A tenement close (HM5d2) | **1,700 triangles near, 115 far, a close** (10.5-13.5 m of frontage, four storeys, two capped bays); its kit instances 230 x its frontage over 5 m | a close is two or three houses' frontage at the terraces' 120 triangles a metre near |
 | Character kit (eaves parts, porches, bays, chimney pots, gutters, frames: instances of shared modules) | **150 instances a house** within 60 m; the module library under 20 MB over its levels, indexed | NB2's instancing; detail without the pool |
-| Far shell (base layer, to the 1.9 km view distance) | **60 triangles a house** (walls, a roof prism, chimney boxes) | ~900 chunks in view: 60 x 60 x 3 x 40 B = 0.43 MB a chunk |
+| Far shell (base layer, to the 1.9 km view distance) | **60 triangles a house** (walls, a roof prism, chimney boxes); home_lab holds a detached house's average to 63 (62.5 before HM5n3b1's North American insertions) | ~900 chunks in view: 60 x 60 x 3 x 40 B = 0.43 MB a chunk |
 | A street of 40 houses | 34k merged triangles, 6,000 instances | the slice's street, HM5 |
 | The pool at the worst suburban view | the residential layers under 150 MB; the whole pool under 90% | measured at HM8 |
 | Proxies (beyond the view distance) | **one prism a row, pair or detached house's block, not a box a house** | the proxies' pool holds 768k boxes and is already too small (TODO "Code structure"); a ring of suburbs 1.4 km deep on average round a 100 km city holds ~0.6M houses (HM2b: half the land, three times as dense) |

@@ -314,6 +314,7 @@ enum {
     HIS_HONEYCOMB, HIS_HEXCLAD,
     HIS_STRIP, HIS_STRIP_STAR,
     HIS_STAIR, HIS_DOGLEG,      /* HM5c2c1: a straight flight a storey along the front; two a storey, out and back */
+    HIS_ARCH,                   /* HM5n3b1: a frame whose head is a round arch over its opening (colonial 5, Spanish 6: round the door) */
     HIS_COUNT
 };
 /* HM5c2c1: stairs. A stair (HI_STAIRS) rises along its unit's front to a landing at an upper door on each floor it reaches:
@@ -438,6 +439,9 @@ int         home_insert_window(const HGraph *g, const HInsert *in, int k, float 
 int         home_door_insert(const HGraph *g, int u);
 /* HM5c2b: insertion in's members (in the row's frame: x along the front, y over the unit's floor's datum, out from in->z) */
 int         home_insert_members(const HGraph *g, const HInsert *in, HMember *out, int max);
+/* HM5n3b1: whether unit u's drawn kind takes a form HM5n3b2 builds (left plain until then): a tower of screen or rubble, the
+ * craftsman's box on a one-storey house (a dormer through a side slope), a roof room on a front-gabled craftsman or Spanish main */
+int         home_insert_later(const HGraph *g, int u, int kind);
 /* HM5c2c1: whether a stair's door on floor k of unit u stands where a window centred at (x, z) on a wall facing (mx, mz), hw
  * either side of its middle, would be (the window there is the door) */
 int         home_insert_door_at(const HGraph *g, int u, int k, float x, float z, float hw, float mx, float mz);

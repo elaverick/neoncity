@@ -1998,6 +1998,13 @@ static void mc_front(const Ctx *C, const HVol *v, int unit, const double m[2], c
         const double a = p->x0 * e[0] + p->z1 * e[1], b = p->x1 * e[0] + p->z1 * e[1];
         tk[nt][0] = fmin(a, b) - 0.15; tk[nt][1] = fmax(a, b) + 0.15; nt++;
     }
+    /* HM5n3b1: an insertion on the ground in front of the wall (a rounded bay in a front bay's place: its panel 5) */
+    for (int i = 0; i < g->nins && nt < 16; ++i) {
+        const HInsert *in = &g->ins[i];
+        if (in->unit != unit || in->s0 != 0 || in->wall != HIW_FRONT || home_insert_membered(in) || home_insert_roof(in->kind)) continue;
+        const double a = in->x0 * e[0], b = in->x1 * e[0];
+        tk[nt][0] = fmin(a, b) - 0.15; tk[nt][1] = fmax(a, b) + 0.15; nt++;
+    }
     for (int i = 0; i < g->nchim && nt < 16; ++i) {
         const HChimney *k = &g->chim[i];
         if (k->on != HC_MASS || fabs(k->z - 0.5 * k->d - (v->z0 - 0.6)) > 0.8) continue;

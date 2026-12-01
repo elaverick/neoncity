@@ -33,6 +33,10 @@
 
 static float hf(uint32_t h, uint32_t k) { return hash_float(hash_combine(h, k)); }
 static int overlap(float a0, float a1, float b0, float b1, float pad) { return a1 > b0 - pad && a0 < b1 + pad; }
+/* HM5n3b1: North America's five styles with new sheets (the brownstone's insertions are HM5c2's): their rules and draws are
+ * keyed to them, so the other styles keep their houses */
+static int na5(int style) { return home_style_region(style) == PLAN_REGION_NA && style != HS_ROWHOUSE; }
+
 
 const char *home_insert_name(int k) {
     static const char *const N[HI_COUNT] = { "box", "round", "frame", "hex", "fins", "screen", "stairs", "tower", "unfinished", "roofroom" };
@@ -55,6 +59,22 @@ typedef struct IStyle {
 #define KINDS(box, round, frame, hex, fins, screen, stairs, tower, unf, roof) { box, round, frame, hex, fins, screen, stairs, tower, unf, roof }
 
 static const IStyle IST[HS_COUNT] = {
+    /* HM5n3b1, North America (the plan's "HM5n3b1"; HM5n3b2 builds the side slopes' dormers and the solid towers): */
+    /* 2, 6 glass boxes upstairs beside the gable (a one-storey house's a dormer through a side slope), pavilions on the roof;
+     * 3 an angled frame with a breeze screen; 4 louvred strips; 5 a rounded bay */
+    [HS_CRAFTSMAN]       = { KINDS(0.35f, 0.2f,  0.25f, 0.0f,  0.1f,  0.1f,  0.0f,  0.0f,  0.0f,  0.15f), { 0.25f, 0.6f, 0.15f, 0.0f } },
+    /* 2, 6 angled frames filled with breeze blocks; 3 a breeze screen by the window wall; 4 a concrete room over the roof,
+     * slat screens; 5 a rounded bay in rubble */
+    [HS_MIDCENTURY]      = { KINDS(0.0f,  0.15f, 0.4f,  0.0f,  0.15f, 0.3f,  0.0f,  0.0f,  0.0f,  0.2f),  { 1.0f, 0.0f, 0.0f, 0.0f } },
+    /* 2 a breeze-block tower, 3 a rubble tower with a glass box at its head, 6 a stone one; 4 a glass box across the first
+     * floor; 5 an arched frame round the door, a breeze panel; 6 an angled portal over the portico */
+    [HS_BUILDERCOLONIAL] = { KINDS(0.3f,  0.0f,  0.25f, 0.0f,  0.0f,  0.1f,  0.0f,  0.35f, 0.0f,  0.0f),  { 0.2f, 0.8f, 0.0f, 0.0f } },
+    /* 3 angled frames, a breeze screen; 4 a glass room on the roof; 5 a pierced screen box; 6 a glass box, an arched frame
+     * round the door */
+    [HS_SPANISH]         = { KINDS(0.3f,  0.0f,  0.35f, 0.0f,  0.0f,  0.1f,  0.0f,  0.0f,  0.0f,  0.25f), { 0.0f, 0.5f, 0.5f, 0.0f } },
+    /* 2 the porches rebuilt in concrete (HM5n3b2's); 3 the bay rebuilt as a drum the full height, a louvred strip; 4 an angled
+     * frame round the porch stack; 6 a concrete stair-and-screen tower */
+    [HS_TRIPLEDECKER]    = { KINDS(0.0f,  0.3f,  0.25f, 0.0f,  0.1f,  0.15f, 0.0f,  0.2f,  0.0f,  0.0f),  { 1.0f, 0.0f, 0.0f, 0.0f } },
     /* 2 a re-front with screen strips; 3 a rounded bay over two storeys; 4, 5 steel-and-glass boxes */
     [HS_VICTORIAN]  = { KINDS(0.45f, 0.25f, 0.0f,  0.0f,  0.05f, 0.25f, 0.0f,  0.0f,  0.0f,  0.0f),  { 0.25f, 0.6f, 0.15f, 0.0f } },
     /* 2 a steel-and-glass box over two storeys; 3 fins; 4 a roof pavilion; 5 a stair tower; 6 hexagons */
@@ -195,7 +215,7 @@ int home_insert_window(const HGraph *g, const HInsert *in, int k, float *sill, f
 
 const char *home_insert_shape_name(int s) {
     static const char *const N[HIS_COUNT] = { "portal", "chamfer", "lean", "zigzag", "apex", "blade", "brise-soleil", "grid", "louvre",
-                                              "honeycomb", "hex-clad", "strip", "star strip", "straight", "dog-leg" };
+                                              "honeycomb", "hex-clad", "strip", "star strip", "straight", "dog-leg", "arch" };
     return s >= 0 && s < HIS_COUNT ? N[s] : "?";
 }
 
@@ -220,9 +240,25 @@ int home_front_windows(const HGraph *g, int mi, int u, float (*out)[4], int max)
         float tS, tH;   /* HM5b2a: a richer shophouse's louvred French windows */
         const int tall = home_tall_front(g, k, fl, v->eaves, &tS, &tH);
         if (tall) { sill = tS; head = tH; }
+        /* HM5n3b1: the Spanish's round-headed picture window, as home_shell.c lays it (the bay farthest from the door, taller and
+         * wider than the rest: what an insertion keeps clear of) */
+        int rb = -1;
+        if (k == 0 && g->style == HS_SPANISH && hash_float(hash_combine(g->unit[u].seed, 0x40D0u)) < 0.65f) {
+            const float dx = g->unit[u].door >= 0 ? g->door[g->unit[u].door].x : 1e9f;
+            float far = 1.5f;
+            for (int b = 0; b < nb; ++b) {
+                const float cb = s0 + ((float)b + 0.5f) * bw;
+                if (fabsf(cb - dx) > far) { far = fabsf(cb - dx); rb = b; }
+            }
+        }
         for (int b = 0; b < nb && n < max; ++b) {
             const float c = s0 + ((float)b + 0.5f) * bw;
             float ww = tall ? fminf(1.15f, bw - 0.5f) : ww0, sl = sill, hd = head;
+            if (b == rb) {
+                const float crown = fminf(fl + g->storeyH - 0.35f, v->eaves - 0.3f);
+                const float sc = fminf(1.1f, fminf((bw - 0.7f) / (float)SPAN_RWIN_W, (crown - fl - 0.3f) / (float)SPAN_RWIN_H));
+                if (sc >= 0.75f) { ww = (float)SPAN_RWIN_W * sc; hd = crown; sl = crown - (float)SPAN_RWIN_H * sc; }
+            }
             int fb = -1;
             for (int i = 0; i < g->nbalc && k > 0; ++i) {
                 const HBalcony *bc = &g->balc[i];
@@ -409,7 +445,11 @@ static int vol_in_way(const HGraph *g, const HInsert *in, float x0, float x1, fl
 }
 
 static int mb_tie(MB *b, const float (*win)[4], int nw, int role, float x0, float x1, float y0, float y1, float f0, float out, int beam) {
-    if (clear_of(win, nw, x0, x1, y0, y1) && !vol_in_way(b->g, b->in, x0, x1, y0, y1, out)) {
+    /* (HM5n3b1: on North America's five, clear of the windows' margins outright: home_shell.c's "something in front" test
+     * has no tolerance, and a tie a centimetre into one left the Spanish round window uncut) */
+    const float e = na5(b->g->style) ? 0.01f : 0.0f;
+    if (clear_of(win, nw, x0 - e - HEPS * (e > 0.0f), x1 + e + HEPS * (e > 0.0f), y0 - e - HEPS * (e > 0.0f), y1 + e + HEPS * (e > 0.0f)) &&
+        !vol_in_way(b->g, b->in, x0, x1, y0, y1, out)) {
         mb_rect(b, HMB_ELEV, role, x0, y0, x1, y1, -INTO_WALL_M, out);
         return 1;
     }
@@ -418,6 +458,28 @@ static int mb_tie(MB *b, const float (*win)[4], int nw, int role, float x0, floa
 }
 
 static float floor_y(const HGraph *g, int k) { return g->plinth + (float)k * g->storeyH; }
+
+/* HM5n3b1: an arched frame's arch (HIS_ARCH): its crown 0.12 m under the head, a half circle across the opening between the
+ * legs where that keeps its springing over the door's head room (2.4 m) and 0.3 m over what stands under it (a canopy, a
+ * porch), else a segment; none flatter than 0.6 of a half circle. Its centre (cx, yc), radius and half angle. */
+#define ARCH_KEY 0.12f
+static int arch_geom(const HGraph *g, const HInsert *in, float y0, float y1, float *cx, float *yc, float *R, float *phi) {
+    const float c = 0.5f * (in->x1 - in->x0) - in->w, yt = y1 - in->w - ARCH_KEY;
+    float clear = y0 + 2.4f;
+    HVol own;
+    const HVol *m = home_unit_vol(g, in->vol, in->unit, &own);
+    for (int i = 0; i < g->nvol; ++i) {
+        const HVol *v = &g->vol[i];
+        if (v->role <= HV_ROW || (v->role == HV_PORCH && home_porch_recessed(v->kind)) || v->z0 > m->z0 - 0.01f) continue;
+        if ((v->unit == in->unit || v->unit == HG_ROW_WIDE) && overlap(v->x0, v->x1, in->x0, in->x1, 0.0f)) clear = fmaxf(clear, v->top + 0.3f);
+    }
+    const float h = fminf(c, yt - clear);
+    if (c < 0.5f || h < 0.6f * c) return 0;
+    *R = (c * c + h * h) / (2.0f * h);
+    *cx = 0.5f * (in->x0 + in->x1); *yc = yt - *R;
+    *phi = asinf(fminf(1.0f, c / *R));
+    return 1;
+}
 
 /* A frame: its plane `depth` out, the members `t` thick from depth - t, `w` wide; tied back by shelves at its floor lines
  * and a slab at its head where they clear the windows. */
@@ -459,6 +521,24 @@ static void frame_members(MB *b, const HGraph *g, const HInsert *in, float y0, f
         const float xc = 0.5f * (X0 + X1);
         mb_rake(b, HMR_LEG, X0 + hw, y0, xc, y1, w, f0, D);
         mb_rake(b, HMR_LEG, X1 - hw, y0, xc, y1, w, f0, D);
+        break;
+    }
+    case HIS_ARCH: {
+        /* HM5n3b1: two legs and a head, the arch under the head between them, its spandrels upright strips over its chords
+         * (each convex), eight across */
+        mb_rect(b, HMB_ELEV, HMR_LEG, X0, y0, X0 + w, y1, f0, D);
+        mb_rect(b, HMB_ELEV, HMR_LEG, X1 - w, y0, X1, y1, f0, D);
+        mb_rect(b, HMB_ELEV, HMR_BEAM, X0 + w, y1 - w, X1 - w, y1, f0, D);
+        float cx, yc, R, phi;
+        if (!arch_geom(g, in, y0, y1, &cx, &yc, &R, &phi)) break;
+        const float yt = y1 - w;
+        for (int k = 0; k < 8; ++k) {
+            const float pa = -phi + 2.0f * phi * (float)k / 8.0f, pb = -phi + 2.0f * phi * (float)(k + 1) / 8.0f;
+            /* (into the head and, at the springings, the legs a little: no face lies against theirs) */
+            const float xa = cx + R * sinf(pa) - (k == 0 ? 0.02f : 0.0f), xb = cx + R * sinf(pb) + (k == 7 ? 0.02f : 0.0f);
+            const float p[4][2] = { { xa, yc + R * cosf(pa) }, { xb, yc + R * cosf(pb) }, { xb, yt + 0.02f }, { xa, yt + 0.02f } };
+            mb_poly(b, HMB_ELEV, HMR_BEAM, p, 4, f0, D);
+        }
         break;
     }
     default: break;
@@ -1098,6 +1178,25 @@ static const char *apart_fault(const HGraph *g, const HInsert *in, int n) {
     return NULL;
 }
 
+/* HM5n3b1: the way up to a North American door (na5): its steps' width (a craftsman veranda's broad ones), out past the
+ * porch in front of it by their run and a landing; 0 if no door on the front */
+static int door_approach(const HGraph *g, const HVol *m, int u, float *x0, float *x1, float *out) {
+    const HUnit *un = &g->unit[u];
+    if (un->door < 0) return 0;
+    const HDoor *d = &g->door[un->door];
+    float half = g->style == HS_CRAFTSMAN ? 1.3f : 0.5f * d->width + 0.35f, deep = 0.0f;
+    for (int i = 0; i < g->nvol; ++i) {
+        const HVol *p = &g->vol[i];
+        if (p->role != HV_PORCH || p->unit != u || home_porch_recessed(p->kind) || p->x0 > d->x || p->x1 < d->x || p->z0 > m->z0 - 0.01f) continue;
+        deep = fmaxf(deep, m->z0 - p->z0);
+        double sa, sb;
+        home_deck_steps(g, u, p, &sa, &sb);
+        half = fmaxf(half, (float)fmax(d->x - sa, sb - d->x) + 0.1f);
+    }
+    *x0 = d->x - half; *x1 = d->x + half; *out = deep + 1.8f;
+    return 1;
+}
+
 /* A member kind's rules (HM5c2b): every member within the slice and its reach, under the eaves; one on the ground in the
  * front yard's margin, off the door, the garden's paths, cars and trees' places, and the boundaries; nothing in front of the
  * wall under one (a porch, a bay, a canopy); no balcony in its way (they were taken in); none touching the wall in front of
@@ -1111,6 +1210,10 @@ static const char *member_fault(const HGraph *g, const HInsert *in, const HVol *
     float y0, y1;
     home_insert_span(g, in, &y0, &y1);
     if (y1 - y0 < (in->kind == HI_FINS && in->shape == HIS_LOUVRE ? 1.2f : 1.6f)) return "eaves";
+    if (in->kind == HI_FRAME && in->shape == HIS_ARCH) {   /* HM5n3b1: on the ground, a true arch over what stands under it */
+        float cx, yc, R, phi;
+        if (in->s0 != 0 || in->raised || !arch_geom(g, in, y0, y1, &cx, &yc, &R, &phi)) return "arch";
+    }
     const int street = home_style_street(g->style), u = in->unit;
     const float reach = in->z - reach_min(g), most = in->z - home_yard(g->region)->proj;
     int ties = 0, onGround = 0;
@@ -1146,6 +1249,12 @@ static const char *member_fault(const HGraph *g, const HInsert *in, const HVol *
             const float fl = home_balcony_floor(g, bc);
             if (member_meets(e, bc->x0 - 0.05f, bc->x1 + 0.05f, fl - BALC_SLAB - 0.05f, fl + 1.15f, -0.01f, bc->depth + 0.05f)) return "balcony";
         }
+        /* HM5n3b1: nor a chimney mass standing in front of the wall (the mid-century's) */
+        for (int k = 0; k < g->nchim && na5(g->style); ++k) {
+            const HChimney *c = &g->chim[k];
+            const float c0 = m->z0 - (c->z + 0.5f * c->d), c1 = m->z0 - (c->z - 0.5f * c->d);
+            if (c1 > 0.0f && member_meets(e, c->x - 0.5f * c->w - 0.05f, c->x + 0.5f * c->w + 0.05f, -100.0f, c->top + 0.1f, c0 - 0.05f, c1 + 0.05f)) return "chimney";
+        }
         if (!ground) continue;
         const float z0 = in->z - d1, z1 = in->z - d0;
         const HUnit *un = &g->unit[u];
@@ -1153,6 +1262,12 @@ static const char *member_fault(const HGraph *g, const HInsert *in, const HVol *
             const HDoor *dr = &g->door[un->door];
             if (overlap(dr->x - 0.5f * dr->width, dr->x + 0.5f * dr->width, x0, x1, 0.1f) && d0 < 1.6f) return "door";
         }
+        /* HM5n3b1: off a North American door's steps and their landing, past the porch in front of it */
+        float ax0, ax1, aout;
+        if (na5(g->style) && door_approach(g, m, u, &ax0, &ax1, &aout) && overlap(ax0, ax1, x0, x1, 0.0f) && d0 < aout) return "door";
+        /* ...nor an arch's leg within 1.2 m of the wall in front of a window (it crowds the Spanish round window beside its door) */
+        for (int w = 0; w < nw && in->shape == HIS_ARCH && e->role == HMR_LEG && d0 < 1.2f; ++w)
+            if (overlap(win[w][0], win[w][1], x0, x1, 0.0f) && ya < win[w][3]) return "window";
         for (int k = 0; k < g->nsite; ++k) {
             const HSite *s = &g->site[k];
             if (s->kind == HE_FRONT || s->kind == HE_REAR) continue;
@@ -1323,7 +1438,23 @@ static const char *ins_fault(const HGraph *g, const HInsert *in, int n) {
         if (v->role <= HV_ROW || (v->role == HV_PORCH && home_porch_recessed(v->kind))) continue;
         if (v->z0 > m->z0 - 0.01f || (v->unit != u && v->unit != HG_ROW_WIDE) || !overlap(v->x0, v->x1, in->x0, in->x1, ground ? 0.05f : 0.2f)) continue;
         if (ground) { if (v->y0 < 0.01f) return "overlap"; continue; }   /* a canopy beside it: the kit's keeps off its solids */
+        /* (HM5n3b1: or, North America's, on a lean-to porch roof whose covering runs up into its underside: craftsman 6) */
+        if (na5(g->style) && v->role == HV_PORCH && v->roof == HR_LEAN && v->top <= y0 + 0.7f) continue;
         if (v->top > y0 - 0.15f && !(v->roof == HR_FLAT && v->top <= y0 + 0.01f)) return "under";   /* (or it rests on its flat roof) */
+    }
+    /* HM5n3b1: off a chimney mass standing in front of the wall (the mid-century's); a grounded one off a North American door's
+     * steps and their landing, and off a loggia's mouth (the Spanish's arcade carved behind its front) */
+    if (na5(g->style)) {
+        for (int i = 0; i < g->nchim; ++i) {
+            const HChimney *c = &g->chim[i];
+            if (c->top > y0 && overlap(c->x - 0.5f * c->w, c->x + 0.5f * c->w, in->x0, in->x1, 0.05f) && overlap(c->z - 0.5f * c->d, c->z + 0.5f * c->d, zf, in->z - 0.01f, 0.05f)) return "chimney";
+        }
+        float ax0, ax1, aout;
+        if (ground && door_approach(g, m, u, &ax0, &ax1, &aout) && overlap(ax0, ax1, in->x0, in->x1, 0.0f)) return "door";
+        for (int i = 0; i < g->nvol && ground; ++i) {
+            const HVol *v = &g->vol[i];
+            if (v->role == HV_PORCH && v->unit == u && home_porch_recessed(v->kind) && v->z0 < m->z0 + 0.05f && overlap(v->x0, v->x1, in->x0, in->x1, 0.05f)) return "overlap";
+        }
     }
     /* balconies: none on its storeys (they are taken in), no glazed one's cap under it (one over it caps its top: the span) */
     for (int i = 0; i < g->nbalc; ++i) {
@@ -1414,18 +1545,99 @@ static int stair_room(const HGraph *g, int mi, int u, const HVol *m) {
     return 0;
 }
 
+/* HM5n3b1: whether what stands on the ground in front of unit u's wall over x0..x1 leaves room for a grounded insertion (no
+ * porch, veranda, arcade, portico, bay or a loggia's mouth there, no chimney mass, the door's approach clear) */
+static int ground_free(const HGraph *g, const HVol *m, int u, float x0, float x1) {
+    for (int i = 0; i < g->nvol; ++i) {
+        const HVol *v = &g->vol[i];
+        if (v->role <= HV_ROW || (v->unit != u && v->unit != HG_ROW_WIDE) || !overlap(v->x0, v->x1, x0, x1, 0.05f)) continue;
+        if (v->z0 < m->z0 - 0.01f || (v->role == HV_PORCH && home_porch_recessed(v->kind) && v->z0 < m->z0 + 0.05f)) return 0;
+    }
+    for (int i = 0; i < g->nchim; ++i) {
+        const HChimney *c = &g->chim[i];
+        if (c->z - 0.5f * c->d < m->z0 - 0.01f && overlap(c->x - 0.5f * c->w, c->x + 0.5f * c->w, x0, x1, 0.1f)) return 0;
+    }
+    float ax0, ax1, aout;
+    if (door_approach(g, m, u, &ax0, &ax1, &aout) && overlap(ax0, ax1, x0, x1, 0.05f)) return 0;
+    return 1;
+}
+
+/* HM5n3b1: x0..x1 trimmed to its larger piece beside a North American door's way (0.12 m off it); 0 if under `least` is left */
+static int trim_way(const HGraph *g, const HVol *m, int u, float *x0, float *x1, float least) {
+    float ax0, ax1, aout;
+    if (na5(g->style) && door_approach(g, m, u, &ax0, &ax1, &aout) && overlap(ax0 - 0.12f, ax1 + 0.12f, *x0, *x1, 0.0f)) {
+        if (ax0 - 0.12f - *x0 >= *x1 - (ax1 + 0.12f)) *x1 = ax0 - 0.12f;
+        else *x0 = ax1 + 0.12f;
+    }
+    return *x1 - *x0 >= least - HEPS;
+}
+
+/* HM5n3b1: the longest run of unit u's front (off its party walls) beside its door's way, and (porches) off the porches before
+ * the wall: where something may stand on the ground */
+static float way_run(const HGraph *g, int mi, int u, const HVol *m, int porches) {
+    float a, b, ax0, ax1, aout;
+    if (!unit_slice(g, mi, u, &a, &b)) return 0.0f;
+    a += INS_PARTY; b -= INS_PARTY;
+    float cut[24][2];
+    int nc = 0;
+    if (door_approach(g, m, u, &ax0, &ax1, &aout)) { cut[nc][0] = ax0 - 0.12f; cut[nc][1] = ax1 + 0.12f; nc++; }
+    for (int i = 0; i < g->nvol && porches && nc < 24; ++i) {
+        const HVol *v = &g->vol[i];
+        if (v->role != HV_PORCH || v->unit != u || v->z0 > m->z0 - 0.01f) continue;
+        cut[nc][0] = v->x0 - 0.05f; cut[nc][1] = v->x1 + 0.05f; nc++;
+    }
+    for (int i = 1; i < nc; ++i)
+        for (int j = i; j > 0 && cut[j][0] < cut[j - 1][0]; --j) { float t0 = cut[j][0], t1 = cut[j][1]; cut[j][0] = cut[j - 1][0]; cut[j][1] = cut[j - 1][1]; cut[j - 1][0] = t0; cut[j - 1][1] = t1; }
+    float best = 0.0f, x = a;
+    for (int i = 0; i <= nc; ++i) {
+        const float e = i < nc ? fminf(cut[i][0], b) : b;
+        best = fmaxf(best, e - x);
+        if (i < nc) x = fmaxf(x, cut[i][1]);
+    }
+    return best;
+}
+
+/* HM5n3b1 (call 3, 2026-12-01): a one-storey North American house's box or rounded bay stands on the ground in a front bay's
+ * place: whether a bay of its front is free for one and its yard holds 0.9 m */
+static int ground_room(const HGraph *g, int mi, int u, const HVol *m) {
+    if (home_style_street(g->style) || m->z0 - home_yard(g->region)->proj < 0.9f) return 0;
+    float s0, bw;
+    const int nb = home_front_bays(g, mi, u, &s0, &bw);
+    float a, b;
+    if (nb <= 0 || !unit_slice(g, mi, u, &a, &b)) return 0;
+    for (int k = 0; k < nb; ++k) {
+        const float x0 = fmaxf(a + INS_PARTY, s0 + bw * (float)k + 0.2f), x1 = fminf(b - INS_PARTY, s0 + bw * (float)(k + 1) - 0.2f);
+        if (x1 - x0 >= 1.2f && ground_free(g, m, u, x0, x1)) return 1;
+    }
+    return 0;
+}
+
+/* HM5n3b1: whether a hung box or rounded bay has a first floor with room under the ceiling (a craftsman pair's upper storey
+ * is in its roof) */
+static int hung_room(const HGraph *g, const HVol *m) { return m->storeys >= 2 && ins_ceiling(m) >= floor_y(g, 1) + 1.85f; }
+
 /* Whether a unit's body can take a kind at all (fixed for every kind at HM5c2a, so the draw is the final table's: a later
  * step only builds what was drawn; HM5c2c1 gave stairs the room they need, so a unit too narrow or too shallow for one
  * draws its next kind). */
 static int feasible(const HGraph *g, int kind, const HVol *m, int bay, float yard, int mi, int u) {
     const int st = m->storeys;
     switch (kind) {
-    case HI_BOX: case HI_ROUND: return st >= 2 || bay >= 0;
+    case HI_BOX: case HI_ROUND:
+        /* HM5n3b1: a one-storey house's on the ground in a front bay's place; the craftsman's box upstairs, so on a one-storey
+         * house a dormer through a side slope (HM5n3b2 builds it) */
+        if (na5(g->style) && bay < 0)
+            return hung_room(g, m) || (!(kind == HI_BOX && g->style == HS_CRAFTSMAN) && ground_room(g, mi, u, m));
+        return st >= 2 || bay >= 0;
     case HI_HEX: return st >= 2;
     /* HM5c2c1: from the ground to the first floor against a wall with room for it (never on a pavement) */
     case HI_STAIRS: return st >= 2 && stair_room(g, mi, u, m);
-    case HI_FRAME: case HI_FINS: case HI_SCREEN: return 1;
-    case HI_TOWER: return st >= 2 && yard >= 1.8f && !home_style_street(g->style);
+    /* (HM5n3b1: a one-storey North American house's stand on the ground beside its door's way: the craftsman's broad steps) */
+    case HI_FRAME: case HI_FINS: case HI_SCREEN:
+        return !na5(g->style) || st >= 2 || way_run(g, mi, u, m, 0) >= (kind == HI_FRAME ? 1.4f : kind == HI_FINS ? 1.0f : 0.8f);
+    /* (HM5n3b1: North America's beside the door's way and its porch, on the sheets' detached houses: a row's narrow front holds
+     * none beside its path, pad and a second insertion) */
+    case HI_TOWER: return st >= 2 && yard >= 1.8f && !home_style_street(g->style) &&
+                          (!na5(g->style) || (g->arch == HOME_DETACHED && way_run(g, mi, u, m, 1) >= 1.9f));
     /* HM5c2c2: a flat main under four storeys or block's one-storey house (its deck cast); a room's deck or front slope */
     case HI_UNFINISHED: case HI_ROOFROOM: return home_roof_feasible(g, kind, m, mi, u);
     default: return 0;
@@ -1450,8 +1662,6 @@ static int pick_w(const float *w, int n, float r) {
 static void draw_plans(HGraph *g, int mi) {
     memset(g->insPlan, 0, sizeof(g->insPlan));
     if (!home_retrofit_style(g->style)) return;
-    /* (HM5n3a: North America's insertions are HM5n3b's) */
-    if (home_style_region(g->style) == PLAN_REGION_NA && g->style != HS_ROWHOUSE) return;
     const IStyle *S = &IST[g->style];
     for (int u = 0; u < g->nunit; ++u) {
         const uint32_t h = hash_combine(g->unit[u].seed, 0x1C2A0u);
@@ -1461,6 +1671,9 @@ static void draw_plans(HGraph *g, int mi) {
         const int bay = unit_bay(g, u, m);
         float w[HI_COUNT];
         for (int k = 0; k < HI_COUNT; ++k) w[k] = feasible(g, k, m, bay, m->z0, mi, u) ? S->kind[k] : 0.0f;
+        /* HM5n3b1 (call 3): the craftsman's upper box on a house whose upper rooms are in its roof is a box dormer (a roof room
+         * of the box's makes: through the street slope, or a side slope, HM5n3b2's) */
+        if (g->style == HS_CRAFTSMAN && w[HI_BOX] <= 0.0f && w[HI_ROOFROOM] > 0.0f) w[HI_ROOFROOM] += S->kind[HI_BOX];
         const int k1 = pick_w(w, HI_COUNT, hf(h, 2u));
         if (k1 < 0) continue;
         uint16_t plan = (uint16_t)(1u << k1);
@@ -1543,7 +1756,7 @@ static int clear_for(HGraph *g, const HInsert *in, int bay, BLog *log) {
     float y0, y1;
     home_insert_span(g, in, &y0, &y1);
     const HDoor *d = g->unit[in->unit].door >= 0 ? &g->door[g->unit[in->unit].door] : NULL;
-    const int covers = d && in->s0 == 1 && in->depth >= 0.6f && fabsf(d->z - in->z) < HEPS &&
+    const int covers = d && in->s0 == 1 && in->depth >= 0.6f && fabsf(d->z - in->z) < HEPS && g->style != HS_BUILDERCOLONIAL &&
                        d->x - 0.5f * d->width >= in->x0 + 0.05f && d->x + 0.5f * d->width <= in->x1 - 0.05f;
     for (int i = g->nvol - 1; i >= 0 && in->s0 > 0; --i) {
         const HVol *v = &g->vol[i];
@@ -1614,6 +1827,8 @@ static void span_x(HInsert *in, float s0, float bw, int first, int span, float a
     in->x1 = fminf(b - INS_PARTY, s0 + (float)(first + span) * bw - 0.2f);
 }
 
+static int bay_order(int nb, int first, int span, int *out);
+
 /* A unit's box or rounded bay: in place of its bay (on the ground) where it has one, else hung across a bay or two of its
  * front from the first floor (the second, a time in four, on a taller house); the bays nearest the drawn ones and fewer
  * storeys tried before it is left off. */
@@ -1647,6 +1862,11 @@ static void place(HGraph *g, int mi, int u, int kind, BLog *log) {
         else { in.fin = HW_CONCRETE; in.col = (uint8_t)((int)(rng_float(&r) * 8.0f) & 7); }
         break;
     }
+    /* HM5n3b1: the mid-century's rounded bay in rubble (its panel 5), the craftsman's in its basement's stone a time in two */
+    if (kind == HI_ROUND && (g->style == HS_MIDCENTURY || (g->style == HS_CRAFTSMAN && hf(g->unit[u].seed, 0x1C2F1u) < 0.5f))) {
+        in.fin = HW_RUBBLE;
+        in.col = fin.stack == HW_RUBBLE ? fin.stackCol : fin.zoneFin == HW_RUBBLE ? fin.zoneCol : 0;
+    }
     /* Japan's box clad in hexagonal panels (HM5c2b; the sheet's panel 4): grey concrete, its joints hexagons */
     if (kind == HI_HEX) { in.shape = HIS_HEXCLAD; in.col = (uint8_t)((rng_float(&r) < 0.5f ? 4 : 2) | 0x10); }
     const float depthR = rng_float(&r), roundR = rng_range(&r, 0.75f, 1.0f), upR = rng_float(&r), tallR = rng_float(&r);
@@ -1678,6 +1898,27 @@ static void place(HGraph *g, int mi, int u, int kind, BLog *log) {
                 if (try_add(g, t, bay, log, &why)) return;
             }
         }
+    }
+    if (na5(g->style) && bay < 0 && !hung_room(g, m)) {
+        /* HM5n3b1 (call 3, 2026-12-01): a one-storey North American house's on the ground in a front bay's place, the room
+         * behind pushed out into it; the craftsman's box is an upper room, a dormer through a side slope (HM5n3b2 builds it) */
+        const float most = m->z0 - home_yard(g->region)->proj;
+        static const float GD0[HIF_COUNT] = { 0.9f, 0.9f, 0.9f, 1.1f }, GD1[HIF_COUNT] = { 1.5f, 1.4f, 1.4f, 1.6f };
+        in.s0 = in.s1 = 0;
+        in.depth = fminf(kind == HI_ROUND ? 1.0f + 0.6f * depthR : GD0[in.face] + (GD1[in.face] - GD0[in.face]) * depthR, most);
+        int order[16];
+        for (int span = wide && nb >= 3 ? 2 : 1; span >= 1 && in.depth >= 0.9f - HEPS; --span) {
+            const int no = bay_order(nb, first + span > nb ? nb - span : first, span, order);
+            for (int o = 0; o < no; ++o) {
+                HInsert t = in;
+                span_x(&t, s0, bw, order[o], span, a, b);
+                if (t.x1 - t.x0 < 1.2f || !ground_free(g, m, u, t.x0, t.x1)) continue;
+                t.r = fminf(t.depth, 0.5f * (t.x1 - t.x0)) * roundR;
+                if (try_add(g, t, -1, log, &why)) return;
+            }
+        }
+        home_repair(g, log, "insert", "unit %d: no bay of its front free on the ground for a %s (%s), left off", u, home_insert_name(kind), why ? why : "?");
+        return;
     }
     if (m->storeys < 2) { home_repair(g, log, "insert", "unit %d: no storey to hang its %s from, left off", u, home_insert_name(kind)); return; }
     /* hung */
@@ -1721,8 +1962,14 @@ static void place(HGraph *g, int mi, int u, int kind, BLog *log) {
 
 /* Each style's forms, from its sheet's panels (the plan's "HM5c2b"). */
 static int frame_shape(int style, float r) {
-    static const float W[HS_COUNT][5] = {
-        /*                portal chamfer lean  zigzag apex */
+    static const float W[HS_COUNT][6] = {
+        /*                portal chamfer lean  zigzag apex  arch */
+        /* HM5n3b1, North America */
+        [HS_CRAFTSMAN]       = { 0.0f, 0.3f, 0.7f, 0.0f, 0.0f, 0.0f },    /* 3: an angled frame */
+        [HS_MIDCENTURY]      = { 0.2f, 0.0f, 0.8f, 0.0f, 0.0f, 0.0f },    /* 2, 6: angled frames filled with breeze blocks */
+        [HS_BUILDERCOLONIAL] = { 0.0f, 0.3f, 0.25f, 0.0f, 0.0f, 0.45f },  /* 5 an arch round the door; 6 a portal over the portico */
+        [HS_SPANISH]         = { 0.0f, 0.0f, 0.55f, 0.0f, 0.0f, 0.45f },  /* 3 angled frames; 6 an arch round the door */
+        [HS_TRIPLEDECKER]    = { 0.0f, 0.3f, 0.7f, 0.0f, 0.0f, 0.0f },    /* 4: an angled frame round the porch stack */
         [HS_POSTWAR]    = { 0.4f, 0.6f, 0.0f, 0.0f, 0.0f },   /* 5: frames round the bays, their corners cut */
         [HS_INTERWAR]   = { 0.0f, 0.5f, 0.5f, 0.0f, 0.0f },   /* 5: faceted aprons */
         [HS_ROWHOUSE]   = { 0.0f, 0.0f, 0.0f, 0.8f, 0.2f },   /* 3: the zigzag's N */
@@ -1737,14 +1984,16 @@ static int frame_shape(int style, float r) {
         [HS_COLONIAL]   = { 0.5f, 0.0f, 0.5f, 0.0f, 0.0f },   /* 3: a raked strut; 6 a frame */
         [HS_TENEMENT]   = { 0.5f, 0.5f, 0.0f, 0.0f, 0.0f },   /* 4: a tall frame, square or its corners cut */
     };
-    float w[5];
+    float w[6];
     memcpy(w, W[style], sizeof(w));
-    if (w[0] + w[1] + w[2] + w[3] + w[4] <= 0.0f) { w[0] = 0.4f; w[2] = 0.3f; w[1] = 0.15f; w[3] = 0.1f; w[4] = 0.05f; }
-    const int k = pick_w(w, 5, r);
-    return k < 0 ? HIS_PORTAL : HIS_PORTAL + k;
+    if (w[0] + w[1] + w[2] + w[3] + w[4] + w[5] <= 0.0f) { w[0] = 0.4f; w[2] = 0.3f; w[1] = 0.15f; w[3] = 0.1f; w[4] = 0.05f; }
+    const int k = pick_w(w, 6, r);
+    return k < 0 ? HIS_PORTAL : k == 5 ? HIS_ARCH : HIS_PORTAL + k;
 }
 static int fins_shape(int style, float r) {
     switch (style) {
+    case HS_CRAFTSMAN: case HS_MIDCENTURY: case HS_TRIPLEDECKER: return HIS_BLADE_SQ;   /* HM5n3b1: slat screens (craftsman 4,
+                                                                                         mid-century 4, triple-decker 3) */
     case HS_JAPAN:    return r < 0.5f ? HIS_GRID : r < 0.8f ? HIS_LOUVRE : HIS_BLADE_SQ;   /* 2 the grid, 5 the crown */
     case HS_BUNGALOW: return HIS_BLADE_SQ;                                                /* 6 */
     case HS_WALLED:   return r < 0.5f ? HIS_BLADE : HIS_BLADE_SQ;
@@ -1840,7 +2089,50 @@ static void place_m(HGraph *g, int mi, int u, int kind, BLog *log) {
         const int span0 = nb >= 2 && (wideR < 0.5f || in.shape == HIS_APEX || in.shape == HIS_ZIGZAG) ? 2 : 1;
         /* on the ground first where the yard takes its legs (a one-storey house's always), else hung from the first floor */
         /* a one-storey street-line house's stands on corbels over the pavement (home_insert_span) */
-        const int canGround = !street && yard >= in.t + INS_OFF + 0.05f, raised = top == 0;
+        const int canGround = !street && yard >= in.t + INS_OFF + 0.05f, raised = top == 0 && !(na5(g->style) && !street);   /* (HM5n3b1: corbels only over a pavement) */
+        if (na5(g->style)) {
+            /* HM5n3b1: breeze blocks in a cell on most of the mid-century's and craftsman's (their panels 2, 3, 6) */
+            const uint32_t hs = hash_combine(g->unit[u].seed, 0x1C2F2u);
+            in.screen = (uint8_t)(hf(hs, 1u) < (g->style == HS_MIDCENTURY ? 0.7f : g->style == HS_CRAFTSMAN ? 0.6f : 0.3f));
+            /* an arch round the door (colonial 5, Spanish 6), a frame over the colonial's portico (6) or round the triple-decker's
+             * porch stack (4): on the ground, centred on the door's way or the porch at it, its legs 0.12 m clear of both */
+            float ax0, ax1, aout;
+            const int centred = canGround && door_approach(g, m, u, &ax0, &ax1, &aout) &&
+                                (in.shape == HIS_ARCH || ((g->style == HS_BUILDERCOLONIAL || g->style == HS_TRIPLEDECKER) && hf(hs, 2u) < 0.7f));
+            if (centred) {
+                const HDoor *dr = &g->door[g->unit[u].door];
+                float lo = ax0, hi = ax1;
+                for (int i = 0; i < g->nvol; ++i) {
+                    const HVol *p = &g->vol[i];
+                    if (p->role != HV_PORCH || p->unit != u || home_porch_recessed(p->kind) || p->x0 > dr->x || p->x1 < dr->x || p->z0 > m->z0 - 0.01f) continue;
+                    lo = fminf(lo, p->x0); hi = fmaxf(hi, p->x1);
+                }
+                /* the arch first where drawn; else (and where an arch can't clear a portico) a square-headed portal, its corners
+                 * cut (a raked leg would come down in the steps' way) */
+                const int shapes[2] = { in.shape == HIS_ARCH ? HIS_ARCH : HIS_CHAMFER, in.shape == HIS_ARCH && g->style == HS_BUILDERCOLONIAL ? HIS_CHAMFER : -1 };
+                for (int sh = 0; sh < 2 && shapes[sh] >= 0; ++sh) {
+                    HInsert t = in;
+                    t.s0 = 0; t.raised = 0; t.shape = (uint8_t)shapes[sh]; t.lean = 0.0f;
+                    if (t.shape == HIS_ARCH) {
+                        const float half = fmaxf(dr->x - lo, hi - dr->x) + 0.12f + in.w;
+                        t.x0 = dr->x - half; t.x1 = dr->x + half;
+                    } else { t.x0 = lo - 0.12f - in.w; t.x1 = hi + 0.12f + in.w; }
+                    const int clipped = t.x0 < a + INS_PARTY - HEPS || t.x1 > b - INS_PARTY + HEPS;
+                    t.x0 = fmaxf(t.x0, a + INS_PARTY); t.x1 = fminf(t.x1, b - INS_PARTY);
+                    const float cd = front_clear(g, m, u, t.x0, t.x1);
+                    /* (an arch projects as the sheets' do, its legs 1.25 m out at least: in the yard, not against the windows) */
+                    t.depth = fminf(fmaxf(cd > 0.0f ? fmaxf(D, cd + INS_OFF + t.t) : D, t.shape == HIS_ARCH ? 1.25f + t.t : 0.0f), yard);
+                    if ((clipped && t.shape == HIS_ARCH) || t.x1 - t.x0 < 1.4f || t.depth - t.t < cd + INS_OFF - HEPS) continue;
+                    for (int s1 = top; s1 >= (top >= 1 ? 1 : 0); --s1) {
+                        t.s1 = (uint8_t)s1;
+                        if (try_add(g, t, -1, log, &why)) return;
+                    }
+                }
+            }
+            /* an arch that doesn't fit round the door: the style's square-headed frame by the bays */
+            if (in.shape == HIS_ARCH) in.shape = (uint8_t)(g->style == HS_SPANISH ? HIS_LEAN : HIS_CHAMFER);
+            if (in.shape == HIS_LEAN && in.lean == 0.0f) in.lean = (hf(hs, 3u) < 0.5f ? 1.0f : -1.0f) * (0.5f + 0.5f * hf(hs, 4u));
+        }
         for (int pass = 0; pass < 2; ++pass) {
             const int ground = (pass == 0) == (canGround && (groundR < 0.6f || top == 0));
             if (ground && !canGround) continue;
@@ -1859,6 +2151,7 @@ static void place_m(HGraph *g, int mi, int u, int kind, BLog *log) {
                          * stays free for another insertion) */
                         t.x0 = fmaxf(a + INS_PARTY, s0 + bw * (float)order[o] + 0.05f);
                         t.x1 = fminf(b - INS_PARTY, s0 + bw * (float)(order[o] + sp) - 0.05f);
+                        if (ground && !trim_way(g, m, u, &t.x0, &t.x1, 1.4f)) continue;   /* (HM5n3b1) */
                         if (t.x1 - t.x0 < 1.4f || !clear_of_bays(g, u, &t.x0, &t.x1, 0.12f, 1.4f)) continue;
                         /* on the ground, in front of a porch or bay in its way (the bungalow's car porch frame) */
                         const float cd = ground || t.raised ? front_clear(g, m, u, t.x0, t.x1) : 0.0f;
@@ -1873,6 +2166,8 @@ static void place_m(HGraph *g, int mi, int u, int kind, BLog *log) {
     }
     case HI_FINS: {
         in.shape = (uint8_t)fins_shape(g->style, rng_float(&r));
+        /* HM5n3b1: the craftsman's and mid-century's slat screens of cedar, stained brown or silvered (their panels 4) */
+        if (g->style == HS_CRAFTSMAN || g->style == HS_MIDCENTURY) { in.fin = HW_SHINGLE; in.col = (uint8_t)(hf(g->unit[u].seed, 0x1C2F4u) < 0.75f ? 0 : 1); }
         const int sh = in.shape;
         in.w = sh == HIS_BLADE ? rng_range(&r, 0.22f, 0.3f) : sh == HIS_BLADE_SQ ? rng_range(&r, 0.14f, 0.2f) : rng_range(&r, 0.18f, 0.25f);
         const float D = sh == HIS_BLADE ? rng_range(&r, 0.75f, 1.05f) : sh == HIS_LOUVRE ? rng_range(&r, 0.7f, 0.8f) :
@@ -1894,7 +2189,7 @@ static void place_m(HGraph *g, int mi, int u, int kind, BLog *log) {
             const int no = bay_order(nb, first, 1, order);
             for (int o = 0; o < no && nr < 12; ++o) { runs[nr][0] = s0 + bw * (float)order[o]; runs[nr][1] = runs[nr][0] + bw; nr++; }
         }
-        const int canGround = !street && yard >= D + 0.05f, brise = sh == HIS_BLADE_SQ, raised = top == 0;
+        const int canGround = !street && yard >= D + 0.05f, brise = sh == HIS_BLADE_SQ, raised = top == 0 && !(na5(g->style) && !street);   /* (HM5n3b1: corbels only over a pavement) */
         for (int pass = 0; pass < 2; ++pass) {
             int ground;
             if (sh == HIS_LOUVRE) { if (pass || top < 1) continue; ground = 0; in.s0 = (uint8_t)top; }
@@ -1913,6 +2208,7 @@ static void place_m(HGraph *g, int mi, int u, int kind, BLog *log) {
                     HInsert t = in;
                     t.s1 = (uint8_t)s1;
                     t.x0 = runs[k][0]; t.x1 = runs[k][1];
+                    if (ground && !trim_way(g, m, u, &t.x0, &t.x1, 1.0f)) continue;   /* (HM5n3b1) */
                     if (!clear_of_bays(g, u, &t.x0, &t.x1, 0.12f, 1.0f)) continue;   /* (HM5d2) */
                     if (brise) {
                         /* its ends off the party walls; on the ground, in front of a porch or veranda in its way */
@@ -1963,7 +2259,7 @@ static void place_m(HGraph *g, int mi, int u, int kind, BLog *log) {
         const float D = rng_range(&r, 0.62f, 0.75f);
         const int full = wideR < 0.5f;
         const float W = rng_range(&r, 1.0f, 1.5f);
-        const int canGround = !street && yard >= D + 0.05f, raised = top == 0;
+        const int canGround = !street && yard >= D + 0.05f, raised = top == 0 && !(na5(g->style) && !street);   /* (HM5n3b1: corbels only over a pavement) */
         for (int pass = 0; pass < 2; ++pass) {
             const int ground = (pass == 0) == (top == 0 || (canGround && groundR < 0.5f));
             if (ground && !canGround) continue;
@@ -1979,6 +2275,7 @@ static void place_m(HGraph *g, int mi, int u, int kind, BLog *log) {
                     t.s1 = (uint8_t)s1;
                     const float c = s0 + bw * ((float)order[o] + 0.5f), hw = full ? 0.5f * bw - 0.1f : 0.5f * fminf(W, bw - 0.2f);
                     t.x0 = fmaxf(a + INS_PARTY, c - hw); t.x1 = fminf(b - INS_PARTY, c + hw);
+                    if (ground && !trim_way(g, m, u, &t.x0, &t.x1, 0.8f)) continue;   /* (HM5n3b1) */
                     if (t.x1 - t.x0 < 0.8f || !clear_of_bays(g, u, &t.x0, &t.x1, 0.12f, 0.8f)) continue;
                     /* on the ground, in front of a porch, veranda or bay in its way */
                     const float cd = ground || t.raised ? front_clear(g, m, u, t.x0, t.x1) : 0.0f;
@@ -2140,7 +2437,33 @@ static void place_stairs(HGraph *g, int mi, int u, BLog *log) {
 
 /* A unit's glass stair tower (Georgian 5, brownstone 6): a bay wide on the ground in the yard, the full height of the house
  * (past a flat roof or a parapet by its head); the bays nearest the drawn one first. */
+/* HM5n3b1: a North American tower's make: the colonial's glass (0.2), breeze-block screen (0.5: its panel 2) or rubble with a
+ * glass room at its head (0.3: 3, 6); the triple-decker's a concrete stair-and-screen tower (6). HIF_CONCRETE is the rubble's. */
+static int tower_face(const HGraph *g, int u) {
+    if (g->style == HS_TRIPLEDECKER) return HIF_SCREEN;
+    if (g->style != HS_BUILDERCOLONIAL) return HIF_GLASS;
+    const float r = hf(g->unit[u].seed, 0x1C2F5u);
+    return r < 0.2f ? HIF_GLASS : r < 0.7f ? HIF_SCREEN : HIF_CONCRETE;
+}
+
+int home_insert_later(const HGraph *g, int u, int kind) {
+    const int mi = main_vol(g);
+    if (mi < 0 || u < 0 || u >= g->nunit || !na5(g->style)) return 0;
+    HVol own;
+    const HVol *m = home_unit_vol(g, mi, u, &own);
+    const int sideSlope = (g->style == HS_CRAFTSMAN || g->style == HS_SPANISH) && m->roof == HR_GABLE && !m->ridgeX && !m->parapet;
+    switch (kind) {
+    case HI_TOWER: return tower_face(g, u) != HIF_GLASS;
+    case HI_ROOFROOM: return sideSlope;
+    default: return 0;
+    }
+}
+
 static void place_tower(HGraph *g, int mi, int u, BLog *log) {
+    if (tower_face(g, u) != HIF_GLASS) {
+        home_repair(g, log, "insert", "unit %d: its %s tower is HM5n3b2's, left plain", u, tower_face(g, u) == HIF_SCREEN ? "screen" : "rubble");
+        return;
+    }
     Rng r = rng_make(hash_combine(g->unit[u].seed, 0x1C2C0u + (uint32_t)HI_TOWER));
     HVol own;
     const HVol *m = home_unit_vol(g, mi, u, &own);
@@ -2169,6 +2492,7 @@ static void place_tower(HGraph *g, int mi, int u, BLog *log) {
         HInsert t = in;
         const float c = s0 + bw * ((float)order[o] + 0.5f);
         t.x0 = fmaxf(a + INS_PARTY, c - 0.5f * W); t.x1 = fminf(b - INS_PARTY, c + 0.5f * W);
+        if (!trim_way(g, m, u, &t.x0, &t.x1, 1.6f)) continue;   /* (HM5n3b1) */
         if (t.x1 - t.x0 < 1.6f) continue;
         const int takes = bay >= 0 && overlap(g->vol[bay].x0, g->vol[bay].x1, t.x0, t.x1, 0.05f) ? bay : -1;
         if (takes >= 0) {

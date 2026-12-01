@@ -96,6 +96,13 @@ int   home_roof_feasible(const HGraph *g, int kind, const HVol *m, int mi, int u
 void  home_roof_span(const HGraph *g, const HInsert *in, float *y0, float *y1);
 void  home_roof_place(HGraph *g, int mi, int u, int kind, BLog *log);
 const char *home_roof_fault(const HGraph *g, const HInsert *in, int n);
+/* HM5n3b1: where a box dormer may rise through a front-gabled main's side slope (the craftsman's upper box on a one-storey
+ * house, the craftsman's and the Spanish's roof rooms; HM5n3b2 builds it): the side (HIW_WEST, HIW_EAST), its outer face
+ * (x, behind the gutter) and inner end (x: where its top meets the slope), where along the slope it may stand (za..zb), its
+ * top over the wall plate (T) and the plate (y); the side away from the character layer's dormer and the stacks first.
+ * 0 if neither slope holds a room 2 m long. */
+typedef struct HSideSite { int side; float face, in, za, zb, T, y; } HSideSite;
+int   home_side_dormer_site(const HGraph *g, int mi, int u, HSideSite *s);
 /* HM5d2: on a tenement, the largest piece of x0..x1 keeping pad off unit u's bays (0 where under least is left; any other
  * style's span is left as it is) */
 int   home_ins_clear_bays(const HGraph *g, int u, float *x0, float *x1, float pad, float least);

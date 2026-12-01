@@ -615,7 +615,9 @@ typedef struct Ins { long units, planned, kind[HI_COUNT], wantA, gotA, want[HI_C
                      long stSteel, stSolid, stSide, stBack, stTwo, stMembers, stLost, stMost, twHead;
                      /* HM5c2c2: unfinished storeys on a cast deck, with every wall full, with a ladder; roof rooms as dormers, by make,
                       * rounded; the flat roofs' units (no unfinished storey) and those with stubs, and the stubs */
-                     long unCast, unFull, unLadder, rmDormer, rmFace[HIF_COUNT], rmRound, flatUnits, stubUnits, stubs; } Ins;
+                     long unCast, unFull, unLadder, rmDormer, rmFace[HIF_COUNT], rmRound, flatUnits, stubUnits, stubs;
+                     /* HM5n3b1: drawn kinds whose form HM5n3b2 builds (left plain till then); arched frames, frames centred on a porch */
+                     long later[HI_COUNT], arch, centred; } Ins;
 static Ins g_ins[HS_COUNT];
 static void survey_ins(const HGraph *g) {
     if (g->empty) return;
@@ -627,12 +629,14 @@ static void survey_ins(const HGraph *g) {
         for (int k = 0; k < HI_COUNT; ++k) b->kind[k] += p >> k & 1u;
         for (int k = 0; k < HI_COUNT; ++k) {
             if (!(p >> k & 1u)) continue;
+            if (home_insert_later(g, u, k)) { b->later[k]++; continue; }
             b->want[k]++;
             int got = 0;
             for (int i = 0; i < g->nins; ++i) got |= g->ins[i].unit == u && g->ins[i].kind == k;
             b->got[k] += got;
         }
         if (!(p & (1u << HI_BOX | 1u << HI_ROUND))) continue;
+        if (!(p >> HI_ROUND & 1u) && home_insert_later(g, u, HI_BOX)) continue;   /* (HM5n3b2's dormer) */
         b->wantA++;
         int got = 0;
         for (int i = 0; i < g->nins; ++i) got |= g->ins[i].unit == u;
@@ -646,6 +650,11 @@ static void survey_ins(const HGraph *g) {
         b->ground += in->s0 == 0;
         b->storeys += in->s1 - in->s0 + 1;
         if (in->kind >= HI_FRAME && in->kind <= HI_STAIRS) b->shape[in->shape % HIS_COUNT]++;
+        if (in->kind == HI_FRAME && g->unit[in->unit].door >= 0) {   /* HM5n3b1: an arch round the door, a frame centred on it */
+            const HDoor *d = &g->door[g->unit[in->unit].door];
+            b->arch += in->shape == HIS_ARCH;
+            b->centred += in->s0 == 0 && fabsf(0.5f * (in->x0 + in->x1) - d->x) < 0.6f && in->x0 < d->x - 0.5f * d->width && in->x1 > d->x + 0.5f * d->width;
+        }
         if (in->kind == HI_STAIRS) {
             HMember M[HG_MAX_MEMBERS];
             const int nm = home_insert_members(g, in, M, HG_MAX_MEMBERS), lost = home_insert_windows_lost(g, in);
@@ -829,8 +838,7 @@ static int ins_check(void) {
                 printf("FAIL: %s: %ld of %ld units drawing a %s got one\n", home_style_name(st), b->got[k], b->want[k], home_insert_name(k));
                 failures++;
             }
-        /* (HM5n3a: North America's five draw theirs at HM5n3b; the brownstone's since HM5c2) */
-        if (!home_retrofit_style(st) || (home_style_region(st) == PLAN_REGION_NA && st != HS_ROWHOUSE)) {
+        if (!home_retrofit_style(st)) {
             if (b->planned || b->n) { printf("FAIL: %s has insertions without a sheet\n", home_style_name(st)); failures++; }
             continue;
         }
@@ -840,6 +848,24 @@ static int ins_check(void) {
         if ((st == HS_RCC || st == HS_SELFBUILT) && b->flatUnits >= 200 && (b->stubUnits < 0.55 * b->flatUnits || b->stubUnits > 0.85 * b->flatUnits)) {
             printf("FAIL: %s: stubs on %ld of %ld flat roofs (most of them)\n", home_style_name(st), b->stubUnits, b->flatUnits); failures++;
         }
+    }
+    /* HM5n3b1: North America's five: their kinds found (of the units drawing each, HM5n3b2's forms apart), those forms' share of
+     * the draws, the arches round the door and the frames centred on it */
+    printf("\nHM5n3b1, North America: found (of the units drawing each); drawn kinds left plain for HM5n3b2 (towers of screen or\n"
+           "rubble, side-slope dormers); arched frames and frames centred on the door\n");
+    printf("  %-15s %5s %5s %5s %5s %5s %5s %5s | %6s %6s %6s | %5s %5s\n", "style", "box", "round", "frame", "fins", "scrn", "tower", "room",
+           "tower", "box", "room", "arch", "centr");
+    for (int st = 0; st < HS_COUNT; ++st) {
+        const Ins *b = &g_ins[st];
+        if (!b->units || home_style_region(st) != PLAN_REGION_NA || st == HS_ROWHOUSE) continue;
+        static const int K[7] = { HI_BOX, HI_ROUND, HI_FRAME, HI_FINS, HI_SCREEN, HI_TOWER, HI_ROOFROOM };
+        printf("  %-15s", home_style_name(st));
+        for (int k = 0; k < 7; ++k) {
+            if (b->want[K[k]]) printf(" %5.2f", b->got[K[k]] / (double)b->want[K[k]]);
+            else printf(" %5s", "-");
+        }
+        const double F = b->built[HI_FRAME] ? (double)b->built[HI_FRAME] : 1.0;
+        printf(" | %6ld %6ld %6ld | %5.2f %5.2f\n", b->later[HI_TOWER], b->later[HI_BOX], b->later[HI_ROOFROOM], b->arch / F, b->centred / F);
     }
     printf("the insertions: %d short of their sheets\n", failures);
     return failures;
@@ -1240,11 +1266,13 @@ static int shell_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
     /* (HM5n3a: 770 a semi's unit: North America's pairs' front walls and their returns to the house, path piers, raised beds and
      * the Spanish's slots, which its sheets draw on every front, took the average from 733.7 to 765.5, their piers at the path's
      * gap alone already) */
-    const float nearBudget = a == HOME_DETACHED ? 1000.0f : 770.0f;
+    /* (HM5n3b1: 780: North America's five retrofitted as every other sheet's, their pairs' units from 765.5 to 775.9) */
+    const float nearBudget = a == HOME_DETACHED ? 1000.0f : 780.0f;
     if (S.nearTris / (per ? per : 1) > nearBudget) { printf("FAIL: %s: near shells over budget\n", ARCH[a]); failures++; }
     /* (HM5n2c: 62.5 a detached house, its average taken over the rows the city builds alone (city_row): the lab's brownstone houses,
      * which no city builds, had held it at 60.8; on the city's own rows HEAD's was 61.95, the triple-decker's full bay and stack 62.2) */
-    if (S.farTris / (per ? per : 1) > (a == HOME_DETACHED ? 62.5f : 60.0f)) { printf("FAIL: %s: far shells over budget\n", ARCH[a]); failures++; }
+    /* (HM5n3b1: 63 a detached house: North America's insertions took HEAD's 62.4 to 62.8) */
+    if (S.farTris / (per ? per : 1) > (a == HOME_DETACHED ? 63.0f : 60.0f)) { printf("FAIL: %s: far shells over budget\n", ARCH[a]); failures++; }
     if (closeN) {
         /* HM5d2: a tenement close (docs/residential-target.md "Budgets") */
         printf("  tenement closes: near %.1f triangles a close (most %d), far %.1f (most %d)\n", closeTris[0] / closeN, closeMax[0], closeTris[1] / closeN, closeMax[1]);
@@ -1774,7 +1802,8 @@ int main(int argc, char **argv) {
              * duplexes' halves: their arcades and arched reveals take most of the ground floor's street bays from the rejas) */
             { "spanish", "h_win_casement", 0.65f }, { "spanish", "h_door_studded_round", 0.8f }, { "spanish", "h_lantern_iron", 0.6f },
             { "spanish", "h_tile_ends", 0.8f }, { "spanish", "h_rafter_tail", 0.65f }, { "spanish", "h_pier_cap", 0.45f },
-            { "spanish", "h_win_round", 0.22f }, { "spanish", "h_reja", 0.15f }, { "spanish", "h_chimney_spanish", 0.3f },
+            { "spanish", "h_win_round", 0.18f },   /* (HM5n3b1: 0.22 before a one-storey house's grounded box took the bay farthest from the door, its place, on some) */
+             { "spanish", "h_reja", 0.15f }, { "spanish", "h_chimney_spanish", 0.3f },
             { "spanish", "h_waterspout", 0.1f },
             /* HM5e3: each sheet's boundary and its gate */
             { "georgian", "h_rail_spear", 0.7f }, { "rowhouse", "h_rail_spear", 0.7f }, { "rowhouse", "h_bar_iron", 0.4f },

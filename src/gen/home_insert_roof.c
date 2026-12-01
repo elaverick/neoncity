@@ -52,6 +52,9 @@ static int overlap(float a0, float a1, float b0, float b1, float pad) { return a
 
 /* The makes of the sheets' roof rooms by style (concrete, glass, screen, container); the rest's concrete. */
 static const float ROOM_FACE[HS_COUNT][HIF_COUNT] = {
+    [HS_CRAFTSMAN]  = { 0.2f,  0.8f,  0.0f,  0.0f  },   /* HM5n3b1, 2 and 6: glass pavilions (through a side slope: HM5n3b2) */
+    [HS_MIDCENTURY] = { 1.0f,  0.0f,  0.0f,  0.0f  },   /* 4: a concrete room over the flat roof */
+    [HS_SPANISH]    = { 0.1f,  0.9f,  0.0f,  0.0f  },   /* 4: a glass room on the roof */
     [HS_GEORGIAN]  = { 0.15f, 0.85f, 0.0f,  0.0f  },   /* 3, 4, 6: glass pavilions behind the parapet */
     [HS_SEU_VILLA] = { 0.35f, 0.45f, 0.2f,  0.0f  },   /* 4 a pergola room, 6 a glass room */
     [HS_KOREA]     = { 0.5f,  0.3f,  0.0f,  0.2f  },   /* 4 a room on the roof */
@@ -133,10 +136,70 @@ static int block_deck(const HGraph *g, const HVol *m) {
     return g->style == HS_BLOCK && g->arch == HOME_DETACHED && m->role == HV_MAIN && m->storeys == 1 && (m->roof == HR_GABLE || m->roof == HR_HIP);
 }
 
+/* HM5n3b1: a box dormer through a front-gabled main's side slope (the craftsman's and the Spanish's: their front gables have
+ * no street slope). Behind the gutter, its top T over the wall plate (DORMER_TOP under the ridge), its inner end where that
+ * top meets the slope; along the slope from behind the front gable's verge (its purlins' ends and truss, a bell gable) to
+ * short of the back, clear of the stacks and of any roof run up into that slope; the side away from the character layer's
+ * dormer first (it finds its own place on the other), else the other. */
+#define SIDE_FRONT 1.00f   /* its street end behind the front gable's face */
+#define SIDE_BACK  0.60f   /* ...and off the back gable's */
+static int side_run(const HGraph *g, const HVol *m, int side, float xa, float xb, float *za, float *zb) {
+    float cut[32][2];
+    int nc = 0;
+    for (int i = 0; i < g->nchim && nc < 32; ++i) {
+        const HChimney *c = &g->chim[i];
+        if (c->top > m->eaves && overlap(c->x - 0.5f * c->w, c->x + 0.5f * c->w, xa, xb, 0.3f)) { cut[nc][0] = c->z - 0.5f * c->d - 0.3f; cut[nc][1] = c->z + 0.5f * c->d + 0.3f; nc++; }
+    }
+    for (int i = 0; i < g->nvol && nc < 32; ++i) {
+        const HVol *v = &g->vol[i];
+        if (v->role <= HV_ROW || v->top < m->eaves - 0.05f) continue;
+        const int beside = side == HIW_EAST ? v->x1 > m->x1 - 0.05f || overlap(v->x0, v->x1, xa, xb, 0.3f)
+                                            : v->x0 < m->x0 + 0.05f || overlap(v->x0, v->x1, xa, xb, 0.3f);
+        if (beside) { cut[nc][0] = v->z0 - 0.3f; cut[nc][1] = v->z1 + 0.3f; nc++; }
+    }
+    for (int i = 1; i < nc; ++i)
+        for (int j = i; j > 0 && cut[j][0] < cut[j - 1][0]; --j) { float t0 = cut[j][0], t1 = cut[j][1]; cut[j][0] = cut[j - 1][0]; cut[j][1] = cut[j - 1][1]; cut[j - 1][0] = t0; cut[j - 1][1] = t1; }
+    float best0 = 0.0f, best1 = 0.0f, z = *za;
+    for (int i = 0; i <= nc; ++i) {
+        const float e = i < nc ? fminf(cut[i][0], *zb) : *zb;
+        if (e - z > best1 - best0) { best0 = z; best1 = e; }
+        if (i < nc) z = fmaxf(z, cut[i][1]);
+    }
+    *za = best0; *zb = best1;
+    return best1 - best0 >= 2.0f - HEPS;
+}
+int home_side_dormer_site(const HGraph *g, int mi, int u, HSideSite *out) {
+    if ((g->style != HS_CRAFTSMAN && g->style != HS_SPANISH) || mi < 0 || mi >= g->nvol || u < 0 || u >= g->nunit) return 0;
+    HVol own;
+    const HVol *m = home_unit_vol(g, mi, u, &own);
+    const HUnit *un = &g->unit[u];
+    if (m->roof != HR_GABLE || m->ridgeX || m->parapet || un->x0 > m->x0 + 0.01f || un->x1 < m->x1 - 0.01f) return 0;
+    const float tp = tanf(m->pitch * 0.017453293f), rise = m->top - m->eaves;
+    if (rise < DORMER_RISE - HEPS || tp < 0.2f) return 0;
+    const float T = fminf(2.5f, rise - DORMER_TOP);
+    if (T < DORMER_T - HEPS) return 0;
+    const float run = (T + 0.05f) / tp;   /* in from the wall plate to where its top meets the slope */
+    if (run - DORMER_SET < 1.2f) return 0;
+    HCharSet cs;
+    home_char_set(g, u, &cs);
+    const int charSide = cs.dormerSide ? (cs.dormerSide - 1 == HSIDE_E ? HIW_EAST : HIW_WEST) : -1;
+    const int first = charSide == HIW_WEST ? HIW_EAST : charSide == HIW_EAST ? HIW_WEST : (hf(un->seed, 0x51DEu) < 0.5f ? HIW_EAST : HIW_WEST);
+    for (int pass = 0; pass < 2; ++pass) {
+        const int side = pass ? (first == HIW_EAST ? HIW_WEST : HIW_EAST) : first, east = side == HIW_EAST;
+        const float face = east ? m->x1 - DORMER_SET : m->x0 + DORMER_SET, in = east ? m->x1 - run : m->x0 + run;
+        float za = m->z0 + SIDE_FRONT, zb = m->z1 - SIDE_BACK;
+        if (!side_run(g, m, side, fminf(face, in), fmaxf(face, in), &za, &zb)) continue;
+        if (out) { out->side = side; out->face = face; out->in = in; out->za = za; out->zb = zb; out->T = T; out->y = m->eaves; }
+        return 1;
+    }
+    return 0;
+}
+
 int home_roof_feasible(const HGraph *g, int kind, const HVol *m, int mi, int u) {
     if (kind == HI_UNFINISHED) return m->roof == HR_FLAT ? m->storeys < HOME_STOREYS_MAX : block_deck(g, m);
     RoofSite s;
-    return kind == HI_ROOFROOM && roof_site(g, mi, u, &s);
+    /* (HM5n3b1: a front-gabled craftsman's or Spanish main's through a side slope, HM5n3b2's to build) */
+    return kind == HI_ROOFROOM && (roof_site(g, mi, u, &s) || home_side_dormer_site(g, mi, u, NULL));
 }
 
 /* ---------------------------------------------------------------------------
