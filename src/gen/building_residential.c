@@ -55,14 +55,18 @@ static const HStyleDef STYLES[HS_COUNT] = {
         .garage = 0.8f, .extension = 0.25f,
         .porch = { 0.7f, 0, 0, 0, 0.3f, 0 }, .chimney = 0.3f, .bound = { 0.9f, 0, 0, 0.1f }, .plinth0 = 0.3f, .plinth1 = 0.6f,
         .storeyH0 = 2.95f, .storeyH1 = 3.1f, .doorH = 2.05f },
-    [HS_ROWHOUSE] = { .name = "rowhouse", .region = PLAN_REGION_NA, .arch = { 0.0f, 0.0f, 1.0f }, .storeys = { 0.0f, 0.0f, 0.4f, 0.6f },
+    /* (HM5n2c: the brownstone to its sheet's panel 1: four storeys on most, tall rooms (drawn in choose_row_na)) */
+    [HS_ROWHOUSE] = { .name = "rowhouse", .region = PLAN_REGION_NA, .arch = { 0.0f, 0.0f, 1.0f }, .storeys = { 0.0f, 0.0f, 0.25f, 0.75f },
         .roof = { 0, 0, 0, 1.0f }, .pitch0 = 30, .pitch1 = 40, .minPitch = 25, .eave0 = 0.3f, .eave1 = 0.5f, .depth0 = 9.0f, .depth1 = 11.5f,
         .bay = 0.6f, .canted = 0.7f, .bayFull = 1, .outrigger = 0.4f, .extension = 0.3f,
         .porch = { 0, 0, 0, 0.3f, 0.7f, 0 }, .chimney = 1.0f, .bound = { 0, 0, 0, 0, 1.0f }, .plinth0 = 1.1f, .plinth1 = 1.5f, .handed = 1 },
+    /* (HM5n2c: the triple-decker to its sheet's panels 1 and 5: three storeys over a raised basement, front-gabled (a knee wall
+     * under the pediment's level cornice) or flat; the porch stack and the full-height bay beside it (front_features)) */
     [HS_TRIPLEDECKER] = { .name = "tripledecker", .region = PLAN_REGION_NA, .arch = { 0.15f, 0.0f, 0.0f }, .storeys = { 0.0f, 0.0f, 1.0f },
-        .roof = { 0.5f, 0, 0, 0.5f }, .pitch0 = 30, .pitch1 = 40, .minPitch = 25, .eave0 = 0.3f, .eave1 = 0.5f, .depth0 = 10.0f, .depth1 = 13.0f,
-        .bay = 0.7f, .bay2 = 1.0f, .canted = 0.6f, .extension = 0.1f,
-        .porch = { 0.6f, 0, 0.3f, 0, 0.1f, 0 }, .chimney = 0.3f, .bound = { 0.5f, 0, 0, 0.5f }, .plinth0 = 0.5f, .plinth1 = 0.9f },
+        .roof = { 0.6f, 0, 0, 0.4f }, .pitch0 = 32, .pitch1 = 40, .minPitch = 25, .eave0 = 0.3f, .eave1 = 0.45f, .depth0 = 11.5f, .depth1 = 14.0f,
+        .bay = 1.0f, .bay2 = 1.0f, .canted = 0.7f, .bayFull = 1, .extension = 0.1f,
+        .porch = { 0.6f, 0, 0.3f, 0, 0.1f, 0 }, .chimney = 0.3f, .bound = { 0.5f, 0, 0, 0.5f }, .plinth0 = 0.9f, .plinth1 = 1.3f,
+        .frontGable = 1 },
     /* Britain and NW Europe: Victorian bays, outriggers and tall stacks; Georgian flat fronts behind
      * a parapet; inter-war hipped semis with two-storey bays; post-war and modern plainer */
     [HS_VICTORIAN] = { .name = "victorian", .region = PLAN_REGION_UK, .arch = { 0.20f, 0.20f, 0.50f }, .storeys = { 0.0f, 0.75f, 0.25f },
@@ -186,6 +190,8 @@ void home_style_frontage(int style, int arch, int region, float *lo, float *hi) 
     /* HM5n2b1: the colonial's detached lot wider than North America's 9-12.5 m (its sheet's panel 1: a five-bay front and a
      * garage wing beside it) */
     if (arch == HOME_DETACHED && style == HS_BUILDERCOLONIAL) { *lo = 11.5f; *hi = 15.0f; return; }
+    /* HM5n2c: the triple-decker's narrow lot (its sheet's panel 1: a main 6.5-8.5 m wide between side yards) */
+    if (arch == HOME_DETACHED && style == HS_TRIPLEDECKER) { *lo = 9.0f; *hi = 11.0f; return; }
     const HomeYard *Y = home_yard(region);
     *lo = Y->width[arch][0]; *hi = Y->width[arch][1];
 }
@@ -480,19 +486,23 @@ int home_tall_front(const HGraph *g, int k, float floorY, float eaves, float *si
     return *head - *sill > 1.9f;
 }
 
-void home_stoop(const HGraph *g, float front, float *depth, float *tread, int *risers) {
-    const float P = g->plinth;
-    const int nr = (int)ceilf(P / 0.18f);
-    float dep = fminf(1.0f, fmaxf(0.3f, front - 0.4f)), t = 0.28f;
+void home_stoop(const HGraph *g, int u, float front, float *depth, float *tread, int *risers) {
+    const int nr = home_step_risers(g, u, g->plinth, NULL);   /* (snag 2026-12-01: down to the ground at their foot) */
+    /* (snag 2026-12-01: every riser kept, the first as low as the rest: the landing as deep as the yard leaves after 0.28 m
+     * treads, 0.3-1.0 m, and the treads shallower where it is shallower still, to STEP_TREAD_MIN; until then a landing of
+     * up to a metre left the bottom steps cut off at the street and the first riser two to four risers tall) */
+    const float room = front - 0.1f, n1 = (float)(nr > 1 ? nr - 1 : 0);
+    float dep = fminf(fminf(1.0f, fmaxf(0.3f, front - 0.4f)), fmaxf(0.6f, room - 0.28f * n1)), t = 0.28f;
+    if (room - dep < 0.16f * n1) dep = fmaxf(0.3f, fminf(dep, room - 0.16f * n1));   /* (the landing gives way before the treads go under 0.16) */
     const float zf = front - dep;
-    if (nr > 1 && zf - 0.1f < t * (float)(nr - 1)) t = fmaxf(0.16f, (zf - 0.1f) / (float)(nr - 1));
+    if (nr > 1 && zf - 0.1f < t * n1) t = fmaxf(STEP_TREAD_MIN, (zf - 0.1f) / n1);
     if (g->style == HS_TENEMENT && nr > 1) {
         /* the foot just behind the railings' kerb, at the gate; 0.3 m treads where the area is deep enough, the landing the
          * rest (0.3 m at least), else the treads shallower */
         const float foot = BOUND_KERB + 0.02f, room = front - foot;
         t = 0.3f;
         if (room - t * (float)(nr - 1) >= 0.3f) dep = room - t * (float)(nr - 1);
-        else { dep = 0.3f; t = fmaxf(0.16f, (room - dep) / (float)(nr - 1)); }
+        else { dep = 0.3f; t = fmaxf(STEP_TREAD_MIN, (room - dep) / (float)(nr - 1)); }
     }
     *depth = dep; *tread = t; *risers = nr;
 }
@@ -602,7 +612,8 @@ static void roof_main(HCtx *c, HVol *m) {
     m->eaves = c->g->plinth + m->storeys * c->g->storeyH;
     /* HM5n2a: a storey and a half (the craftsman's knee wall, its rooms in the roof); the mid-century's flat roof open under
      * deep eaves, no parapet (home_open_flat) */
-    if (m->storeys == 1 && c->knee > 0.0f && m->roof != HR_FLAT) m->eaves += c->knee;
+    /* (HM5n2c: and the triple-decker's three storeys under a knee wall: its pediment's level cornice over the top windows) */
+    if ((m->storeys == 1 || c->g->style == HS_TRIPLEDECKER) && c->knee > 0.0f && m->roof != HR_FLAT) m->eaves += c->knee;
     if (m->roof == HR_FLAT && c->g->style == HS_MIDCENTURY) { m->parapet = 0; m->overhang = c->eave; }
 }
 
@@ -635,6 +646,12 @@ static void full_bay_top(HCtx *c, HVol *b, const HVol *m) {
     } else {
         set_flat(b);
         b->eaves = m->eaves - 0.35f;
+        /* HM5n2c: its top under the kit's cornice, which runs on over it unbroken: the brownstone's and a flat triple-decker's
+         * bracketed cornice (its foot BCORNICE_DROP under the wall plate), a gabled triple-decker's pediment's level one */
+        if (c->level < 2 && (c->g->style == HS_ROWHOUSE || c->g->style == HS_TRIPLEDECKER)) {
+            const float foot = m->roof == HR_FLAT ? m->eaves - BCORNICE_DROP : home_cornice_top(m) - PED_CORNICE_H;
+            b->eaves = fminf(b->eaves, foot - 0.05f - 0.25f);
+        }
     }
     home_vol_top(b);
 }
@@ -707,6 +724,13 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     float dw = c->S->parapet ? 1.1f : rng_range(&c->r, 1.0f, 1.1f);
     if (c->S->doorW0 > 0.0f) dw = fminf(rng_range(&c->r5, c->S->doorW0, c->S->doorW1), W - 1.0f);   /* a style's wide doors (double leaves) */
     if (dw < 1.0f) dw = 1.0f;
+    /* HM5n2c: the brownstone's pair of arched doors under a fanlight on most units (its sheet's panel 1: the kit's, its springing
+     * DOOR_ARCH2 of its width, a half circle over it), its crown under the storey's head */
+    int arch2 = 0;
+    if (g->style == HS_ROWHOUSE && c->level < 2 && chance(&c->r6, 0.6f)) {
+        const float w = fminf(rng_range(&c->r6, 1.15f, 1.3f), (g->storeyH - 0.35f) / (DOOR_ARCH2 + 0.5f));
+        if (w >= 1.1f && w <= W - 1.0f) { arch2 = 1; dw = w; }
+    }
     const float margin = rng_range(&c->r, 0.35f, 0.65f) + (g->style == HS_CRAFTSMAN ? 0.9f : 0.0f);   /* (HM5n2a: the craftsman's door off its corner piers, its steps between them) */
     float dx = f.side < 0 ? f.ux0 + margin + 0.5f * dw : f.side > 0 ? f.ux1 - margin - 0.5f * dw : 0.5f * (f.ux0 + f.ux1);
     /* the porch: the row's kind, an owner's own one time in seven */
@@ -731,6 +755,17 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     if (kind == HP_VERANDA && g->style == HS_CRAFTSMAN) {
         pw = chance(&c->r6, 0.85f) ? W : W * rng_range(&c->r6, 0.6f, 0.8f);
         pd = rng_range(&c->r6, 2.0f, 2.5f);
+    }
+    /* (snag 2026-12-01: a craftsman's open gabled porch wide enough for its rubble piers, the steps' cheek walls and steps
+     * between them, CRAFT_PORCH_W: drawn as a plain porch's 1.8-2.7 m, its steps came out 0.3 m wide between solid rubble) */
+    if (kind == HP_OPEN && g->style == HS_CRAFTSMAN && c->level < 2) pw = fminf(fmaxf(pw, CRAFT_PORCH_W), W);
+    /* HM5n2c: the triple-decker's porch stack (its sheet's panels 1, 5): a porch a storey, one over another, from the front's
+     * corner on the door's side, leaving the full-height bay its room across the door (home_porch_stack) */
+    const int stack = g->style == HS_TRIPLEDECKER && c->level < 2 && m->storeys >= 2;
+    if (stack) {
+        kind = HP_VERANDA;
+        pw = fmaxf(2.4f, fminf(rng_range(&c->r6, 2.6f, 3.8f), W - 3.2f));
+        pd = rng_range(&c->r6, 1.8f, 2.2f);
     }
     /* HM5n2b1: the builder's colonial's doorway (its sheet's panel 1): a sidelight each side and a transom over them on most;
      * its portico as wide as the windows beside the door leave it, on paired round columns where that holds them (single
@@ -787,7 +822,8 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     /* a small front yard (HM2b): the porch the yard has room for, else a canopy over the door */
     /* (HM5n2a: a craftsman's deck leaves its steps' run in front of it) */
     /* (HM5n2b2: so does a Spanish arcade's) */
-    const float room = front - c->Y->proj - (g->style == HS_CRAFTSMAN || (g->style == HS_SPANISH && arcade) ? 0.28f * fmaxf(0.0f, ceilf(g->plinth / 0.18f) - 1.0f) : 0.0f);
+    /* (HM5n2c: so does a triple-decker's stack) */
+    const float room = front - c->Y->proj - (g->style == HS_CRAFTSMAN || (g->style == HS_SPANISH && arcade) || stack ? 0.28f * fmaxf(0.0f, ceilf(g->plinth / 0.18f) - 1.0f) : 0.0f);
     if (!home_porch_recessed(kind) && kind != HP_CANOPY && pd > room) {
         /* (HM5b2b: the bungalow's veranda, its sheet's panel 1, kept on a narrower deck in South Asia's shallow yards) */
         const float least = kind == HP_VERANDA ? (g->style == HS_BUNGALOW ? 1.1f : 1.5f) : 1.2f;
@@ -807,6 +843,11 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     /* (HM5n2b2: the Spanish arcade on the door's side of the front, its door behind an arch: below) */
     if (arcade && (kind == HP_VERANDA || kind == HP_RECESSED))
         px0 = f.side < 0 ? f.ux0 + 0.35f : f.side > 0 ? f.ux1 - 0.35f - pw : 0.5f * (f.ux0 + f.ux1) - 0.5f * pw;
+    /* (HM5n2c: a triple-decker's stack from the front's corner on the door's side, the door in its middle) */
+    if (stack && kind == HP_VERANDA) {
+        px0 = f.side > 0 ? f.ux1 - pw : f.ux0;
+        dx = px0 + 0.5f * pw;
+    }
     if (kind == HP_ARCADE) {
         /* the colonnade's piers: half a shared one at each party wall, a whole one at a row's end */
         const float pl = f.ux0 > m->x0 + 0.05f ? ARCADE_PIER : 2.0f * ARCADE_PIER, pr = f.ux1 < m->x1 - 0.05f ? ARCADE_PIER : 2.0f * ARCADE_PIER;
@@ -862,6 +903,13 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
         set_flat(p);
         p->eaves = fminf(g->plinth + rng_range(&c->r, 2.3f, 2.6f) + 0.3f, m->eaves - 0.35f);
     }
+    else if (stack && kind == HP_VERANDA) {
+        /* HM5n2c: the stack's storeys the main's, flat on top: its top the pediment's level cornice's on a gabled front (the
+         * entablature carried round it), the bracketed cornice's foot on a flat one */
+        set_flat(p);
+        p->storeys = m->storeys;
+        p->eaves = (m->roof == HR_FLAT ? m->eaves - BCORNICE_DROP : home_cornice_top(m)) - STACK_ROOF;
+    }
     else if (kind == HP_OPEN) {
         p->roof = HR_GABLE; p->ridgeX = 0; p->pitch = fmaxf(c->pitch, c->S->minPitch); p->eaves = g->plinth + rng_range(&c->r, 2.3f, 2.6f);
         /* HM5n2b1: the colonial's portico (its sheet's panel 1): its entablature over the door and its transom, a low pediment
@@ -898,6 +946,11 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
         }
     }
     if (kind == HP_CANOPY) p->y0 = g->plinth + 2.25f;   /* on brackets over the door: supported_by its wall */
+    /* HM5n2c: over a brownstone's arched doors (the kit's entrance hood on its consoles stands for it), clear of the crown */
+    if (kind == HP_CANOPY && arch2) {
+        p->y0 = g->plinth + dw * (DOOR_ARCH2 + 0.5f) + 0.08f;
+        p->eaves = p->y0 + 0.2f;
+    }
     home_vol_top(p);
     /* HM5n2b2: a Spanish arcade's door behind the arch nearest the unit's middle, arched (the kit's studded leaves) under the
      * loggia's ceiling or the lean-to's soffit at the wall */
@@ -921,6 +974,8 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
         d->unit = (int8_t)ui; d->vol = (int8_t)mi; d->path = -1; d->side = HSIDE_S;
         d->x = dx; d->z = pz1; d->width = dw; d->height = doorArch ? spring : c->S->doorH > 0.0f ? c->S->doorH : 2.1f; d->arch = doorArch;
         d->lights = lights;
+        /* HM5n2c: the brownstone's arched pair: springing DOOR_ARCH2 of its width, a half circle over it (the kit's proportions) */
+        if (arch2) { d->height = DOOR_ARCH2 * dw; d->arch = (uint8_t)(50.0f * dw + 0.5f); }
         u->door = (int8_t)g->ndoor++;
     }
     /* a shop front (HM5e1): in the ground storey beside the door, at the back of a five-foot way, or in the front wall
@@ -935,7 +990,7 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
         else home_repair(g, c->log, "shop", "unit %d: %.1f m beside its door, no shop front", ui, s1 - s0);
     }
     /* the bay, on the other side of the door */
-    if (!c->bay || c->level >= 2 || kind == HP_VERANDA || ground >= 0 || u->shopX1 > u->shopX0) return;
+    if (!c->bay || c->level >= 2 || (kind == HP_VERANDA && !stack) || ground >= 0 || u->shopX1 > u->shopX0) return;
     /* HM5d2: a tenement close's two, in pairs about its door */
     if (c->S->bayPair && f.side == 0 && W >= 9.0f) { pair_bays(c, ui, mi, f, px0, pw); return; }
     float b0, b1;
@@ -1728,6 +1783,14 @@ static void choose_row_na(HCtx *c) {
             c->bellGable = chance(&c->r6, 0.75f) ? HBG_CURVED : HBG_STEPPED;
         c->loggia = chance(&c->r6, 0.43f);
     }
+    /* HM5n2c: the triple-decker's storeys (a flat a floor, its sheet's panel 1), a gabled main's knee wall under its pediment's
+     * level cornice (over the top floor's windows); the brownstone's tall rooms (its sheet's panel 1: tall sashes, the arched
+     * double doors) */
+    if (g->style == HS_TRIPLEDECKER) {
+        g->storeyH = rng_range(&c->r6, 2.85f, 3.0f);
+        if (c->roof == HR_GABLE) c->knee = rng_range(&c->r6, 0.65f, 0.85f);
+    }
+    if (g->style == HS_ROWHOUSE) g->storeyH = rng_range(&c->r6, 3.15f, 3.35f);
 }
 
 static void choose_row(HCtx *c) {

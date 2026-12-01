@@ -155,7 +155,9 @@ static void add_plot(PlotCtx *P, const Strip *s, uint32_t road, double u0, doubl
      * has no front yard, and parks in the street */
     if (home_style_street(p->style)) { p->front = 0.0f; p->pad = 0; }
     /* HM5n2a: a craftsman's raised veranda and its steps want the yard a stoop's run deeper (its sheet's panels 1-6) */
-    if (p->style == HS_CRAFTSMAN && !p->pad) p->front = fminf(p->front + 1.5f, fmaxf(p->front, p->depth - HOME_HOUSE_MIN - home_yard(P->region)->rearMin));
+    /* (HM5n2c: and a triple-decker's porch stack and its stair up the basement's height, 2.2 m: its basement the taller) */
+    if ((p->style == HS_CRAFTSMAN || p->style == HS_TRIPLEDECKER) && !p->pad)
+        p->front = fminf(p->front + (p->style == HS_TRIPLEDECKER ? 2.2f : 1.5f), fmaxf(p->front, p->depth - HOME_HOUSE_MIN - home_yard(P->region)->rearMin));
     P->n++;
 }
 

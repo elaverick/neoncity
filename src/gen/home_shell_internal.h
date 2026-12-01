@@ -89,7 +89,7 @@ typedef struct HsDoor {
     uint8_t lights;         /* HM5n2b1: a sidelight each side (HDoor.lights: their openings the shell's, the kit's frames in them) */
     double  x, z, w, y0, y1, recess;   /* centred at x in the wall at z (facing the street) */
 } HsDoor;
-typedef struct HsPost { int8_t unit, vol; double x, z, y0, y1; } HsPost;
+typedef struct HsPost { int8_t unit, vol; uint8_t storey; double x, z, y0, y1; } HsPost;   /* (HM5n2c: a stack's deck) */
 typedef struct HsStack { int8_t unit, chim; double x, z, w, d, top; } HsStack;
 typedef struct HsRoof { int8_t vol, unit; double dy; Roof R; } HsRoof;
 
@@ -139,6 +139,7 @@ uint32_t hs_opening_aux(double w, double h, int pattern);
 /* HM5n2a: the craftsman's porch on rubble piers (home_shell.c craft_porch): whether a porch is one; its steps' span along x */
 int  home_craft_porch(const HGraph *g, const HVol *p);
 void home_craft_steps(const HGraph *g, int u, double *x0, double *x1);
+double home_deck_steps(const HGraph *g, int u, const HVol *p, double *x0, double *x1);   /* (snag 2026-12-01) */
 
 /* home_shell_ins.c (HM5c2): the insertions' solids (both levels, before the windows are cut, so none is cut behind one) and
  * their own openings (near) */

@@ -71,7 +71,7 @@ void chunk_gen_homes(ChunkGen *g) {
 /* Each unit's ground: the highest under what of the house stands on its plot, so nothing is buried (the walls
  * reach down to the ground where it falls away: Mesh.footing). Neighbours within STEP_JOIN of each other stand
  * at one height, the row stepping only where the ground does. */
-static void row_bases(const HGraph *G, HomeRow *r) {
+static void row_bases(HGraph *G, HomeRow *r) {
     float raw[HG_MAX_UNITS];
     for (int k = 0; k < G->nunit; ++k) {
         const HUnit *u = &G->unit[k];
@@ -107,6 +107,20 @@ static void row_bases(const HGraph *G, HomeRow *r) {
     r->base = 1e30f;
     for (int k = 0; k < G->nunit; ++k) r->base = fminf(r->base, base[k]);
     for (int k = 0; k < HG_MAX_UNITS; ++k) r->dy[k] = k < G->nunit ? base[k] - r->base : 0.0f;
+    /* (snag 2026-12-01) each unit's fall to its front steps' foot (HUnit.fall): the ground at its door's line about where a
+     * stair down a stoop or a porch reaches the yard, under its footing; the steps add risers down to it, where its walls'
+     * footing would otherwise have stretched the bottom step down to the ground (a first riser two or three risers tall) */
+    for (int k = 0; k < G->nunit; ++k) {
+        HUnit *u = &G->unit[k];
+        u->fall = 0.0f;
+        if (u->door < 0) continue;
+        const HDoor *d = &G->door[u->door];
+        const float zf = fmaxf(0.3f, fminf(d->z - 0.3f, d->z - 2.2f));
+        double x, z;
+        home_to_world(G, d->x, zf, &x, &z);
+        const float fall = base[k] - 0.02f - city_ground_y(x, z);
+        u->fall = fall < 0.05f ? 0.0f : fminf(fall, 1.2f);
+    }
 }
 
 const HGraph *chunk_gen_home(ChunkGen *g, int ri) {
@@ -415,9 +429,12 @@ int city_home_outlines(ChunkGen *g, int ri, double (*v)[4][2], int max, int walk
     for (int i = 0; i < G->nvol && n < max; ++i) {
         const HVol *p = &G->vol[i];
         if (p->role != HV_PORCH || (p->kind != HP_OPEN && p->kind != HP_LEAN && p->kind != HP_VERANDA)) continue;
-        const int np = p->kind == HP_VERANDA ? (int)fmaxf(2.0f, ceilf((p->x1 - p->x0) / 2.4f) + 1.0f) : 2;
+        /* (HM5n2c: a triple-decker's porch stack's boxed columns where the shell stands them, clear of its stair) */
+        float sx[3];
+        const int stack = home_porch_stack(p), ns = stack ? home_stack_cols(G, p, sx) : 0;
+        const int np = stack ? ns : p->kind == HP_VERANDA ? (int)fmaxf(2.0f, ceilf((p->x1 - p->x0) / 2.4f) + 1.0f) : 2;
         for (int k = 0; k < np && n < max; ++k) {
-            const float x = p->x0 + 0.1f + (p->x1 - p->x0 - 0.2f) * (float)k / (float)(np - 1), z = p->z0 + 0.1f;
+            const float x = stack ? sx[k] : p->x0 + 0.1f + (p->x1 - p->x0 - 0.2f) * (float)k / (float)(np - 1), z = p->z0 + (stack ? STACK_COL_IN : 0.1f);
             static const float C[4][2] = { { -0.08f, -0.08f }, { 0.08f, -0.08f }, { 0.08f, 0.08f }, { -0.08f, 0.08f } };
             for (int c = 0; c < 4; ++c) home_to_world(G, x + C[c][0], z + C[c][1], &v[n][c][0], &v[n][c][1]);
             n++;

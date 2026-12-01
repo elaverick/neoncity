@@ -137,10 +137,15 @@ typedef struct HCharSet {
     uint8_t tileEnds;                                /* barrel tiles' ends along the street's and the sides' eaves (a flat roof's:
                                                         along its front parapet's coping) */
     uint8_t spouts2;                                 /* a flat roof's waterspouts (canales) through its front parapet */
+    /* HM5n2c, the triple-decker and the brownstone: */
+    uint8_t hoods;                                   /* hoods on consoles over the street's windows (not a bay's): 1 flat cornice
+                                                        hoods, 2 pedimented ones over the parlour floor's, flat above */
+    uint8_t doorHood;                                /* the entrance's hood on long consoles (the canopy's place) */
     uint8_t region;                                  /* the style's PLAN_REGION_* */
 } HCharSet;
 enum { HK_POST_SQUARE = 0, HK_POST_TURNED, HK_POST_CRAFT, HK_POST_ROUND,
-       HK_POST_TAPER };   /* HM5n2a: the craftsman's tapered column on its rubble pier's cap stone */
+       HK_POST_TAPER,     /* HM5n2a: the craftsman's tapered column on its rubble pier's cap stone */
+       HK_POST_BOXED };   /* HM5n2c: the triple-decker's boxed column, a deck of its porch stack high */
 /* Unit u's upkeep (HK_*; pure: its set's, and its finishes' spalling) */
 int  home_upkeep(const HGraph *g, int unit);
 /* Unit u's set (pure: the shell and the city read the same). */

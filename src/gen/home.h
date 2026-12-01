@@ -1,5 +1,6 @@
 #pragma once
 #include "building.h"
+#include <math.h>
 
 /* Houses (docs/procedural-building-generation.md section 13; the residential roadmap HM2,
  * ~/.claude/plans/residential-buildings.md; the target in docs/residential-target.md).
@@ -150,6 +151,10 @@ typedef struct HUnit {
     /* HM5n2b1: a front gable over the middle of its front, flush with the wall, its ridge run back into the main's slope (the
      * builder's colonial's pediment: its sheet's panel 1): xgA..xgB along x, else 0 (home_xgable gives its pitch and foot) */
     float    xgA, xgB;
+    /* (snag 2026-12-01) how far the ground falls from the unit's footing (the highest under the house: src/city/homes.c) to
+     * where its front steps reach it, 0-1.2 m: the steps add risers down to it, so the first is as low as the rest (0 in the
+     * lab's level plots) */
+    float    fall;
 } HUnit;
 
 /* A front door: centred at x, in the wall at z; height to its head, or an arched one's springing (its head a half
@@ -179,6 +184,24 @@ static inline float home_door_span(const HDoor *d) { return d->width + (d->light
 float home_cornice_top(const HVol *m);
 float home_portico_foot(const HVol *p);
 /* (home_xgable and home_garage_door below, after HGraph) */
+/* HM5n2c: the kit's bracketed cornice (pmodel_region.h HK_BCORNICE_H, its reach HK_BCORNICE_D and its cyma) at a flat main's
+ * wall head, its foot BCORNICE_DROP under the wall plate (its top the parapet's, BCORNICE_H - BCORNICE_DROP over it); the
+ * brownstone's arched pair of doors (HK_ADOOR_SPRING over HK_ADOOR_W: its springing over its width, a half circle on it) */
+#define BCORNICE_H    0.85f
+#define BCORNICE_D    0.61f
+#define BCORNICE_DROP 0.15f
+#define DOOR_ARCH2    1.7142857f
+/* HM5n2c: the triple-decker's porch stack (its sheet's panels 1, 5): a veranda of its main's storeys, a deck at each floor
+ * (the upper ones STACK_SLAB thick), its flat roof STACK_ROOF thick (home_vol_top's) */
+/* a craftsman's porch wide enough for its corner piers, its steps' cheek walls and 1.2 m of steps between (home_shell.c
+ * craft_porch: narrower, its steps run between the piers without cheek walls) */
+#define CRAFT_PORCH_W 3.4f
+/* the shallowest tread a stair takes before a step is lost at the street (a riser's 0.15-0.18 m) */
+#define STEP_TREAD_MIN 0.12f
+#define STACK_SLAB 0.22f
+#define STACK_ROOF 0.25f
+#define STACK_COL_IN 0.2f   /* its columns' middles in from its front corners */
+static inline int home_porch_stack(const HVol *v) { return v && v->role == HV_PORCH && v->kind == HP_VERANDA && v->storeys > 1; }
 #define GARAGE_W1 2.6f   /* (pmodel_region.h HK_GARAGE_W, HK_GARAGE2_W, HK_GARAGE_H) */
 #define GARAGE_W2 5.0f
 #define GARAGE_H  2.2f
@@ -390,6 +413,14 @@ typedef struct HGraph {
  * where the wing has no room for one (the colonial's the kit's sizes, single or double: GARAGE_W1, _W2, GARAGE_H) */
 int         home_xgable(const HGraph *g, int u, float *xa, float *xb, float *pitch, float *foot);
 int         home_garage_door(const HGraph *g, int vi, double *x0, double *w, double *h);
+/* HM5n2c: a triple-decker's street gable closed as a pediment (a front-gabled main at levels 0-1: its knee wall under the level
+ * cornice), and unit u's upper flat's door onto deck k of its porch stack (1..: its middle and width; 0 where none) */
+static inline int home_td_pediment(const HGraph *g, const HVol *v) {
+    return g->style == HS_TRIPLEDECKER && g->level < 2 && v->role <= HV_ROW && v->roof == HR_GABLE && !v->ridgeX;
+}
+int         home_stack_door(const HGraph *g, int u, int k, float *x, float *w);
+/* ...its columns' middles along x (2 or 3), STACK_COL_IN back from its front (the shell's, the walker's) */
+int         home_stack_cols(const HGraph *g, const HVol *p, float *x);
 /* HM5c2: insertion in's underside and top (y in the graph's frame, the unit's floor at the plinth); a storey's sill and head
  * in it at storey k (0: no room for a window there) */
 void        home_insert_span(const HGraph *g, const HInsert *in, float *y0, float *y1);
@@ -572,12 +603,21 @@ int         home_style_min_units(int style, int arch);
  * from the front wall at `front` (the front yard's depth), its risers and their tread down from the landing's front. HM5d2: a
  * tenement's run to the street (its sheet's panel 1: the steps up from the pavement over the area): the flight's foot at the
  * railings' line, the landing bridging the rest of the area. */
-void        home_stoop(const HGraph *g, float front, float *depth, float *tread, int *risers);
+void        home_stoop(const HGraph *g, int u, float front, float *depth, float *tread, int *risers);
+/* (snag 2026-12-01) the rise of unit u's front steps from a floor at P (over its footing) down to the ground at their foot
+ * (HUnit.fall), its risers (0.18 m at most) and a riser's height */
+static inline int home_step_risers(const HGraph *g, int u, double P, double *h) {
+    const double R = P + (u >= 0 && u < g->nunit ? g->unit[u].fall : 0.0f);
+    const int n = R > 0.22 ? (int)ceil(R / 0.18) : 0;
+    if (h) *h = n ? R / n : 0.0;
+    return n;
+}
 /* HM5d2: a window's head over its storey's floor: section 13.7's 2.15 m, a tenement's rising with its tall rooms (its sheet's
  * tall sashes); the shell, the insertions' windows and the walls' lists read the same */
 static inline float home_win_head(const HGraph *g) {
     const float more = g->storeyH - 2.85f;
-    return g->style == HS_TENEMENT && more > 0.0f ? 2.15f + 0.85f * more : 2.15f;
+    /* (HM5n2c: and the brownstone's, its sheet's tall parlour sashes) */
+    return (g->style == HS_TENEMENT || g->style == HS_ROWHOUSE) && more > 0.0f ? 2.15f + 0.85f * more : 2.15f;
 }
 /* The styles whose fronts stand on the street line (no front yard: the townhouse, shophouse, courtyard house,
  * colonial and self-built sheets), the plots' front 0 for them. */

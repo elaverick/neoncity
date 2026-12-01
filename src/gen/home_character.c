@@ -102,17 +102,24 @@ static void row_set(const HGraph *g, HCharSet *s) {
         break;
     }
     case HS_ROWHOUSE:
+        /* HM5n2c (its sheet's panel 1): tall sashes on stone sills under hoods on consoles (pedimented over the parlour floor's on
+         * most rows, flat cornice hoods above), no lintels or arches on the street; the bracketed cornice at the wall head
+         * (dress_front); the panelled door under its fanlight, or the arched pair (the shell's), under the entrance's hood */
         s->frame = s->frameBack = HK_FRAME_SASH; s->sill = HK_SILL_STONE;
-        s->head = f.wall == HW_STONE ? HK_HEAD_LINTEL : HK_HEAD_ARCH; s->headBack = HK_HEAD_ARCH;
-        s->door = ch(h, 1, 0.5f) ? HK_DOOR_4P : HK_DOOR_6P; s->surround = ch(h, 2, 0.5f) ? HK_CASE_FANLIGHT : HK_CASE_NONE;
+        s->head = HK_HEAD_NONE; s->headBack = f.wall == HW_STONE ? HK_HEAD_LINTEL : HK_HEAD_ARCH;
+        s->door = ch(h, 1, 0.5f) ? HK_DOOR_4P : HK_DOOR_6P; s->surround = ch(h, 2, 0.7f) ? HK_CASE_FANLIGHT : HK_CASE_NONE;
         s->gutter = HK_GUTTER_OGEE; s->rain = HKR_IRON; s->hopper = 1;
-        s->eaves = HCE_BRACKETS; s->cornice = 1; s->string = ch(h, 3, 0.4f); s->plinth = 1;
+        s->eaves = HCE_PLAIN; s->cornice = 1; s->string = ch(h, 3, 0.4f); s->plinth = 1;
         s->canopy = HCC_FLAT;
+        s->hoods = ch(h, 4, 0.7f) ? 2 : 1; s->doorHood = ch(h, 5, 0.8f);
         break;
     case HS_TRIPLEDECKER:
+        /* HM5n2c (its sheet's panels 1, 5): sashes in casings on timber sills, the half-glazed door on every deck; the porch
+         * stack's boxed columns and balustrades (dress_posts), its stair's newels and rails (home_region.c); ogee gutters, white
+         * downpipes; the pediment's or the bracketed cornice (home_region.c) */
         s->frame = s->frameBack = HK_FRAME_SASH; s->sill = HK_SILL_TIMBER; s->head = s->headBack = HK_HEAD_CASING;
         s->door = HK_DOOR_HALF; s->gutter = HK_GUTTER_OGEE; s->rain = HKR_WHITE;
-        s->eaves = HCE_BRACKETS; s->post = ch(h, 1, 0.5f) ? HK_POST_TURNED : HK_POST_SQUARE; s->balustrade = 1;
+        s->eaves = HCE_PLAIN; s->post = HK_POST_BOXED; s->balustrade = 1; s->canopy = HCC_FLAT;
         break;
     case HS_VICTORIAN:
         s->frame = s->frameBack = HK_FRAME_SASH; s->sill = HK_SILL_STONE; s->head = HK_HEAD_HOOD; s->headBack = HK_HEAD_ARCH;
@@ -362,7 +369,7 @@ void home_char_set(const HGraph *g, int unit, HCharSet *s) {
     if (s->shutters && ch(o, 11u, 0.2f * worn)) s->shutters = 0;
     s->boxes = ((s->boxes && ch(o, 12u, 0.6f)) || ((uk || na) && s->upkeep == HK_KEPT && ch(o, 21u, 0.12f))) && s->upkeep != HK_RUNDOWN;
     /* porch posts their own: a turned post for a plain one or the other way (not a craftsman's columns, nor round ones) */
-    if (s->post != HK_POST_CRAFT && s->post != HK_POST_ROUND && s->post != HK_POST_TAPER && !regional && !seuLat && g->style != HS_SPANISH && ch(o, 22u, 0.15f))
+    if (s->post != HK_POST_CRAFT && s->post != HK_POST_ROUND && s->post != HK_POST_TAPER && s->post != HK_POST_BOXED && !regional && !seuLat && g->style != HS_SPANISH && ch(o, 22u, 0.15f))
         s->post = s->post == HK_POST_TURNED ? HK_POST_SQUARE : HK_POST_TURNED;
     if (s->post == HK_POST_TURNED && (uk || na) && g->style != HS_CRAFTSMAN) s->spandrels = s->spandrels || ch(o, 23u, 0.5f);
     /* grilles: the run-down bar their ground floor windows anywhere; elsewhere the region's custom stands */
@@ -371,8 +378,10 @@ void home_char_set(const HGraph *g, int unit, HCharSet *s) {
     /* a canopy their own (Britain's and North America's kinds; a region's hood stays) */
     /* (HM5d2: not a tenement's: a fallback row's canopy over a close door stays the flat kind, its sheet showing no gables) */
     if ((s->canopy == HCC_GABLE || s->canopy == HCC_FLAT) && !regional && !seuLat && g->style != HS_TENEMENT && g->style != HS_CRAFTSMAN &&
-        g->style != HS_MIDCENTURY && g->style != HS_BUILDERCOLONIAL && g->style != HS_SPANISH && ch(o, 15u, 0.12f))   /* (HM5n2a: nor the craftsman's or
-                                                                                               mid-century's flat hoods; HM5n2b1: nor the colonial's; HM5n2b2: nor the Spanish's) */
+        g->style != HS_MIDCENTURY && g->style != HS_BUILDERCOLONIAL && g->style != HS_SPANISH && g->style != HS_ROWHOUSE &&
+        g->style != HS_TRIPLEDECKER && ch(o, 15u, 0.12f))   /* (HM5n2a: nor the craftsman's or mid-century's flat hoods; HM5n2b1: nor
+                                                               the colonial's; HM5n2b2: nor the Spanish's; HM5n2c: nor the brownstone's
+                                                               or the triple-decker's) */
         s->canopy = s->canopy == HCC_GABLE ? HCC_FLAT : HCC_GABLE;
     /* HM5b2a: the owners' own (Japan's storm shutters taken off, a Korean sleeve worn away, lanterns and couplets) */
     if (s->shutters == HK_SHUT_AMADO && ch(o, 25u, 0.15f * worn)) s->shutters = 0;
@@ -792,6 +801,34 @@ static void dress_window(DC *d, const HsWin *w) {
     } else if (head == HK_HEAD_CREST) occupy_wall(d, w, w->a0 - 0.2, w->a0 + w->w + 0.2, w->y1, w->y1 + 0.78, 0.12);
     if (k.grille == HK_GRILLE_REJA) occupy_wall(d, w, w->a0 - 0.08, w->a0 + w->w + 0.08, w->y0 - 0.1, w->y1 + HK_REJA_CREST, HK_REJA_D + 0.05);
     if (k.box) occupy_wall(d, w, w->a0 - 0.1, w->a0 + w->w + 0.1, w->y0 - 0.45, w->y0 + 0.4, 0.32);
+    /* HM5n2c: the brownstone's hoods on consoles (its sheet's panel 1): a pediment over the parlour floor's street windows on
+     * most rows, flat cornice hoods over the rest, scaled across to the window; where the wall over it is free to the hood's top
+     * (under the next storey's sill, the wall head's cornice, a balcony's slab, what an insertion or the kit stands there) */
+    if (cs->hoods && front && !w->bay && w->kind == HSW_WINDOW && !french && !pointed) {
+        const int ped = cs->hoods == 2 && w->storey == 0;
+        const double sx = w->w / HK_WHOOD_W, top = ped ? 0.74 : 0.4, half = 0.5 * w->w + 0.2 * sx;
+        HVol own;
+        const HVol *hv = w->vol >= 0 ? home_unit_vol(d->g, w->vol, u, &own) : NULL;
+        int ok = !hv || w->y1 + top < hv->eaves + unit_dyc(d, u) - BCORNICE_DROP - 0.04;
+        for (int i = 0; i < d->g->nbalc && ok; ++i) {
+            const HBalcony *b = &d->g->balc[i];
+            if (b->unit != u || home_balcony_carved(b->kind)) continue;
+            const double by = home_balcony_floor(d->g, b) - BALC_SLAB + unit_dyc(d, u);
+            if (b->x1 > c - half && b->x0 < c + half && by > w->y1 - 0.05 && by < w->y1 + top + 0.05) ok = 0;
+        }
+        if (ok && (front_blocked(d, w, c, w->y1 + 0.5 * top, 0.12) || front_blocked(d, w, c - half + 0.05, w->y1 - 0.2, 0.1) ||
+                   front_blocked(d, w, c + half - 0.05, w->y1 - 0.2, 0.1) || front_blocked(d, w, c, w->y1 + top - 0.03, 0.1))) ok = 0;
+        if (ok) {
+            const double q[3] = { w->m[0] * w->at + w->e[0] * c, w->y1, w->m[1] * w->at + w->e[1] * c };
+            begin(d, u);
+            push_wall(d, q, w->m[0], w->m[1]);
+            pm_scale(d->pm, (float)sx, 1.0f, 1.0f);
+            pm_place(d->pm, ped ? PMK_H_HOOD_PEDIMENT : PMK_H_HOOD_FLAT);
+            pop(d);
+            done(d);
+            occupy_wall(d, w, c - half - 0.05, c + half + 0.05, w->y1 - 0.45, w->y1 + top + 0.03, 0.26);
+        } else repair(d, HDR_REGION, "no room over a window %.1f m wide for its hood", u, w->w);
+    }
 }
 
 /* A bay's dressing from its windows (hk_bay's parts, set by the shell's own lights): a frame, sill and apron in
@@ -855,7 +892,8 @@ static void dress_bay(DC *d, int vi) {
             const double L = push_run_wall(d, m, e, at, lo, hi, head, 0.0);
             /* (HM5d2: a tenement's stone bays banded in their own stone, as its front's sill course) */
             if (g->style == HS_TENEMENT) hk_run(d->pm, PMK_H_STRING_COURSE, (float)L, 0.0f);
-            else hk_run(d->pm, PMK_H_BAY_CORNICE, (float)L, 1.0f);
+            else hk_run(d->pm, g->style == HS_ROWHOUSE ? PMK_H_BAY_CORNICE_STONE : PMK_H_BAY_CORNICE, (float)L, 1.0f);   /* (HM5n2c: the
+                                                                                                    brownstone's in its stone) */
             pop(d);
         }
         /* posts at its corners: square to the main wall where they meet it, bisecting the rest */
@@ -1049,6 +1087,32 @@ static int canopy_at(DC *d, int u, const HVol *p, double y0, int dry, double *ha
     return HCC_NONE;
 }
 
+/* HM5n2c: the brownstone's entrance hood on its long consoles (its sheet's panel 1) over a door whose head (or fanlight, or
+ * arch's crown) is at `head`: scaled across to the opening, where the wall is free from the consoles' foot to its cornice's top
+ * (under the next storey's sills); returns its half width and top, else 0 (the canopy stands instead) */
+static int door_hood(DC *d, int u, const HsDoor *dr, double head, double *half, double *top) {
+    const HGraph *g = d->g;
+    const double sx = (dr->w + 0.15) / HK_DHOOD_W, hw = 1.25 * sx + 0.05, y1 = head + 0.66, y0 = head - 1.3;
+    const double dyu = d->C->dy ? d->C->dy[u] : 0.0;
+    if (y1 > dyu + g->plinth + g->storeyH + 0.8) return 0;
+    const double lo[3] = { dr->x - hw, y0, dr->z - 0.55 }, hi[3] = { dr->x + hw, y1, dr->z - 0.02 };
+    if (!hc_free(d, lo, hi)) return 0;
+    for (int k = 0; k < 4; ++k) {
+        const double p[3] = { dr->x + (k & 1 ? hw - 0.05 : -hw + 0.05), k & 2 ? y1 - 0.05 : y0 + 0.3, dr->z - 0.2 };
+        if (hs_inside(d->C, p, -1, 0.003) >= 0) return 0;
+    }
+    const double q[3] = { dr->x, head, dr->z };
+    begin(d, u);
+    push_wall(d, q, 0.0, -1.0);
+    pm_scale(d->pm, (float)sx, 1.0f, 1.0f);
+    pm_place(d->pm, PMK_H_DOOR_HOOD);
+    pop(d);
+    done(d);
+    hc_occupy(d, lo, hi);
+    *half = hw; *top = y1;
+    return 1;
+}
+
 static void dress_door(DC *d, const HsDoor *dr) {
     const int u = dr->unit;
     const HCharSet *cs = &d->C->cs[u];
@@ -1083,6 +1147,25 @@ static void dress_door(DC *d, const HsDoor *dr) {
             pm_place(d->pm, PMK_H_DOOR_STUDDED_ROUND);
             pop(d);
             done(d);
+        } else if (g->style == HS_ROWHOUSE) {
+            /* HM5n2c: the brownstone's pair of arched doors under a fanlight (its sheet's panel 1), the kit's scaled whole to the
+             * shell's half-circle opening (its springing DOOR_ARCH2 of its width); the entrance's hood over its crown */
+            const double pp[3] = { dr->x, dr->y0, dr->z }, sc = dr->w / HK_ADOOR_W;
+            begin(d, u);
+            push_wall(d, pp, 0.0, -1.0);
+            pm_translate(d->pm, 0.0f, 0.0f, (float)-dr->recess);
+            pm_scale(d->pm, (float)sc, (float)sc, 1.0f);
+            pm_place(d->pm, PMK_H_DOOR_ARCH2);
+            pop(d);
+            done(d);
+            double hh, ht;
+            d->doorX[u] = dr->x;
+            d->doorHalf[u] = 0.5 * dr->w + 0.1;
+            d->doorTop[u] = dr->y1 + 0.5 * dr->w + 0.1;
+            if (cs->doorHood && pk == HP_CANOPY && door_hood(d, u, dr, dr->y1 + 0.5 * dr->w + 0.08, &hh, &ht)) { d->doorHalf[u] = hh; d->doorTop[u] = ht; }
+            else if (cs->doorHood && pk == HP_CANOPY) repair(d, HDR_CANOPY, "no room over its arched doors for the entrance's hood (%.0f)", u, 0.0);
+            d->D->st.doors++;
+            return;
         } else if (g->style == HS_TOWNHOUSE && cs->door == HK_DOOR_TRANSOM) {
             /* HM5b2c: the townhouse's transom double door under its arch (the leaves to the springing; the shell's boards over) */
             const double pp[3] = { dr->x, dr->y0, dr->z };
@@ -1183,6 +1266,12 @@ static void dress_door(DC *d, const HsDoor *dr) {
     /* the canopy over it (the porch's), unless a doorcase stands there */
     if (pk != HP_CANOPY || sur == HK_CASE_FLAT || sur == HK_CASE_PEDIMENT) return;
     double half = 0.0, rise = 0.0;
+    /* (HM5n2c: the brownstone's entrance hood on its consoles in the canopy's place, over the fanlight) */
+    if (cs->doorHood && door_hood(d, u, dr, d->doorTop[u] + 0.04, &half, &rise)) {
+        d->doorHalf[u] = fmax(d->doorHalf[u], half);
+        d->doorTop[u] = rise;
+        return;
+    }
     if (canopy_at(d, u, p, canopyY, 0, &half, &rise) != HCC_NONE) {
         d->doorHalf[u] = fmax(d->doorHalf[u], half + 0.05);
         d->doorTop[u] = fmax(d->doorTop[u], canopyY + rise);
@@ -1194,7 +1283,7 @@ static void dress_door(DC *d, const HsDoor *dr) {
 static void dress_posts(DC *d) {
     const Ctx *C = d->C;
     const HGraph *g = d->g;
-    static const int POST[5] = { PMK_H_POST_SQUARE, PMK_H_POST_TURNED, PMK_H_POST_CRAFT, PMK_H_COLUMN, PMK_H_COLUMN_TAPER };
+    static const int POST[6] = { PMK_H_POST_SQUARE, PMK_H_POST_TURNED, PMK_H_POST_CRAFT, PMK_H_COLUMN, PMK_H_COLUMN_TAPER, PMK_H_COLUMN_BOXED };
     for (int i = 0; i < C->npost; ++i) {
         const HsPost *hp = &C->post[i];
         const int u = hp->unit;
@@ -1209,14 +1298,14 @@ static void dress_posts(DC *d) {
         const double ctop = taper ? beam - 0.3 : hp->y1;
         const double q[3] = { hp->x, hp->y0, hp->z };
         push_wall(d, q, 0.0, -1.0);
-        pm_scale(d->pm, 1.0f, (float)((ctop - hp->y0) / (cs->post == HK_POST_ROUND ? HK_COL_H : taper ? HK_TCOL_H : HK_POST_H)), 1.0f);
-        pm_place(d->pm, POST[cs->post < 5 ? cs->post : 0]);
+        pm_scale(d->pm, 1.0f, (float)((ctop - hp->y0) / (cs->post == HK_POST_ROUND ? HK_COL_H : taper ? HK_TCOL_H : cs->post == HK_POST_BOXED ? HK_BCOL_H : HK_POST_H)), 1.0f);
+        pm_place(d->pm, POST[cs->post < 6 ? cs->post : 0]);
         pop(d);
         /* its neighbours along the porch's front */
         double prev = -1e9, next = 1e9;
         for (int j = 0; j < C->npost; ++j) {
             const HsPost *o = &C->post[j];
-            if (j == i || o->vol != hp->vol) continue;
+            if (j == i || o->vol != hp->vol || o->storey != hp->storey) continue;   /* (HM5n2c: a stack's deck's) */
             if (o->x < hp->x && o->x > prev) prev = o->x;
             if (o->x > hp->x && o->x < next) next = o->x;
         }
@@ -1255,7 +1344,7 @@ static void dress_posts(DC *d) {
                 pop(d);
             }
         }
-        const double half = cs->post == HK_POST_ROUND ? 0.26 : 0.07;   /* a post's, a column's plinth's, half side */
+        const double half = cs->post == HK_POST_ROUND ? 0.26 : cs->post == HK_POST_BOXED ? 0.19 : 0.07;   /* a post's, a column's plinth's, half side */
         /* HM5b2b: the bungalow's fretwork frieze hung under the beam between two columns (its sheet's panel 1) */
         if (cs->frieze && next < 1e8 && next - hp->x > 1.0) {
             const double a[3] = { hp->x + half, beam, hp->z }, dd[3] = { 1.0, 0.0, 0.0 };
@@ -1268,16 +1357,33 @@ static void dress_posts(DC *d) {
             Ival r[4] = { { hp->x + half, next - half } };
             int nr = 1;
             const HUnit *un = &g->unit[u];
-            if (un->door >= 0) {
+            if (un->door >= 0 && hp->storey == 0) {   /* (HM5n2c: a stack's upper decks are closed all along) */
                 const HDoor *dr = &g->door[un->door];
                 const double sw = fmin(1.6, dr->width + 0.5);
-                nr = cut_runs(r, nr, dr->x - 0.5 * sw - 0.05, dr->x + 0.5 * sw + 0.05, 0.4, 4);
+                /* (snag 2026-12-01: where the steps were slid along the deck to notch into it, there) */
+                double sa = dr->x - 0.5 * sw, sb = dr->x + 0.5 * sw;
+                if (!home_porch_stack(p) && !home_craft_porch(g, p) && (p->kind == HP_OPEN || p->kind == HP_LEAN || p->kind == HP_VERANDA))
+                    home_deck_steps(g, u, p, &sa, &sb);
+                nr = cut_runs(r, nr, sa - 0.05, sb + 0.05, 0.4, 4);
             }
             for (int k = 0; k < nr; ++k) {
                 const double a[3] = { r[k].a, hp->y0, hp->z }, dd[3] = { 1.0, 0.0, 0.0 };
                 push_along(d, a, dd);
                 if (cs->pcBal) hk_run(d->pm, PMK_H_BALUSTRADE_PC, (float)(r[k].b - r[k].a), 1.0f);   /* HM5b2b: precast, pierced */
                 else hk_balustrade(d->pm, (float)(r[k].b - r[k].a));
+                pop(d);
+            }
+        }
+        /* HM5n2c: a stack's deck's free sides: from each end column back to the main's wall (none at a party line) */
+        if (cs->balustrade && home_porch_stack(p) && hp->y0 - (C->dy ? C->dy[u] : 0.0) > 0.25 && (prev < -1e8 || next > 1e8)) {
+            const HUnit *un = &g->unit[u];
+            const int west = prev < -1e8;
+            const int party = west ? u > 0 && fabs(p->x0 - un->x0) < 0.02 : u + 1 < g->nunit && fabs(p->x1 - un->x1) < 0.02;
+            const double z0 = hp->z + half, z1 = p->z1 - 0.06;
+            if (!party && z1 - z0 > 0.4) {
+                const double a[3] = { hp->x, hp->y0, z0 }, dd[3] = { 0.0, 0.0, 1.0 };
+                push_along(d, a, dd);
+                hk_balustrade(d->pm, (float)(z1 - z0));
                 pop(d);
             }
         }
@@ -1925,6 +2031,17 @@ static void dress_front(DC *d, const HsRoof *hr) {
             }
         }
     }
+    /* HM5n2c: the brownstone's bracketed cornice over its panelled frieze at the wall head (its sheet's panel 1), the parapet
+     * behind it, its top the parapet's; over the full-height bays (their tops under its foot) unbroken */
+    if (cs->cornice && g->style == HS_ROWHOUSE && R->kind == HR_FLAT && v->parapet == 2) {
+        const double y = dy + R->E - BCORNICE_DROP;
+        const int n = front_runs(d, R, e, y, BCORNICE_D, 0.5 * BCORNICE_H, -1, r, 16);
+        for (int k = 0; k < n; ++k) {
+            const double L = push_run_wall(d, m, e2, at, r[k].a, r[k].b, y, 0.0);
+            hk_run(d->pm, PMK_H_CORNICE_BRACKET_STONE, (float)L, 1.0f);   /* (in its stone: its sheet's panel 1, the user's call) */
+            pop(d);
+        }
+    } else
     if (cs->cornice && (v->parapet == 1 || (R->kind == HR_FLAT && v->parapet == 2))) {
         const double y = dy + (v->parapet == 1 ? R->E - 0.4 : R->E - 0.25);
         const int n = front_runs(d, R, e, y, 0.14, 0.1, -1, r, 16);

@@ -1594,8 +1594,8 @@ void m_h_cornice_dentil(Pm *pm) { quiet(pm);
 /* A bracketed cornice (the Brownstone sheet's panel 1, the Triple-Decker's panel 5; a run x 0..1, whole metres, its
  * foot on the wall at y 0): a frieze with raised panels, a scroll bracket a metre under a deep corona, a cyma on top;
  * HK_BCORNICE_H tall, out HK_BCORNICE_D. */
-void m_h_cornice_bracket(Pm *pm) { quiet(pm);
-    pm_mat(pm, PMAT_HTRIM);
+static void cornice_bracket(Pm *pm, int mat) {
+    pm_mat(pm, mat);
     const float D = HK_BCORNICE_D, H = HK_BCORNICE_H, ys = 0.6f;   /* ys: the corona's soffit */
     if (L2) {
         const float s[6][2] = { { 0.0f, 0.0f }, { 0.05f, 0.0f }, { 0.05f, ys }, { D, ys }, { D, H }, { 0.0f, H } };
@@ -1613,6 +1613,9 @@ void m_h_cornice_bracket(Pm *pm) { quiet(pm);
     bx(pm, 0.63f, 0.12f, 0.05f, 1.0f, ys - 0.12f, 0.068f, L0 ? 0.006f : 0.0f);
     if (L0) { const float mx[4] = { 0.12f, 0.3f, 0.7f, 0.88f }; for (int k = 0; k < 4; ++k) bx(pm, mx[k] - 0.03f, ys - 0.035f, 0.1f, mx[k] + 0.03f, ys - 0.002f, 0.13f, 0.0f); }   /* modillion blocks */
 }
+void m_h_cornice_bracket(Pm *pm) { quiet(pm); cornice_bracket(pm, PMAT_HTRIM); }
+/* HM5n2c: the same in the house's stone (the brownstone's, its sheet's panel 1: carved in its brown sandstone) */
+void m_h_cornice_bracket_stone(Pm *pm) { quiet(pm); cornice_bracket(pm, PMAT_HSTONE); }
 
 /* ---------------------------------------------------- craftsman (HM5n1) --- */
 /* A tapered square column on its pier's cap stone (the Craftsman sheet's panels 1-6; standing on the pier's top at

@@ -1878,6 +1878,8 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_H_HOOD_FLAT] = { "h_hood_flat", m_h_hood_flat, { 400, 220, 80 }, 1 },
     [PMK_H_DOOR_HOOD] = { "h_door_hood", m_h_door_hood, { 760, 360, 110 }, 1 },
     [PMK_H_DOOR_ARCH2] = { "h_door_arch2", m_h_door_arch2, { 960, 560, 220 }, 1 },
+    [PMK_H_CORNICE_BRACKET_STONE] = { "h_cornice_bracket_stone", m_h_cornice_bracket_stone, { 380, 150, 50 }, 1 },
+    [PMK_H_BAY_CORNICE_STONE] = { "h_bay_cornice_stone", m_h_bay_cornice_stone, { 260, 40, 20 }, 1 },
     [PMK_H_BALUSTRADE_STONE] = { "h_balustrade_stone", m_h_balustrade_stone, { 1100, 600, 120 }, 1 },
 };
 

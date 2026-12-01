@@ -1505,6 +1505,51 @@ the kit +0.03-0.04), over the roofs -0.14. Boards `build/home/hm5n2b2/board_noon
 `board_night.jpg`, `board_towers.jpg` (the towers and gables as home_lab renders: the forced slice has none of the towers;
 captures `build/home/hm5n2b_spanish`, `_spanish_semi`).
 
+### The triple-decker and the brownstone (HM5n2c)
+
+The last of HM5n2: the triple-decker to its sheet's panels 1 and 5, the brownstone (`rowhouse`) to its panel 1. Both live in
+the north-east alone (the triple-decker detached, the brownstone in rows). Every new draw from `r6`, so the other 25 styles keep
+their houses (home_lab's rows for them identical to HEAD's at 10,000).
+
+| Part | The triple-decker (panels 1, 5) | The brownstone (panel 1) |
+|---|---|---|
+| Body | three storeys of 2.85-3.0 m, a flat a floor, over a raised basement of 0.9-1.3 m; the lot 9-11 m (`home_style_frontage`), the main 11.5-14 m deep; front-gabled at 32-40 degrees on 0.6, its walls carried 0.65-0.85 m over the top floor's ceiling (a knee, so the pediment's level cornice clears the top windows), else flat behind its parapet; the yard 2.2 m deeper where it has no pad (`plots.c`), for the stack and its stair | four storeys on 0.75 (0.6 before), tall rooms of 3.15-3.35 m, the windows' heads rising with them (`home_win_head`, the tenement's rule); the stoop, area railings and bays as HM5e1-HM5e3 built them; flat behind the cornice |
+| Porch | **the stack** (`home_porch_stack`): a veranda of the main's storeys, 2.6-3.8 m wide and 1.8-2.2 m deep, from the front's corner on the door's side, the door in its middle; a timber deck on the basement's height, a slab at each upper floor (`STACK_SLAB`, its underside the ceiling below), the flat roof the volume's own, its top the pediment's level cornice's top (gabled) or the bracketed cornice's foot (flat); the kit's boxed columns at its front corners on every deck (a third between past 3.4 m, clear of the stair), balustrades along every deck's front and free side, the ground deck's open at the stair; timber steps down to the yard with the kit's newels at foot and head each side, a timber handrail over square balusters | the entrance's hood on long consoles (`PMK_H_DOOR_HOOD`, 0.8 of rows) in the flat canopy's place, over a pair of arched doors under a fanlight (`PMK_H_DOOR_ARCH2`, 0.6 of units, 1.15-1.3 m wide: the shell's half-circle opening, its springing `DOOR_ARCH2` of its width) or the panelled door under its fanlight; a recessed doorway as before on 0.3 |
+| Doors | the half-glazed door at the ground and one to each upper flat on its deck, at the ground door's place (`home_stack_door`; the window there gives way, as a stair insertion's does) | |
+| Bay | full height on every unit with room, on the other side of the door (canted 0.7), its top under the cornice (`full_bay_top`), the bay cornices at each storey | as before, its top lowered under the bracketed cornice's foot so the cornice runs over it unbroken |
+| Top | **gabled**: the street gable closed as a pediment (`home_td_pediment`): its covering stopped at the wall, the kit's level dentil cornice across its foot (returned under the sides' eaves, cut where the stack's roof stands), the raking cornices up its rakes from its top to a plumb joint at the apex; a pair of sashes in the triangle (one where it is low); the stack's roof carries the dentil cornice round its front. **Flat**: the kit's bracketed cornice along the front and both sides, its top the parapet's (`BCORNICE_*`) | the kit's bracketed cornice along every unit's front at the wall head, its foot 0.15 m under the wall plate, its top the parapet's, in place of HM5's slim cornice and small brackets; carved in the walls' stone, as the bays' cornices (`PMK_H_CORNICE_BRACKET_STONE`, `PMK_H_BAY_CORNICE_STONE`: the user's call, 2026-12-01, the sheet's; the painted ones looked black under the brownstone's dark trim) |
+| Windows | sashes in casings on timber sills; basement lights under the ground windows (the tenement's), none behind the stack | tall sashes on stone sills under hoods on consoles: pediments over the parlour floor's street windows on 0.7 of rows, flat cornice hoods over the rest and the floors above (`PMK_H_HOOD_PEDIMENT`, `_FLAT`, scaled across), where the wall over each is free; none in a bay; lintels and arches only round the back |
+| Finishes | cedar shingles (silvered, grey, brown) 0.6 or clapboard in whites, creams, greys and slate blue; the basement rubble on 0.6, else parged concrete; white or cream trim | brown sandstone ashlar on 0.75 of rows (`H_STONE[2]`, "brownstone", warmed to the sheet from the dark chocolate only the rowhouse wore), red-brown brick on the rest; the hoods, consoles and cornices in the walls' stone; frames and doors' trim dark brown mostly |
+| Off (home_lab's leftovers) | gabled canopies, turned posts, spandrels, quoins, shutters, eaves brackets | HM5's eaves brackets, quoins, gabled canopies, hood moulds |
+
+**The lab's rows.** A brownstone pair or house and a triple-decker pair or row never occur in the city: the lab still builds and
+checks them but leaves them out of their styles' tables and the archetypes' budgets (`city_row`, as the tenement's). On that
+basis HEAD's detached far average was 61.95 (the lab's cheap brownstone houses had held it at 60.8): the detached far budget is
+62.5 (was 61).
+
+**Measured** (home_lab, 10,000 rows): no failures; the other styles' rows identical to HEAD's. Coverage (a unit with one at
+least): the triple-decker's boxed columns, newels and balustrades 0.84 (the rest, on the shallowest strips a block leaves, keep a
+canopy over the stoop: their yard can't hold a deck and its stair), half-glazed doors 0.97, dentil cornices and raking cornice heads
+0.54, bracketed cornices 0.46; the brownstone's bracketed cornice 1.00, flat hoods 0.97, pedimented hoods 0.28, arched pairs 0.58,
+entrance hoods 0.47. Shells: the triple-decker 874 triangles near (776 before), 37 far (32); a brownstone unit 828 near (803), 29
+far; the detached average 920.5 near, 62.1 far; a pair's unit 734.3. ctest 25/25. The frame against HEAD (RTX 4080 SUPER, the best
+of two runs, the same cameras over the forced slice): a triple-decker street at 3 m +0.32 ms, 10 m +0.24 (the kit pass +0.17-0.20:
+94k kit instances offered to 57k, the stacks' columns, balustrades and the stairs' balusters), over the roofs +0.08; a brownstone
+street at 3 m +0.03, 10 m +0.14, over the roofs -0.10. Boards `build/home/hm5n2c/board_noon.jpg`, `board_night.jpg`,
+`board_before_after.jpg`, `board_closeups.jpg` (captures `build/home/hm5n2c_tripledecker`, `_rowhouse`).
+
+**Snags fixed with it (the user's, 2026-12-01; every style).** A craftsman's open gabled porch (an owner's, one in seven) was drawn
+as a plain porch, 1.8-2.7 m, and its steps came out 0.3 m wide between solid rubble: it is `CRAFT_PORCH_W` (3.4 m) wide at least,
+and a narrower one's steps run between its piers without cheek walls. The first step up to a house stood two to four risers tall
+in two ways: where a yard couldn't hold a stoop's landing and its treads the bottom steps were cut off at the street (a
+brownstone in six in the lab, craftsmen, triple-deckers, Georgians, a third of the bungalows), and where the ground falls from
+a house's footing (the highest under it) to its steps' foot, the walls' footing stretched the bottom step down to it. Now a
+stoop's landing gives way (0.6 m, then 0.3) before its treads go under 0.16 m, the treads go to `STEP_TREAD_MIN` (0.12 m) before
+a step is lost, a porch deck's steps are notched back into its front where the yard can't hold them (and slid along to keep
+within it: `home_deck_steps`), and every stair adds risers down to the ground at its foot (`HUnit.fall`, set where the game seats
+a row: `src/city/homes.c`; `home_step_risers`); the stoops' iron rails, the triple-decker's stair rails and the Spanish risers
+follow. In 3,000 lab rows no stair loses a step (1,542 did).
+
 ## Massing and parts
 
 | Part | Size | Notes |

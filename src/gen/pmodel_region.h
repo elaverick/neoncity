@@ -216,6 +216,7 @@ void m_h_bell(Pm *pm);         void m_h_pier_cap(Pm *pm);      void m_h_win_roun
 void m_h_tile_ends(Pm *pm);
 void m_h_column_boxed(Pm *pm); void m_h_newel(Pm *pm);
 void m_h_hood_pediment(Pm *pm); void m_h_hood_flat(Pm *pm);    void m_h_door_hood(Pm *pm);  void m_h_door_arch2(Pm *pm);
+void m_h_cornice_bracket_stone(Pm *pm);   /* HM5n2c */
 /* HM5n1's assemblies (each places modules with the builder's current transform as its frame):
  * A craftsman's stick truss in a gable: its frame's origin the gable's foot (the eaves' level) at its middle on the
  * wall's face, half its span `half`, the roof's pitch (degrees): a collar under the verges, a king post up to the apex,

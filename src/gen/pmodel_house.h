@@ -83,6 +83,7 @@ void m_h_post_turned(Pm *pm);   void m_h_post_craft(Pm *pm);    void m_h_post_sq
 void m_h_spandrel(Pm *pm);      void m_h_balustrade(Pm *pm);
 void m_h_canopy_flat(Pm *pm);   void m_h_canopy_gable(Pm *pm);
 void m_h_bay_post(Pm *pm);      void m_h_bay_cornice(Pm *pm);   void m_h_bay_apron(Pm *pm);
+void m_h_bay_cornice_stone(Pm *pm);   /* HM5n2c */
 void m_h_dormer_gable(Pm *pm);  void m_h_dormer_hip(Pm *pm);    void m_h_dormer_flat(Pm *pm);
 void m_h_pot_plain(Pm *pm);     void m_h_pot_cannon(Pm *pm);    void m_h_pot_crown(Pm *pm);    void m_h_pot_cowl(Pm *pm);
 void m_h_stack_cap(Pm *pm);     void m_h_vent_pipe(Pm *pm);     void m_h_rooflight(Pm *pm);

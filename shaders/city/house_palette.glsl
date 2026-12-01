@@ -12,8 +12,9 @@ const vec3 H_RENDER[16] = vec3[](vec3(0.66, 0.64, 0.60), vec3(0.64, 0.57, 0.44),
 const vec3 H_SIDING[12] = vec3[](vec3(0.66, 0.66, 0.63), vec3(0.62, 0.57, 0.45), vec3(0.64, 0.58, 0.34), vec3(0.36, 0.42, 0.33),
                                  vec3(0.25, 0.32, 0.42), vec3(0.40, 0.41, 0.41), vec3(0.16, 0.17, 0.18), vec3(0.34, 0.09, 0.07),
                                  vec3(0.42, 0.53, 0.62), vec3(0.50, 0.42, 0.30), vec3(0.10, 0.20, 0.13), vec3(0.24, 0.15, 0.09));
-// limestone, blond sandstone, brownstone, red sandstone (HM5d2, the tenements'; granite until then, unused)
-const vec3 H_STONE[4] = vec3[](vec3(0.52, 0.47, 0.37), vec3(0.48, 0.36, 0.24), vec3(0.24, 0.15, 0.10), vec3(0.40, 0.18, 0.12));
+// limestone, blond sandstone, brownstone, red sandstone (HM5d2, the tenements'; granite until then, unused); the brownstone
+// warmed to its sheet's brown sandstone (HM5n2c: it was a dark chocolate, the rowhouse's alone)
+const vec3 H_STONE[4] = vec3[](vec3(0.52, 0.47, 0.37), vec3(0.48, 0.36, 0.24), vec3(0.31, 0.19, 0.125), vec3(0.40, 0.18, 0.12));
 const vec3 H_BLOCK[6] = vec3[](vec3(0.36, 0.35, 0.33), vec3(0.24, 0.24, 0.23), vec3(0.56, 0.55, 0.51), vec3(0.58, 0.44, 0.42),
                                vec3(0.42, 0.50, 0.56), vec3(0.55, 0.46, 0.34));
 // HM5c2: the retrofits' cast concrete (boxes, rounded bays): pale cream, warm and cool greys, buff, a dark grey, and the

@@ -28,6 +28,10 @@
 _Static_assert((int)(PED_CORNICE_H * 1000.0f + 0.5f) == (int)(HK_DENTIL_H * 1000.0f + 0.5f), "PED_CORNICE_H is HK_DENTIL_H");
 _Static_assert((int)(PED_CORNICE_D * 1000.0f + 0.5f) == (int)((HK_DENTIL_D + 0.035f) * 1000.0f + 0.5f), "PED_CORNICE_D is the dentil cornice's reach");
 _Static_assert((int)(DOOR_LIGHT_W * 1000.0f + 0.5f) == (int)(HK_SIDE_W * 1000.0f + 0.5f), "DOOR_LIGHT_W is HK_SIDE_W");
+/* HM5n2c */
+_Static_assert((int)(BCORNICE_H * 1000.0f + 0.5f) == (int)(HK_BCORNICE_H * 1000.0f + 0.5f) &&
+               (int)(BCORNICE_D * 1000.0f + 0.5f) == (int)((HK_BCORNICE_D + 0.06f) * 1000.0f + 0.5f), "BCORNICE_* are the kit's bracketed cornice's");
+_Static_assert((int)(DOOR_ARCH2 * 10000.0f + 0.5f) == (int)(HK_ADOOR_SPRING / HK_ADOOR_W * 10000.0f + 0.5f), "DOOR_ARCH2 is the kit's arched pair's");
 _Static_assert((int)(SPAN_RWIN_W * 1000.0 + 0.5) == (int)(HK_RWIN_W * 1000.0f + 0.5f) && (int)(SPAN_RWIN_H * 1000.0 + 0.5) == (int)(HK_RWIN_H * 1000.0f + 0.5f),
                "SPAN_RWIN_* are the kit's round window's");
 _Static_assert((int)(GARAGE_W1 * 1000.0f + 0.5f) == (int)(HK_GARAGE_W * 1000.0f + 0.5f) && (int)(GARAGE_W2 * 1000.0f + 0.5f) == (int)(HK_GARAGE2_W * 1000.0f + 0.5f) &&
@@ -1098,6 +1102,103 @@ static void colonial(DC *d, int u, int mi, const HVol *p) {
     hc_done(d);
 }
 
+/* HM5n2c: the triple-decker (its sheet's panels 1, 5). A cornice run (the kit's `module`, `D` its reach, foot at y) along a wall's
+ * face (m, at) from sa to sb (along e), where it is clear of what stands there. */
+static void cornice_run(DC *d, int module, double H, double D, const double m[2], double at, double sa, double sb, double y) {
+    const double e[2] = { -m[1], m[0] };
+    const double p0[3] = { m[0] * at + e[0] * sa, y + 0.5 * H, m[1] * at + e[1] * sa }, dir[3] = { e[0], 0.0, e[1] };
+    const double off[3] = { m[0] * 0.5 * D, 0.0, m[1] * 0.5 * D };
+    Ival r[8];
+    const int n = hc_clear_runs(d->C, p0, dir, off, 0.0, sb - sa, 0.1, 0.4, r, 8);
+    for (int k = 0; k < n; ++k) {
+        const double L = hc_push_run_wall(d, m, e, at, sa + r[k].a, sa + r[k].b, y, 0.0);
+        hk_run(d->pm, module, (float)L, 1.0f);
+        hc_pop(d);
+    }
+}
+static void tripledecker(DC *d, int u, int mi, const HVol *p) {
+    const HGraph *g = d->g;
+    const HVol *m = &g->vol[mi];
+    const HUnit *un = &g->unit[u];
+    const double dy = unit_dy(d, u), P = g->plinth;
+    if (m->unit != HG_ROW_WIDE && m->unit != u) return;
+    hc_begin(d, u);
+    const double sa = fmax(m->x0, un->x0), sb = fmin(m->x1, un->x1);
+    const int freeA = m->x0 >= un->x0 - 0.01, freeB = m->x1 <= un->x1 + 0.01;   /* (not at a party wall) */
+    if (home_td_pediment(g, m)) {
+        /* panel 1: the street gable closed as a pediment: the level dentil cornice across its foot (returned under the sides'
+         * eaves, cut where the stack's roof stands), the raking cornices up its rakes under the covering, from its top at the
+         * corners to a plumb joint at the apex */
+        const double yl = home_cornice_top(m) - PED_CORNICE_H + dy;
+        dentil_run(d, FRONT_M, -m->z0, sa, sb, yl, freeA, freeB);
+        if (freeA && freeB) {
+            const double half = 0.5 * (m->x1 - m->x0), tp = tan(m->pitch * 0.017453292519943295);
+            const double q[3] = { 0.5 * (m->x0 + m->x1), yl, m->z0 };
+            hc_push_wall(d, q, FRONT_M[0], FRONT_M[1]);
+            const float ey[3] = { 0.0f, 1.0f, 0.0f }, ez[3] = { 0.0f, 0.0f, 1.0f };
+            for (int s = 0; s < 2; ++s) {
+                const float o[3] = { s ? 0.0f : (float)-half, (float)(PED_CORNICE_H + (s ? half * tp : 0.0)), 0.0f };
+                const float ex[3] = { 1.0f, (float)(s ? -tp : tp), 0.0f };
+                pm_push(d->pm); pm_frame(d->pm, o, ex, ey, ez); hk_run(d->pm, PMK_H_CORNICE_HEAD, (float)half, 0.0f); pm_pop(d->pm);
+            }
+            hc_pop(d);
+        }
+        /* the stack's roof: the entablature carried round its front, returned at its corners */
+        if (home_porch_stack(p)) dentil_run(d, FRONT_M, -(p->z0 - 0.05), p->x0 - 0.05, p->x1 + 0.05, p->top - PED_CORNICE_H + dy, 1, 1);
+    } else if (m->roof == HR_FLAT && m->parapet == 2 && g->level < 2) {
+        /* panel 5: the bracketed cornice at the wall head along the front (on past the free corners, the sides' butted to it)
+         * and down the free sides, its top the parapet's: over the stack's roof and the bay's top, unbroken */
+        const double y = m->eaves - BCORNICE_DROP + dy, D = BCORNICE_D;
+        cornice_run(d, PMK_H_CORNICE_BRACKET, BCORNICE_H, D, FRONT_M, -m->z0, sa - (freeA ? D : 0.0), sb + (freeB ? D : 0.0), y);
+        if (freeA) { const double mw[2] = { -1.0, 0.0 }; cornice_run(d, PMK_H_CORNICE_BRACKET, BCORNICE_H, D, mw, -m->x0, -m->z1, -m->z0, y); }
+        if (freeB) { const double me[2] = { 1.0, 0.0 }; cornice_run(d, PMK_H_CORNICE_BRACKET, BCORNICE_H, D, me, m->x1, m->z0, m->z1, y); }
+    }
+    /* the stair up to the stack's ground deck: a newel at its foot and its head each side, a handrail between over square
+     * balusters (the vignette's, panel 1) */
+    if (home_porch_stack(p) && un->door >= 0 && P > 0.4) {
+        const HDoor *dr = &g->door[un->door];
+        const double sw = fmin(1.6, dr->width + 0.5), zf = p->z0;
+        double h;
+        const int nr = home_step_risers(g, u, P, &h);   /* (as add_steps': down to the ground at the foot, HUnit.fall) */
+        double tread = 0.28;
+        if (nr > 1 && zf - 0.1 < tread * (nr - 1)) tread = fmax(STEP_TREAD_MIN, (zf - 0.1) / (nr - 1));   /* (as add_steps') */
+        const double zfoot = zf - tread * (nr - 1);
+        const double zn0 = zfoot - 0.12 > 0.08 ? zfoot - 0.12 : zfoot + 0.12, yn0 = zn0 < zfoot ? -un->fall : P - (nr - 1) * h;
+        const double zn1 = zf + 0.12;
+        for (int s = 0; s < 2; ++s) {
+            const double x = dr->x + (s ? 1.0 : -1.0) * (0.5 * sw - 0.1);
+            for (int k = 0; k < 2; ++k) {
+                const double q[3] = { x, (k ? P : yn0) + dy, k ? zn1 : zn0 };
+                hc_push_wall(d, q, FRONT_M[0], FRONT_M[1]);
+                pm_place(d->pm, PMK_H_NEWEL);
+                hc_pop(d);
+            }
+            /* the handrail from the foot newel's cap to the head's */
+            const double a[3] = { x, yn0 + HK_NEWEL_H - 0.12 + dy, zn0 }, b[3] = { x, P + HK_NEWEL_H - 0.12 + dy, zn1 };
+            const double dd[3] = { 0.0, b[1] - a[1], b[2] - a[2] }, L = sqrt(dd[1] * dd[1] + dd[2] * dd[2]);
+            if (L < 0.5) continue;
+            hc_push_along(d, a, dd);
+            pm_translate(d->pm, 0.0f, 0.0f, -0.035f);
+            pm_scale(d->pm, (float)L, 0.06f / HK_TMEMBER, 0.07f / HK_TMEMBER);
+            pm_place(d->pm, PMK_H_TIMBER_MEMBER);
+            hc_pop(d);
+            /* the balusters under it, one a tread, from the step to the rail */
+            for (int i = 1; i < nr; ++i) {
+                const double z = zf - (i - 0.5) * tread, t = (z - zn0) / (zn1 - zn0);
+                if (t <= 0.05 || t >= 0.95) continue;
+                const double y0 = P - i * h, y1 = a[1] - dy + t * (b[1] - a[1]) - 0.04;
+                if (y1 - y0 < 0.4) continue;
+                const double q[3] = { x, y0 + dy, z };
+                hc_push_wall(d, q, FRONT_M[0], FRONT_M[1]);
+                pm_scale(d->pm, 0.45f, (float)((y1 - y0) / HK_POST_H), 0.45f);
+                pm_place(d->pm, PMK_H_POST_SQUARE);
+                hc_pop(d);
+            }
+        }
+    }
+    hc_done(d);
+}
+
 /* HM5n2b2: the Spanish (its sheet's panels 1, 2, 5). A module hung from (x, y) in a wall's thickness (the front's, z), facing the
  * street, scaled s */
 static void put_in(DC *d, int module, double x, double y, double z, double s) {
@@ -1214,6 +1315,7 @@ void hs_region(DC *d) {
         /* HM5n2b1 */
         case HS_BUILDERCOLONIAL: colonial(d, u, mi, p); break;
         case HS_SPANISH: spanish(d, u, mi, p); break;   /* HM5n2b2 */
+        case HS_TRIPLEDECKER: tripledecker(d, u, mi, p); break;   /* HM5n2c */
         case HS_MENA_VILLA: case HS_COURTYARD:
             if (cs->archSurround) arch_surround(d, u, mi, p);
             if (cs->mash) mashrabiya(d, u, mi);

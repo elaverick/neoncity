@@ -407,6 +407,8 @@ enum {
     PMK_H_SIDELIGHT, PMK_H_GARAGE, PMK_H_GARAGE2,
     PMK_H_BELL, PMK_H_PIER_CAP, PMK_H_WIN_ROUND, PMK_H_CHIMNEY_SPANISH, PMK_H_TILE_ENDS,
     PMK_H_COLUMN_BOXED, PMK_H_NEWEL, PMK_H_HOOD_PEDIMENT, PMK_H_HOOD_FLAT, PMK_H_DOOR_HOOD, PMK_H_DOOR_ARCH2,
+    /* HM5n2c: the brownstone's cornices in its stone (the bracketed cornice at its wall head, its bays' at each storey) */
+    PMK_H_CORNICE_BRACKET_STONE, PMK_H_BAY_CORNICE_STONE,
     PMK_COUNT
 };
 typedef struct PmModuleDef {

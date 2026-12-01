@@ -55,8 +55,13 @@ static const FinishDef FIN[HS_COUNT] = {
     /* (HM5n2b1: the colonial's red brick (0.45: panel 1) or lap siding in greys, tans and creams (panels 2-6); white trim;
      * 6/6 sashes a metre wide) */
     [HS_BUILDERCOLONIAL] = { { [HW_BRICK] = 0.45f, [HW_SIDING] = 0.55f }, { [HW_BRICK] = "00140", [HW_SIDING] = "5591195" }, { [HRM_SHINGLE] = 0.8f, [HRM_CONCRETE] = 0.2f }, "0001", HG_GEORGIAN, HST_CONCRETE, 1.0f, 1.5f },
-    [HS_ROWHOUSE]     = { { 0.70f, 0, 0, 0.30f, 0 }, { "0124", "", "", "220", "" }, { [HRM_SLATE] = 0.6f, [HRM_SHINGLE] = 0.4f }, "22536", HG_SASH, HST_STONE, 0.95f, 1.7f },
-    [HS_TRIPLEDECKER] = { { 0, 0, 1, 0, 0 }, { "", "", "01234589", "", "" }, { [HRM_SHINGLE] = 1.0f }, "01", HG_SASH, HST_TIMBER, 0.9f, 1.5f },
+    /* (HM5n2c: the brownstone's brown sandstone ashlar on three rows in four (its sheet's panel 1), red-brown brick on the rest;
+     * its cornices and frames painted dark brown mostly, black on the rest) */
+    [HS_ROWHOUSE]     = { { [HW_BRICK] = 0.25f, [HW_STONE] = 0.75f }, { [HW_BRICK] = "114", [HW_STONE] = "2" }, { [HRM_SLATE] = 0.6f, [HRM_SHINGLE] = 0.4f }, "55255", HG_SASH, HST_STONE, 0.95f, 1.7f },
+    /* (HM5n2c: the triple-decker's cedar shingles, silvered and grey on most (0.6: its sheet's panels 1, 5), or clapboard in
+     * whites, creams, greys and slate blue; white or cream trim) */
+    [HS_TRIPLEDECKER] = { { [HW_SIDING] = 0.4f, [HW_SHINGLE] = 0.6f }, { [HW_SIDING] = "0145559", [HW_RUBBLE] = "0112", [HW_SHINGLE] = "1115502" },
+                          { [HRM_SHINGLE] = 1.0f }, "001", HG_SASH, HST_TIMBER, 0.9f, 1.5f },
     [HS_VICTORIAN]    = { { 0.75f, 0.25f, 0, 0, 0 }, { "01342", "013", "", "", "" }, { [HRM_SLATE] = 0.65f, [HRM_CONCRETE] = 0.25f, [HRM_CLAY] = 0.1f }, "00011", HG_SASH, HST_STONE, 0.95f, 1.6f },
     [HS_GEORGIAN]     = { { 0.60f, 0.40f, 0, 0, 0 }, { "1403", "012", "", "", "" }, { [HRM_SLATE] = 0.8f, [HRM_CONCRETE] = 0.2f }, "0001", HG_GEORGIAN, HST_STONE, 0.95f, 1.6f },
     [HS_INTERWAR]     = { { 0.45f, 0.55f, 0, 0, 0 }, { "024", "012f3", "", "", "" }, { [HRM_CLAY] = 0.8f, [HRM_CONCRETE] = 0.2f }, "031", HG_CASEMENT, HST_CONCRETE, 1.5f, 1.2f },
@@ -163,6 +168,12 @@ static void finish_zones(const HGraph *g, int unit, uint32_t own, HFinish *f) {
         zf = HW_RUBBLE; zc = pick_hex(FIN[HS_CRAFTSMAN].col[HW_RUBBLE], hash_combine(hash_combine(g->seed, 0x20E6u), 1u));
         if (r0 < 0.65f) { lo = -0.02f; hi = 0.0f; } else { lo = 0.75f; hi = 0.9f; }
         f->stack = HW_RUBBLE; f->stackCol = (uint8_t)zc;
+        break;
+    /* HM5n2c: the triple-decker's raised basement (its sheet's panels 1, 5): rubble to the floor on most, else parged concrete */
+    case HS_TRIPLEDECKER:
+        if (r0 < 0.6f) { zf = HW_RUBBLE; zc = pick_hex(FIN[HS_TRIPLEDECKER].col[HW_RUBBLE], hash_combine(z, 9u)); }
+        else { zf = HW_RENDER; zc = 4; }
+        lo = -0.02f; hi = 0.0f;
         break;
     case HS_MIDCENTURY:
         if (r0 < 0.5f) { f->stack = HW_RUBBLE; f->stackCol = (uint8_t)pick_hex(FIN[HS_MIDCENTURY].col[HW_RUBBLE], hash_combine(z, 9u)); }
@@ -875,6 +886,8 @@ static void roof_of(const HGraph *g, const HVol *v, const Foot *W, const Foot *F
         if (role == ER_VERGE && side == HSIDE_S && g->style == HS_BUILDERCOLONIAL && v->role == HV_PORCH && v->kind == HP_OPEN) R->ext[e] = 0.0;
         /* HM5n2b2: a Spanish bell gable: the street gable carried up as its parapet, the covering stopped at the wall */
         if (role == ER_VERGE && side == HSIDE_S && g->style == HS_SPANISH && v->gtop) R->ext[e] = 0.0;
+        /* HM5n2c: a triple-decker's street gable closed as a pediment: the kit's raking cornices its edge, its covering on them */
+        if (role == ER_VERGE && side == HSIDE_S && home_td_pediment(g, v)) R->ext[e] = 0.0;
         /* a unit's own part against a party wall (an outrigger back to back with its neighbour's): its verge or eaves
          * stops at the wall, never over the neighbour's (HM5e1: the townhouses' tall outriggers met there) */
         if ((role == ER_VERGE || role == ER_EAVES) && v->unit != HG_ROW_WIDE && v->unit < g->nunit) {
@@ -1992,6 +2005,14 @@ static void drum_windows(Ctx *C, int vi, int u, const HVol *v, int host) {
     }
 }
 
+/* HM5n2c: a porch's deck in front of the front at x (a basement light behind it would open on its rubble) */
+static int front_porch_at(const HGraph *g, int unit, double x) {
+    for (int i = 0; i < g->nvol; ++i) {
+        const HVol *p = &g->vol[i];
+        if (p->role == HV_PORCH && p->unit == unit && !home_porch_recessed(p->kind) && p->kind != HP_CANOPY && x > p->x0 - 0.8 && x < p->x1 + 0.8) return 1;
+    }
+    return 0;
+}
 static void add_windows(Ctx *C, int vi, int unit) {
     const HGraph *g = C->g;
     HVol own;
@@ -2075,6 +2096,11 @@ static void add_windows(Ctx *C, int vi, int unit) {
                 /* a stair's door in its place (HM5c2c1: hs_add_inserts cut it) */
                 if (k > 0 && v->role <= HV_ROW && home_insert_door_at(g, unit, k, (float)(m[0] * at + e[0] * c), (float)(m[1] * at + e[1] * c), (float)(0.5 * ww),
                                                                       (float)m[0], (float)m[1])) continue;
+                /* HM5n2c: nor where a triple-decker's upper flat's door opens onto its deck of the stack */
+                {
+                    float sdx, sdw;
+                    if (k > 0 && v->role <= HV_ROW && m[1] < -0.7 && home_stack_door(g, unit, k, &sdx, &sdw) && fabs(c - sdx) < 0.5 * (ww + sdw) + 0.3) continue;
+                }
                 if (fb >= 0) {
                     ww = home_french_width((float)ww0, (float)bw);
                     sill = floorY + 0.03;
@@ -2158,7 +2184,9 @@ static void add_windows(Ctx *C, int vi, int unit) {
                 }
                 /* HM5d2: a tenement's basement light under each of the ground floor's street windows and its bays' front lights
                  * (its sheet's panel 1: the windows in the area behind the railings), its sash bars painted (no kit frame) */
-                if (opened >= 0 && k == 0 && g->style == HS_TENEMENT && m[1] < -0.9 && g->plinth >= 0.75f) {
+                /* (HM5n2c: and a triple-decker's, its basement's windows: its sheet's panels 1, 5) */
+                if (opened >= 0 && k == 0 && (g->style == HS_TENEMENT || g->style == HS_TRIPLEDECKER) && m[1] < -0.9 && g->plinth >= 0.75f &&
+                    !front_porch_at(g, unit, c)) {
                     const double lw = bay ? fmin(ww, 1.3) : ww, la = c - 0.5 * lw, l0 = 0.12, l1 = g->plinth - 0.2;
                     if (add_opening(C, host, unit, m, e, m[0] * at + e[0] * la, m[1] * at + e[1] * la, lw, l0, l1, depth, HF_GLASS,
                                     opening_aux(lw, l1 - l0, HG_SASH)) >= 0)
@@ -2250,15 +2278,46 @@ static void add_windows(Ctx *C, int vi, int unit) {
                 break;
             }
         }
+        /* HM5n2c: a pair of sashes in a triple-decker's pedimented street gable (its sheet's panel 1), over its level cornice and
+         * clear of the raking cornices (their undersides rise from its top at the main's pitch); one in the middle where the
+         * gable is too low for two */
+        if (home_td_pediment(g, v) && v->unit != HG_ROW_WIDE && m[1] < -0.7 && !bay) {
+            const double t = tan(v->pitch * PI_D / 180.0), half = 0.5 * (v1 - v0), sc = 0.5 * (v0 + v1);
+            const double ct = home_cornice_top(v), sill = ct + 0.3, lw = 0.78, gap = 0.36;
+            for (int n = 2; n >= 1; --n) {
+                const double off = n == 2 ? 0.5 * gap + lw : 0.5 * lw;
+                const double head = fmin(sill + 1.3, ct + t * (half - off) - 0.3);
+                if (head - sill < 0.85) continue;
+                for (int q = 0; q < n; ++q) {
+                    const double a = n == 2 ? (q ? sc + 0.5 * gap : sc - 0.5 * gap - lw) : sc - 0.5 * lw;
+                    const double ax = m[0] * at + e[0] * a, az = m[1] * at + e[1] * a;
+                    const int r = add_opening_arch(C, host, unit, m, e, ax, az, lw, sill, head, 0.1, HF_GLASS,
+                                                   opening_aux(lw, head - sill, HG_SASH) | (C->kit ? HOUSE_AUX_FRAMED : 0u), 0.0, 0);
+                    if (r >= 0 && C->kit) {
+                        GROW(C->win, C->nwin, C->capwin);
+                        HsWin *w = &C->win[C->nwin++];
+                        memset(w, 0, sizeof(*w));
+                        w->unit = (int8_t)unit; w->vol = (int8_t)vi; w->storey = (uint8_t)v->storeys; w->host = host; w->balc = -1;
+                        w->m[0] = m[0]; w->m[1] = m[1]; w->e[0] = e[0]; w->e[1] = e[1]; w->at = at;
+                        w->a0 = a; w->w = lw; w->s0 = s0; w->s1 = s1;
+                        w->y0 = sill + dyu; w->y1 = head + dyu; w->depth = 0.1; w->floorY = P + v->storeys * g->storeyH + dyu;
+                    }
+                    if (r >= 0) C->st.windows++;
+                }
+                break;
+            }
+        }
     }
 }
 
 /* A box of steps' or a deck's: its top and sides HF_STEP, standing on the garden. */
 static void add_step_box(Ctx *C, int unit, int vi, double x0, double z0, double x1, double z1, double y1, int fin) {
-    if (x1 - x0 < 0.05 || z1 - z0 < 0.05 || y1 < 0.02) return;
+    /* (snag 2026-12-01: from the ground at the steps' foot, HUnit.fall under the unit's footing) */
+    const double y0 = unit >= 0 && unit < C->g->nunit ? -C->g->unit[unit].fall : 0.0;
+    if (x1 - x0 < 0.05 || z1 - z0 < 0.05 || y1 < y0 + 0.02) return;
     Solid *s = solid_new(C, unit, vi, 0);
     s->stepFin = (uint8_t)fin;
-    box_planes(s, x0, 0.0, z0, x1, y1, z1, HF_STEP, HF_STEP, NOFACE);
+    box_planes(s, x0, y0, z0, x1, y1, z1, HF_STEP, HF_STEP, NOFACE);
     solid_lift(s, C->dy ? C->dy[unit] : 0.0);
 }
 
@@ -2271,11 +2330,14 @@ static void add_post(Ctx *C, int unit, int vi, double x, double z, double y0, do
 /* Steps down from zf (the front of a stoop or a porch's floor) towards the street, x0..x1 wide, from the floor P. */
 /* (tread0 > 0: a stoop's, home_stoop's) */
 static void add_steps(Ctx *C, int unit, int vi, double x0, double x1, double zf, double P, int fin, double tread0) {
-    if (P <= 0.22) return;
-    const int nr = (int)ceil(P / 0.18);
-    const double h = P / nr;
+    /* (snag 2026-12-01: down to the ground at their foot, HUnit.fall under the floor's footing: home_step_risers) */
+    double h;
+    const int nr = home_step_risers(C->g, unit, P, &h);
+    if (!nr) return;
     double tread = 0.28;
-    if (nr > 1 && zf - 0.1 < tread * (nr - 1)) tread = fmax(0.16, (zf - 0.1) / (nr - 1));
+    /* (snag 2026-12-01: shallower, to STEP_TREAD_MIN at the steepest (0.16 before), before a step is lost at the street and
+     * the first riser left several risers tall) */
+    if (nr > 1 && zf - 0.1 < tread * (nr - 1)) tread = fmax(STEP_TREAD_MIN, (zf - 0.1) / (nr - 1));
     if (tread0 > 0.0) tread = tread0;
     for (int i = 1; i < nr; ++i) {
         const double za = zf - i * tread, zb = zf - (i - 1) * tread;
@@ -2368,8 +2430,12 @@ static void craft_porch(Ctx *C, int u, int pi, const HVol *m, const HVol *p) {
     const uint32_t h = hash_combine(g->unit[u].seed, 0x9C3Eu);
     double sx0, sx1;
     home_craft_steps(g, u, &sx0, &sx1);
-    {   /* between the corner piers with room for the cheek walls */
-        const double lo = p->x0 + 2.0 * CRAFT_PIER0 + 0.32, hi = p->x1 - 2.0 * CRAFT_PIER0 - 0.32;
+    /* between the corner piers with room for the cheek walls; (snag 2026-12-01) where that leaves under 1.2 m of steps, the
+     * steps fill the room between the piers' feet, no cheek walls (a narrow porch's: the piers flank them) */
+    int cheeks = 1;
+    {
+        double lo = p->x0 + 2.0 * CRAFT_PIER0 + 0.32, hi = p->x1 - 2.0 * CRAFT_PIER0 - 0.32;
+        if (hi - lo < 1.2) { cheeks = 0; lo = p->x0 + 2.0 * CRAFT_PIER0 + 0.02; hi = p->x1 - 2.0 * CRAFT_PIER0 - 0.02; }
         if (sx1 - sx0 > hi - lo) { sx0 = lo; sx1 = hi; }
         else if (sx0 < lo) { sx1 += lo - sx0; sx0 = lo; }
         else if (sx1 > hi) { sx0 -= sx1 - hi; sx1 = hi; }
@@ -2423,7 +2489,7 @@ static void craft_porch(Ctx *C, int u, int pi, const HVol *m, const HVol *p) {
         if (C->kit) {
             GROW(C->post, C->npost, C->cappost);
             HsPost *hp = &C->post[C->npost++];
-            hp->unit = (int8_t)u; hp->vol = (int8_t)pi; hp->x = px[k]; hp->z = zc; hp->y0 = ptop + CRAFT_CAP + dyu; hp->y1 = p->eaves + dyu;
+            hp->unit = (int8_t)u; hp->vol = (int8_t)pi; hp->storey = 0; hp->x = px[k]; hp->z = zc; hp->y0 = ptop + CRAFT_CAP + dyu; hp->y1 = p->eaves + dyu;
         } else add_post(C, u, pi, px[k], zc, ptop + CRAFT_CAP, p->eaves);
     }
     /* the parapet between them along the front and back along the sides, open at the steps */
@@ -2453,16 +2519,91 @@ static void craft_porch(Ctx *C, int u, int pi, const HVol *m, const HVol *p) {
         solid_lift(s, dyu);
     }
     /* the steps down from the deck between rubble cheek walls with cap stones */
-    const int nr = (int)ceil(P / 0.18);
+    const int nr = home_step_risers(g, u, P, NULL);   /* (snag 2026-12-01: down to the ground at their foot) */
     double tread = 0.28;
-    if (nr > 1 && p->z0 - 0.1 < tread * (nr - 1)) tread = fmax(0.2, (p->z0 - 0.1) / (nr - 1));
+    if (nr > 1 && p->z0 - 0.1 < tread * (nr - 1)) tread = fmax(STEP_TREAD_MIN, (p->z0 - 0.1) / (nr - 1));   /* (snag 2026-12-01: 0.2 before) */
     const double run = tread * (nr - 1) + 0.1, zs = fmax(0.05, p->z0 - run);
     add_steps(C, u, pi, sx0, sx1, p->z0, P, HST_STONE, tread);
-    for (int side = 0; side < 2; ++side) {
+    for (int side = 0; side < 2 && cheeks; ++side) {
         const double x0 = side ? sx1 : sx0 - 0.3, x1 = x0 + 0.3;
         Solid *s = rubble_solid(C, u, pi);
-        box_planes(s, x0, 0.0, zs, x1, P + 0.25, p->z0 + 0.01, HF_WALL, HF_COPING, NOFACE);
+        box_planes(s, x0, -g->unit[u].fall, zs, x1, P + 0.25, p->z0 + 0.01, HF_WALL, HF_COPING, NOFACE);
         solid_lift(s, dyu);
+    }
+}
+
+/* HM5n2c: the triple-decker's porch stack (home_porch_stack; its sheet's panels 1, 5): a timber deck on the basement's height,
+ * a slab at each upper floor (its top a timber deck, its underside the ceiling of the porch below, its edges the trim's), the
+ * flat roof over the top one the volume's own (add_volume); the kit's boxed columns at its free front corners on every deck,
+ * each to the slab over it (HsPost.storey: the dressing's balustrades along each deck); a door to each upper flat at the
+ * ground door's place (home_stack_door), the kit's half-glazed door in it. */
+int home_stack_door(const HGraph *g, int u, int k, float *x, float *w) {
+    if (u < 0 || u >= g->nunit || k < 1 || g->unit[u].door < 0) return 0;
+    const HDoor *d = &g->door[g->unit[u].door];
+    const HVol *p = NULL;
+    for (int i = 0; i < g->nvol; ++i)
+        if (g->vol[i].role == HV_PORCH && g->vol[i].unit == u) p = &g->vol[i];
+    if (!home_porch_stack(p) || k >= p->storeys || fabsf(p->z1 - d->z) > 0.05f) return 0;
+    if (x) *x = d->x;
+    if (w) *w = fminf(d->width, 0.95f);
+    return 1;
+}
+int home_stack_cols(const HGraph *g, const HVol *p, float *x) {
+    const HDoor *d = p->unit < g->nunit && g->unit[p->unit].door >= 0 ? &g->door[g->unit[p->unit].door] : NULL;
+    int n = 0;
+    x[n++] = p->x0 + STACK_COL_IN;
+    if (p->x1 - p->x0 > 3.4f) {
+        const float mid = 0.5f * (p->x0 + p->x1), sw = d ? 0.5f * fminf(1.6f, d->width + 0.5f) + 0.3f : 0.0f;
+        if (!d || fabsf(mid - d->x) > sw) x[n++] = mid;
+    }
+    x[n++] = p->x1 - STACK_COL_IN;
+    return n;
+}
+static void stack_porch(Ctx *C, int u, int pi, const HVol *m, const HVol *p, const HDoor *d) {
+    const HGraph *g = C->g;
+    const double P = g->plinth, sh = g->storeyH, dyu = C->dy ? C->dy[u] : 0.0;
+    add_step_box(C, u, pi, p->x0, p->z0, p->x1, m->z0, P, HST_TIMBER);
+    for (int k = 1; k < p->storeys; ++k) {
+        const double y1 = P + k * sh;
+        Solid *s = solid_new(C, u, pi, 0);
+        box_planes(s, p->x0, y1 - STACK_SLAB, p->z0, p->x1, y1, m->z0 + EPS_S, HF_TRIM, HF_STEP, HF_CEILING);
+        s->stepFin = HST_TIMBER;
+        solid_lift(s, dyu);
+    }
+    /* the columns: at its free front corners (a corner on the main's side wall's line stands too: the deck's free side), and
+     * one between where it runs past 3.4 m, clear of the door's stair (home_stack_cols) */
+    const double z = p->z0 + STACK_COL_IN;
+    float px[3];
+    const int n = home_stack_cols(g, p, px);
+    (void)d;
+    for (int k = 0; k < p->storeys; ++k) {
+        const double y0 = P + k * sh, y1 = k + 1 < p->storeys ? P + (k + 1) * sh - STACK_SLAB : p->eaves;
+        for (int c = 0; c < n; ++c) {
+            if (C->kit) {
+                GROW(C->post, C->npost, C->cappost);
+                HsPost *hp = &C->post[C->npost++];
+                memset(hp, 0, sizeof(*hp));
+                hp->unit = (int8_t)u; hp->vol = (int8_t)pi; hp->x = px[c]; hp->z = z; hp->y0 = y0 + dyu; hp->y1 = y1 + dyu;
+                hp->storey = (uint8_t)k;
+            } else add_post(C, u, pi, px[c], z, y0, y1);
+        }
+    }
+    /* the upper flats' doors (their windows give way: add_windows) */
+    const int host = C->body[m - g->vol][u];
+    if (host < 0) return;
+    for (int k = 1; k < p->storeys; ++k) {
+        float dx, dw;
+        if (!home_stack_door(g, u, k, &dx, &dw)) continue;
+        const double mm[2] = { 0.0, -1.0 }, e[2] = { 1.0, 0.0 }, y0 = P + k * sh, h = fmin(2.05, sh - 0.45);
+        add_opening(C, host, u, mm, e, dx - 0.5 * dw, d->z, dw, y0, y0 + h, 0.12, HF_DOOR, opening_aux(dw, h, 1));
+        C->st.doors++;
+        if (C->kit) {
+            GROW(C->door, C->ndoor, C->capdoor);
+            HsDoor *hd = &C->door[C->ndoor++];
+            memset(hd, 0, sizeof(*hd));
+            hd->unit = (int8_t)u; hd->vol = (int8_t)(m - g->vol); hd->porch = 1;
+            hd->x = dx; hd->z = d->z; hd->w = dw; hd->y0 = y0 + dyu; hd->y1 = y0 + h + dyu; hd->recess = 0.12;
+        }
     }
 }
 
@@ -2551,11 +2692,11 @@ static void spanish_loggia(Ctx *C, int u, const HVol *m, const HVol *p, int host
 }
 /* ...the risers of steps (add_steps' and their stoop's or deck's front at zf) faced in azulejo */
 static void spanish_risers(Ctx *C, int u, int vi, double x0, double x1, double zf, double P) {
-    if (P <= 0.22) return;
-    const int nr = (int)ceil(P / 0.18);
-    const double h = P / nr;
+    double h;
+    const int nr = home_step_risers(C->g, u, P, &h);   /* (as add_steps') */
+    if (!nr) return;
     double tread = 0.28;
-    if (nr > 1 && zf - 0.1 < tread * (nr - 1)) tread = fmax(0.16, (zf - 0.1) / (nr - 1));
+    if (nr > 1 && zf - 0.1 < tread * (nr - 1)) tread = fmax(STEP_TREAD_MIN, (zf - 0.1) / (nr - 1));   /* (as add_steps') */
     for (int i = 0; i < nr; ++i) {
         if (i > 0 && zf - (i - 1) * tread < 0.05) break;
         const double za = i > 0 ? fmax(0.02, zf - i * tread) : zf;
@@ -2568,6 +2709,25 @@ static void spanish_risers(Ctx *C, int u, int vi, double x0, double x1, double z
     }
 }
 
+/* (snag 2026-12-01) the steps down from an open porch's, a lean-to's or a veranda's deck: as wide as the stoop's (the door's
+ * plus 0.5 m, 1.6 at most), on the door; where the yard before the deck can't hold them at 0.24 m treads, notched back into the
+ * deck's front (0.7 m of deck kept behind) and slid along to keep within it: returns the notch's depth (0: none), its x0..x1 */
+double home_deck_steps(const HGraph *g, int u, const HVol *p, double *x0, double *x1) {
+    const HDoor *d = g->unit[u].door >= 0 ? &g->door[g->unit[u].door] : NULL;
+    /* (add_front's width: a colonial portico's as wide as its doorway and a little more) */
+    const double sw = !d ? 1.2 : g->style == HS_BUILDERCOLONIAL && p->kind == HP_OPEN ? fmin(p->x1 - p->x0 - 0.3, home_door_span(d) + 0.4)
+                                                                                       : fmin(1.6, d->width + 0.5);
+    const double dx = d ? d->x : 0.5 * (p->x0 + p->x1), P = g->plinth;
+    double s = 0.0;
+    if (dx - 0.5 * sw < p->x0 + 0.06) s = p->x0 + 0.06 - (dx - 0.5 * sw);
+    else if (dx + 0.5 * sw > p->x1 - 0.06) s = p->x1 - 0.06 - (dx + 0.5 * sw);
+    const int nrs = home_step_risers(g, u, P, NULL);
+    const double back = p->parent >= 0 ? g->vol[p->parent].z0 : p->z1;
+    double notch = nrs > 1 ? fmin(0.24 * (nrs - 1) - (p->z0 - 0.1), back - p->z0 - 0.7) : 0.0;
+    if (notch < 0.05 || sw > p->x1 - p->x0 - 0.12) { notch = 0.0; s = 0.0; }
+    *x0 = dx + s - 0.5 * sw; *x1 = dx + s + 0.5 * sw;
+    return notch;
+}
 static void add_front(Ctx *C, int u) {
     const HGraph *g = C->g;
     const HUnit *un = &g->unit[u];
@@ -2587,6 +2747,7 @@ static void add_front(Ctx *C, int u) {
     const int kind = p ? p->kind : HP_CANOPY;
     double zf = m->z0;   /* where the steps start down */
     double stoopTread = 0.0;   /* a bare stoop's (home_stoop), else add_steps' own */
+    double stx = 0.0;          /* (snag 2026-12-01: a porch deck's steps slid along to stay within it, off the door's middle) */
     /* (HM5n2b1: a colonial portico's steps as wide as its doorway and a little more, between its columns) */
     /* (HM5n2b2: a Spanish arcade's as wide as the arch its door is behind) */
     HArcade arc;
@@ -2598,11 +2759,23 @@ static void add_front(Ctx *C, int u) {
     const int stoop = !street && kind != HP_ARCADE && kind != HP_PILOTIS;
     if (sarc && kind == HP_VERANDA) { spanish_arcade(C, u, pi, m, p, &arc); zf = p->z0; }   /* HM5n2b2 */
     else if (p && home_craft_porch(g, p)) { craft_porch(C, u, pi, m, p); zf = p->z0; }
+    else if (p && home_porch_stack(p)) { stack_porch(C, u, pi, m, p, d); zf = p->z0; }   /* HM5n2c */
     else if (p && (kind == HP_OPEN || kind == HP_LEAN || kind == HP_VERANDA)) {
         /* the porch's floor, its posts */
         const int deckFin = fin->step == HST_TIMBER || kind == HP_VERANDA ? HST_TIMBER : fin->step;
+        /* (snag 2026-12-01: where the yard before the deck can't hold the steps at 0.24 m treads, the steps notched back into
+         * the deck's front, every riser kept: a bungalow's veranda kept on South Asia's shallow yards came within 0.4 m of the
+         * street and its first riser stood two risers tall) */
+        double sx0, sx1;
+        const double notch = home_deck_steps(g, u, p, &sx0, &sx1);
+        stx = 0.5 * (sx0 + sx1) - d->x;
+        if (notch > 0.0) {
+            add_step_box(C, u, pi, p->x0, p->z0, sx0, m->z0, P, deckFin);
+            add_step_box(C, u, pi, sx1, p->z0, p->x1, m->z0, P, deckFin);
+            add_step_box(C, u, pi, sx0, p->z0 + notch, sx1, m->z0, P, deckFin);
+        } else
         add_step_box(C, u, pi, p->x0, p->z0, p->x1, m->z0, P, deckFin);   /* to the wall: its back face and the wall's meet and go */
-        zf = p->z0;
+        zf = p->z0 + notch;
         const double y0 = P > 0.02 ? P : 0.0, y1 = p->eaves;
         /* (HM5b2b: the bungalow's and the walled compound's round columns stand their plinths on the deck) */
         /* (HM5n2b1: the colonial portico's round columns, paired where it is wide enough, to its entablature) */
@@ -2614,11 +2787,12 @@ static void add_front(Ctx *C, int u) {
         for (int k = 0; k < nposts; ++k) {
             double x = p->x0 + inset + (p->x1 - p->x0 - 2.0 * inset) * k / (nposts - 1);
             if (paired) x = k < 2 ? p->x0 + inset + PORTICO_COLS * k : p->x1 - inset - PORTICO_COLS * (3 - k);
+            if (notch > 0.0 && x > sx0 - 0.15 && x < sx1 + 0.15) continue;   /* (none over the notch) */
             if (C->kit) {   /* the kit's posts (turned, a craftsman's column, square) */
                 const double dyu = C->dy ? C->dy[u] : 0.0;
                 GROW(C->post, C->npost, C->cappost);
                 HsPost *hp = &C->post[C->npost++];
-                hp->unit = (int8_t)u; hp->vol = (int8_t)pi; hp->x = x; hp->z = p->z0 + inset; hp->y0 = y0 + dyu; hp->y1 = ytop + dyu;
+                hp->unit = (int8_t)u; hp->vol = (int8_t)pi; hp->storey = 0; hp->x = x; hp->z = p->z0 + inset; hp->y0 = y0 + dyu; hp->y1 = ytop + dyu;
             } else add_post(C, u, pi, x, p->z0 + inset, y0, y1);   /* (no entablature without the kit: to the pediment) */
         }
     } else if (kind == HP_ENCLOSED && p) {
@@ -2640,19 +2814,17 @@ static void add_front(Ctx *C, int u) {
             }
         }
     } else if (P > 0.05 && stoop) {
-        /* a stoop at the door (HM5d2: a tenement's landing over the area, its steps down to the railings: home_stoop) */
-        double depth = fmin(1.0, fmax(0.3, m->z0 - 0.4));
-        if (g->style == HS_TENEMENT) {
-            float df, tr;
-            int nr;
-            home_stoop(g, m->z0, &df, &tr, &nr);
-            depth = df;
-            stoopTread = tr;
-        }
+        /* a stoop at the door (home_stoop: its landing and treads, every riser kept; HM5d2: a tenement's landing over the
+         * area, its steps down to the railings) */
+        float df, tr;
+        int nr;
+        home_stoop(g, u, m->z0, &df, &tr, &nr);
+        const double depth = df;
+        stoopTread = tr;
         add_step_box(C, u, mi, d->x - 0.5 * sw, m->z0 - depth, d->x + 0.5 * sw, m->z0, P, fin->step);
         zf = m->z0 - depth;
     }
-    if (stoop && !(p && home_craft_porch(g, p))) add_steps(C, u, mi, d->x - 0.5 * sw, d->x + 0.5 * sw, zf, P, fin->step, stoopTread);
+    if (stoop && !(p && home_craft_porch(g, p))) add_steps(C, u, mi, d->x + stx - 0.5 * sw, d->x + stx + 0.5 * sw, zf, P, fin->step, stoopTread);
     if (stoop && g->style == HS_SPANISH && (!p || kind != HP_VERANDA || sarc)) spanish_risers(C, u, mi, d->x - 0.5 * sw, d->x + 0.5 * sw, zf, P);   /* HM5n2b2 */
     if (sarc && kind == HP_RECESSED && host >= 0) spanish_loggia(C, u, m, p, host, &arc, d);   /* HM5n2b2 */
     /* a recessed porch: carved out of the front, the door at its back; a street-line front's reveal from the pavement,

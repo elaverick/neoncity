@@ -1062,14 +1062,17 @@ void m_h_bay_post(Pm *pm) { quiet(pm);
     run_y(pm, s, 6, 0.0f, 1.0f);
 }
 /* A bay's cornice (x 0..1, laid as whole metres): 0.2 m from y 0, 0.13 m proud, a dentil course under its corona. */
-void m_h_bay_cornice(Pm *pm) { quiet(pm);
-    pm_mat(pm, PMAT_HTRIM);
+static void bay_cornice(Pm *pm, int mat) {
+    pm_mat(pm, mat);
     const float s[10][2] = { { 0.0f, 0.0f }, { 0.03f, 0.0f }, { 0.03f, 0.04f }, { 0.07f, 0.08f }, { 0.1f, 0.09f }, { 0.12f, 0.12f },
                              { 0.12f, 0.16f }, { 0.13f, 0.17f }, { 0.13f, 0.2f }, { 0.0f, 0.2f } };
     if (L2) { const float q[4][2] = { { 0.0f, 0.0f }, { 0.08f, 0.0f }, { 0.13f, 0.2f }, { 0.0f, 0.2f } }; run_x(pm, q, 4, 0.0f, 1.0f); return; }
     run_x(pm, s, 10, 0.0f, 1.0f);
     if (L0) for (int k = 0; k < 16; ++k) { const float x = ((float)k + 0.5f) / 16.0f; bx(pm, x - 0.016f, 0.045f, 0.03f, x + 0.016f, 0.085f, 0.075f, 0.0f); }
 }
+void m_h_bay_cornice(Pm *pm) { quiet(pm); bay_cornice(pm, PMAT_HTRIM); }
+/* HM5n2c: the same in the house's stone (the brownstone's bays, its sheet's panel 1) */
+void m_h_bay_cornice_stone(Pm *pm) { quiet(pm); bay_cornice(pm, PMAT_HSTONE); }
 /* An apron panel under a bay's light (x -0.5..0.5, y 0..0.7, stretched): a frame with a raised field. */
 void m_h_bay_apron(Pm *pm) { quiet(pm);
     pm_mat(pm, PMAT_HTRIM);

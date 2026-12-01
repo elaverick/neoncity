@@ -579,16 +579,13 @@ static void dress_stoop(DC *d, int u) {
         if (p->role == HV_PORCH && p->unit == u && p->kind != HP_CANOPY && p->kind != HP_RECESSED) return;
     }
     const double dy = d->C->dy ? d->C->dy[u] : 0.0;
-    double depth = fmin(1.0, fmax(0.3, m->z0 - 0.4));
-    int nr = (int)ceil(P / 0.18);
-    double tread = 0.28;
-    if (g->style == HS_TENEMENT) {   /* (HM5d2: its run to the railings) */
-        float df, tf;
-        home_stoop(g, m->z0, &df, &tf, &nr);
-        depth = df; tread = tf;
-    } else if (nr > 1 && m->z0 - depth - 0.1 < tread * (nr - 1)) tread = fmax(0.16, (m->z0 - depth - 0.1) / (nr - 1));
+    /* (the stoop as the shell lays it: home_stoop, HM5d2's run to the railings for a tenement) */
+    float df, tf;
+    int nr;
+    home_stoop(g, u, m->z0, &df, &tf, &nr);
+    const double depth = df, tread = tf;
     const double sw = fmin(1.6, dr->width + 0.5), zf = m->z0 - depth;
-    const double rh = P / nr;
+    const double g0 = -g->unit[u].fall, rh = (P - g0) / nr;   /* (snag 2026-12-01: down to the ground at the foot, HUnit.fall) */
     int last = 0;   /* the steps built (add_steps stops at the street) */
     for (int i = 1; i < nr; ++i) { if (zf - (i - 1) * tread < 0.05) break; last = i; }
     if (last < 2) return;
@@ -598,7 +595,7 @@ static void dress_stoop(DC *d, int u) {
     for (int s = 0; s < 2; ++s) {
         const double x = dr->x + (s ? 1.0 : -1.0) * (0.5 * sw - 0.05);
         /* the sloped handrail: from over the foot to over the stoop's edge */
-        const double ya = (yb > 0.0 ? yb : 0.0) + H + 0.1 + dy, yt = P + H + dy;
+        const double ya = (yb > g0 ? yb : g0) + H + 0.1 + dy, yt = P + H + dy;
         const double sx = 0.0, sz = zf - zb, sy = yt - ya, L = sqrt(sz * sz + sy * sy);
         {
             const double p[3] = { x, ya, zb }, dir[3] = { sx, sy / L, sz / L };
@@ -613,8 +610,8 @@ static void dress_stoop(DC *d, int u) {
         pm_place(d->pm, PMK_H_BAR_IRON);
         hc_pop(d);
         /* the newel at the foot, balusters on the treads and the stoop */
-        push_at(d, x, dy, zb + 0.04, 1.0, 0.0);
-        pm_scale(d->pm, 1.4f, (float)((ya - dy + 0.06) / HK_RAIL_H), 1.4f);
+        push_at(d, x, g0 + dy, zb + 0.04, 1.0, 0.0);
+        pm_scale(d->pm, 1.4f, (float)((ya - g0 - dy + 0.06) / HK_RAIL_H), 1.4f);
         pm_place(d->pm, PMK_H_RAIL_POST);
         hc_pop(d);
         for (int i = 1; i <= last; ++i) {

@@ -85,7 +85,7 @@ static int make_row(int arch, int style, uint32_t seed, HomePlot *P) {
     const float fg = pad ? rng_range(&r, HOME_PAD0, HOME_PAD1) : rng_range(&r, Y->front0, Y->front1);
     const int street = home_style_street(style);   /* HM5e1: a street-line front has no yard (src/city/plots.c) */
     float front = street ? 0.0f : fmaxf(Y->frontMin, fminf(fg, room));
-    if (style == HS_CRAFTSMAN && !pad) front = fminf(front + 1.5f, fmaxf(front, room));   /* (HM5n2a: src/city/plots.c's deeper yard) */
+    if ((style == HS_CRAFTSMAN || style == HS_TRIPLEDECKER) && !pad) front = fminf(front + (style == HS_TRIPLEDECKER ? 2.2f : 1.5f), fmaxf(front, room));   /* (HM5n2a: src/city/plots.c's deeper yard) */
     const int storeys = home_style_storeys(style, arch, hash_combine(seed, 0x5701u));
     for (int k = 0; k < n; ++k) {
         HomePlot *p = &P[k];
@@ -103,7 +103,11 @@ static int make_row(int arch, int style, uint32_t seed, HomePlot *P) {
 
 /* HM5d2: a row the city builds (a tenement is a terrace's alone: the lab still builds it on a detached plot or a pair, as
  * city_test may force it, and checks those, but leaves them out of its style's tables and the archetypes' budgets) */
-static int city_row(int arch, int style) { return style != HS_TENEMENT || arch == HOME_TERRACE; }
+/* (HM5n2c: as are the brownstone's, a row of the north-east's, and the triple-decker, its detached house) */
+static int city_row(int arch, int style) {
+    if (style == HS_TENEMENT || style == HS_ROWHOUSE) return arch == HOME_TERRACE;
+    return style != HS_TRIPLEDECKER || arch == HOME_DETACHED;
+}
 
 /* The lab's rows: every style in turn. HM5d2: the styles before the tenement keep the rows (the seeds' indices) they always had,
  * so their tables, coverage and budgets compare with every earlier run's; each round of them is followed by a row of each style
@@ -698,6 +702,7 @@ static int fin_check(void) {
         { HS_SELFBUILT, "clay", 0.28, 0.45 }, { HS_SELFBUILT, "spalled", 0.4, 0.62 }, { HS_COLONIAL, "band", 0.65, 0.9 },
         { HS_COLONIAL, "spalled", 0.99, 1.0 }, { HS_BLOCK, "band", 0.35, 0.6 }, { HS_RCC, "band", 0.25, 0.5 },
         { HS_CRAFTSMAN, "rubble", 0.99, 1.0 }, { HS_CRAFTSMAN, "shingle", 0.45, 0.75 },   /* HM5n2a */
+        { HS_TRIPLEDECKER, "rubble", 0.45, 0.75 }, { HS_TRIPLEDECKER, "shingle", 0.45, 0.75 },   /* HM5n2c */
     };
     int failures = 0;
     printf("\nthe finishes by style (HM5b2d): a unit's share with a tiled front, a tile dado, a painted band, a rendered ground storey\n"
@@ -730,8 +735,8 @@ static int fin_check(void) {
         if (!tiles && (b->front || b->dado)) { printf("FAIL: %s wears tiles its sheet never shows\n", home_style_name(st)); failures++; }
         if (st != HS_JAPAN && b->timber) { printf("FAIL: %s wears charred timber\n", home_style_name(st)); failures++; }
         if (st != HS_SELFBUILT && b->clay) { printf("FAIL: %s wears bare clay\n", home_style_name(st)); failures++; }
-        if (st != HS_CRAFTSMAN && b->rubble) { printf("FAIL: %s stands on a rubble basement\n", home_style_name(st)); failures++; }
-        if (st != HS_CRAFTSMAN && b->shingle) { printf("FAIL: %s wears cedar shingles\n", home_style_name(st)); failures++; }
+        if (st != HS_CRAFTSMAN && st != HS_TRIPLEDECKER && b->rubble) { printf("FAIL: %s stands on a rubble basement\n", home_style_name(st)); failures++; }
+        if (st != HS_CRAFTSMAN && st != HS_TRIPLEDECKER && b->shingle) { printf("FAIL: %s wears cedar shingles\n", home_style_name(st)); failures++; }
     }
     return failures;
 }
@@ -1163,6 +1168,9 @@ static int shell_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
                     if (lod == HSH_NEAR) { closeTris[0] += hs.tris; closeN += g->nunit; closeMax[0] = per > closeMax[0] ? per : closeMax[0]; }
                     else { closeTris[1] += hs.tris; closeMax[1] = per > closeMax[1] ? per : closeMax[1]; }
                 }
+            } else if (!city_row(a, style)) {
+                /* (HM5n2c: a row the city never builds, the brownstone's pairs and houses, the triple-decker's pairs and rows: off
+                 * the archetype's budget, its faces still checked) */
             } else if (lod == HSH_NEAR) { S.nearTris += hs.tris; S.nearMax = per > S.nearMax ? per : S.nearMax; S.windows += hs.windows; }
             else { S.farTris += hs.tris; S.farMax = per > S.farMax ? per : S.farMax; }
             styleTris[style][lod] += hs.tris;
@@ -1204,7 +1212,7 @@ static int shell_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
                 }
             }
         }
-        if (style == HS_TENEMENT) continue;
+        if (style == HS_TENEMENT || !city_row(a, style)) continue;
         S.units += g->nunit;
         S.houses++;
     }
@@ -1224,7 +1232,9 @@ static int shell_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
     }
     const float nearBudget = a == HOME_DETACHED ? 1000.0f : 735.0f;
     if (S.nearTris / (per ? per : 1) > nearBudget) { printf("FAIL: %s: near shells over budget\n", ARCH[a]); failures++; }
-    if (S.farTris / (per ? per : 1) > (a == HOME_DETACHED ? 61.0f : 60.0f)) { printf("FAIL: %s: far shells over budget\n", ARCH[a]); failures++; }
+    /* (HM5n2c: 62.5 a detached house, its average taken over the rows the city builds alone (city_row): the lab's brownstone houses,
+     * which no city builds, had held it at 60.8; on the city's own rows HEAD's was 61.95, the triple-decker's full bay and stack 62.2) */
+    if (S.farTris / (per ? per : 1) > (a == HOME_DETACHED ? 62.5f : 60.0f)) { printf("FAIL: %s: far shells over budget\n", ARCH[a]); failures++; }
     if (closeN) {
         /* HM5d2: a tenement close (docs/residential-target.md "Budgets") */
         printf("  tenement closes: near %.1f triangles a close (most %d), far %.1f (most %d)\n", closeTris[0] / closeN, closeMax[0], closeTris[1] / closeN, closeMax[1]);
@@ -1740,9 +1750,16 @@ int main(int argc, char **argv) {
             { "buildercolonial", "h_win_georgian", 0.7f }, { "buildercolonial", "h_shutter_louvre", 0.45f }, { "buildercolonial", "h_door_6p", 0.8f },
             { "buildercolonial", "h_cornice_dentil", 0.65f }, { "buildercolonial", "h_lantern_iron", 0.4f }, { "buildercolonial", "h_dormer_gable", 0.2f },
             { "buildercolonial", "h_canopy_flat", 0.75f },
-            { "rowhouse", "h_eaves_bracket", 0.8f }, { "rowhouse", "h_fanlight", 0.45f }, { "rowhouse", "h_arch_brick", 0.5f },
+            /* HM5n2c: the brownstone's (its sheet's panel 1: the bracketed cornice, hoods, the arched pair under the entrance's hood)
+             * and the triple-decker's (panels 1, 5: the stack's boxed columns, balustrades, the stair's newels; the pediment's or the
+             * bracketed cornice), at about four fifths of what they place */
+            { "rowhouse", "h_cornice_bracket_stone", 0.8f }, { "rowhouse", "h_hood_flat", 0.75f }, { "rowhouse", "h_hood_pediment", 0.2f },
+            { "rowhouse", "h_door_arch2", 0.45f }, { "rowhouse", "h_door_hood", 0.35f }, { "rowhouse", "h_fanlight", 0.2f },
             { "rowhouse", "h_plinth", 0.8f },
-            { "tripledecker", "h_bay_post", 0.5f }, { "tripledecker", "h_post_turned", 0.2f },
+            { "tripledecker", "h_column_boxed", 0.7f }, { "tripledecker", "h_newel", 0.65f }, { "tripledecker", "h_balustrade", 0.65f },
+            { "tripledecker", "h_door_half", 0.8f }, { "tripledecker", "h_win_sash", 0.6f }, { "tripledecker", "h_casing", 0.8f },
+            { "tripledecker", "h_cornice_dentil", 0.4f }, { "tripledecker", "h_cornice_head", 0.4f }, { "tripledecker", "h_cornice_bracket", 0.3f },
+            { "tripledecker", "h_bay_post", 0.5f },
             /* HM5n2b2: the Spanish's (its sheet's panels 1, 2, 5), at about four fifths of what it places (the lab's units mostly
              * duplexes' halves: their arcades and arched reveals take most of the ground floor's street bays from the rejas) */
             { "spanish", "h_win_casement", 0.65f }, { "spanish", "h_door_studded_round", 0.8f }, { "spanish", "h_lantern_iron", 0.6f },
@@ -1862,6 +1879,11 @@ int main(int argc, char **argv) {
              * six-panel doors and 6/6 sashes are British too) */
             { "buildercolonial", { "h_canopy_gable", "h_bay_post", "h_shutter_panel", "h_post_turned", "h_post_square", "h_spandrel",
                                    "h_barge_gothic", "h_barge_scallop", "h_quoin", "h_win_casement" }, 1 },
+            /* HM5n2c: the brownstone's hoods and bracketed cornice for HM5's brackets, no quoins; the triple-decker's boxed columns for
+             * turned posts, no spandrels, gabled canopies or shutters (own: their sashes and doors are British too) */
+            { "rowhouse",   { "h_eaves_bracket", "h_quoin", "h_canopy_gable", "h_hood_mould" }, 1 },
+            { "tripledecker", { "h_canopy_gable", "h_post_turned", "h_spandrel", "h_quoin", "h_shutter_louvre", "h_shutter_panel",
+                                "h_eaves_bracket" }, 1 },
             /* HM5n2b2: the Spanish's arched doors in the kit's studded leaves, casements without sills, no gutters, no canopies or posts
              * (its arcades' piers are the shell's) */
             { "spanish",    { "h_door_4p", "h_door_half", "h_sill_stone", "h_sill_timber", "h_sill_concrete", "h_post_square",
