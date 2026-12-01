@@ -704,6 +704,30 @@ void m_r_trough(Pm *pm) {
     }
     pm->part = 0;
 }
+/* HM5n3a: a raised bed's soil: x 0..1 and z 0..1 (stretched over the bed), its rim at y 0 against the bed's walls, mounded
+ * a few centimetres to the middle and lumpy (a grid of heights: its normals from their slopes). */
+static float soil_y(float x, float z) {
+    const float m = 16.0f * x * (1.0f - x) * z * (1.0f - z);   /* 0 at the rim, 1 in the middle */
+    return 0.035f * sqrtf(fmaxf(m, 0.0f)) + 0.008f * m * sinf(19.0f * x + 7.0f * z) * cosf(13.0f * z - 5.0f * x);
+}
+void m_h_bed_soil(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HSOIL);
+    const int nx = L0 ? 8 : L1 ? 4 : 1, nz = L0 ? 4 : L1 ? 2 : 1;
+    uint32_t id[9][5];
+    for (int j = 0; j <= nz; ++j)
+        for (int i = 0; i <= nx; ++i) {
+            const float x = (float)i / (float)nx, z = (float)j / (float)nz, e = 0.01f;
+            const float p[3] = { x, soil_y(x, z), z };
+            float n[3] = { -(soil_y(x + e, z) - soil_y(x - e, z)) / (2.0f * e), 1.0f, -(soil_y(x, z + e) - soil_y(x, z - e)) / (2.0f * e) };
+            const float l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+            n[0] /= l; n[1] /= l; n[2] /= l;
+            id[i][j] = pm_vert(pm, p, n, x, z);
+        }
+    for (int j = 0; j < nz; ++j)
+        for (int i = 0; i < nx; ++i) pm_quad(pm, id[i][j], id[i][j + 1], id[i + 1][j + 1], id[i + 1][j]);
+}
+
 /* HMv: a climbing plant is one card standing HR_VINE_DEPTH off its wall, a unit across (x -0.5..0.5) and up (y 0..1),
  * stretched over the plant by its instance; its uv the card's own unit square. Its leaves are the card's steep
  * parallax down to the wall (shaders/city/house.glsl shadeVine), so it is the same two triangles at every level. */

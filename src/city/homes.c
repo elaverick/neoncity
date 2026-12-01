@@ -496,8 +496,17 @@ int city_home_outlines(ChunkGen *g, int ri, double (*v)[4][2], int max, int walk
                 n = outline_rect(G, b, -0.12f, b + 0.5f, BOUND_T + 0.3f, v, n, max);
             }
         }
+        /* HM5n3a: an arched gateway's jambs (an open one's too) */
+        for (int i = 0; i < G->ngate; ++i) {
+            const HGate *gt = &G->gate[i];
+            if (!gt->arch) continue;
+            const float a = gt->x - 0.5f * gt->w, b = gt->x + 0.5f * gt->w;
+            n = outline_rect(G, a - GATEWAY_JAMB, -0.08f, a, BOUND_T + 0.08f, v, n, max);
+            n = outline_rect(G, b, -0.08f, b + GATEWAY_JAMB, BOUND_T + 0.08f, v, n, max);
+        }
+        /* (HM5n3a: a raised bed as a whole) */
         for (int i = 0; i < G->nsite; ++i)
-            if (G->site[i].kind == HE_KIOSK) n = outline_rect(G, G->site[i].x0, G->site[i].z0, G->site[i].x1, G->site[i].z1, v, n, max);
+            if (G->site[i].kind == HE_KIOSK || G->site[i].kind == HE_BED) n = outline_rect(G, G->site[i].x0, G->site[i].z0, G->site[i].x1, G->site[i].z1, v, n, max);
     }
     return n;
 }

@@ -86,6 +86,9 @@ static const BStyle BSTYLES[HS_COUNT] = {
     /* HM5b2c: the colonial's timber balcony right across its upper front, on carved brackets (its sheet's panels 2, 5) */
     [HS_COLONIAL]   = { .chance = 0.9f, .row = 1, .kind = HBK_SLAB, .rail = HBL_TIMBER, .lo = 1, .hi = 1, .span0 = 1, .span1 = 0,
                         .depth0 = 0.7f, .depth1 = 0.8f, .brackets = 1 },
+    /* HM5n3a: the Spanish's iron balcony at one upper window, its slab on carved timber brackets (its sheet's panels 2, 3) */
+    [HS_SPANISH]    = { .chance = 0.35f, .kind = HBK_SLAB, .rail = HBL_IRON, .lo = 1, .hi = 1, .span0 = 1, .span1 = 1,
+                        .depth0 = 0.6f, .depth1 = 0.8f, .brackets = 1 },
     /* the upper veranda between piers, its balustrade */
     [HS_WALLED]     = { .chance = 0.8f, .kind = HBK_VERANDA, .rail = HBL_BALUSTRADE, .lo = 1, .hi = 1, .span0 = 1, .span1 = 0,
                         .depth0 = 1.8f, .depth1 = 2.4f },

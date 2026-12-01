@@ -1457,7 +1457,7 @@ other 26 styles keep their houses (home_lab's rows for them identical to HEAD's 
 | Doorway | the six-panel door; under a portico, a sidelight each side and a transom light over all three on 0.6 (`HDoor.lights`: the shell's openings, the kit's `PMK_H_SIDELIGHT` in each, the transom's bars the shader's) where the portico still fits; iron lanterns either side on 0.6, set in the wall between the doorway and the nearest window's shutter (both or none) |
 | Eaves | the dentil cornice (`PMK_H_CORNICE_DENTIL`) under the front eaves on 0.8 of rows, under the soffit at its full reach, cut where the front gable's own level cornice stands, returned at free corners; the double garage's along its front |
 | Roof | three gabled dormers over the window columns nearest the middle on 0.4 of rows with no front gable (all three, else the middle one); stacks at the gable ends |
-| Garage | on 0.8 of detached rows, also where the row parks in its front yard (its drive is the pad: panel 1); a double (5 m and over) side-gabled, its ridge along the street, its eaves at 3.1 m so its cornice clears the door (a departure from the garage rule's lean-to or flat), a single a lean-to; an iron lantern beside it on 0.5. **Every style's garage doors** are now the user's art (2026-11-30, `assets_src/garage`: raised panels, ribbed steel, stained boards; `tools/garage_pack.py` lays their height, normal and ORM; materials `house_garage_<kind>`, ids in `HGD_*` order): `houseGarageDoor` fits the image to the opening a whole number of times each way, its relief parallax mapped and self-shadowed, the painted ones in the row's garage colour, with a lift handle the art lacks. The colonial's mostly panels, the craftsman's boards, the rest mostly ribs (`add_garage_door`). The kit's sectional doors (HM5n1) are no longer placed |
+| Garage | on 0.8 of detached rows, also where the row parks in its front yard (its drive is the pad: panel 1); a double (5 m and over) side-gabled, its ridge along the street, its eaves at 3.1 m so its cornice clears the door (a departure from the garage rule's lean-to or flat), a single a lean-to; an iron lantern beside it on 0.5. **Every style's garage doors** are now the user's art (2026-11-30, `assets_src/garage`: raised panels, ribbed steel, stained boards; `tools/garage_pack.py` lays their height, normal and ORM; materials `house_garage_<kind>`, ids in `HGD_*` order): `houseGarageDoor` fits the image to the opening a whole number of times each way (each image a whole single door, 2.4 x 2.1 m: HM5n3a, after the raised panels had tiled 2 x 2 on a door), its relief parallax mapped and self-shadowed, the painted ones in the row's garage colour, with a lift handle the art lacks. The colonial's mostly panels, the craftsman's boards, the rest mostly ribs (`add_garage_door`). The kit's sectional doors (HM5n1) are no longer placed |
 | Finishes | red brick 0.45 (panel 1), lap siding 0.55 in greys, tans and creams (2-6); white or cream trim; shingle roofs |
 | Off (home_lab's leftovers) | gabled canopies, bay posts, panel shutters, turned or square posts, spandrels, bargeboards, quoins, casements |
 
@@ -1550,6 +1550,59 @@ within it: `home_deck_steps`), and every stair adds risers down to the ground at
 a row: `src/city/homes.c`; `home_step_risers`); the stoops' iron rails, the triple-decker's stair rails and the Spanish risers
 follow. In 3,000 lab rows no stair loses a step (1,542 did).
 
+## North America's retrofits, balconies and boundaries (HM5n3a)
+
+The shared parts switched on for the five North American styles with new sheets (the craftsman, Spanish, mid-century, builder's
+colonial and triple-decker; the brownstone had them since HM5c1): `home_retrofit_style` now leaves out Britain's modern alone.
+Their insertions (panels 2-6) are HM5n3b's, so `draw_plans` still passes them by. Every new draw is the unit's or the row's own
+hash, and every new rule is keyed to these styles: home_lab's tables for the other 21 styles stay identical to HEAD's.
+
+**The retrofit kit** (`profile`, each style's panels 1-6): steel tanks and risers on nearly every house, as the sheets draw them;
+solar on a slope or a frame, terraces under canopies on the flat roofs (the mid-century's, the triple-decker's), banks of meters on
+the triple-decker (a flat a floor), weather vanes and bougainvillea on the Spanish. Two rules changed for them alone: a front-gabled
+roof's side slopes stand in for the street's and the back's slopes (its eaves run along its sides: `slope_side`), so its tanks and
+panels have somewhere to go; and a veranda before the door no longer counts as the door's surround, so the light goes on the wall
+beside the door under it (the craftsman's panel 1). Where HM5n2 hung iron lanterns either side of a colonial's or a Spanish door,
+those are its light.
+
+**The Spanish balcony**: an iron balcony on carved timber brackets at one upper window (`BSTYLES`: 0.35 of two-storey units, one
+bay; its sheet's panels 2, 3).
+
+**Boundaries** (`BDEFS`; the graph's weights in `STYLES`):
+
+| Style | Front (built on) | Its parts |
+|---|---|---|
+| craftsman | a rubble retaining wall 0.6-0.9 m (0.85) | slab cap stones, square rubble piers (0.55 m) either side of the path, an iron gate on 0.3 (panels 5, 6), a raised bed behind |
+| spanish | a stucco wall 0.75-1.0 m in the house's render with a band of square slots under its coping (0.7 of rows), on 0.8 | stepped piers beside the path, an azulejo panel on their street face (0.6 of rows), iron lanterns on them (0.5); on a quarter of rows the wall is 2.2-2.5 m high with a **great arched gateway** on the path (panel 4: `add_gateway`, a block of the render 0.5 m past a 1.8-2.2 m round arch, a segmental top, iron leaves under the springing, an iron lantern either side), the drive's gap a pair of iron leaves |
+| midcentury | a low concrete plinth under a breeze-block screen (0.55 of rows), else a concrete planter wall with its bed; on 0.5 | none: the path open |
+| buildercolonial | a planter wall 0.45-0.65 m in rubble or ashlar (0.4 of rows) with its bed, on 0.45 | piers either side of the path; the path open |
+| tripledecker | none (its sheet's fronts are open) | |
+
+Their walls turn back along the side lines to the house's front, as every style's do (the user, 2026-12-01: no stubs at the
+corners; a first cut along the street alone was undone; the side and rear lines past the house are HM7b's, in the front's
+material where the front is a wall). Their piers stand beside the path's gap alone (`pathOnly`: `pathPiers`); far off only the
+street line's walls are drawn (`farStreet`), and a gateway is its gap.
+
+**Raised beds** (the user's call, 2026-12-01: the sheets' walls hold soil; planting is the greenery's). Behind a plain front wall
+(no top) of a unit whose owner keeps one (the craftsman's 0.85, the colonial's and mid-century's planters all), `lay_beds` scans the
+wall in 0.25 m columns for how deep a bed may go (0.9-1.5 m on the craftsman's): 0.6 m off the house and its porches (a strip to
+walk), 0.8 m either side of the path (the steps beside it), off drives, cars, sheds, a chimney mass; a run of columns 0.6 m deep
+and 0.8 m long at least is a bed (`HE_BED`, a site). A tree's place under one is given up (HM7 decides which hold a tree). The shell
+walls its back and its ends at a gap (`BED_WALL`, 0.15 m) to the front wall's height; an end at a drawn side wall stands against
+it. Its soil is a kit module (`PMK_H_BED_SOIL`: a mounded grid, `PMAT_HSOIL`, the terrain's `land_soil` grain under dark damp loam
+and a little bark), 7 cm under the walls' tops. It collides as a whole.
+
+**Measured** (home_lab, 10,000 rows): no failures; the other 21 styles' tables, coverage and triangles identical to HEAD's. A
+detached house's (a unit's with one at least): tanks 0.73-0.95, solar 0.5-0.67, meters 0.87-0.99, door lights 0.86 on the craftsman
+(0.21 before the veranda rule); front walls built on 0.85 of craftsman units, 0.82 Spanish, 0.47 mid-century, 0.46 colonial;
+beds on 0.78 of craftsman houses. Shells, near / far (HEAD's in brackets): craftsman 1,147 / 41 (858 / 41), Spanish 953 / 46
+(640 / 38), mid-century 365 / 28 (293 / 28), colonial 742 / 31 (573 / 31); the detached average 953.9 / 62.4, a pair's unit 765.5
+near (733.7): **the semi's near budget is 770** (was 735; the pairs' walls and returns, path piers, beds and slots, which every
+front of their sheets draws). ctest 25/25. The frame against HEAD (RTX 4080 SUPER, the best of two runs, the same cameras over the forced
+slice): a craftsman street at 3 m -0.07 ms, 10 m -0.02, over the roofs +0.04 (the kit pass +0.01-0.05); a Spanish street at 3 m
+-0.36 (its high walls hide the yards behind them), 10 m -0.02, over the roofs +0.06. Boards `build/home/hm5n3a/board_noon.jpg`,
+`board_night.jpg`, `board_before_after.jpg` (captures `build/home/hm5n3a_<style>`).
+
 ## Massing and parts
 
 | Part | Size | Notes |
@@ -1630,7 +1683,7 @@ view is proxies.
 
 | What | Budget | Why |
 |---|---|---|
-| Near shell (walls, roofs, reveals, merged; a near layer within ~150 m) | **1,000 triangles a detached house, 735 a semi half or terrace unit** (shared walls, narrower fronts); 1,200 before HM2b; 700 before HM5b2b drew the boundary copings' and pier caps' undersides; 725 before HM5d1's inter-war bay gables and Georgian balustrade piers (the semis' average 720.9 to 725.2) | 60 houses a chunk at ~850 = 51k triangles, 6.1 MB; ~12 chunks near = ~75 MB of the 504 MB pool |
+| Near shell (walls, roofs, reveals, merged; a near layer within ~150 m) | **1,000 triangles a detached house, 770 a semi half or terrace unit** (shared walls, narrower fronts); 735 before HM5n3a's North American boundaries; 1,200 before HM2b; 700 before HM5b2b drew the boundary copings' and pier caps' undersides; 725 before HM5d1's inter-war bay gables and Georgian balustrade piers (the semis' average 720.9 to 725.2) | 60 houses a chunk at ~850 = 51k triangles, 6.1 MB; ~12 chunks near = ~75 MB of the 504 MB pool |
 | A tenement close (HM5d2) | **1,700 triangles near, 115 far, a close** (10.5-13.5 m of frontage, four storeys, two capped bays); its kit instances 230 x its frontage over 5 m | a close is two or three houses' frontage at the terraces' 120 triangles a metre near |
 | Character kit (eaves parts, porches, bays, chimney pots, gutters, frames: instances of shared modules) | **150 instances a house** within 60 m; the module library under 20 MB over its levels, indexed | NB2's instancing; detail without the pool |
 | Far shell (base layer, to the 1.9 km view distance) | **60 triangles a house** (walls, a roof prism, chimney boxes) | ~900 chunks in view: 60 x 60 x 3 x 40 B = 0.43 MB a chunk |

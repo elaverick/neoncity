@@ -32,7 +32,7 @@ static double clampd(double x, double a, double b) { return x < a ? a : x > b ? 
 
 int home_retrofit_style(int s) {
     switch (s) {
-    case HS_CRAFTSMAN: case HS_SPANISH: case HS_MIDCENTURY: case HS_BUILDERCOLONIAL: case HS_TRIPLEDECKER: case HS_MODERN: return 0;   /* no sheet */
+    case HS_MODERN: return 0;   /* no sheet (HM5n3a: North America's five have theirs) */
     default: return s >= 0 && s < HS_COUNT;
     }
 }
@@ -126,6 +126,39 @@ static void profile(const HGraph *g, int u, const HCharSet *cs, RProf *P) {
     if (g->style == HS_GEORGIAN || g->style == HS_ROWHOUSE) { P->lantern = 0.85f; P->pair = 0.45f; }
     if (g->style == HS_TENEMENT) { P->lantern = 0.7f; P->pair = 0.3f; }   /* HM5d2: a lamp at the close's mouth */
     if (g->style == HS_POSTWAR) { P->lantern = 0.15f; P->vine *= 0.6f; }
+    /* HM5n3a: North America's five sheets, panels 1-6: steel tanks and risers on every house; the rest by style */
+    switch (g->style) {
+    case HS_CRAFTSMAN:   /* tanks on a frame behind the ridge, panels on a side slope, copper risers, a terrace on a flat part */
+        P->solar = 0.55f; P->canopy = 0.7f; P->ridge = 0.2f; P->tanks = 0.85f; P->steel = 0.85f; P->stand = 0.2f;
+        P->risers = 0.75f; P->copper = 0.55f; P->meter = 0.9f; P->lantern = 0.8f; P->pair = 0.2f; P->led = 0.35f;
+        P->aerial = 0.5f; P->cross = 0.15f; P->vine = 0.45f; P->pots = 0.85f; P->trail = 0.5f; P->rail = 0.6f; P->breeze = 0.2f;
+        P->gate = 0.0f;
+        break;
+    case HS_MIDCENTURY:  /* plant and tanks over the flat roofs, a terrace under a canopy (2, 6), trailing plants over the fascia (5) */
+        P->solar = 0.6f; P->canopy = 0.8f; P->tanks = 0.9f; P->steel = 0.85f; P->risers = 0.6f; P->meter = 0.9f;
+        P->light = 0.8f; P->lantern = 0.25f; P->led = 0.55f; P->aerial = 0.35f; P->cross = 0.0f; P->vine = 0.35f;
+        P->pots = 0.75f; P->palm = 0.2f; P->trail = 0.55f; P->rail = 0.7f; P->breeze = 0.35f; P->gate = 0.0f;
+        break;
+    case HS_BUILDERCOLONIAL:   /* a steel tank on the rear slope, panels on the front (1, 5), risers down a side wall, vines (2, 4) */
+        P->solar = 0.6f; P->canopy = 0.6f; P->ridge = 0.1f; P->tanks = 0.8f; P->steel = 0.9f; P->risers = 0.65f;
+        P->meter = 0.9f; P->lantern = 0.85f; P->pair = 0.5f; P->led = 0.3f; P->aerial = 0.35f; P->cross = 0.1f;
+        P->vine = 0.55f; P->pots = 0.75f; P->gate = 0.0f;
+        break;
+    case HS_SPANISH:     /* tanks, panels on frames (1, 6), weather vanes and aerials, bougainvillea, terracotta pots */
+        P->solar = 0.6f; P->canopy = 0.75f; P->ridge = 0.3f; P->tanks = 0.85f; P->steel = 0.7f; P->risers = 0.6f;
+        P->meter = 0.85f; P->lantern = 0.9f; P->pair = 0.4f; P->led = 0.3f; P->aerial = 0.6f; P->cross = 0.0f;
+        P->vine = 0.6f; P->bloom = 0.65f; P->pots = 0.9f; P->palm = 0.2f; P->trail = 0.5f; P->rail = 0.6f; P->breeze = 0.25f;
+        P->gate = 0.0f;
+        break;
+    case HS_TRIPLEDECKER:   /* tanks over the flat roofs, a solar canopy (4, 6), a bank of meters (a flat a floor), risers */
+        P->solar = 0.5f; P->canopy = 0.8f; P->ridge = 0.15f; P->tanks = 0.85f; P->steel = 0.8f; P->risers = 0.8f;
+        P->meter = 1.0f; P->bank = 0.8f; P->light = 0.9f; P->lantern = 0.35f; P->led = 0.3f; P->aerial = 0.5f;
+        P->vine = 0.4f; P->pots = 0.6f; P->trail = 0.35f; P->rail = 0.6f; P->gate = 0.0f;
+        break;
+    default: break;
+    }
+    /* (HM5n3a: the iron lanterns HM5n2 set either side of a colonial's or a Spanish door are its light) */
+    if (cs->ilantern & 1) P->light = 0.0f;
     /* affluence (0 poor .. 1 rich): solar, canopies, LEDs, lanterns, steel tanks and planting rise with it; gates, razor
      * wire, cheap tanks on stands and the old aerials with poverty; upkeep thins the plants and the lights */
     const float a = (float)clampd(g->affluence, 0.0, 1.0);
@@ -308,6 +341,9 @@ static double door_half(const RU *r) {
     double half = fmax(d->doorHalf[r->u], 0.5 * r->dr->w + 0.05);
     for (int i = 0; i < d->g->nvol; ++i) {
         const HVol *p = &d->g->vol[i];
+        /* (HM5n3a: North America's verandas and stacks are open rooms before the door, its lights on the wall beside it: the
+         * craftsman sheet's panel 1) */
+        if (p->kind == HP_VERANDA && home_style_region(d->g->style) == PLAN_REGION_NA) continue;
         if (p->role == HV_PORCH && p->unit == r->u && p->x0 - 0.05 < r->dr->x && p->x1 + 0.05 > r->dr->x && p->kind != HP_ARCADE && p->kind != HP_PILOTIS)
             half = fmax(half, fmax(r->dr->x - p->x0, p->x1 - r->dr->x) + 0.05);
     }
@@ -1035,13 +1071,20 @@ static void flat_roof(RU *r, int pass) {
 
 /* The pitched roof's slopes: panels laid on one; a level frame over the ridge with panels on it; a tank on a cradle. */
 typedef struct Slope { int e; double dd[2], m[2], a, b, half, t, cosA, sinA; } Slope;
-static int slope_of(const RU *r, int front, Slope *S) {
+/* (HM5n3a: side 1, a front-gabled roof's eaves on its sides standing in: the street's slope one side, the back's the other, by
+ * the owner's hash; only where it has no eaves to the street and back at all) */
+static int slope_side(const RU *r, int front, Slope *S, int side) {
     const Roof *R = &r->hr->R;
     if (R->F.n != 4 || (R->kind != HR_GABLE && R->kind != HR_HIP)) return 0;
+    int fb = 0;
+    for (int e = 0; e < 4; ++e) fb |= R->role[e] == ER_EAVES && fabs(R->F.m[e][1]) > 0.7;
+    if (!home_style_def(r->d->g->style)->frontGable) fb = 1;   /* (North America's front-gabled styles alone) */
+    const double sx = ch(r->o, 0x5D1Eu, 0.5f) ? 1.0 : -1.0;
     for (int e = 0; e < 4; ++e) {
         if (R->role[e] != ER_EAVES) continue;
         const double *m = R->F.m[e];
-        if (front ? m[1] > -0.7 : m[1] < 0.7) continue;
+        if (side && !fb) { if ((front ? sx : -sx) * m[0] < 0.7) continue; }
+        else if (front ? m[1] > -0.7 : m[1] < 0.7) continue;
         double len, t0, t1;
         hc_eaves_line(R, e, S->dd, &len, &t0, &t1);
         S->a = fmax(t0, 0.0); S->b = fmin(t1, len);
@@ -1058,6 +1101,7 @@ static int slope_of(const RU *r, int front, Slope *S) {
     }
     return 0;
 }
+static int slope_of(const RU *r, int front, Slope *S) { return slope_side(r, front, S, 0); }
 /* a point on the slope: tc along the eaves, q in (plan) from the wall line, raised `up` over the covering */
 static void slope_pt(const RU *r, const Slope *S, double tc, double q, double up, double p[3]) {
     const Roof *R = &r->hr->R;
@@ -1199,7 +1243,7 @@ static int pitched_tank(RU *r) {
     }
     /* a cradle on the back slope: a platform level with the ridge less a little, its four legs down to the tiles */
     Slope S;
-    if (!slope_of(r, 0, &S)) return 0;
+    if (!slope_side(r, 0, &S, 1)) return 0;
     const Roof *R = &r->hr->R;
     const double plat = HR_STAND_W + 0.16, hp = 0.5 * plat;
     const double ridgeY = R->E + R->t * S.half + r->hr->dy;
@@ -1350,7 +1394,7 @@ static void pitched_roof(RU *r) {
         const int frontFirst = ch(r->o, 0x164u, 0.35f);
         for (int k = 0; k < 2 && !ok; ++k) {
             Slope S;
-            if (slope_of(r, k ? !frontFirst : frontFirst, &S)) ok = slope_panels(r, &S);
+            if (slope_side(r, k ? !frontFirst : frontFirst, &S, 1)) ok = slope_panels(r, &S);
         }
         if (!ok) hc_repair(d, HDR_SOLAR, "no clear slope for its panels (%.0f)", r->u, 0.0);
     }

@@ -87,7 +87,9 @@ enum { HBR_FRONT = 0, HBR_SIDE, HBR_PARTY, HBR_REAR };
 /* What stands on a boundary's solid part (HM5e3, HBound.top): plain iron bars, spear-topped iron railings, painted steel
  * bars (the link house's), a galvanised mesh (Japan's), a band of breeze blocks under the coping, pierced blocks of rings
  * (the bungalow's balustrade wall); nothing. */
-enum { HBT_NONE = 0, HBT_IRON, HBT_SPEAR, HBT_STEEL, HBT_MESH, HBT_BREEZE, HBT_RINGS, HBT_COUNT };
+enum { HBT_NONE = 0, HBT_IRON, HBT_SPEAR, HBT_STEEL, HBT_MESH, HBT_BREEZE, HBT_RINGS,
+       HBT_SLOTS,   /* HM5n3a: a band of the wall's own render pierced by square slots under its coping (the Spanish's) */
+       HBT_COUNT };
 /* Gates (HM5e3, HGate.kind): none (an open gap), an iron leaf with spear tops, steel bars (a security gate's), painted
  * sheet steel, pierced steel (the Middle East's), a mesh leaf, painted steel bars (the link house's), plank leaves under
  * China's gatehouse. HGate.leaves: 1 a single leaf, 2 a pair, 3 one leaf sliding behind the wall. */
@@ -101,17 +103,23 @@ typedef struct HBoundSet {
     uint8_t drawn;               /* built at all: the styles with a concept sheet (the rest's are planned, never drawn) */
     uint8_t fin, col, coping;
     uint8_t razor, lamps, stoopRail;
+    uint8_t pierStep, pierTile;  /* HM5n3a: piers stepped up over the wall (the Spanish's), an azulejo panel on their street face */
+    uint8_t farStreet, pathPiers;   /* HM5n3a: far off, the street line's walls alone; piers beside the path's gap alone (North America's) */
     float   pier, pierW;
 } HBoundSet;
 #define BOUND_T     0.22f   /* a wall's thickness (a railing's kerb's 0.3) */
 #define BOUND_KERB  0.30f
 #define BOUND_COPE  0.04f   /* a coping's overhang each side */
+#define GATEWAY_JAMB 0.5f   /* HM5n3a: an arched gateway's jambs each side of its opening (the high wall cut back to them) */
+#define BED_WALL    0.15f   /* HM5n3a: a raised bed's own walls (its back, its ends at a gap) */
 /* Chimney stacks: on a ridge, at a gable end (on or outside its wall), on a party wall (section 13.4); HM5n2a: a mass, standing
  * on the ground against an outer wall and up past its roof (the mid-century's at its front, the craftsman's on a side wall) */
 enum { HC_RIDGE = 0, HC_GABLE, HC_PARTY, HC_MASS };
 /* Site elements (section 13.2): gardens, paths, drives, sheds, parked cars and the places a tree may
  * stand (whether one does is HM7's call). */
-enum { HE_FRONT = 0, HE_REAR, HE_PATH, HE_DRIVE, HE_SHED, HE_CAR, HE_TREE, HE_KIOSK, HE_COUNT };   /* HE_KIOSK: a walled
+enum { HE_FRONT = 0, HE_REAR, HE_PATH, HE_DRIVE, HE_SHED, HE_CAR, HE_TREE, HE_KIOSK,
+       HE_BED,   /* HM5n3a: a raised bed behind a front wall, soil to its top (walled on its free sides; planting HM7's) */
+       HE_COUNT };   /* HE_KIOSK: a walled
                                                     compound's gate kiosk (HM5e3), its front in the front wall's line */
 
 typedef struct HVol {
@@ -212,7 +220,8 @@ typedef struct HChimney { int8_t vol, unit; uint8_t on, pots; float x, z, w, d, 
 typedef struct HBound { uint8_t kind, role, top; int8_t unit; float x0, z0, x1, z1, h, th; } HBound;
 /* a gap in the front boundary (z = 0), x its middle, w wide; its gate (HM5e3): HGK_*, HGL_* leaves, h high, under a
  * gatehouse's roof (China's) */
-typedef struct HGate { int8_t unit; uint8_t drive, kind, leaves, house; float x, w, h; } HGate;
+typedef struct HGate { int8_t unit; uint8_t drive, kind, leaves, house, arch; float x, w, h; } HGate;   /* arch (HM5n3a): the
+                                                    Spanish's great arched gateway over it, in a high wall */
 typedef struct HSite { uint8_t kind, surface; int8_t unit, door; float x0, z0, x1, z1; } HSite;     /* a rectangle; a tree's is its canopy's square; a yard's surface HY_* */
 
 /* Balconies (HM5e2, the sheets' panel 1; docs/residential-target.md "Balconies"): on a unit's slice of the main's front
@@ -490,6 +499,10 @@ typedef struct HPier { float x, z, top; int8_t unit; uint8_t gate; } HPier;
 int   home_piers(const HGraph *g, HPier *out, int max);
 /* a drawn boundary's footprint: its line offset into its plot by its thickness (a party line's straddles it) */
 void  home_bound_rect(const HGraph *g, const HBound *b, float *x0, float *z0, float *x1, float *z1);
+/* HM5n3a: a raised bed's (HE_BED) walls' height (the front wall's before it), and which of its ends are walled (bit 0 its
+ * x0's, bit 1 its x1's: those at a gap; at a side line the line's own wall closes it) */
+float home_bed_height(const HGraph *g, const HSite *b);
+int   home_bed_ends(const HGraph *g, const HSite *b);
 
 /* Builds the houses of one row: `row` holds its n plots in order (a row's units, as city_block_plots
  * gives them), affluence its plan_affluence. log may be NULL. */

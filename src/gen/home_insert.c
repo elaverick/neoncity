@@ -1450,6 +1450,8 @@ static int pick_w(const float *w, int n, float r) {
 static void draw_plans(HGraph *g, int mi) {
     memset(g->insPlan, 0, sizeof(g->insPlan));
     if (!home_retrofit_style(g->style)) return;
+    /* (HM5n3a: North America's insertions are HM5n3b's) */
+    if (home_style_region(g->style) == PLAN_REGION_NA && g->style != HS_ROWHOUSE) return;
     const IStyle *S = &IST[g->style];
     for (int u = 0; u < g->nunit; ++u) {
         const uint32_t h = hash_combine(g->unit[u].seed, 0x1C2A0u);

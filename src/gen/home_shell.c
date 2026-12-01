@@ -1749,6 +1749,55 @@ static void add_gatehouse(Ctx *C, const HGate *gt, double t, int fin, int col) {
     solid_lift(s, dy);
 }
 
+/* HM5n3a: the Spanish's arched gateway (its sheet's panel 4): a block of the wall's render GATEWAY_JAMB past the opening each
+ * side, rising over the high wall to a segmental top, a round arch through it springing at the gate's height (its iron leaves
+ * hung under the springing: home_bound.c). Far, the block alone. */
+static void add_gateway(Ctx *C, const HGate *gt, double t, int fin, int col) {
+    const int u = gt->unit;
+    const double dy = C->dy ? C->dy[u] : 0.0, gx0 = gt->x - 0.5 * gt->w, gx1 = gt->x + 0.5 * gt->w, pw = GATEWAY_JAMB;
+    const double X0 = gx0 - pw, X1 = gx1 + pw, rise = 0.5 * gt->w, crown = gt->h + rise;
+    const double top = crown + 0.5, shoulder = top - 0.35, zf = -0.08, zb = t + 0.08;
+    /* the outline, anticlockwise: the foot, the jambs up to the shoulders, a segmental top */
+    double P[12][2];
+    int n = 0;
+    P[n][0] = X0; P[n][1] = 0.0; n++;
+    P[n][0] = X1; P[n][1] = 0.0; n++;
+    P[n][0] = X1; P[n][1] = shoulder; n++;
+    const int K = C->lod == HSH_FAR ? 2 : 6;
+    for (int k = 1; k < K; ++k) {
+        const double f = (double)k / K, x = X1 + (X0 - X1) * f, s01 = 1.0 - (2.0 * f - 1.0) * (2.0 * f - 1.0);
+        P[n][0] = x; P[n][1] = shoulder + (top - shoulder) * s01; n++;
+    }
+    P[n][0] = X0; P[n][1] = shoulder; n++;
+    const int host = elev_prism(C, u, -1, (const double (*)[2])P, n, zf, zb, HF_WALL, HF_COPING);
+    C->s[host].wallFin = (uint8_t)fin; C->s[host].wallCol = (uint8_t)col;
+    solid_lift(&C->s[host], dy);
+    if (C->lod == HSH_FAR) return;
+    add_opening_arch(C, host, u, FRONT_N, FRONT_A, gx0, zf, gt->w, -0.1, gt->h, zb - zf + 0.1, NOFACE, 0, rise, 0);
+}
+
+/* HM5n3a: a raised bed's walls (home_bound.c lay_beds): its back, and its ends where they stand at a gap (not at a side line's
+ * wall), as high as the front wall before it; the soil is the dressing's (hs_bounds) */
+float home_bed_height(const HGraph *g, const HSite *b) {
+    float h = 0.0f;
+    for (int i = 0; i < g->nbound; ++i) {
+        const HBound *bd = &g->bound[i];
+        if (bd->unit != b->unit || bd->role != HBR_FRONT || !home_bound_drawn(g, bd)) continue;
+        if (fmaxf(bd->x0, bd->x1) > b->x0 && fminf(bd->x0, bd->x1) < b->x1) h = fmaxf(h, bd->h);
+    }
+    return h;
+}
+static void add_bed(Ctx *C, const HSite *b) {
+    const HGraph *g = C->g;
+    const int u = b->unit;
+    const double dy = C->dy ? C->dy[u] : 0.0, H = home_bed_height(g, b), w = BED_WALL;
+    if (H < 0.2) return;
+    const int fin = g->bset.fin, col = g->bset.col, ends = home_bed_ends(g, b);
+    bound_box(C, u, dy, b->x0, 0.0, b->z1 - w, b->x1, H, b->z1, HF_WALL, HF_COPING, NOFACE, fin, col);
+    if (ends & 1) bound_box(C, u, dy, b->x0, 0.0, b->z0, b->x0 + w, H, b->z1 - w, HF_WALL, HF_COPING, NOFACE, fin, col);
+    if (ends & 2) bound_box(C, u, dy, b->x1 - w, 0.0, b->z0, b->x1, H, b->z1 - w, HF_WALL, HF_COPING, NOFACE, fin, col);
+}
+
 static void add_bounds(Ctx *C) {
     const HGraph *g = C->g;
     const HBoundSet *S = &g->bset;
@@ -1760,20 +1809,33 @@ static void add_bounds(Ctx *C) {
         const int u = b->unit >= 0 && b->unit < g->nunit ? b->unit : 0;
         const double dy = C->dy ? C->dy[u] : 0.0;
         const double total = b->h + b->th;
-        const int band = b->top == HBT_BREEZE || b->top == HBT_RINGS;
+        const int band = b->top == HBT_BREEZE || b->top == HBT_RINGS, slots = b->top == HBT_SLOTS;
         /* far off, only a wall tall enough to hide a garden (a compound's, China's): its solid part, a breeze band as solid */
         if (far && b->h + (band ? b->th : 0.0f) < 1.5f) continue;
         float x0, z0, x1, z1;
         home_bound_rect(g, b, &x0, &z0, &x1, &z1);
         /* a railing's kerb is stone; the rest the row's finish */
         const int fin = b->kind == HB_RAILING ? HW_STONE : S->fin, col = b->kind == HB_RAILING && S->fin != HW_STONE ? 0 : S->col;
-        const int capped = b->kind == HB_WALL && (b->top == HBT_NONE || band || b->top == HBT_IRON || b->top == HBT_SPEAR);
-        if (far) { bound_box(C, u, dy, x0, 0.0, z0, x1, band ? total : b->h, z1, HF_WALL, HF_COPING, NOFACE, fin, col); continue; }
-        const double y = band ? total : b->h;
+        const int capped = b->kind == HB_WALL && (b->top == HBT_NONE || band || slots || b->top == HBT_IRON || b->top == HBT_SPEAR);
+        if (far && S->farStreet && b->role != HBR_FRONT) continue;
+        if (far) { bound_box(C, u, dy, x0, 0.0, z0, x1, band || slots ? total : b->h, z1, HF_WALL, HF_COPING, NOFACE, fin, col); continue; }
+        const double y = band || slots ? total : b->h;
         const int alongX = fabsf(b->z1 - b->z0) < 0.01f;
         /* (a slab coping straight on the wall covers its top: the coping's underside stands in for it, below) */
         const int slab = capped && !band && S->coping != HBC_TILE;
-        bound_box(C, u, dy, x0, 0.0, z0, x1, b->h, z1, HF_WALL, slab ? NOFACE : HF_COPING, NOFACE, fin, col);
+        Solid *ws = bound_box(C, u, dy, x0, 0.0, z0, x1, slots ? total : b->h, z1, HF_WALL, slab ? NOFACE : HF_COPING, NOFACE, fin, col);
+        /* HM5n3a: the Spanish's slots through its band, along a street wall, between its piers */
+        if (slots && alongX) {
+            const int host = (int)(ws - C->s);
+            HPier Ps[160];
+            const int nps = home_piers(g, Ps, 160);
+            const double sw = 0.12, sh = fmin(0.16, b->th - 0.06), sy = b->h + 0.5 * (b->th - sh), step = 0.7;
+            for (double x = x0 + 0.4; x + sw <= x1 - 0.3; x += step) {
+                int clear = 1;
+                for (int k = 0; k < nps && clear; ++k) clear = fabs(Ps[k].x - (x + 0.5 * sw)) > 0.5 * S->pierW + 0.2;
+                if (clear) add_opening(C, host, u, FRONT_N, FRONT_A, x, z0, sw, sy, sy + sh, z1 - z0 + 0.1, NOFACE, 0);
+            }
+        }
         if (!capped) continue;
         if (S->coping == HBC_TILE) {
             if (alongX) roof_prism(C, u, dy, 1, x0, x1, z0 - 0.12, z1 + 0.12, y, 0.16, 0.05, HF_COPING);
@@ -1799,10 +1861,19 @@ static void add_bounds(Ctx *C) {
             }
         const double top = P[k].top + (hi - lo);
         if (far) break;   /* past the near layer's 220 m a pier doesn't read: the far shell keeps the walls alone */
-        bound_box(C, u, lo, P[k].x - 0.5 * pw, 0.0, P[k].z - 0.5 * pw, P[k].x + 0.5 * pw, top, P[k].z + 0.5 * pw, HF_WALL, NOFACE, NOFACE, S->fin, S->col);   /* (its cap's underside its top) */
-        if (!far) {
-            const double c = 0.04;
-            bound_box(C, u, lo, P[k].x - 0.5 * pw - c, top, P[k].z - 0.5 * pw - c, P[k].x + 0.5 * pw + c, top + 0.08, P[k].z + 0.5 * pw + c,
+        bound_box(C, u, lo, P[k].x - 0.5 * pw, 0.0, P[k].z - 0.5 * pw, P[k].x + 0.5 * pw, top, P[k].z + 0.5 * pw, HF_WALL, S->pierStep ? HF_COPING : NOFACE, NOFACE, S->fin, S->col);   /* (its cap's underside its top) */
+        /* HM5n3a: the Spanish's pier stepped up over the wall, an azulejo panel on its street face */
+        double ct = top;
+        if (S->pierStep) {
+            const double in = 0.07;
+            ct = top + 0.22;
+            bound_box(C, u, lo, P[k].x - 0.5 * pw + in, top, P[k].z - 0.5 * pw + in, P[k].x + 0.5 * pw - in, ct, P[k].z + 0.5 * pw - in, HF_WALL, NOFACE, NOFACE, S->fin, S->col);
+        }
+        if (S->pierTile && top - 0.8 >= 0.25)
+            bound_box(C, u, lo, P[k].x - 0.14, top - 0.78, P[k].z - 0.5 * pw - 0.012, P[k].x + 0.14, top - 0.5, P[k].z - 0.5 * pw, HF_WALL, HF_WALL, HF_WALL, HW_TILE, spanish_tile(C, u));
+        {
+            const double c = 0.04, cw = S->pierStep ? 0.5 * pw - 0.07 : 0.5 * pw;
+            bound_box(C, u, lo, P[k].x - cw - c, ct, P[k].z - cw - c, P[k].x + cw + c, ct + 0.08, P[k].z + cw + c,
                       HF_COPING, HF_COPING, HF_COPING, S->fin, S->col);   /* (the cap's overhang seen from below) */
         }
     }
@@ -1810,7 +1881,10 @@ static void add_bounds(Ctx *C) {
     for (int i = 0; i < g->ngate; ++i) {
         const HGate *gt = &g->gate[i];
         if (gt->house && gt->unit >= 0 && gt->unit < g->nunit) add_gatehouse(C, gt, BOUND_T, S->fin, S->col);
+        if (gt->arch && !far && gt->unit >= 0 && gt->unit < g->nunit) add_gateway(C, gt, BOUND_T, S->fin, S->col);   /* (far, its gap in the wall) */
     }
+    for (int i = 0; i < g->nsite && !far; ++i)
+        if (g->site[i].kind == HE_BED && g->site[i].unit >= 0 && g->site[i].unit < g->nunit) add_bed(C, &g->site[i]);
     for (int i = 0; i < g->nsite; ++i)
         if (g->site[i].kind == HE_KIOSK && g->site[i].unit >= 0 && g->site[i].unit < g->nunit) add_kiosk(C, &g->site[i]);
 }

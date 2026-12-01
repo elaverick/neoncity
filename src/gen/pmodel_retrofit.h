@@ -60,7 +60,7 @@ void m_r_breeze_diamond(Pm *pm); void m_r_breeze_ring(Pm *pm); void m_r_breeze_s
 void m_r_rail(Pm *pm);
 void m_r_meter(Pm *pm);        void m_r_lantern(Pm *pm);     void m_r_bulkhead(Pm *pm);
 void m_r_gate_bars(Pm *pm);    void m_r_gate_sheet(Pm *pm);  void m_r_razor(Pm *pm);
-void m_r_pot(Pm *pm);          void m_r_pot_palm(Pm *pm);    void m_r_trough(Pm *pm);
+void m_r_pot(Pm *pm);          void m_r_pot_palm(Pm *pm);    void m_r_trough(Pm *pm); void m_h_bed_soil(Pm *pm);
 void m_r_vine(Pm *pm);
 void m_r_aerial_yagi(Pm *pm);  void m_r_aerial_cross(Pm *pm);
 /* HM5e3: boundaries (x 0..1 and y 0..1 stretched, centred on z 0: a run's piece or a gate's leaf) */

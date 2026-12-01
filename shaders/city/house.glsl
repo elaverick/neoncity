@@ -606,8 +606,9 @@ const uint PMAT_HTRIM = 49u, PMAT_HDOOR = 50u, PMAT_HSTONE = 51u, PMAT_HBRICK = 
            PMAT_HVINE = 72u,   // HMv: the vines' cards (shadeVine)
            // HM5b1a: the other regions' kit (src/gen/pmodel_region.c)
            PMAT_HALU = 73u, PMAT_HPAPER = 74u, PMAT_HLANTERN = 75u, PMAT_HHAZARD = 76u, PMAT_HCANVAS = 77u, PMAT_HFROST = 78u,
-           PMAT_HTIN = 79u;   // HM5b1b: corrugated tin
-bool kitIsHouse(uint m) { return m >= PMAT_HTRIM && m <= PMAT_HTIN; }
+           PMAT_HTIN = 79u,   // HM5b1b: corrugated tin
+           PMAT_HSOIL = 80u;  // HM5n3a: a raised bed's soil
+bool kitIsHouse(uint m) { return m >= PMAT_HTRIM && m <= PMAT_HSOIL; }
 
 /* HM5b1a: a character brushed on a couplet (c in 0..1 over its cell): four strokes, each across or down a span of the
  * character's box, from its own hash; blocky at a street's distance, which is all a couplet is seen from. */
@@ -947,6 +948,14 @@ vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, floa
                    + 0.5 * smoothstep(0.6, 0.95, vnoise(vec2(q.x * 14.0, q.y * 1.2), 0x4D12u));
         alb = mix(alb, mix(vec3(0.20, 0.08, 0.03), vec3(0.11, 0.05, 0.02), vnoise(q * 6.0, 0x4D13u)), clamp(rust, 0.0, 1.0) * 0.8);
         set = PBR_KIT_RUST_SHEET; grainK = 0.5; shin = mix(30.0, 8.0, clamp(rust, 0.0, 1.0)); specK = mix(0.12, 0.03, clamp(rust, 0.0, 1.0));
+    }
+    else if (m == PMAT_HSOIL) {
+        // HM5n3a: a raised bed's bare soil (planting is the greenery's): dark damp loam, paler crumbs and grit, a little bark
+        // mulch in patches on the better kept; the terrain's soil grain in the world's metres
+        alb = mix(vec3(0.075, 0.055, 0.04), vec3(0.13, 0.10, 0.075), vnoise(gWorld.xz * 3.0, 0x4D21u));
+        alb = mix(alb, vec3(0.16, 0.09, 0.05), 0.6 * smoothstep(0.55, 0.8, vnoise(gWorld.xz * 1.3, 0x4D22u)));   // bark
+        alb *= mix(0.8, 1.1, vnoise(gWorld.xz * 22.0, 0x4D23u));
+        set = PBR_LAND_SOIL; grainK = 0.8; shin = 8.0; specK = 0.03;
     }
     else                        { alb = H_DOOR[door % 12u]; set = PBR_KIT_PAINT; grainK = 0.5; shin = 30.0; specK = 0.1; }   // PMAT_HDOOR
     alb *= vary;

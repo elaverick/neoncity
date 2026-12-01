@@ -660,7 +660,7 @@ static int check_garden(const HGraph *g, BLog *log) {
             const float gap = rect_vol_gap(s->x0, s->z0, s->x1, s->z1, w);
             if (gap < -HEPS) REJECT(s->kind == HE_DRIVE ? "drive" : "garden clear", "element %d (kind %d) crosses %s %d", i, s->kind, home_role_name(w->role), v);
         }
-        if (s->kind == HE_SHED || s->kind == HE_TREE || s->kind == HE_KIOSK)
+        if (s->kind == HE_SHED || s->kind == HE_TREE || s->kind == HE_KIOSK || s->kind == HE_BED)
             for (int j = 0; j < g->nsite; ++j) {
                 const HSite *t = &g->site[j];
                 if (j == i || t->kind == HE_FRONT || t->kind == HE_REAR) continue;

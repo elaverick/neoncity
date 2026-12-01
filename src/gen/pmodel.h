@@ -125,6 +125,7 @@ enum {
     PMAT_HFROST,       /* milky frosted glass, polycarbonate, paper behind a lattice; the vertex's piece 1: a window's, lit by night */
     /* HM5b1b: South Asia, the Middle East and Africa */
     PMAT_HTIN,         /* corrugated tin: galvanised going to rust, some painted and faded (awnings) */
+    PMAT_HSOIL,        /* HM5n3a: a raised bed's bare soil, damp, a little bark and grit (the terrain's land_soil grain) */
     PMAT_COUNT
 };
 
@@ -409,6 +410,8 @@ enum {
     PMK_H_COLUMN_BOXED, PMK_H_NEWEL, PMK_H_HOOD_PEDIMENT, PMK_H_HOOD_FLAT, PMK_H_DOOR_HOOD, PMK_H_DOOR_ARCH2,
     /* HM5n2c: the brownstone's cornices in its stone (the bracketed cornice at its wall head, its bays' at each storey) */
     PMK_H_CORNICE_BRACKET_STONE, PMK_H_BAY_CORNICE_STONE,
+    /* HM5n3a: a raised bed's soil behind a front wall */
+    PMK_H_BED_SOIL,
     PMK_COUNT
 };
 typedef struct PmModuleDef {

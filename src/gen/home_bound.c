@@ -23,13 +23,14 @@
  * ========================================================================= */
 
 static int ch(uint32_t h, uint32_t k, float p) { return hash_float(hash_combine(h, k)) < p; }
+static int overlap(float a0, float a1, float b0, float b1, float pad) { return a1 > b0 - pad && a0 < b1 + pad; }
 
 const char *home_bound_name(int k) {
     static const char *const N[HB_COUNT] = { "none", "wall", "hedge", "fence", "railing" };
     return k >= 0 && k < HB_COUNT ? N[k] : "?";
 }
 const char *home_top_name(int k) {
-    static const char *const N[HBT_COUNT] = { "none", "iron", "spear", "steel", "mesh", "breeze", "rings" };
+    static const char *const N[HBT_COUNT] = { "none", "iron", "spear", "steel", "mesh", "breeze", "rings", "slots" };
     return k >= 0 && k < HBT_COUNT ? N[k] : "?";
 }
 const char *home_gate_name(int k) {
@@ -57,6 +58,16 @@ typedef struct BDef {
     float   gh0, gh1, dh0, dh1;          /* their heights (0: the boundary's own) */
     float   lamps, razor, kiosk, gatehouse;
     uint8_t stoop;           /* iron rails up a stoop's steps */
+    /* HM5n3a (North America's sheets) */
+    float   openP;           /* a path's gate left an open gap, no leaf */
+    float   bed, bed0, bed1; /* a raised bed behind a plain front wall (no top): its unit's chance, its depth */
+    uint8_t fin2;            /* a second finish a row may take, on its chance fin2P */
+    float   fin2P;
+    float   gateway, gwW0, gwW1, gwH0, gwH1;   /* a high wall with an arched gateway on the path (the Spanish's panel 4): the row's
+                                                  chance, the gateway's width, the wall's height */
+    uint8_t pathOnly;        /* piers beside the path's gap alone (North America's sheets); far off, the street line's walls alone */
+    uint8_t pierStep;        /* piers stepped up over the wall */
+    float   pierTile;        /* ...an azulejo panel on their street face, the row's chance */
 } BDef;
 
 /* HM5b2a: Korea's hanok rows (the sheet's panel 4): a chest-high white wall under a tile cap (under the far shell's 1.5 m), a pair of plank leaves under the gate's
@@ -112,6 +123,21 @@ static const BDef BDEFS[HS_COUNT] = {
     /* a breeze-block wall on a solid plinth, steel sheet gates */
     [HS_BLOCK]      = { .k[HB_WALL] = { 0.25f, 0.4f, HBT_BREEZE, 1.0f, 0.9f, 1.2f }, .fin = HW_BLOCK, .col = "0122", .pierW = 0.35f,
                         .gate = HGK_SHEET, .drive = HGK_SHEET, .leaves = HGL_DOUBLE, .gh0 = 1.8f, .gh1 = 2.0f, .dh0 = 1.8f, .dh1 = 2.1f },
+    /* HM5n3a: the craftsman's rubble retaining wall at the street, cap stones, square piers at the steps, an iron gate on a few
+     * (its sheet's panels 1, 4-6); a bed of soil behind it to its top */
+    [HS_CRAFTSMAN]  = { .k[HB_WALL] = { 0.6f, 0.9f, HBT_NONE, 0.0f, 0.0f, 0.0f }, .fin = HW_RUBBLE, .col = "0", .pierW = 0.55f,
+                        .gate = HGK_IRON, .gh0 = 0.95f, .gh1 = 1.1f, .openP = 0.7f, .bed = 0.85f, .bed0 = 0.9f, .bed1 = 1.5f, .pathOnly = 1 },
+    /* the Spanish's low stucco wall pierced by a row of slots, stepped piers with azulejo panels (panels 1-3, 5, 6); a high wall
+     * with a great arched gateway, iron leaves, lanterns (panel 4) */
+    [HS_SPANISH]    = { .k[HB_WALL] = { 0.75f, 1.0f, HBT_SLOTS, 0.7f, 0.22f, 0.3f }, .fin = FIN_HOUSE, .pierW = 0.45f,
+                        .gate = HGK_IRON, .gh0 = 1.0f, .gh1 = 1.15f, .lamps = 0.5f, .openP = 0.4f,
+                        .gateway = 0.25f, .gwW0 = 1.8f, .gwW1 = 2.2f, .gwH0 = 2.2f, .gwH1 = 2.5f, .pierStep = 1, .pierTile = 0.6f, .pathOnly = 1 },
+    /* the mid-century's low breeze-block screen on a concrete plinth, or a concrete planter wall with its bed (panels 1, 3, 5) */
+    [HS_MIDCENTURY] = { .k[HB_WALL] = { 0.35f, 0.5f, HBT_BREEZE, 0.55f, 0.45f, 0.65f }, .fin = HW_CONCRETE, .col = "0", .openP = 1.0f,
+                        .bed = 1.0f, .bed0 = 0.7f, .bed1 = 1.1f, .pathOnly = 1 },
+    /* the colonial's low planter wall in rubble or ashlar with its bed, piers at the path (panels 2, 3, 5) */
+    [HS_BUILDERCOLONIAL] = { .k[HB_WALL] = { 0.45f, 0.65f, HBT_NONE, 0.0f, 0.0f, 0.0f }, .fin = HW_RUBBLE, .col = "0", .fin2 = HW_STONE,
+                        .fin2P = 0.4f, .pierW = 0.45f, .openP = 1.0f, .bed = 1.0f, .bed0 = 0.8f, .bed1 = 1.3f, .pathOnly = 1 },
     /* the compound: a 2.4 m rendered wall, a breeze band on half, razor wire, steel sheet gates, the gate kiosk */
     [HS_WALLED]     = { .k[HB_WALL] = { 2.0f, 2.3f, HBT_BREEZE, 0.5f, 0.35f, 0.45f }, .fin = FIN_HOUSE, .pier = 3.0f, .pierW = 0.45f,
                         .gate = HGK_SHEET, .drive = HGK_SHEET, .leaves = HGL_DOUBLE, .gh0 = 2.0f, .gh1 = 2.2f, .dh0 = 2.2f, .dh1 = 2.5f,
@@ -163,6 +189,16 @@ static int gate_edge(const HGraph *g, int u, float x) {
     return 0;
 }
 
+/* whether a path's gap (not a drive's) has an edge at x along unit u's front */
+static int path_edge(const HGraph *g, int u, float x) {
+    for (int i = 0; i < g->ngate; ++i) {
+        const HGate *gt = &g->gate[i];
+        if (gt->unit != u || gt->drive) continue;
+        if (fabsf(gt->x - 0.5f * gt->w - x) < 0.06f || fabsf(gt->x + 0.5f * gt->w - x) < 0.06f) return 1;
+    }
+    return 0;
+}
+
 int home_piers(const HGraph *g, HPier *out, int max) {
     const HBoundSet *S = &g->bset;
     if (!S->drawn || S->pierW <= 0.0f) return 0;
@@ -185,12 +221,24 @@ int home_piers(const HGraph *g, HPier *out, int max) {
             else if (fabsf(x - u->x0) < 0.01f || fabsf(x - u->x1) < 0.01f) e[s] = x + in * 0.5f * pw;   /* the row's end */
             else { e[s] = x + in * 0.5f * pw; gate[s] = gate_edge(g, k, x); }       /* a gap's edge: the pier set back into the wall */
         }
+        /* (HM5n3a: an arched gateway's jambs are its piers) */
+        int skip[2] = { 0, 0 };
+        for (int j = 0; j < g->ngate; ++j) {
+            const HGate *gt = &g->gate[j];
+            if (!gt->arch || gt->unit != k) continue;
+            const float ga = gt->x - 0.5f * gt->w - GATEWAY_JAMB, gb = gt->x + 0.5f * gt->w + GATEWAY_JAMB;
+            if (fabsf(c - ga) < 0.06f) skip[1] = 1;
+            if (fabsf(a - gb) < 0.06f) skip[0] = 1;
+        }
+        /* (HM5n3a: North America's piers stand beside the path's steps alone, the sheets' way) */
+        if (S->pathPiers) { skip[0] |= !path_edge(g, k, a); skip[1] |= !path_edge(g, k, c); }
         if (c - a < pw + 0.05f) {   /* a stub between two gaps: one pier in its middle */
+            if ((skip[0] || skip[1]) && !(S->pathPiers && (!skip[0] || !skip[1]))) continue;
             n = add_pier(out, n, max, 0.5f * (a + c), zc, top, k, gate[0] | gate[1]);
             continue;
         }
-        n = add_pier(out, n, max, e[0], zc, top, k, gate[0]);
-        n = add_pier(out, n, max, e[1], zc, top, k, gate[1]);
+        if (!skip[0]) n = add_pier(out, n, max, e[0], zc, top, k, gate[0]);
+        if (!skip[1]) n = add_pier(out, n, max, e[1], zc, top, k, gate[1]);
         if (S->pier > 0.0f) {
             const float L = e[1] - e[0];
             const int m = (int)ceilf(L / S->pier - 0.1f);
@@ -259,6 +307,98 @@ static int front_beside(const HGraph *g, int u, float x, int s) {
     return -1;
 }
 
+/* HM5n3a: raised beds (the user's call, 2026-12-01: the sheets' walls hold soil; planting is the greenery's). Behind each
+ * plain front wall of a unit whose owner keeps one, soil to the wall's top over its depth, its back and its ends at a gap walled
+ * (BED_WALL), its ends at a side line against that line's wall. Kept off the house and its porches (a strip to walk), the
+ * path and the steps beside it, drives, cars, sheds, a chimney mass; a tree's place under one is given up. */
+#define BED_COL   0.25f   /* the scan's columns along the wall */
+#define BED_MIN_D 0.6f
+#define BED_MIN_L 0.8f
+static float bed_depth(const HGraph *g, float x0, float x1, float z0, float d) {
+    for (int i = 0; i < g->nvol; ++i) {
+        const HVol *v = &g->vol[i];
+        if (v->y0 > 0.01f || !overlap(x0, x1, v->x0, v->x1, 0.6f)) continue;
+        d = fminf(d, v->z0 - 0.6f - z0);
+    }
+    for (int i = 0; i < g->nsite; ++i) {
+        const HSite *t = &g->site[i];
+        if (t->kind == HE_FRONT || t->kind == HE_REAR || t->kind == HE_TREE) continue;
+        const float px = t->kind == HE_PATH ? 0.8f : 0.1f;
+        if (!overlap(x0, x1, t->x0, t->x1, px)) continue;
+        d = fminf(d, t->z0 - 0.1f - z0);
+    }
+    for (int i = 0; i < g->nchim; ++i) {
+        const HChimney *k = &g->chim[i];
+        if (k->on != HC_MASS || !overlap(x0, x1, k->x - 0.5f * k->w, k->x + 0.5f * k->w, 0.3f)) continue;
+        d = fminf(d, k->z - 0.5f * k->d - 0.3f - z0);
+    }
+    return d;
+}
+/* whether a drawn wall runs back from the street along unit u's side line at x (a bed's end stands against it) */
+static int side_wall_at(const HGraph *g, int u, float x) {
+    for (int i = 0; i < g->nbound; ++i) {
+        const HBound *b = &g->bound[i];
+        if (b->role == HBR_FRONT || b->role == HBR_REAR || !home_bound_drawn(g, b) || fabsf(b->x0 - x) > 0.01f) continue;
+        if (fminf(b->z0, b->z1) < 0.05f && (b->unit == u || b->role == HBR_PARTY)) return 1;
+    }
+    return 0;
+}
+int home_bed_ends(const HGraph *g, const HSite *b) {
+    const HUnit *un = &g->unit[b->unit];
+    const int a = b->x0 < un->x0 + BOUND_T + 0.02f && side_wall_at(g, b->unit, un->x0);
+    const int c = b->x1 > un->x1 - BOUND_T - 0.02f && side_wall_at(g, b->unit, un->x1);
+    return (a ? 0 : 1) | (c ? 0 : 2);
+}
+static void lay_beds(HGraph *g, const BDef *D, int level, BLog *log) {
+    if (D->bed <= 0.0f || level >= 2) return;
+    const float t = BOUND_T, pw = g->bset.pierW;
+    for (int u = 0; u < g->nunit; ++u) {
+        const HUnit *un = &g->unit[u];
+        if (!ch(un->seed, 0xBED0u, D->bed)) continue;
+        const float dmax = D->bed0 + (D->bed1 - D->bed0) * hash_float(hash_combine(un->seed, 0xBED1u));
+        const int nb = g->nbound;
+        for (int i = 0; i < nb; ++i) {
+            const HBound *b = &g->bound[i];
+            if (b->unit != u || b->role != HBR_FRONT || b->kind != HB_WALL || b->top != HBT_NONE || !home_bound_drawn(g, b)) continue;
+            if (fabsf(b->z0) > 0.01f || fabsf(b->z1) > 0.01f || b->h < 0.3f) continue;
+            float xa = fminf(b->x0, b->x1), xb = fmaxf(b->x0, b->x1);
+            /* its ends: against a side line's wall (a party line's straddles it), or beside a gap's pier */
+            if (fabsf(xa - un->x0) < 0.01f && side_wall_at(g, u, un->x0)) xa += u > 0 ? 0.5f * t : t;
+            else xa += pw > 0.0f ? pw + 0.01f : 0.0f;
+            if (fabsf(xb - un->x1) < 0.01f && side_wall_at(g, u, un->x1)) xb -= u + 1 < g->nunit ? 0.5f * t : t;
+            else xb -= pw > 0.0f ? pw + 0.01f : 0.0f;
+            const int nc = (int)floorf((xb - xa) / BED_COL);
+            if (nc < 1) continue;
+            const float col = (xb - xa) / (float)nc;
+            float dep[256];
+            const int n = nc < 256 ? nc : 256;
+            for (int k = 0; k < n; ++k) dep[k] = bed_depth(g, xa + col * (float)k, xa + col * (float)(k + 1), t, dmax);
+            for (int k = 0; k < n;) {
+                if (dep[k] < BED_MIN_D) { ++k; continue; }
+                int e = k;
+                float dm = dep[k];
+                while (e + 1 < n && dep[e + 1] >= BED_MIN_D) { ++e; dm = fminf(dm, dep[e]); }
+                const float x0 = xa + col * (float)k, x1 = xa + col * (float)(e + 1);
+                k = e + 1;
+                if (x1 - x0 < BED_MIN_L || g->nsite >= HG_MAX_SITE) continue;
+                HSite *bs = &g->site[g->nsite++];
+                memset(bs, 0, sizeof(*bs));
+                bs->kind = HE_BED; bs->unit = (int8_t)u; bs->door = -1; bs->surface = HY_SOIL;
+                bs->x0 = x0; bs->z0 = t; bs->x1 = x1; bs->z1 = t + dm;
+                /* a tree's place under it given up (HM7 decides which hold one) */
+                for (int j = g->nsite - 2; j >= 0; --j) {
+                    const HSite *tr = &g->site[j];
+                    if (tr->kind != HE_TREE || !overlap(tr->x0, tr->x1, x0, x1, 0.0f) || !overlap(tr->z0, tr->z1, t, t + dm, 0.0f)) continue;
+                    home_repair(g, log, "bed", "unit %d: a tree's place under its raised bed given up", u);
+                    for (int q = j; q + 1 < g->nsite; ++q) g->site[q] = g->site[q + 1];
+                    g->nsite--;
+                    for (int q = 0; q < g->ndoor; ++q) if (g->door[q].path > j) g->door[q].path--;
+                }
+            }
+        }
+    }
+}
+
 void home_bounds(HGraph *g, int level, BLog *log) {
     memset(&g->bset, 0, sizeof(g->bset));
     if (g->empty || !home_retrofit_style(g->style)) return;
@@ -281,6 +421,12 @@ void home_bounds(HGraph *g, int level, BLog *log) {
         if (D->fin == HW_BRICK && (g->style == HS_CHINA || g->style == HS_VICTORIAN)) S->col |= HOUSE_COL_OLD;
         if (D->fin == HW_BRICK && f.wall == HW_BRICK && g->style != HS_CHINA) S->col = f.wallCol;   /* the house's brick */
     }
+    /* HM5n3a: a row's second finish (the colonial's ashlar), from the row's own hash (the stream below runs as it did) */
+    if (D->fin2P > 0.0f && ch(g->seed, 0xB0F2u, D->fin2P)) { S->fin = D->fin2; S->col = 0; }
+    S->pierStep = D->pierStep;
+    S->farStreet = D->pathOnly;
+    S->pathPiers = D->pathOnly;
+    S->pierTile = (uint8_t)(D->pierTile > 0.0f && ch(g->seed, 0xB071u, D->pierTile));
     S->coping = D->coping;
     S->pier = D->pier;
     S->pierW = D->pierW;
@@ -300,6 +446,13 @@ void home_bounds(HGraph *g, int level, BLog *log) {
             top[k] = k == HB_RAILING ? HBT_IRON : k == HB_FENCE ? HBT_STEEL : HBT_NONE;
             th[k] = top[k] != HBT_NONE ? 0.9f : 0.0f;
         }
+    }
+    /* HM5n3a: the Spanish's high wall, an arched gateway on its path (its sheet's panel 4): the row's walls all that high */
+    const int gateway = D->gateway > 0.0f && level < 2 && ch(g->seed, 0xB6A7u, D->gateway);
+    if (gateway) {
+        h[HB_WALL] = D->gwH0 + (D->gwH1 - D->gwH0) * hash_float(hash_combine(g->seed, 0xB6A8u));
+        top[HB_WALL] = HBT_NONE; th[HB_WALL] = 0.0f;
+        S->lamps = 1;
     }
     const int mi = main_vol(g);
     const float front = mi >= 0 ? g->vol[mi].z0 : 0.0f;
@@ -340,6 +493,26 @@ void home_bounds(HGraph *g, int level, BLog *log) {
                 gt->leaves = HGL_DOUBLE;
                 gt->house = rng_float(&r) < D->gatehouse && bd->kind == HB_WALL && bd->h >= (D == &HANOK ? 1.2f : 1.6f) && level < 2;
                 if (!gt->house) { gt->kind = HGK_SHEET; gt->h = fminf(gt->h, bd->h); }   /* no gatehouse: a plain steel door in the wall */
+            }
+        }
+        /* HM5n3a: North America's owners leave the path open (the sheets: few gates); in a high wall (the Spanish gateway's
+         * row) every gap has its gate: the drive's a pair of iron leaves its height, the path's the arched gateway's */
+        if (!gt->drive && D->openP > 0.0f && !gateway && ch(g->unit[u].seed, 0x0BE0u + (uint32_t)i, D->openP)) { gt->kind = HGK_OPEN; gt->leaves = 0; }
+        if (gateway && bd->kind == HB_WALL) {
+            if (gt->drive) { gt->kind = HGK_IRON; gt->leaves = HGL_DOUBLE; gt->h = bd->h - 0.1f; }
+            else {
+                const float W = D->gwW0 + (D->gwW1 - D->gwW0) * hash_float(hash_combine(g->unit[u].seed, 0xB6A9u)), pw = GATEWAY_JAMB;
+                const float a = gt->x - 0.5f * W, b = gt->x + 0.5f * W;
+                int room = a - pw >= g->unit[u].x0 + 0.3f && b + pw <= g->unit[u].x1 - 0.3f;
+                for (int j = 0; j < g->ngate && room; ++j)
+                    if (j != i && g->gate[j].unit == u && overlap(a - pw, b + pw, g->gate[j].x - 0.5f * g->gate[j].w, g->gate[j].x + 0.5f * g->gate[j].w, 0.1f)) room = 0;
+                gt->kind = HGK_IRON;
+                gt->leaves = HGL_DOUBLE;
+                gt->h = fminf(2.1f, bd->h - 0.15f);
+                if (room) {
+                    cut_front(g, u, a - pw, b + pw);
+                    gt->w = W; gt->arch = 1; gt->h = 2.0f + 0.15f * hash_float(hash_combine(g->unit[u].seed, 0xB6AAu));
+                }
             }
         }
         /* where the row is poor, owners' iron gates become steel security gates (South Asia, Africa, Latin America) */
@@ -392,6 +565,7 @@ void home_bounds(HGraph *g, int level, BLog *log) {
                 }
             }
     }
+    lay_beds(g, D, level, log);
     int kiosks = 0, houses = 0;
     for (int i = 0; i < g->nsite; ++i) kiosks += g->site[i].kind == HE_KIOSK;
     for (int i = 0; i < g->ngate; ++i) houses += g->gate[i].house != 0;
@@ -696,10 +870,46 @@ void hs_bounds(DC *d) {
             const double p[3] = { P[k].x, P[k].top - 0.32 + dy, P[k].z - 0.5 * S->pierW };
             hc_begin(d, u);
             hc_push_wall(d, p, 0.0, -1.0);
-            pm_place(d->pm, PMK_R_LANTERN);
+            pm_place(d->pm, g->style == HS_SPANISH ? PMK_H_LANTERN_IRON : PMK_R_LANTERN);   /* (HM5n3a: the Spanish's iron one) */
             hc_pop(d);
             hc_done(d);
         }
+    /* HM5n3a: the Spanish gateway's iron lanterns, on its jambs' street faces either side of the arch under its springing */
+    for (int i = 0; i < g->ngate; ++i) {
+        const HGate *gt = &g->gate[i];
+        if (!gt->arch || gt->unit < 0 || gt->unit >= g->nunit) continue;
+        const double dy = C->dy ? C->dy[gt->unit] : 0.0;
+        hc_begin(d, gt->unit);
+        for (int s = 0; s < 2; ++s) {
+            const double x = gt->x + (s ? 1.0 : -1.0) * (0.5 * gt->w + 0.5 * GATEWAY_JAMB), y = gt->h - 0.15 + dy;
+            const double p[3] = { x, y, -0.08 };
+            hc_push_wall(d, p, 0.0, -1.0);
+            pm_place(d->pm, PMK_H_LANTERN_IRON);
+            hc_pop(d);
+            const double lo[3] = { x - 0.2, y - 0.5, -0.6 }, hi[3] = { x + 0.2, y + 0.4, 0.0 };
+            hc_occupy(d, lo, hi);
+        }
+        hc_done(d);
+    }
+    /* HM5n3a: the raised beds' soil, a few centimetres under their walls' tops; the retrofit layer keeps off them */
+    for (int i = 0; i < g->nsite; ++i) {
+        const HSite *b = &g->site[i];
+        if (b->kind != HE_BED || b->unit < 0 || b->unit >= g->nunit) continue;
+        const double H = home_bed_height(g, b), dy = C->dy ? C->dy[b->unit] : 0.0;
+        if (H < 0.2) continue;
+        const int ends = home_bed_ends(g, b);
+        const double x0 = b->x0 + ((ends & 1) ? BED_WALL : 0.0), x1 = b->x1 - ((ends & 2) ? BED_WALL : 0.0);
+        const double z0 = b->z0, z1 = b->z1 - BED_WALL;
+        hc_begin(d, b->unit);
+        const double p[3] = { x0, H - 0.07 + dy, z0 }, dir[3] = { 1.0, 0.0, 0.0 };
+        hc_push_along(d, p, dir);
+        pm_scale(d->pm, (float)(x1 - x0), 1.0f, (float)(z1 - z0));
+        pm_place(d->pm, PMK_H_BED_SOIL);
+        hc_pop(d);
+        hc_done(d);
+        const double lo[3] = { b->x0, dy, b->z0 }, hi[3] = { b->x1, dy + H + 0.4, b->z1 };
+        hc_occupy(d, lo, hi);
+    }
     /* HM5b2b: CCTV on a richer compound's gate piers (the Walled Compound's panel 3), beside the lantern, turned to the gate */
     for (int k = 0; k < np; ++k) {
         if (!P[k].gate) continue;

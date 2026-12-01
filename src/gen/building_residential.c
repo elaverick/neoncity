@@ -28,7 +28,7 @@ static const HStyleDef STYLES[HS_COUNT] = {
     [HS_CRAFTSMAN] = { .name = "craftsman", .region = PLAN_REGION_NA, .arch = { 0.30f, 0.30f, 0.00f }, .storeys = { 0.7f, 0.3f, 0.0f },
         .roof = { 1.0f, 0, 0, 0 }, .pitch0 = 30, .pitch1 = 34, .minPitch = 15, .eave0 = 0.6f, .eave1 = 0.9f, .depth0 = 9.5f, .depth1 = 12.0f,
         .garage = 0.15f, .extension = 0.3f,
-        .porch = { 0.15f, 0, 0, 0, 0, 0.85f }, .chimney = 1.0f, .bound = { 0.7f, 0.05f, 0.1f, 0.15f }, .plinth0 = 0.8f, .plinth1 = 1.2f,
+        .porch = { 0.15f, 0, 0, 0, 0, 0.85f }, .chimney = 1.0f, .bound = { 0.15f, 0.85f, 0, 0 }, .plinth0 = 0.8f, .plinth1 = 1.2f,
         .frontGable = 1, .knee0 = 0.6f, .knee1 = 0.9f, .chimMass = 0.6f },
     /* (HM5n2b2: the Spanish to its sheet's panels 1, 2, 5: one or two storeys of stucco under barrel tile at 20-26 degrees, tall
      * rooms for its arches, a one-storey main's walls carried over its ceiling (room for an arcade's lean-to); front-gabled where
@@ -37,7 +37,7 @@ static const HStyleDef STYLES[HS_COUNT] = {
     [HS_SPANISH] = { .name = "spanish", .region = PLAN_REGION_NA, .arch = { 0.25f, 0.25f, 0.0f }, .storeys = { 0.55f, 0.45f, 0.0f },
         .roof = { 0.5f, 0.25f, 0, 0.25f }, .pitch0 = 20, .pitch1 = 26, .minPitch = 14, .eave0 = 0.3f, .eave1 = 0.5f, .depth0 = 9.0f, .depth1 = 12.0f,
         .garage = 0.35f, .extension = 0.2f,
-        .porch = { 0, 0, 0, 0.7f, 0, 0.3f }, .chimney = 0.6f, .bound = { 0.5f, 0.5f, 0, 0 }, .plinth0 = 0.35f, .plinth1 = 0.6f,
+        .porch = { 0, 0, 0, 0.7f, 0, 0.3f }, .chimney = 0.6f, .bound = { 0.2f, 0.8f, 0, 0 }, .plinth0 = 0.35f, .plinth1 = 0.6f,
         .arched = 1.0f, .storeyH0 = 3.0f, .storeyH1 = 3.3f, .frontGable = 1, .knee0 = 0.3f, .knee1 = 0.6f },
     /* (HM5n2a: the mid-century to its sheet's panels 1, 3, 4: a low front gable at 12-18 degrees over a window wall, its
      * triangle glazed (the user's departure from section 13.5's 25, 2026-11-30); flat under deep eaves on exposed beams,
@@ -45,7 +45,7 @@ static const HStyleDef STYLES[HS_COUNT] = {
     [HS_MIDCENTURY] = { .name = "midcentury", .region = PLAN_REGION_NA, .arch = { 0.25f, 0.25f, 0.0f }, .storeys = { 1.0f, 0.0f, 0.0f },
         .roof = { 0.45f, 0.1f, 0, 0.45f }, .pitch0 = 18, .pitch1 = 25, .minPitch = 12, .eave0 = 0.6f, .eave1 = 0.9f, .depth0 = 9.0f, .depth1 = 12.0f,
         .garage = 0.7f, .extension = 0.25f,
-        .porch = { 0, 0, 0, 0.7f, 0.3f, 0 }, .chimney = 0.0f, .bound = { 0.85f, 0, 0.1f, 0.05f }, .plinth0 = 0.15f, .plinth1 = 0.45f,
+        .porch = { 0, 0, 0, 0.7f, 0.3f, 0 }, .chimney = 0.0f, .bound = { 0.5f, 0.5f, 0, 0 }, .plinth0 = 0.15f, .plinth1 = 0.45f,
         .frontGable = 1, .carport = 0.5f, .chimMass = 0.6f },
     /* (HM5n2b1: the builder's colonial to its sheet's panel 1: two storeys of tall rooms, side-gabled or hipped, a symmetric
      * front about its door, a portico under a pediment on most (its pitch 20-23: real porticos are low, a departure from
@@ -53,7 +53,7 @@ static const HStyleDef STYLES[HS_COUNT] = {
     [HS_BUILDERCOLONIAL] = { .name = "buildercolonial", .region = PLAN_REGION_NA, .arch = { 0.20f, 0.20f, 0.10f }, .storeys = { 0.1f, 0.9f, 0.0f },
         .roof = { 0.75f, 0.25f, 0, 0 }, .pitch0 = 30, .pitch1 = 36, .minPitch = 20, .eave0 = 0.3f, .eave1 = 0.45f, .depth0 = 8.0f, .depth1 = 11.0f,
         .garage = 0.8f, .extension = 0.25f,
-        .porch = { 0.7f, 0, 0, 0, 0.3f, 0 }, .chimney = 0.3f, .bound = { 0.9f, 0, 0, 0.1f }, .plinth0 = 0.3f, .plinth1 = 0.6f,
+        .porch = { 0.7f, 0, 0, 0, 0.3f, 0 }, .chimney = 0.3f, .bound = { 0.55f, 0.45f, 0, 0 }, .plinth0 = 0.3f, .plinth1 = 0.6f,
         .storeyH0 = 2.95f, .storeyH1 = 3.1f, .doorH = 2.05f },
     /* (HM5n2c: the brownstone to its sheet's panel 1: four storeys on most, tall rooms (drawn in choose_row_na)) */
     [HS_ROWHOUSE] = { .name = "rowhouse", .region = PLAN_REGION_NA, .arch = { 0.0f, 0.0f, 1.0f }, .storeys = { 0.0f, 0.0f, 0.25f, 0.75f },
@@ -65,7 +65,7 @@ static const HStyleDef STYLES[HS_COUNT] = {
     [HS_TRIPLEDECKER] = { .name = "tripledecker", .region = PLAN_REGION_NA, .arch = { 0.15f, 0.0f, 0.0f }, .storeys = { 0.0f, 0.0f, 1.0f },
         .roof = { 0.6f, 0, 0, 0.4f }, .pitch0 = 32, .pitch1 = 40, .minPitch = 25, .eave0 = 0.3f, .eave1 = 0.45f, .depth0 = 11.5f, .depth1 = 14.0f,
         .bay = 1.0f, .bay2 = 1.0f, .canted = 0.7f, .bayFull = 1, .extension = 0.1f,
-        .porch = { 0.6f, 0, 0.3f, 0, 0.1f, 0 }, .chimney = 0.3f, .bound = { 0.5f, 0, 0, 0.5f }, .plinth0 = 0.9f, .plinth1 = 1.3f,
+        .porch = { 0.6f, 0, 0.3f, 0, 0.1f, 0 }, .chimney = 0.3f, .bound = { 1.0f, 0, 0, 0 }, .plinth0 = 0.9f, .plinth1 = 1.3f,
         .frontGable = 1 },
     /* Britain and NW Europe: Victorian bays, outriggers and tall stacks; Georgian flat fronts behind
      * a parapet; inter-war hipped semis with two-storey bays; post-war and modern plainer */

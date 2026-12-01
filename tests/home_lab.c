@@ -468,6 +468,7 @@ static int balc_check(void) {
         { "korea", 0.6f, HBK_GLAZED }, { "linkhouse", 0.3f, HBK_SLAB }, { "rcc", 0.5f, HBK_SLAB }, { "selfbuilt", 0.4f, HBK_SLAB },
         { "villa:mena", 0.5f, HBK_LOGGIA }, { "walled", 0.25f, HBK_VERANDA },
         { "colonial", 0.3f, HBK_SLAB },   /* (HM5b2c: the two-storey rows' timber balcony, panels 2 and 5) */
+        { "spanish", 0.08f, HBK_SLAB },   /* (HM5n3a: an iron balcony at one upper window of a two-storey house, panels 2, 3) */
     };
     int failures = 0;
     printf("\nthe balconies by style (HM5e2, against the sheets' panel 1): units with any, balconies a unit, kinds\n");
@@ -554,6 +555,11 @@ static int bound_check(void) {
         { "villa:mena", 0.85f, HB_WALL,    -1,         0.0f, HGK_PIERCED, 1.8f },
         { "block",      0.6f,  HB_WALL,    HBT_BREEZE, 0.6f, HGK_SHEET,   0.0f },
         { "walled",     0.85f, HB_WALL,    -1,         0.0f, HGK_SHEET,   2.0f },
+        /* HM5n3a: North America's (the triple-decker's none: its sheet's fronts are open) */
+        { "craftsman",  0.7f,  HB_WALL,    -1,         0.0f, -1,          0.6f },   /* rubble retaining walls */
+        { "spanish",    0.65f, HB_WALL,    HBT_SLOTS,  0.4f, HGK_IRON,    0.0f },   /* slotted stucco, the gateway's iron */
+        { "midcentury", 0.35f, HB_WALL,    -1,         0.0f, -1,          0.0f },   /* breeze screens, planters */
+        { "buildercolonial", 0.3f, HB_WALL, -1,        0.0f, -1,          0.0f },   /* planter walls */
     };
     int failures = 0;
     printf("\nthe boundaries by style (HM5e3, against the sheets' panel 1): units with a front built, its kinds and tops, gates\n");
@@ -823,7 +829,8 @@ static int ins_check(void) {
                 printf("FAIL: %s: %ld of %ld units drawing a %s got one\n", home_style_name(st), b->got[k], b->want[k], home_insert_name(k));
                 failures++;
             }
-        if (!home_retrofit_style(st)) {
+        /* (HM5n3a: North America's five draw theirs at HM5n3b; the brownstone's since HM5c2) */
+        if (!home_retrofit_style(st) || (home_style_region(st) == PLAN_REGION_NA && st != HS_ROWHOUSE)) {
             if (b->planned || b->n) { printf("FAIL: %s has insertions without a sheet\n", home_style_name(st)); failures++; }
             continue;
         }
@@ -1230,7 +1237,10 @@ static int shell_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
             if (styleN[st]) printf(" %s %.0f/%.0f", home_style_name(st), styleTris[st][0] / styleN[st], styleTris[st][1] / styleN[st]);
         printf("\n");
     }
-    const float nearBudget = a == HOME_DETACHED ? 1000.0f : 735.0f;
+    /* (HM5n3a: 770 a semi's unit: North America's pairs' front walls and their returns to the house, path piers, raised beds and
+     * the Spanish's slots, which its sheets draw on every front, took the average from 733.7 to 765.5, their piers at the path's
+     * gap alone already) */
+    const float nearBudget = a == HOME_DETACHED ? 1000.0f : 770.0f;
     if (S.nearTris / (per ? per : 1) > nearBudget) { printf("FAIL: %s: near shells over budget\n", ARCH[a]); failures++; }
     /* (HM5n2c: 62.5 a detached house, its average taken over the rows the city builds alone (city_row): the lab's brownstone houses,
      * which no city builds, had held it at 60.8; on the city's own rows HEAD's was 61.95, the triple-decker's full bay and stack 62.2) */
