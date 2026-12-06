@@ -45,6 +45,7 @@ static void on_mouse(GLFWwindow *w, double x, double y) {
     g_haveMouse = true;
 }
 
+static bool g_scripted;   /* a --shot run: the mouse is never held */
 static void set_capture(GLFWwindow *w, bool on) {
     g_captured = on;
     glfwSetInputMode(w, GLFW_CURSOR, on ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
@@ -83,7 +84,7 @@ static void on_key(GLFWwindow *w, int key, int sc, int action, int mods) {
 }
 
 static void on_click(GLFWwindow *w, int button, int action, int mods) {
-    if (action == GLFW_PRESS && !g_captured) set_capture(w, true);
+    if (action == GLFW_PRESS && !g_captured && !g_scripted) set_capture(w, true);
 }
 
 static void usage(void) {
@@ -283,7 +284,8 @@ static bool parse_args(int argc, char **argv, Options *o) {
     return true;
 }
 
-static GLFWwindow *create_window(void) {
+/* (a scripted capture leaves the mouse alone: it was held to the window, and the fast exit never let it go) */
+static GLFWwindow *create_window(bool scripted) {
     if (!glfwInit()) fatal("glfwInit failed");
     if (!glfwVulkanSupported()) fatal("Vulkan loader not found");
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
@@ -293,7 +295,8 @@ static GLFWwindow *create_window(void) {
     glfwSetCursorPosCallback(win, on_mouse);
     glfwSetKeyCallback(win, on_key);
     glfwSetMouseButtonCallback(win, on_click);
-    set_capture(win, true);
+    g_scripted = scripted;
+    if (!scripted) set_capture(win, true);
     return win;
 }
 
@@ -732,7 +735,7 @@ int main(int argc, char **argv) {
     models_load(NULL);              /* the street furniture's and lobbies' models (assets/models), before any chunk */
     Frames frames;
     frames_init(&frames, opt.city ? find_city(opt.city) : 0);   /* the frame the camera starts in, before anything is built */
-    GLFWwindow *win = create_window();
+    GLFWwindow *win = create_window(opt.shotPath != NULL);
 
     VkCore vk;
     vk_init(&vk, win, opt.validation, opt.shadows, opt.hdrPaper, opt.hdrPeak);
@@ -771,6 +774,7 @@ int main(int argc, char **argv) {
      * screenshot and the pipeline cache are written by now. The full teardown is kept for
      * --validation, whose layer reports what is left undestroyed. */
     if (!opt.validation) {
+        if (g_captured) set_capture(win, false);   /* (give the mouse back: the fast exit skips GLFW's teardown) */
         fflush(NULL);
         _exit(0);
     }
