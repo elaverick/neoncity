@@ -716,12 +716,15 @@ static void add_slabs(Ctx *C, const HVol *v, int vi, int unit, const Roof *R) {
         if (v->parapet == 2) return;   /* a deck inside its parapets (add_parapets) */
         Solid *s = solid_new(C, unit, vi, 0);
         s->kind = SK_SLAB;
+        /* (HM5n3b2: a concrete stack's roof a cast slab, its edges and soffit concrete) */
+        const int conc = v->role == HV_PORCH && home_porch_stack(v) && home_stack_concrete(C->g, v->unit);
         for (int e = 0; e < R->F.n; ++e)
             edge_plane(s, &R->F, e, R->role[e] == ER_HIGH || R->role[e] == ER_EXT ? R->ext[e] : R->ov,
-                       R->role[e] == ER_HIGH || R->role[e] == ER_EXT ? NOFACE : HF_FASCIA);
+                       R->role[e] == ER_HIGH || R->role[e] == ER_EXT ? NOFACE : conc ? HF_WALL : HF_FASCIA);
         slab_cut(s, R);
         plane_at(s, 0, 1, 0, 0, v->top, 0, HF_FLAT);
-        plane_at(s, 0, -1, 0, 0, R->E, 0, HF_SOFFIT);
+        plane_at(s, 0, -1, 0, 0, R->E, 0, conc ? HF_WALL : HF_SOFFIT);
+        if (conc) { s->wallFin = HW_CONCRETE; s->wallCol = STACK_CONC; }
         return;
     }
     for (int e = 0; e < R->F.n; ++e) {
@@ -2570,7 +2573,7 @@ static void craft_porch(Ctx *C, int u, int pi, const HVol *m, const HVol *p) {
         if (C->kit) {
             GROW(C->post, C->npost, C->cappost);
             HsPost *hp = &C->post[C->npost++];
-            hp->unit = (int8_t)u; hp->vol = (int8_t)pi; hp->storey = 0; hp->x = px[k]; hp->z = zc; hp->y0 = ptop + CRAFT_CAP + dyu; hp->y1 = p->eaves + dyu;
+            hp->unit = (int8_t)u; hp->vol = (int8_t)pi; hp->storey = 0; hp->cast = 0; hp->x = px[k]; hp->z = zc; hp->y0 = ptop + CRAFT_CAP + dyu; hp->y1 = p->eaves + dyu;
         } else add_post(C, u, pi, px[k], zc, ptop + CRAFT_CAP, p->eaves);
     }
     /* the parapet between them along the front and back along the sides, open at the steps */
@@ -2629,6 +2632,14 @@ int home_stack_door(const HGraph *g, int u, int k, float *x, float *w) {
     if (w) *w = fminf(d->width, 0.95f);
     return 1;
 }
+/* HM5n3b2: the stack rebuilt in cast concrete by its owner (the triple-decker's panel 2, call 4: about one in five) */
+int home_stack_concrete(const HGraph *g, int u) {
+    if (g->style != HS_TRIPLEDECKER || u < 0 || u >= g->nunit) return 0;
+    const HVol *p = NULL;
+    for (int i = 0; i < g->nvol; ++i)
+        if (g->vol[i].role == HV_PORCH && g->vol[i].unit == u) p = &g->vol[i];
+    return home_porch_stack(p) && hash_float(hash_combine(g->unit[u].seed, 0x5C0Cu)) < 0.2f;
+}
 int home_stack_cols(const HGraph *g, const HVol *p, float *x) {
     const HDoor *d = p->unit < g->nunit && g->unit[p->unit].door >= 0 ? &g->door[g->unit[p->unit].door] : NULL;
     int n = 0;
@@ -2643,12 +2654,15 @@ int home_stack_cols(const HGraph *g, const HVol *p, float *x) {
 static void stack_porch(Ctx *C, int u, int pi, const HVol *m, const HVol *p, const HDoor *d) {
     const HGraph *g = C->g;
     const double P = g->plinth, sh = g->storeyH, dyu = C->dy ? C->dy[u] : 0.0;
-    add_step_box(C, u, pi, p->x0, p->z0, p->x1, m->z0, P, HST_TIMBER);
+    /* (HM5n3b2: rebuilt in concrete, its decks' slabs cast, square piers for its columns) */
+    const int conc = home_stack_concrete(g, u);
+    add_step_box(C, u, pi, p->x0, p->z0, p->x1, m->z0, P, conc ? HST_CONCRETE : HST_TIMBER);
     for (int k = 1; k < p->storeys; ++k) {
         const double y1 = P + k * sh;
         Solid *s = solid_new(C, u, pi, 0);
-        box_planes(s, p->x0, y1 - STACK_SLAB, p->z0, p->x1, y1, m->z0 + EPS_S, HF_TRIM, HF_STEP, HF_CEILING);
-        s->stepFin = HST_TIMBER;
+        box_planes(s, p->x0, y1 - STACK_SLAB, p->z0, p->x1, y1, m->z0 + EPS_S, conc ? HF_WALL : HF_TRIM, HF_STEP, conc ? HF_WALL : HF_CEILING);
+        s->stepFin = conc ? HST_CONCRETE : HST_TIMBER;
+        if (conc) { s->wallFin = HW_CONCRETE; s->wallCol = STACK_CONC; }
         solid_lift(s, dyu);
     }
     /* the columns: at its free front corners (a corner on the main's side wall's line stands too: the deck's free side), and
@@ -2665,8 +2679,15 @@ static void stack_porch(Ctx *C, int u, int pi, const HVol *m, const HVol *p, con
                 HsPost *hp = &C->post[C->npost++];
                 memset(hp, 0, sizeof(*hp));
                 hp->unit = (int8_t)u; hp->vol = (int8_t)pi; hp->x = px[c]; hp->z = z; hp->y0 = y0 + dyu; hp->y1 = y1 + dyu;
-                hp->storey = (uint8_t)k;
-            } else add_post(C, u, pi, px[c], z, y0, y1);
+                hp->storey = (uint8_t)k; hp->cast = (uint8_t)conc;
+            }
+            if (conc) {
+                /* a cast pier (the dressing's balustrades hang off its HsPost) */
+                Solid *ps = solid_new(C, u, pi, 0);
+                box_planes(ps, px[c] - STACK_PIER, y0, z - STACK_PIER, px[c] + STACK_PIER, y1, z + STACK_PIER, HF_WALL, NOFACE, NOFACE);
+                ps->wallFin = HW_CONCRETE; ps->wallCol = STACK_CONC;
+                solid_lift(ps, dyu);
+            } else if (!C->kit) add_post(C, u, pi, px[c], z, y0, y1);
         }
     }
     /* the upper flats' doors (their windows give way: add_windows) */
@@ -2873,7 +2894,7 @@ static void add_front(Ctx *C, int u) {
                 const double dyu = C->dy ? C->dy[u] : 0.0;
                 GROW(C->post, C->npost, C->cappost);
                 HsPost *hp = &C->post[C->npost++];
-                hp->unit = (int8_t)u; hp->vol = (int8_t)pi; hp->storey = 0; hp->x = x; hp->z = p->z0 + inset; hp->y0 = y0 + dyu; hp->y1 = ytop + dyu;
+                hp->unit = (int8_t)u; hp->vol = (int8_t)pi; hp->storey = 0; hp->cast = 0; hp->x = x; hp->z = p->z0 + inset; hp->y0 = y0 + dyu; hp->y1 = ytop + dyu;
             } else add_post(C, u, pi, x, p->z0 + inset, y0, y1);   /* (no entablature without the kit: to the pediment) */
         }
     } else if (kind == HP_ENCLOSED && p) {

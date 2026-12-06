@@ -407,6 +407,99 @@ static void add_tower(Ctx *C, const HInsert *in, int idx, double y0, double y1) 
     }
 }
 
+/* HM5n3b2: a solid tower (colonial 2, 3, 6; triple-decker 6), in the house's make: its shaft from the ground (cast concrete,
+ * or the basement's rubble to the wall plate), its back face shown where it stands clear of a front gable; over a pitched
+ * roof its head runs back over the street slope (home_tower_back) to a deck over the ridge, a cap and a hatch up from the
+ * stair on it (the retrofit layer's tank); over a flat roof the glass tower's stair head with a door onto the deck. A door at
+ * its foot; a screen tower's recess up its front (home_tower_screen: hs_inserts stands the breeze blocks in its mouth, the
+ * stairwell's glass behind), slits in its sides a storey; the rubble one's glass room over the wall plate TOWER_LIP proud of
+ * its front on a concrete slab. Far: its shaft, head, glass room and cap. */
+#define TOWER_CONC 1   /* the rubble tower's slabs and cap: warm grey concrete (H_CONCRETE) */
+static int ubox(Ctx *C, int unit, double x0, double y0, double z0, double x1, double y1, double z1, int side, int top, int bot, int fin, int col);
+static void add_tower_solid(Ctx *C, const HInsert *in, int idx, double y0, double y1) {
+    const HGraph *g = C->g;
+    HVol own;
+    const HVol *m = home_unit_vol(g, in->vol, in->unit, &own);
+    const int u = in->unit, far = C->lod == HSH_FAR, rubble = in->face == HIF_CONCRETE, flat = m->roof == HR_FLAT;
+    const double back = home_tower_back(g, in), zf = in->z - in->depth, zw = in->z + INTO_WALL;
+    const double zb = back > 0.0 ? in->z + back : zw, x0 = in->x0, x1 = in->x1, eav = m->eaves;
+    const double lip = rubble ? TOWER_LIP : 0.0, gf = rubble ? home_tower_glass_foot(g, in) : 0.0;
+    const int cc = rubble ? TOWER_CONC : in->col;
+    const uint32_t aux = shared_aux(idx, HG_STAIR);
+    (void)y0;
+    if (far) {
+        /* far: its shaft and head to the deck (the cap's 0.14 m under a pixel), the rubble one's glass room as one pane box */
+        const double top = y1 + TOWER_CAP;
+        if (rubble) {
+            ubox(C, u, x0, 0.0, zf, x1, gf, zw, HF_WALL, NOFACE, NOFACE, in->fin, in->col);
+            const int s = ubox(C, u, x0, gf, zf - lip, x1, top, zb, HF_GLASS, HF_FLAT, HF_WALL, HW_CONCRETE, cc);
+            C->s[s].aux = shared_aux(idx, HG_CURTAIN);
+            return;
+        }
+        ubox(C, u, x0, 0.0, zf, x1, top, zw, HF_WALL, HF_COPING, NOFACE, in->fin, in->col);
+        if (back > 0.0) ubox(C, u, x0, eav - 0.2, in->z - 0.05, x1, top, zb, HF_WALL, HF_COPING, NOFACE, in->fin, in->col);
+        return;
+    }
+    /* the cap, proud all round: its top the deck */
+    ubox(C, u, x0 - 0.08, y1, zf - lip - 0.08, x1 + 0.08, y1 + TOWER_CAP, zb + 0.08, HF_WALL, HF_COPING, HF_WALL, HW_CONCRETE, cc);
+    /* the shaft: its back in the wall (the CSG keeps what stands clear of the house) */
+    const double shaftTop = rubble ? gf - 0.25 : y1;
+    const int sh = ubox(C, u, x0, 0.0, zf, x1, shaftTop, zw, HF_WALL, NOFACE, NOFACE, in->fin, in->col);
+    /* the head over the roof */
+    int hd = -1;
+    if (back > 0.0 && !rubble) hd = ubox(C, u, x0, eav - 0.2, in->z - 0.05, x1, y1, zb, HF_WALL, NOFACE, HF_WALL, in->fin, in->col);
+    if (rubble) {
+        /* the glass room: its slab (out under its lip), glass between it and a roof band, posts at its corners */
+        const double band = y1 - 0.25, G = BOX_GLASS, q = 0.12;
+        ubox(C, u, x0, gf - 0.25, zf - lip, x1, gf, zb, HF_WALL, HF_COPING, HF_WALL, HW_CONCRETE, cc);
+        ubox(C, u, x0, band, zf - lip, x1, y1, zb, HF_WALL, NOFACE, HF_WALL, HW_CONCRETE, cc);
+        const int s = ubox(C, u, x0 + G, gf, zf - lip + G, x1 - G, band, zb - G, HF_GLASS, NOFACE, NOFACE, HW_CONCRETE, in->col);
+        C->s[s].aux = shared_aux(idx, HG_CURTAIN);
+        for (int k = 0; k < 4; ++k) {
+            const double px = k & 1 ? x1 - q : x0, pz = k & 2 ? zb - q : zf - lip;
+            ubox(C, u, px, gf, pz, px + q, band, pz + q, HF_TRIM, NOFACE, NOFACE, HW_CONCRETE, 2);   /* (black steel) */
+        }
+    }
+    const uint32_t hh = hash_combine(g->unit[u].seed, 0xD00Cu + (uint32_t)idx);
+    const double fm[2] = { 0.0, -1.0 }, fe[2] = { 1.0, 0.0 }, cx = 0.5 * (x0 + x1);
+    /* the door at its foot */
+    hs_opening(C, sh, u, fm, fe, cx - 0.5 * INS_DOOR_W, zf, INS_DOOR_W, 0.02, 0.02 + INS_DOOR_H, 0.12, HF_DOOR, hs_opening_aux(INS_DOOR_W, INS_DOOR_H, (int)(hh & 1u)));
+    C->st.doors++;
+    /* a screen tower's recess up its front, the stairwell's glass at its back */
+    float a0, a1, ya, yb;
+    if (home_tower_screen(g, in, &a0, &a1, &ya, &yb)) {
+        const double w = a1 - a0;
+        const int o = hs_opening(C, sh, u, fm, fe, a0, zf, w, ya, yb, 0.3, HF_GLASS, aux | (hs_opening_aux(w, yb - ya, 0) & 0xFFFFFu));
+        opening_finish(C, o, in, in->fin, in->col);
+    }
+    /* slits in its sides, a storey each (the rubble's under its glass room), and one in a tall head */
+    const double zm = zf + 0.5 * in->depth, sw = 0.24;
+    for (int k = 0; k <= in->s1 + 1; ++k) {
+        const double f = k <= in->s1 ? g->plinth + k * g->storeyH : eav;
+        const double sl = f + (k <= in->s1 ? 0.7 : 0.5), top = k <= in->s1 ? f + 2.1 : fmin(y1 - 0.5, eav + 2.4);
+        if (top - sl < 0.8 || top > shaftTop - 0.3) continue;
+        for (int s = 0; s < 2; ++s) {
+            const double ms[2] = { s ? 1.0 : -1.0, 0.0 }, es[2] = { 0.0, s ? 1.0 : -1.0 };
+            const int o = hs_opening(C, sh, u, ms, es, s ? x1 : x0, zm - es[1] * 0.5 * sw, sw, sl, top, 0.15, HF_GLASS, aux | (hs_opening_aux(sw, top - sl, 0) & 0xFFFFFu));
+            opening_finish(C, o, in, in->fin, in->col);
+        }
+    }
+    if (flat && hd >= 0 && x1 - x0 > 1.3) {
+        /* over a flat roof: the head's door out onto the deck (the glass tower's) */
+        const double mb[2] = { 0.0, 1.0 }, eb[2] = { -1.0, 0.0 }, dw = 0.85;
+        const double dh = fmin(2.02, y1 - 0.25 - eav);
+        hs_opening(C, hd, u, mb, eb, cx + 0.5 * dw, zb, dw, eav + 0.02, eav + 0.02 + dh, 0.12, HF_DOOR, hs_opening_aux(dw, dh, 1));
+        C->st.doors++;
+    }
+    /* over a pitched roof: a hatch up from the stair at the deck's back corner */
+    float dx0, dz0, dx1, dz1, dyk;
+    if (home_tower_deck(g, in, &dx0, &dz0, &dx1, &dz1, &dyk)) {
+        const int right = (int)(hh >> 1 & 1u);
+        const double hx = right ? dx1 - 0.6 : dx0;
+        ubox(C, u, hx, dyk, dz1 - 0.6, hx + 0.6, dyk + 0.3, dz1, HF_WALL, HF_COPING, NOFACE, HW_CONCRETE, cc);
+    }
+}
+
 /* ===========================================================================
  * HM5c2c2: the roof's kinds (home_insert_roof.c places them)
  *
@@ -529,7 +622,69 @@ static void add_room_glass(Ctx *C, const HInsert *in, int idx, const Plan *P, do
     }
 }
 
+/* HM5n3b2: a box dormer through a front-gabled main's side slope (craftsman 2, 6; Spanish 4, 6), its plan along that side:
+ * glass (a foot band to over the roof's covering at its face, a roof band, glass between, posts at its corners) or concrete
+ * (a body, its roof slab proud of it and run back into the roof, a window or two in its face and, `screen`, a narrow one in
+ * its street end over the covering). Far: one solid. */
+static void add_side_room(Ctx *C, const HInsert *in, int idx) {
+    const HGraph *g = C->g;
+    const int u = in->unit, glass = in->face == HIF_GLASS;
+    float y0, y1, fx0, fx1, fz0, fz1;
+    home_insert_span(g, in, &y0, &y1);
+    home_ins_rect(in, in->x0, in->x1, 0.0f, in->depth, &fx0, &fx1, &fz0, &fz1);
+    const double x0 = fx0, x1 = fx1, z0 = fz0, z1 = fz1, cov = home_room_sill(g, in);
+    const double nx = in->wall == HIW_EAST ? 1.0 : -1.0, xf = in->z + nx * in->depth;   /* its face */
+    if (C->lod == HSH_FAR) {
+        const int s = ubox(C, u, x0, y0, z0, x1, y1, z1, glass ? HF_GLASS : HF_WALL, glass ? HF_TRIM : HF_FLAT, NOFACE, in->fin, in->col);
+        if (glass) C->s[s].aux = shared_aux(idx, HG_CURTAIN);
+        return;
+    }
+    if (glass) {
+        const double foot = cov + 0.12, band = y1 - 0.22, G = BOX_GLASS, q = POST;
+        ubox(C, u, x0, y0, z0, x1, foot, z1, HF_TRIM, HF_TRIM, NOFACE, HW_CONCRETE, in->col);
+        ubox(C, u, x0, band, z0, x1, y1, z1, HF_TRIM, HF_TRIM, HF_TRIM, HW_CONCRETE, in->col);
+        const int s = ubox(C, u, x0 + G, foot, z0 + G, x1 - G, band, z1 - G, HF_GLASS, NOFACE, NOFACE, HW_CONCRETE, in->col);
+        C->s[s].aux = shared_aux(idx, HG_CURTAIN);
+        for (int k = 0; k < 4; ++k) {
+            const double px = k & 1 ? x1 - q : x0, pz = k & 2 ? z1 - q : z0;
+            ubox(C, u, px, y0, pz, px + q, band, pz + q, HF_TRIM, NOFACE, NOFACE, HW_CONCRETE, in->col);
+        }
+        return;
+    }
+    const double top = y1 - ROOM_SLAB_S;
+    const int b = ubox(C, u, x0, y0, z0, x1, top, z1, HF_WALL, NOFACE, NOFACE, in->fin, in->col);
+    const uint32_t h = hash_combine(g->unit[u].seed, 0x7C10u + (uint32_t)idx);
+    {
+        /* its roof slab, 0.12 m out over its face, 0.1 past its ends and back into the roof */
+        const int s = ubox(C, u, x0 - (nx < 0.0 ? 0.12 : 0.1), top, z0 - 0.1, x1 + (nx > 0.0 ? 0.12 : 0.1), y1, z1 + 0.1, HF_COPING, HF_FLAT, HF_SOFFIT, in->fin, in->col);
+        C->s[s].trimCol = (uint8_t)(h & 1u ? 0 : 4);   /* its soffit white or grey */
+    }
+    /* the face's windows (home_room_windows: along it, z); an opening runs along e = (-m.z, m.x) from its start */
+    const double m[2] = { nx, 0.0 }, e[2] = { 0.0, nx };
+    float win[4][4];
+    const int nw = home_room_windows(g, in, win, 4);
+    for (int k = 0; k < nw; ++k) {
+        const double w = win[k][1] - win[k][0], ht = win[k][3] - win[k][2], c = 0.5 * (win[k][0] + win[k][1]);
+        const int o = hs_opening(C, b, u, m, e, xf, c - e[1] * 0.5 * w, w, win[k][2], win[k][3], 0.1, HF_GLASS, hs_opening_aux(w, ht, w > 1.3 ? HG_CURTAIN : HG_CASEMENT));
+        opening_finish(C, o, in, in->fin, in->col);
+    }
+    /* a narrow window in its street end, by its face, its sill over the covering at its inner edge */
+    if (in->screen) {
+        HVol own;
+        const HVol *mv = home_unit_vol(g, in->vol, in->unit, &own);
+        const double tp = tan(mv->pitch * PI_D / 180.0), sw = 0.6, in0 = 0.3;
+        const double sill = cov + tp * (in0 + sw) + 0.2, head = top - 0.3;
+        if (head - sill >= 0.6 && in->depth >= in0 + sw + 0.3f) {
+            const double ms[2] = { 0.0, -1.0 }, es[2] = { 1.0, 0.0 };
+            const double wx0 = nx < 0.0 ? xf + in0 : xf - in0 - sw;
+            const int o = hs_opening(C, b, u, ms, es, wx0, z0, sw, sill, head, 0.1, HF_GLASS, hs_opening_aux(sw, head - sill, HG_PLAIN));
+            opening_finish(C, o, in, in->fin, in->col);
+        }
+    }
+}
+
 static void add_room(Ctx *C, const HInsert *in, int idx) {
+    if (home_wall_side(in->wall)) { add_side_room(C, in, idx); return; }   /* HM5n3b2 */
     const HGraph *g = C->g;
     const int u = in->unit, far = C->lod == HSH_FAR, flat = !in->raised;
     float y0, y1;
@@ -613,7 +768,7 @@ void hs_add_inserts(Ctx *C) {
         }
         float y0, y1;
         home_insert_span(g, in, &y0, &y1);
-        if (in->kind == HI_TOWER) { add_tower(C, in, i, y0, y1); continue; }
+        if (in->kind == HI_TOWER) { if (home_tower_solid(in)) add_tower_solid(C, in, i, y0, y1); else add_tower(C, in, i, y0, y1); continue; }
         if (C->lod == HSH_FAR) { add_far(C, in, i, y0, y1); continue; }
         if (in->kind == HI_ROUND) add_round(C, in, i, y0, y1);
         else if (in->face == HIF_GLASS) add_glass(C, in, i, y0, y1);

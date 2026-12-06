@@ -1224,6 +1224,22 @@ static int pitched_tank(RU *r) {
     const float size = steel ? 0.85f : 0.75f + 0.3f * fr(r->o, 0x142u);
     const double rad = 0.5 * (steel ? HR_STEEL_D : HR_TANK_D) * size + 0.08;
     const double h = (steel ? HR_STEEL_H : HR_TANK_H) * size + 0.1;
+    /* HM5n3b2: the deck on a solid tower's top first (the colonial's panels 2, 3, 6, the triple-decker's 6: the tank up there) */
+    for (int i = 0; i < g->nins; ++i) {
+        float tx0, tz0, tx1, tz1, ty;
+        if (g->ins[i].unit != r->u || !home_tower_deck(g, &g->ins[i], &tx0, &tz0, &tx1, &tz1, &ty)) continue;
+        const double dyu = d->C->dy ? d->C->dy[r->u] : 0.0;
+        const Deck k = { tx0, tz0, tx1, tz1, ty + dyu, ty + dyu, 0 };
+        for (int c = 0; c < 4; ++c) {
+            const double x = c & 1 ? k.x1 - rad : k.x0 + rad, z = c & 2 ? k.z0 + rad : k.z1 - rad;
+            if (!deck_clear(d, &k, x - rad, z - rad, x + rad, z + rad, h)) continue;
+            const double p[3] = { x, k.y, z };
+            place_tank(d, r->u, p, steel, size, 0.0f);
+            const double lo[3] = { x - rad, k.y, z - rad }, hi[3] = { x + rad, k.y + h, z + rad };
+            hc_occupy(d, lo, hi);
+            return 1;
+        }
+    }
     /* a flat roof of the unit's own behind the main: an extension's or an outrigger's */
     for (int i = 0; i < d->C->nroof; ++i) {
         const HsRoof *hr = &d->C->roof[i];

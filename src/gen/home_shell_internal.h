@@ -89,7 +89,8 @@ typedef struct HsDoor {
     uint8_t lights;         /* HM5n2b1: a sidelight each side (HDoor.lights: their openings the shell's, the kit's frames in them) */
     double  x, z, w, y0, y1, recess;   /* centred at x in the wall at z (facing the street) */
 } HsDoor;
-typedef struct HsPost { int8_t unit, vol; uint8_t storey; double x, z, y0, y1; } HsPost;   /* (HM5n2c: a stack's deck) */
+typedef struct HsPost { int8_t unit, vol; uint8_t storey, cast; double x, z, y0, y1; } HsPost;   /* (HM5n2c: a stack's deck; HM5n3b2: a
+                                                                                                 concrete stack's cast pier, no kit column) */
 typedef struct HsStack { int8_t unit, chim; double x, z, w, d, top; } HsStack;
 typedef struct HsRoof { int8_t vol, unit; double dy; Roof R; } HsRoof;
 

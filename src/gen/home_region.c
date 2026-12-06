@@ -1144,7 +1144,7 @@ static void tripledecker(DC *d, int u, int mi, const HVol *p) {
             hc_pop(d);
         }
         /* the stack's roof: the entablature carried round its front, returned at its corners */
-        if (home_porch_stack(p)) dentil_run(d, FRONT_M, -(p->z0 - 0.05), p->x0 - 0.05, p->x1 + 0.05, p->top - PED_CORNICE_H + dy, 1, 1);
+        if (home_porch_stack(p) && !home_stack_concrete(g, u)) dentil_run(d, FRONT_M, -(p->z0 - 0.05), p->x0 - 0.05, p->x1 + 0.05, p->top - PED_CORNICE_H + dy, 1, 1);   /* (HM5n3b2: a concrete one's slab bare) */
     } else if (m->roof == HR_FLAT && m->parapet == 2 && g->level < 2) {
         /* panel 5: the bracketed cornice at the wall head along the front (on past the free corners, the sides' butted to it)
          * and down the free sides, its top the parapet's: over the stack's roof and the bay's top, unbroken */

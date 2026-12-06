@@ -59,22 +59,24 @@ typedef struct IStyle {
 #define KINDS(box, round, frame, hex, fins, screen, stairs, tower, unf, roof) { box, round, frame, hex, fins, screen, stairs, tower, unf, roof }
 
 static const IStyle IST[HS_COUNT] = {
-    /* HM5n3b1, North America (the plan's "HM5n3b1"; HM5n3b2 builds the side slopes' dormers and the solid towers): */
+    /* HM5n3b1, North America (the plan's "HM5n3b1"; HM5n3b2 builds the side slopes' dormers and the solid towers; the user,
+     * 2026-12-06: those forms about one detached house in five, so the craftsman's roof rooms 0.5 (0.15), the colonial's towers
+     * 1.5 (0.35), the triple-decker's 1.0 (0.2)): */
     /* 2, 6 glass boxes upstairs beside the gable (a one-storey house's a dormer through a side slope), pavilions on the roof;
      * 3 an angled frame with a breeze screen; 4 louvred strips; 5 a rounded bay */
-    [HS_CRAFTSMAN]       = { KINDS(0.35f, 0.2f,  0.25f, 0.0f,  0.1f,  0.1f,  0.0f,  0.0f,  0.0f,  0.15f), { 0.25f, 0.6f, 0.15f, 0.0f } },
+    [HS_CRAFTSMAN]       = { KINDS(0.35f, 0.2f,  0.25f, 0.0f,  0.1f,  0.1f,  0.0f,  0.0f,  0.0f,  0.5f),  { 0.25f, 0.6f, 0.15f, 0.0f } },
     /* 2, 6 angled frames filled with breeze blocks; 3 a breeze screen by the window wall; 4 a concrete room over the roof,
      * slat screens; 5 a rounded bay in rubble */
     [HS_MIDCENTURY]      = { KINDS(0.0f,  0.15f, 0.4f,  0.0f,  0.15f, 0.3f,  0.0f,  0.0f,  0.0f,  0.2f),  { 1.0f, 0.0f, 0.0f, 0.0f } },
     /* 2 a breeze-block tower, 3 a rubble tower with a glass box at its head, 6 a stone one; 4 a glass box across the first
      * floor; 5 an arched frame round the door, a breeze panel; 6 an angled portal over the portico */
-    [HS_BUILDERCOLONIAL] = { KINDS(0.3f,  0.0f,  0.25f, 0.0f,  0.0f,  0.1f,  0.0f,  0.35f, 0.0f,  0.0f),  { 0.2f, 0.8f, 0.0f, 0.0f } },
+    [HS_BUILDERCOLONIAL] = { KINDS(0.3f,  0.0f,  0.25f, 0.0f,  0.0f,  0.1f,  0.0f,  1.5f,  0.0f,  0.0f),   { 0.2f, 0.8f, 0.0f, 0.0f } },
     /* 3 angled frames, a breeze screen; 4 a glass room on the roof; 5 a pierced screen box; 6 a glass box, an arched frame
      * round the door */
     [HS_SPANISH]         = { KINDS(0.3f,  0.0f,  0.35f, 0.0f,  0.0f,  0.1f,  0.0f,  0.0f,  0.0f,  0.25f), { 0.0f, 0.5f, 0.5f, 0.0f } },
     /* 2 the porches rebuilt in concrete (HM5n3b2's); 3 the bay rebuilt as a drum the full height, a louvred strip; 4 an angled
      * frame round the porch stack; 6 a concrete stair-and-screen tower */
-    [HS_TRIPLEDECKER]    = { KINDS(0.0f,  0.3f,  0.25f, 0.0f,  0.1f,  0.15f, 0.0f,  0.2f,  0.0f,  0.0f),  { 1.0f, 0.0f, 0.0f, 0.0f } },
+    [HS_TRIPLEDECKER]    = { KINDS(0.0f,  0.3f,  0.25f, 0.0f,  0.1f,  0.15f, 0.0f,  1.0f,  0.0f,  0.0f),   { 1.0f, 0.0f, 0.0f, 0.0f } },
     /* 2 a re-front with screen strips; 3 a rounded bay over two storeys; 4, 5 steel-and-glass boxes */
     [HS_VICTORIAN]  = { KINDS(0.45f, 0.25f, 0.0f,  0.0f,  0.05f, 0.25f, 0.0f,  0.0f,  0.0f,  0.0f),  { 0.25f, 0.6f, 0.15f, 0.0f } },
     /* 2 a steel-and-glass box over two storeys; 3 fins; 4 a roof pavilion; 5 a stair tower; 6 hexagons */
@@ -153,6 +155,15 @@ static float ins_ceiling(const HVol *m) {
 /* HM5c2c1: a stair tower rises past a flat roof or a parapet by a stair head onto the roof (Georgian 5) */
 static int tower_rises(const HVol *m) { return m->roof == HR_FLAT || m->parapet == 1; }
 
+/* HM5n3b2: a solid tower over a pitched roof rises to a deck TOWER_DECK over the ridge (a stair head's TOWER_HEAD over the wall
+ * plate at least, TOWER_RISE at most) */
+#define TOWER_RISE 5.0f
+static float tower_top(const HInsert *in, const HVol *m) {
+    if (tower_rises(m)) return m->eaves + TOWER_HEAD;
+    if (!home_tower_solid(in)) return ins_ceiling(m);
+    return m->eaves + fminf(TOWER_RISE, fmaxf(TOWER_HEAD, m->top - m->eaves + TOWER_DECK));
+}
+
 void home_insert_span(const HGraph *g, const HInsert *in, float *y0, float *y1) {
     if (home_insert_roof(in->kind)) { home_roof_span(g, in, y0, y1); return; }   /* HM5c2c2: home_insert_roof.c */
     HVol own;
@@ -166,7 +177,7 @@ void home_insert_span(const HGraph *g, const HInsert *in, float *y0, float *y1) 
     }
     if (in->kind == HI_TOWER) {
         *y0 = 0.0f;
-        *y1 = tower_rises(m) ? m->eaves + TOWER_HEAD : ins_ceiling(m);
+        *y1 = tower_top(in, m);
         return;
     }
     *y0 = in->s0 == 0 ? 0.0f : P + (float)in->s0 * H - INS_SLAB;
@@ -1009,7 +1020,61 @@ float home_tower_back(const HGraph *g, const HInsert *in) {
     if (in->kind != HI_TOWER) return 0.0f;
     HVol own;
     const HVol *m = home_unit_vol(g, in->vol, in->unit, &own);
+    /* HM5n3b2: a solid tower's over a pitched main's street slope (none against a front gable or the colonial's cross gable: it
+     * stands clear of it) */
+    if (home_tower_solid(in) && !tower_rises(m)) {
+        float xa, xb;
+        if (home_xgable(g, in->unit, &xa, &xb, NULL, NULL) && overlap(xa, xb, in->x0, in->x1, 0.1f)) return 0.0f;
+        return m->roof == HR_HIP || (m->roof == HR_GABLE && m->ridgeX) ? TOWER_BACK_P : 0.0f;
+    }
     return !tower_rises(m) ? 0.0f : m->roof == HR_FLAT ? 1.0f : 0.3f;
+}
+
+float home_tower_glass_foot(const HGraph *g, const HInsert *in) {
+    HVol own;
+    return home_unit_vol(g, in->vol, in->unit, &own)->eaves;
+}
+
+int home_tower_head(const HGraph *g, const HInsert *in, float *x0, float *x1, float *y0, float *y1, float *z0, float *z1) {
+    if (!home_tower_solid(in)) return 0;
+    HVol own;
+    const HVol *m = home_unit_vol(g, in->vol, in->unit, &own);
+    const float back = home_tower_back(g, in), lip = in->face == HIF_CONCRETE ? TOWER_LIP : 0.0f;
+    if (back <= 0.0f && lip <= 0.0f) return 0;
+    float ya, yb;
+    home_insert_span(g, in, &ya, &yb);
+    *x0 = in->x0; *x1 = in->x1;
+    *y0 = lip > 0.0f ? home_tower_glass_foot(g, in) - 0.25f : m->eaves - 0.2f;
+    *y1 = yb;
+    *z0 = in->z - in->depth - lip; *z1 = in->z + back;
+    return 1;
+}
+
+int home_tower_deck(const HGraph *g, const HInsert *in, float *x0, float *z0, float *x1, float *z1, float *y) {
+    if (!home_tower_solid(in)) return 0;
+    HVol own;
+    const HVol *m = home_unit_vol(g, in->vol, in->unit, &own);
+    if (tower_rises(m)) return 0;
+    float ya, yb;
+    home_insert_span(g, in, &ya, &yb);
+    const float back = home_tower_back(g, in), lip = in->face == HIF_CONCRETE ? TOWER_LIP : 0.0f;
+    *x0 = in->x0 + 0.1f; *x1 = in->x1 - 0.1f;
+    *z0 = in->z - in->depth - lip + 0.1f; *z1 = in->z + back - 0.1f;
+    *y = yb + TOWER_CAP;
+    return 1;
+}
+
+int home_tower_screen(const HGraph *g, const HInsert *in, float *a0, float *a1, float *ya, float *yb) {
+    if (in->kind != HI_TOWER || in->face != HIF_SCREEN) return 0;
+    float y0, y1;
+    home_insert_span(g, in, &y0, &y1);
+    /* from over the door at its foot and the first floor's sills to under its head; the colonial's a panel its width (0.25 m
+     * of concrete each side), the triple-decker's a strip up its middle (in->w wide) */
+    *ya = fmaxf(g->plinth + g->storeyH + 0.3f, INS_DOOR_H + 0.6f);
+    *yb = y1 - 0.6f;
+    const float w = in->w > 0.3f ? fminf(in->w, in->x1 - in->x0 - 0.5f) : in->x1 - in->x0 - 0.5f, c = 0.5f * (in->x0 + in->x1);
+    *a0 = c - 0.5f * w; *a1 = c + 0.5f * w;
+    return *yb - *ya >= 1.2f && w >= 0.6f;
 }
 
 int home_insert_members(const HGraph *g, const HInsert *in, HMember *out, int max) {
@@ -1130,21 +1195,24 @@ static int door_sheltered(const HGraph *g, int u) {
 
 /* HM5c2c1: a box along an insertion's wall (a0..a1 along it, d0..d1 out of it) in the row's frame (x, z) */
 static void ins_box(const HInsert *in, float a0, float a1, float d0, float d1, float *x0, float *x1, float *z0, float *z1) {
-    float px, pz, qx, qz;
-    home_ins_point(in, a0, d0, &px, &pz);
-    home_ins_point(in, a1, d1, &qx, &qz);
-    *x0 = fminf(px, qx); *x1 = fmaxf(px, qx); *z0 = fminf(pz, qz); *z1 = fmaxf(pz, qz);
+    home_ins_rect(in, a0, a1, d0, d1, x0, x1, z0, z1);
 }
 
 /* An insertion's boxes in the row's frame (x0, x1, y0, y1, z0, z1): a box's or a rounded bay's whole volume, a member kind's
- * members'. */
+ * members'. (HM5n3b2: along its wall, a side dormer's along a side; a solid tower's head over the roof its own box.) */
 static int ins_boxes(const HGraph *g, const HInsert *in, float (*bx)[6], int max) {
     if (!home_insert_membered(in)) {
         float y0, y1;
         home_insert_span(g, in, &y0, &y1);
-        const float q[6] = { in->x0, in->x1, y0, y1, in->z - in->depth, in->z };
-        memcpy(bx[0], q, sizeof(q));
-        return 1;
+        bx[0][2] = y0; bx[0][3] = y1;
+        ins_box(in, in->x0, in->x1, 0.0f, in->depth, &bx[0][0], &bx[0][1], &bx[0][4], &bx[0][5]);
+        int n = 1;
+        float hx0, hx1, hy0, hy1, hz0, hz1;
+        if (n < max && home_tower_head(g, in, &hx0, &hx1, &hy0, &hy1, &hz0, &hz1)) {
+            const float q[6] = { hx0, hx1, hy0, hy1, hz0, hz1 };
+            memcpy(bx[n++], q, sizeof(q));
+        }
+        return n;
     }
     HMember M[HG_MAX_MEMBERS];
     const int n = home_insert_members(g, in, M, HG_MAX_MEMBERS);
@@ -1163,7 +1231,8 @@ static const char *apart_fault(const HGraph *g, const HInsert *in, int n) {
     for (int i = 0; i < n; ++i) {
         const HInsert *o = &g->ins[i];
         if (o == in || o->unit != u) continue;
-        if (!home_insert_membered(in) && !home_insert_membered(o)) {
+        /* (HM5n3b2: by their boxes where either stands on another wall or on the roof: a side dormer's x0..x1 runs along z) */
+        if (!home_insert_membered(in) && !home_insert_membered(o) && in->wall == o->wall && !home_insert_roof(in->kind) && !home_insert_roof(o->kind)) {
             if (overlap(o->x0, o->x1, in->x0, in->x1, 0.3f) && o->s0 <= in->s1 + 1 && in->s0 <= o->s1 + 1) return "apart";
             continue;
         }
@@ -1425,6 +1494,21 @@ static const char *ins_fault(const HGraph *g, const HInsert *in, int n) {
     if (in->x0 < a + INS_PARTY - HEPS || in->x1 > b - INS_PARTY + HEPS || in->x1 - in->x0 < 1.2f - HEPS) return "party";
     if (in->depth < (in->kind == HI_TOWER ? 1.4f : 0.5f) - HEPS) return "shallow";
     if (in->kind == HI_TOWER && in->s0 != 0) return "storey";
+    /* HM5n3b2: a solid tower's head over the roof clear of the stacks, of the colonial's cross gable and of any roof run up
+     * into the street slope there (a bay's, a porch's) */
+    if (home_tower_solid(in)) {
+        const float hx0 = in->x0, hx1 = in->x1, hz0 = in->z - in->depth - TOWER_LIP, hz1 = in->z + home_tower_back(g, in);
+        for (int i = 0; i < g->nchim; ++i) {
+            const HChimney *c = &g->chim[i];
+            if (c->top > m->eaves - 0.2f && overlap(c->x - 0.5f * c->w, c->x + 0.5f * c->w, hx0, hx1, 0.3f) &&
+                overlap(c->z - 0.5f * c->d, c->z + 0.5f * c->d, hz0, hz1, 0.3f)) return "chimney";
+        }
+        for (int i = 0; i < g->nvol; ++i) {
+            const HVol *v = &g->vol[i];
+            if (v->role <= HV_ROW || v->top < m->eaves - 0.05f) continue;
+            if (overlap(v->x0, v->x1, hx0, hx1, 0.05f) && overlap(v->z0, v->z1, hz0, hz1, 0.05f)) return "under";
+        }
+    }
     const float zf = in->z - in->depth;
     const int ground = in->s0 == 0;
     if (ground ? home_style_street(g->style) || zf < home_yard(g->region)->proj - HEPS : zf < reach_min(g) - HEPS) return "reach";
@@ -2446,24 +2530,8 @@ static int tower_face(const HGraph *g, int u) {
     return r < 0.2f ? HIF_GLASS : r < 0.7f ? HIF_SCREEN : HIF_CONCRETE;
 }
 
-int home_insert_later(const HGraph *g, int u, int kind) {
-    const int mi = main_vol(g);
-    if (mi < 0 || u < 0 || u >= g->nunit || !na5(g->style)) return 0;
-    HVol own;
-    const HVol *m = home_unit_vol(g, mi, u, &own);
-    const int sideSlope = (g->style == HS_CRAFTSMAN || g->style == HS_SPANISH) && m->roof == HR_GABLE && !m->ridgeX && !m->parapet;
-    switch (kind) {
-    case HI_TOWER: return tower_face(g, u) != HIF_GLASS;
-    case HI_ROOFROOM: return sideSlope;
-    default: return 0;
-    }
-}
-
 static void place_tower(HGraph *g, int mi, int u, BLog *log) {
-    if (tower_face(g, u) != HIF_GLASS) {
-        home_repair(g, log, "insert", "unit %d: its %s tower is HM5n3b2's, left plain", u, tower_face(g, u) == HIF_SCREEN ? "screen" : "rubble");
-        return;
-    }
+    const int face = tower_face(g, u);
     Rng r = rng_make(hash_combine(g->unit[u].seed, 0x1C2C0u + (uint32_t)HI_TOWER));
     HVol own;
     const HVol *m = home_unit_vol(g, mi, u, &own);
@@ -2480,10 +2548,45 @@ static void place_tower(HGraph *g, int mi, int u, BLog *log) {
     in.screen = (uint8_t)(rng_float(&r) < 0.5f);   /* a riser pipe up its side (the brownstone's panel 6) */
     const float yard = m->z0 - home_yard(g->region)->proj;
     in.depth = fminf(rng_range(&r, 1.7f, 2.4f), yard);
-    const float W = rng_range(&r, 1.9f, 2.5f);
+    float W = rng_range(&r, 1.9f, 2.5f);
     int first = (int)(rng_float(&r) * (float)nb);
     if (first >= nb) first = nb - 1;
+    if (face != HIF_GLASS) {
+        /* HM5n3b2: a solid tower in the house's own make, a little broader (a stream of its own: the glass ones keep theirs) */
+        Rng q = rng_make(hash_combine(g->unit[u].seed, 0x1C2F6u));
+        static const uint8_t CONC[4] = { 0, 3, 1, 2 };   /* pale cream, buff, warm and cool greys (H_CONCRETE) */
+        in.face = (uint8_t)face;
+        in.depth = fminf(rng_range(&q, 1.8f, 2.6f), yard);
+        W = rng_range(&q, 2.0f, 2.8f);
+        if (face == HIF_CONCRETE) {
+            HFinish fin;
+            home_finish(g, u, &fin);
+            in.fin = HW_RUBBLE;
+            in.col = fin.stack == HW_RUBBLE ? fin.stackCol : fin.zoneFin == HW_RUBBLE ? fin.zoneCol : (uint8_t)((int)(rng_float(&q) * 3.0f) % 3);
+        } else {
+            in.fin = HW_CONCRETE;
+            in.col = CONC[(int)(rng_float(&q) * 4.0f) & 3];
+            in.w = g->style == HS_TRIPLEDECKER ? rng_range(&q, 0.8f, 1.05f) : 0.0f;   /* its screen: a strip, or a panel its width */
+            in.cells = (uint8_t)(rng_float(&q) < 0.4f);   /* ...of ring blocks, else diamonds */
+        }
+    }
     const char *why = in.depth < 1.4f ? "reach" : NULL;
+    /* HM5n3b2: beside the colonial's cross gable first, in a strip its front leaves at an end of the main, the drawn bay's end
+     * first (its head runs back over the slope there; over the gable's span it stands clear in front of it) */
+    float xga, xgb;
+    if (face != HIF_GLASS && in.depth >= 1.4f && home_xgable(g, u, &xga, &xgb, NULL, NULL)) {
+        const float strip[2][2] = { { a + INS_PARTY, xga - 0.12f }, { xgb + 0.12f, b - INS_PARTY } };
+        for (int k = 0; k < 2; ++k) {
+            const int e = (2 * first >= nb) ^ k;
+            float x0 = strip[e][0], x1 = strip[e][1];
+            if (x1 - x0 < 1.7f) continue;
+            if (x1 - x0 > W) { if (e == 0) x1 = x0 + W; else x0 = x1 - W; }
+            HInsert t = in;
+            t.x0 = x0; t.x1 = x1;
+            if (!trim_way(g, m, u, &t.x0, &t.x1, 1.7f)) continue;
+            if (try_add(g, t, -1, log, &why)) return;
+        }
+    }
     int order[16];
     const int no = in.depth >= 1.4f ? bay_order(nb, first, 1, order) : 0;
     /* a bay in its way is taken down for it (the brownstone's panel 6: the tower where the bay was) */
@@ -2824,6 +2927,13 @@ void hs_inserts(DC *d) {
         }
         /* HM5c2c1: a stair tower's riser up its side (the brownstone's panel 6) and plants trailing over its cap (Georgian 5) */
         if (in->kind == HI_TOWER) {
+            /* HM5n3b2: a screen tower's breeze blocks in its recess's mouth (home_shell_ins.c cuts it: the same rectangle) */
+            float a0, a1, ya, yb;
+            if (home_tower_screen(g, in, &a0, &a1, &ya, &yb)) {
+                push_at(d, a0, ya + dy, zf + 0.07, 1.0, 0.0);
+                hr_breeze(d->pm, in->cells & 1u, a1 - a0, yb - ya);
+                hc_pop(d);
+            }
             if (in->screen) {
                 const double x = d->sx > 0.0 ? in->x1 + 0.12 : in->x0 - 0.12;
                 push_at(d, x, 0.15 + dy, zf + 0.3, 1.0, 0.0);
@@ -2834,7 +2944,7 @@ void hs_inserts(DC *d) {
             if (!cs->lean && hf(h, 6u) < trail * keep * 1.2f) {
                 const double len = fmin(W - 0.2, 0.7 + 1.2 * hf(h, 7u));
                 const double x = d->sx > 0.0 ? in->x1 - 0.05 : in->x0 + 0.05;   /* (the wall's frame runs to -x: box tops' as) */
-                const double p[3] = { x, y1 + 0.14, zf - 0.08 };
+                const double p[3] = { x, y1 + 0.14, zf - 0.08 - (in->face == HIF_CONCRETE ? TOWER_LIP : 0.0) };
                 hc_push_wall(d, p, 0.0, -1.0);
                 hr_trail(d->pm, (float)len, 0.8f + 1.4f * hf(h, 8u), home_trail_species(g->style, h + 7u));
                 hc_pop(d);
@@ -2842,9 +2952,11 @@ void hs_inserts(DC *d) {
         }
         hc_done(d);
         d->D->st.inserts++;
-        /* the retrofit layer keeps clear of it (a tower's head over the roof too) */
+        /* the retrofit layer keeps clear of it (a tower's head over the roof too; HM5n3b2: a solid one's cap and the lip of its
+         * glass room; its deck kept for the retrofit layer's tank) */
         const double zb = in->kind == HI_TOWER ? in->z + home_tower_back(g, in) + 0.1 : in->z + 0.05;
-        const double lo[3] = { in->x0 - 0.1, y0 - 0.3, zf - 0.35 }, hi[3] = { in->x1 + 0.1, y1 + 0.3, zb };
+        const int solid = home_tower_solid(in);
+        const double lo[3] = { in->x0 - 0.1, y0 - 0.3, zf - 0.35 - (solid && in->face == HIF_CONCRETE ? TOWER_LIP : 0.0) }, hi[3] = { in->x1 + 0.1, solid ? y1 + TOWER_CAP - 0.02 : y1 + 0.3, zb };
         hc_occupy(d, lo, hi);
     }
     hs_stubs(d);   /* HM5c2c2: the starter bars on RCC and self-built roofs */

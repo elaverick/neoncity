@@ -433,9 +433,10 @@ int city_home_outlines(ChunkGen *g, int ri, double (*v)[4][2], int max, int walk
         float sx[3];
         const int stack = home_porch_stack(p), ns = stack ? home_stack_cols(G, p, sx) : 0;
         const int np = stack ? ns : p->kind == HP_VERANDA ? (int)fmaxf(2.0f, ceilf((p->x1 - p->x0) / 2.4f) + 1.0f) : 2;
+        const float hw = stack && home_stack_concrete(G, p->unit) ? STACK_PIER : 0.08f;   /* (HM5n3b2: a concrete stack's piers) */
         for (int k = 0; k < np && n < max; ++k) {
             const float x = stack ? sx[k] : p->x0 + 0.1f + (p->x1 - p->x0 - 0.2f) * (float)k / (float)(np - 1), z = p->z0 + (stack ? STACK_COL_IN : 0.1f);
-            static const float C[4][2] = { { -0.08f, -0.08f }, { 0.08f, -0.08f }, { 0.08f, 0.08f }, { -0.08f, 0.08f } };
+            const float C[4][2] = { { -hw, -hw }, { hw, -hw }, { hw, hw }, { -hw, hw } };
             for (int c = 0; c < 4; ++c) home_to_world(G, x + C[c][0], z + C[c][1], &v[n][c][0], &v[n][c][1]);
             n++;
         }

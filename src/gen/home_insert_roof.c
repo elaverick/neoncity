@@ -220,6 +220,11 @@ float home_room_sill(const HGraph *g, const HInsert *in) {
     if (in->kind != HI_ROOFROOM || !in->raised) return y0;
     HVol own;
     const HVol *m = home_unit_vol(g, in->vol, in->unit, &own);
+    /* (HM5n3b2: a side dormer's face DORMER_SET in from its side's wall plate) */
+    if (home_wall_side(in->wall)) {
+        const float face = in->wall == HIW_EAST ? in->z + in->depth : in->z - in->depth;
+        return m->eaves + tanf(m->pitch * 0.017453293f) * fabsf(face - (in->wall == HIW_EAST ? m->x1 : m->x0));
+    }
     return m->eaves + tanf(m->pitch * 0.017453293f) * (in->z - in->depth - m->z0);
 }
 
@@ -434,12 +439,22 @@ const char *home_roof_fault(const HGraph *g, const HInsert *in, int n) {
     HVol own;
     const HVol *m = home_unit_vol(g, mi, u, &own);
     if (in->s0 != m->storeys || in->s1 != in->s0) return "storey";
-    if (in->wall != HIW_FRONT) return "wall";
     const HUnit *un = &g->unit[u];
     const float sx0 = fmaxf(m->x0, un->x0), sx1 = fminf(m->x1, un->x1), zf = in->z - in->depth;
     float y0, y1;
     home_roof_span(g, in, &y0, &y1);
-    if (in->kind == HI_UNFINISHED) {
+    /* its plan in the row's frame (along its wall: a side dormer's runs along a side) */
+    float rx0, rx1, rz0, rz1;
+    home_ins_rect(in, in->x0, in->x1, 0.0f, in->depth, &rx0, &rx1, &rz0, &rz1);
+    if (in->wall != HIW_FRONT) {
+        /* HM5n3b2: a box dormer through a front-gabled main's side slope, at its side's site (home_side_dormer_site) */
+        HSideSite ss;
+        if (in->kind != HI_ROOFROOM || !in->raised || !home_side_dormer_site(g, mi, u, &ss) || ss.side != in->wall) return "wall";
+        if (fabsf(in->z - ss.in) > 0.01f || fabsf(in->depth - fabsf(ss.face - ss.in)) > 0.01f) return "slope";
+        if (in->x0 < ss.za - HEPS || in->x1 > ss.zb + HEPS || in->x1 - in->x0 < 2.0f - HEPS) return "party";
+        if (in->t > ss.T + HEPS || y1 > m->top - DORMER_TOP + HEPS) return "ridge";
+        if (in->r > 0.0f) return "radius";
+    } else if (in->kind == HI_UNFINISHED) {
         if (m->roof != HR_FLAT || (m->parapet != 2 && !in->cage)) return "flat";
         if (in->s0 >= HOME_STOREYS_MAX) return "storeys";
         if (fabsf(in->x0 - sx0) > 0.01f || fabsf(in->x1 - sx1) > 0.01f || fabsf(in->z - m->z1) > 0.01f || fabsf(zf - m->z0) > 0.01f) return "slice";
@@ -472,8 +487,8 @@ const char *home_roof_fault(const HGraph *g, const HInsert *in, int n) {
     /* clear of the stacks */
     for (int i = 0; i < g->nchim; ++i) {
         const HChimney *c = &g->chim[i];
-        if (c->top > y0 + 0.1f && overlap(c->x - 0.5f * c->w, c->x + 0.5f * c->w, in->x0, in->x1, 0.3f) &&
-            overlap(c->z - 0.5f * c->d, c->z + 0.5f * c->d, zf, in->z, 0.3f)) return "chimney";
+        if (c->top > y0 + 0.1f && overlap(c->x - 0.5f * c->w, c->x + 0.5f * c->w, rx0, rx1, 0.3f) &&
+            overlap(c->z - 0.5f * c->d, c->z + 0.5f * c->d, rz0, rz1, 0.3f)) return "chimney";
     }
     /* apart from the unit's other insertions: no box of either meets the other's (a stair tower's head with a metre behind it,
      * its door's way out onto the roof) */
@@ -569,9 +584,49 @@ static void place_unfinished(HGraph *g, int mi, int u, BLog *log) {
 
 /* A unit's roof room: on its flat deck at the back (a container's length along the street), or a loft room as a box dormer
  * through its front slope; at an end of the slice or its middle, narrower before it is left off. */
+/* HM5n3b2: a box dormer through a front-gabled main's side slope (craftsman 2, 6; Spanish 4, 6): at the slope's street end first
+ * (seen from the street), else its middle or its back end; glass or concrete (the style's makes; no rounded front). */
+static void place_side_room(HGraph *g, int mi, int u, const HSideSite *ss, BLog *log) {
+    Rng r = rng_make(hash_combine(g->unit[u].seed, 0x1C2C0u + (uint32_t)HI_ROOFROOM));
+    HVol own;
+    const HVol *m = home_unit_vol(g, mi, u, &own);
+    HInsert in;
+    memset(&in, 0, sizeof(in));
+    in.unit = (int8_t)u; in.vol = (int8_t)mi; in.kind = HI_ROOFROOM; in.wall = (uint8_t)ss->side;
+    in.s0 = in.s1 = m->storeys;
+    in.raised = 1;
+    int face = pick_w(ROOM_FACE[g->style], HIF_COUNT, rng_float(&r));
+    if (face != HIF_GLASS) face = HIF_CONCRETE;
+    static const uint8_t STEEL[4] = { 2, 4, 4, 5 };   /* black, grey, bronze (house_palette.glsl H_TRIM) */
+    const float colR = rng_float(&r), wR = rng_float(&r);
+    in.face = (uint8_t)face;
+    in.fin = HW_CONCRETE;
+    in.col = face == HIF_GLASS ? STEEL[(int)(colR * 4.0f) & 3] : (uint8_t)((int)(colR * 8.0f) & 7);
+    in.screen = (uint8_t)(rng_float(&r) < 0.5f);   /* a window in its street end (a concrete one's) */
+    in.z = ss->in; in.depth = fabsf(ss->face - ss->in); in.t = ss->T;
+    const float W = 2.4f + 2.0f * wR;
+    const char *why = NULL;
+    for (int shrink = 0; shrink < 4; ++shrink) {
+        const float w = fminf(W - 0.5f * (float)shrink, ss->zb - ss->za);
+        if (w < 2.0f - HEPS) break;
+        const float zs[3] = { ss->za, 0.5f * (ss->za + ss->zb - w), ss->zb - w };
+        for (int p = 0; p < 3; ++p) {
+            HInsert t = in;
+            t.x0 = zs[p]; t.x1 = zs[p] + w;
+            if (roof_try(g, &t, 0, log, &why)) return;
+        }
+    }
+    home_repair(g, log, "insert", "unit %d: no room on its side slope for a %s roof room (%s), left off", u, home_insert_face_name(face), why ? why : "?");
+}
+
 static void place_room(HGraph *g, int mi, int u, BLog *log) {
     RoofSite s;
-    if (!roof_site(g, mi, u, &s)) { home_repair(g, log, "insert", "unit %d: no deck or slope for a roof room, left off", u); return; }
+    if (!roof_site(g, mi, u, &s)) {
+        HSideSite ss;
+        if (home_side_dormer_site(g, mi, u, &ss)) { place_side_room(g, mi, u, &ss, log); return; }
+        home_repair(g, log, "insert", "unit %d: no deck or slope for a roof room, left off", u);
+        return;
+    }
     Rng r = rng_make(hash_combine(g->unit[u].seed, 0x1C2C0u + (uint32_t)HI_ROOFROOM));
     HVol own;
     const HVol *m = home_unit_vol(g, mi, u, &own);
@@ -775,8 +830,10 @@ void hs_roof_insert(DC *d, const HInsert *in, int idx) {
     }
     hc_done(d);
     d->D->st.inserts++;
-    /* the retrofit layer keeps clear of it, and of the way out of its door */
-    const double lo[3] = { in->x0 - 0.15, y0 + dy - 0.1, zf - (flat && !glass && !cont ? ROOM_HOOD : 0.0) - 0.15 }, hi[3] = { in->x1 + 0.15, y1 + dy + 0.3, in->z + 0.15 };
+    /* the retrofit layer keeps clear of it, and of the way out of its door (HM5n3b2: its plan along its wall) */
+    float rx0, rx1, rz0, rz1;
+    home_ins_rect(in, in->x0, in->x1, 0.0f, in->depth, &rx0, &rx1, &rz0, &rz1);
+    const double lo[3] = { rx0 - 0.15, y0 + dy - 0.1, rz0 - (flat && !glass && !cont ? ROOM_HOOD : 0.0) - 0.15 }, hi[3] = { rx1 + 0.15, y1 + dy + 0.3, rz1 + 0.15 };
     hc_occupy(d, lo, hi);
     if (door) {
         const double lo2[3] = { dx - 0.7, y0 + dy, zf - 1.3 }, hi2[3] = { dx + 0.7, y0 + dy + 2.3, zf };

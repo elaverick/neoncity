@@ -1652,6 +1652,49 @@ cheaper (the triple-decker's -0.02 to -0.07: a drum or tower in a bay's place ca
 slice at 10 m), `board_before_after.jpg` (HM5n3a's slice beside this one's), `board_lab.jpg` (the new forms in home_lab's view);
 captures `build/home/hm5n3b1_<style>`.
 
+## North America's dormers through a side slope, solid towers and the concrete stack (HM5n3b2)
+
+HM5n3b1 left three of the sheets' forms plain; this step builds them, and the triple-decker's concrete porch stack. The draw
+is HM5n3b1's: every new choice is a hash of its own, so nothing that step placed moves, and home_lab's rows for the other 21
+styles are identical to HEAD's at 10,000 (`home_insert_later` is gone: nothing is left plain).
+
+| Form | Sheets | What is built |
+|---|---|---|
+| Box dormer through a side slope | craftsman 2, 6; Spanish 4, 6 | A roof room on a front-gabled main with no street slope rises through a side slope at `home_side_dormer_site`'s place (`wall` HIW_WEST or HIW_EAST, its plan along the slope): 2.4-4.4 m long, at the slope's street end first, else its middle or back end; glass (bands, glass, posts) or concrete (a body, its slab proud and run back into the roof, a window or two in its face, a narrow one in its street end a time in two). A loft room raised to full height, reached by the stair inside. The Spanish's 20-26 degree gables are too low for one (the lab finds none): its roof rooms stay on its flat roofs and hips. |
+| Screen tower | colonial 2 (0.5 of its towers); triple-decker 6 (all) | The stair tower in cast concrete (cream, buff, warm or cool grey), 2.0-2.8 m wide, 1.8-2.6 m deep: a door at its foot, a recess up its front from over the door and the first floor to under its head with the kit's breeze blocks in its mouth and the stairwell's glass behind (the colonial's a panel its width less 0.25 m each side, the triple-decker's a strip 0.8-1.05 m), a slit window a storey in each side and one in a tall head. |
+| Rubble tower with a glass room | colonial 3, 6 (0.3) | The basement's rubble (its colour) to the wall plate, a door at its foot, slits; over the wall plate a glass room to the deck on a concrete slab, 0.3 m proud of the rubble's front, a concrete band over it, black steel posts. |
+| Rising past a pitched roof | colonial; front-gabled triple-decker | To a deck 0.25 m over the ridge (2.6 m over the wall plate at least, 5 at most), its head running back 1.2 m over a side-gabled or hipped main's street slope; against a front gable, and over the colonial's cross gable, it stands clear in front of it, its back face shown over the rakes. On the deck a cap and a hatch up from the stair, and the unit's tank (the retrofit layer puts it there before any cradle on the slope). Over a flat roof (the triple-decker's other 0.4) the glass tower's stair head, 2.6 m, its door out onto the deck. |
+| Concrete porch stack | triple-decker 2 (call 4) | About one stack in five (its own hash) rebuilt in cast concrete: the decks' slabs and the roof's edges and soffit concrete (no dentil entablature round its roof), square piers 0.3 m in place of the boxed columns, the kit's precast pierced balustrade (`PMK_H_BALUSTRADE_PC`) along every deck and its free sides; its stair and doors as they were. |
+
+**Use and access** (the user's rule: every retrofit works for the people living there): a tower is a stair from the door at its foot to every floor (the colonial's
+upper floors let as a flat, the triple-decker's flats), to its glass room and, by the hatch, to the deck and its tank; a side
+dormer is a loft room reached from inside; a concrete stack is the same porches and stair.
+
+**The rules added** (solid towers only; the glass towers keep HM5c2c1's): the head clear of the stacks (0.3 m), and of any roof
+run up into the street slope there (a bay's, a porch's); the colonial's cross gable is no longer a refusal: a tower beside it
+is tried first, in a strip its front leaves at an end of the main (1.7 m wide at least), and over its span the tower stands
+clear in front of it. A side dormer: its side's site (the same side, within its run, its face and inner end the site's), its
+top 0.3 m under the ridge, clear of the stacks, apart from the unit's other insertions by their boxes along their walls
+(`home_ins_rect`). The eaves' gutters and cornices already stop at solids; the kit's dormers and the retrofit layer keep off
+their occupancy.
+
+**Measured** (home_lab, 10,000 rows): no failures; the other 21 styles' rows identical to HEAD's. Found (of the units drawing
+each): craftsman roof rooms 0.95 (0.08 of them through a side slope, 0.75 of those glass); colonial towers 0.63, of them screen
+0.53, rubble 0.26, glass 0.21, 0.79 with a deck; triple-decker towers 0.67, all screen, half with a deck (the other half over a flat
+roof); 0.18 of 331 porch stacks concrete. **The user (2026-12-06, at the board): the new forms were too rare** (a solid tower on
+7.5% of detached colonials, 8% of triple-deckers, a side dormer on 14% of craftsman houses), so the draw's weights were raised to
+about one in five: craftsman roof rooms 0.5 (0.15), colonial towers 1.5 (0.35), triple-decker towers 1.0 (0.2); now 13.5%,
+22.5% and 19% of detached houses (the colonial's capped by room beside its door's way and the cross gable). Shells near / far:
+a detached house 967.9 / 63.6 (966.4 / 62.8): **the detached far budget is 64** (63: the towers rise past the roofs and are seen far);
+the pairs' and terraces' units unchanged. No new z-fighting (city_test --zfight at five of the new forms: the same pairs as
+HEAD's). ctest 25/25. The frame against HEAD (RTX 4080 SUPER, the best of two runs, the same cameras over each style's
+forced slice at noon): every view within 0.04 ms (the craftsman's over the roofs +0.04, its city pass +0.06); the colonial's over
+the roofs 0.16 ms cheaper (its towers hide roof and yard behind them); the kit pass unchanged or cheaper. Boards `build/home/hm5n3b2/board_noon.jpg`,
+`board_night.jpg` (each style's sheet beside its new forms near the slice and the slice at 10 m), `board_before_after.jpg`
+(HM5n3b1's slice beside this one's), `board_lab.jpg` (the forms in home_lab's view); captures `build/home/hm5n3b2_<style>`.
+home_lab's repair tallies no longer start a fresh tag from the count the last archetype left in its slot (at HEAD the semis'
+"insert" and "lean" were 906 and 3,114 too high, the terraces' likewise).
+
 ## Massing and parts
 
 | Part | Size | Notes |

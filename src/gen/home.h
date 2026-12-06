@@ -209,6 +209,8 @@ float home_portico_foot(const HVol *p);
 #define STACK_SLAB 0.22f
 #define STACK_ROOF 0.25f
 #define STACK_COL_IN 0.2f   /* its columns' middles in from its front corners */
+#define STACK_PIER 0.15f   /* HM5n3b2: a concrete stack's piers (half their side) and its concrete (H_CONCRETE: warm grey) */
+#define STACK_CONC 1
 static inline int home_porch_stack(const HVol *v) { return v && v->role == HV_PORCH && v->kind == HP_VERANDA && v->storeys > 1; }
 #define GARAGE_W1 2.6f   /* (pmodel_region.h HK_GARAGE_W, HK_GARAGE2_W, HK_GARAGE_H) */
 #define GARAGE_W2 5.0f
@@ -304,6 +306,14 @@ static inline void home_ins_point(const HInsert *in, float a, float out, float *
     *x = (side ? in->z : 0.0f) + a * ex + out * nx;
     *z = (side ? 0.0f : in->z) + a * ez + out * nz;
 }
+/* a box along its wall (a0..a1 along it, d0..d1 out of it) in the row's frame; (x0..x1, 0..depth) is a box's or a roof
+ * room's whole plan (HM5n3b2: a box dormer through a side slope stands along a side, its depth out to its face) */
+static inline void home_ins_rect(const HInsert *in, float a0, float a1, float d0, float d1, float *x0, float *x1, float *z0, float *z1) {
+    float px, pz, qx, qz;
+    home_ins_point(in, a0, d0, &px, &pz);
+    home_ins_point(in, a1, d1, &qx, &qz);
+    *x0 = px < qx ? px : qx; *x1 = px < qx ? qx : px; *z0 = pz < qz ? pz : qz; *z1 = pz < qz ? qz : pz;
+}
 /* HM5c2b's forms. Frames: two legs and a head (corners chamfered or not), one leg raked, a diagonal a storey, two raked legs
  * meeting over the middle. Fins: blades on the bay lines (raked in plan), a brise-soleil of thin upright fins standing off
  * the wall in front of the windows (HIS_BLADE_SQ), an egg-crate grid, a louvred crown over the top storey. Hexagons: a honeycomb of hexagonal frames, a box clad in hexagonal panels. Screen strips: a lattice of
@@ -362,7 +372,9 @@ static inline int home_insert_built(int kind) { return kind <= HI_ROOFROOM; }   
  * it (a one-storey house has no stair to its roof). A roof room (HI_ROOFROOM) stands on a flat deck or, as a box dormer
  * (`raised`), rises through a pitched main's front slope from its top storey's ceiling: x0..x1, z its back, depth its depth,
  * `t` its top over the deck or the wall plate, `r` a rounded front's corners; its make in `face` (a screen room's blocks in
- * `screen`, a container's window barred in `cage`). Both span s0 = s1 = the main's storeys (the level they add). */
+ * `screen`, a container's window barred in `cage`). Both span s0 = s1 = the main's storeys (the level they add). HM5n3b2: a
+ * box dormer through a front-gabled main's side slope stands along that side (`wall` HIW_WEST or HIW_EAST): x0..x1 along the
+ * slope (z), z its inner end (x), depth out to its face behind the gutter; `screen` a window in its street end. */
 static inline int home_insert_roof(int kind) { return kind == HI_UNFINISHED || kind == HI_ROOFROOM; }
 #define UNF_WALL   0.25f   /* an unfinished storey's block walls (a flat main's parapet's thickness: they stand on it) */
 #define UNF_COL    0.30f   /* its columns, square */
@@ -439,9 +451,6 @@ int         home_insert_window(const HGraph *g, const HInsert *in, int k, float 
 int         home_door_insert(const HGraph *g, int u);
 /* HM5c2b: insertion in's members (in the row's frame: x along the front, y over the unit's floor's datum, out from in->z) */
 int         home_insert_members(const HGraph *g, const HInsert *in, HMember *out, int max);
-/* HM5n3b1: whether unit u's drawn kind takes a form HM5n3b2 builds (left plain until then): a tower of screen or rubble, the
- * craftsman's box on a one-storey house (a dormer through a side slope), a roof room on a front-gabled craftsman or Spanish main */
-int         home_insert_later(const HGraph *g, int u, int kind);
 /* HM5c2c1: whether a stair's door on floor k of unit u stands where a window centred at (x, z) on a wall facing (mx, mz), hw
  * either side of its middle, would be (the window there is the door) */
 int         home_insert_door_at(const HGraph *g, int u, int k, float x, float z, float hw, float mx, float mz);
@@ -460,6 +469,27 @@ int         home_insert_windows_lost(const HGraph *g, const HInsert *in);
  * up: x0, x1, y0, y1, the shell's 0.12 m margin round each); the front's are home_front_windows. Returns the count. */
 int         home_wall_windows(const HGraph *g, int mi, int u, int wall, float (*out)[4], int max);
 float       home_tower_back(const HGraph *g, const HInsert *in);
+/* HM5n3b2: a solid tower (the colonial's breeze-block screen tower, panel 2, and rubble one with a glass room at its head,
+ * 3 and 6; the triple-decker's concrete stair-and-screen tower, 6): `face` HIF_SCREEN (cast concrete, a breeze-block screen
+ * up its front) or HIF_CONCRETE (rubble to the wall plate, a glass room over it TOWER_LIP proud of its front). Over a pitched
+ * roof it rises to a deck TOWER_DECK over the ridge (home_insert_span's y1; its cap's top the deck, TOWER_CAP over it), its
+ * head running back TOWER_BACK_P over a street slope; over a flat roof the glass tower's stair head. */
+#define TOWER_DECK   0.25f
+#define TOWER_BACK_P 1.20f
+#define TOWER_LIP    0.30f
+#define TOWER_CAP    0.14f
+static inline int home_tower_solid(const HInsert *in) { return in->kind == HI_TOWER && in->face != HIF_GLASS; }
+/* ...its head's box over the roof where it runs back over it or stands proud (x0, x1, y0, y1, z0, z1; 0 where none: a glass
+ * tower's is HM5c2c1's own) */
+int         home_tower_head(const HGraph *g, const HInsert *in, float *x0, float *x1, float *y0, float *y1, float *z0, float *z1);
+/* ...the deck on its top over a pitched roof (the tanks'): its rectangle inside the cap and its height (0 where none) */
+int         home_tower_deck(const HGraph *g, const HInsert *in, float *x0, float *z0, float *x1, float *z1, float *y);
+/* ...a screen tower's recess up its front (along its front a0..a1, ya..yb: the kit's breeze blocks in its mouth), and the
+ * rubble one's glass room's foot (the wall plate's band) */
+int         home_tower_screen(const HGraph *g, const HInsert *in, float *a0, float *a1, float *ya, float *yb);
+float       home_tower_glass_foot(const HGraph *g, const HInsert *in);
+/* HM5n3b2: unit u's porch stack rebuilt in cast concrete by its owner (the triple-decker's panel 2, about one in five) */
+int         home_stack_concrete(const HGraph *g, int u);
 /* The front windows of unit u's slice of main mi as the shell cuts them (add_windows: a window a bay, sills and heads, a
  * French window where a balcony is), each widened by the shell's 0.12 m margin: x0, x1, y0, y1. Returns the count. */
 int         home_front_windows(const HGraph *g, int mi, int u, float (*out)[4], int max);

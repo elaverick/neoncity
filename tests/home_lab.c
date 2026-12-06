@@ -50,7 +50,8 @@ static void count_tags(const char *log, const char *key, Tag *tags, int *n, int 
         t[k] = 0;
         int i = 0;
         while (i < *n && strcmp(tags[i].text, t)) i++;
-        if (i == *n && *n < MAX_TAGS) { strcpy(tags[i].text, t); tags[i].first = seed; (*n)++; }
+        /* (a fresh slot's count from 0: an archetype's tally once began from the last one's at that slot) */
+        if (i == *n && *n < MAX_TAGS) { strcpy(tags[i].text, t); tags[i].first = seed; tags[i].count = 0; (*n)++; }
         if (i < *n) tags[i].count++;
     }
 }
@@ -395,6 +396,8 @@ static int bite(HGraph *g, int k) {
                  if (in->kind == HI_STAIRS) { const float by = in->x1 - in->x0 + 30.0f; in->door += by; in->x0 += by; in->x1 += by; return 1; }
                  /* (an unfinished storey stands on its whole slice already: run past it) */
                  if (in->kind == HI_UNFINISHED) { in->x1 += 0.6f; return 1; }
+                 /* (HM5n3b2: a dormer through a side slope runs along it: on past the main's back) */
+                 if (home_wall_side(in->wall)) { in->x1 = g->vol[in->vol].z1 + 0.5f; return 1; }
                  in->x1 = s0 + bw * (float)nb;
                  return 1;
              }
@@ -616,8 +619,10 @@ typedef struct Ins { long units, planned, kind[HI_COUNT], wantA, gotA, want[HI_C
                      /* HM5c2c2: unfinished storeys on a cast deck, with every wall full, with a ladder; roof rooms as dormers, by make,
                       * rounded; the flat roofs' units (no unfinished storey) and those with stubs, and the stubs */
                      long unCast, unFull, unLadder, rmDormer, rmFace[HIF_COUNT], rmRound, flatUnits, stubUnits, stubs;
-                     /* HM5n3b1: drawn kinds whose form HM5n3b2 builds (left plain till then); arched frames, frames centred on a porch */
-                     long later[HI_COUNT], arch, centred; } Ins;
+                     /* HM5n3b1: arched frames, frames centred on a porch */
+                     long arch, centred;
+                     /* HM5n3b2: roof rooms through a side slope (glass); towers by make, with a deck; porch stacks, rebuilt in concrete */
+                     long rmSide, rmSideGlass, twFace[HIF_COUNT], twDeck, stacks, stackConc; } Ins;
 static Ins g_ins[HS_COUNT];
 static void survey_ins(const HGraph *g) {
     if (g->empty) return;
@@ -629,14 +634,12 @@ static void survey_ins(const HGraph *g) {
         for (int k = 0; k < HI_COUNT; ++k) b->kind[k] += p >> k & 1u;
         for (int k = 0; k < HI_COUNT; ++k) {
             if (!(p >> k & 1u)) continue;
-            if (home_insert_later(g, u, k)) { b->later[k]++; continue; }
             b->want[k]++;
             int got = 0;
             for (int i = 0; i < g->nins; ++i) got |= g->ins[i].unit == u && g->ins[i].kind == k;
             b->got[k] += got;
         }
         if (!(p & (1u << HI_BOX | 1u << HI_ROUND))) continue;
-        if (!(p >> HI_ROUND & 1u) && home_insert_later(g, u, HI_BOX)) continue;   /* (HM5n3b2's dormer) */
         b->wantA++;
         int got = 0;
         for (int i = 0; i < g->nins; ++i) got |= g->ins[i].unit == u;
@@ -662,7 +665,12 @@ static void survey_ins(const HGraph *g) {
             b->stMembers += nm; b->stLost += lost;
             if (lost > b->stMost) b->stMost = lost;
         }
-        if (in->kind == HI_TOWER) b->twHead += home_tower_back(g, in) > 0.0f;
+        if (in->kind == HI_TOWER) {
+            b->twHead += home_tower_back(g, in) > 0.0f;
+            float dx0, dz0, dx1, dz1, dy;
+            b->twFace[in->face % HIF_COUNT]++; b->twDeck += home_tower_deck(g, in, &dx0, &dz0, &dx1, &dz1, &dy);   /* HM5n3b2 */
+        }
+        if (in->kind == HI_ROOFROOM && home_wall_side(in->wall)) { b->rmSide++; b->rmSideGlass += in->face == HIF_GLASS; }
         if (in->kind == HI_UNFINISHED) { b->unCast += in->cage; b->unFull += in->cells == 0xFF; b->unLadder += in->screen; }
         if (in->kind == HI_ROOFROOM) { b->rmDormer += in->raised; b->rmFace[in->face % HIF_COUNT]++; b->rmRound += in->r > 0.05f; }
         if (home_insert_membered(in)) {
@@ -671,6 +679,9 @@ static void survey_ins(const HGraph *g) {
             b->mUnits++;
         }
     }
+    /* HM5n3b2: the porch stacks, and those rebuilt in concrete */
+    for (int i = 0; i < g->nvol; ++i)
+        if (home_porch_stack(&g->vol[i])) { b->stacks++; b->stackConc += home_stack_concrete(g, g->vol[i].unit); }
     /* HM5c2c2: the stubs on the flat roofs without an unfinished storey */
     int mi = -1;
     for (int i = 0; i < g->nvol && mi < 0; ++i) if (g->vol[i].role <= HV_ROW) mi = i;
@@ -849,12 +860,14 @@ static int ins_check(void) {
             printf("FAIL: %s: stubs on %ld of %ld flat roofs (most of them)\n", home_style_name(st), b->stubUnits, b->flatUnits); failures++;
         }
     }
-    /* HM5n3b1: North America's five: their kinds found (of the units drawing each, HM5n3b2's forms apart), those forms' share of
-     * the draws, the arches round the door and the frames centred on it */
-    printf("\nHM5n3b1, North America: found (of the units drawing each); drawn kinds left plain for HM5n3b2 (towers of screen or\n"
-           "rubble, side-slope dormers); arched frames and frames centred on the door\n");
-    printf("  %-15s %5s %5s %5s %5s %5s %5s %5s | %6s %6s %6s | %5s %5s\n", "style", "box", "round", "frame", "fins", "scrn", "tower", "room",
-           "tower", "box", "room", "arch", "centr");
+    /* HM5n3b1: North America's five: their kinds found (of the units drawing each), the arches round the door and the frames
+     * centred on it; HM5n3b2: the roof rooms through a side slope (of the rooms built) and their glass, the towers by make (of
+     * those built) and those with a deck over a pitched roof, the porch stacks rebuilt in concrete */
+    printf("\nHM5n3b1-HM5n3b2, North America: found (of the units drawing each); arched frames and frames centred on the door;\n"
+           "roof rooms through a side slope (of the rooms) and glass of them; towers by make (screen, rubble, glass), with a deck;\n"
+           "porch stacks and their share rebuilt in concrete\n");
+    printf("  %-15s %5s %5s %5s %5s %5s %5s %5s | %5s %5s | %5s %5s | %5s %5s %5s %5s | %6s %5s\n", "style", "box", "round", "frame", "fins", "scrn", "tower", "room",
+           "arch", "centr", "side", "glass", "scrn", "rubb", "glass", "deck", "stacks", "conc");
     for (int st = 0; st < HS_COUNT; ++st) {
         const Ins *b = &g_ins[st];
         if (!b->units || home_style_region(st) != PLAN_REGION_NA || st == HS_ROWHOUSE) continue;
@@ -864,8 +877,33 @@ static int ins_check(void) {
             if (b->want[K[k]]) printf(" %5.2f", b->got[K[k]] / (double)b->want[K[k]]);
             else printf(" %5s", "-");
         }
-        const double F = b->built[HI_FRAME] ? (double)b->built[HI_FRAME] : 1.0;
-        printf(" | %6ld %6ld %6ld | %5.2f %5.2f\n", b->later[HI_TOWER], b->later[HI_BOX], b->later[HI_ROOFROOM], b->arch / F, b->centred / F);
+        const double F = b->built[HI_FRAME] ? (double)b->built[HI_FRAME] : 1.0, R = b->built[HI_ROOFROOM] ? (double)b->built[HI_ROOFROOM] : 1.0;
+        const double RS = b->rmSide ? (double)b->rmSide : 1.0, T = b->built[HI_TOWER] ? (double)b->built[HI_TOWER] : 1.0, SK = b->stacks ? (double)b->stacks : 1.0;
+        printf(" | %5.2f %5.2f | %5.2f %5.2f | %5.2f %5.2f %5.2f %5.2f | %6ld %5.2f\n", b->arch / F, b->centred / F, b->rmSide / R, b->rmSideGlass / RS,
+               b->twFace[HIF_SCREEN] / T, b->twFace[HIF_CONCRETE] / T, b->twFace[HIF_GLASS] / T, b->twDeck / T, b->stacks, b->stackConc / SK);
+        /* HM5n3b2's forms: the craftsman's roof rooms through a side slope (its front-gabled detached houses'), the colonial's
+         * towers of all three makes near their draw (glass 0.2, screen 0.5, rubble 0.3), the triple-decker's of screen, about
+         * one stack in five of concrete */
+        if (st == HS_CRAFTSMAN && b->built[HI_ROOFROOM] >= 100 && !b->rmSide) {
+            printf("FAIL: craftsman: %ld of %ld roof rooms through a side slope\n", b->rmSide, b->built[HI_ROOFROOM]); failures++;
+        }
+        if (st == HS_BUILDERCOLONIAL && b->built[HI_TOWER] >= 60 && (b->twFace[HIF_SCREEN] < 0.3 * T || b->twFace[HIF_CONCRETE] < 0.15 * T || b->twFace[HIF_GLASS] < 0.08 * T)) {
+            printf("FAIL: buildercolonial: towers %ld screen, %ld rubble, %ld glass (the sheet's three makes)\n", b->twFace[HIF_SCREEN], b->twFace[HIF_CONCRETE], b->twFace[HIF_GLASS]); failures++;
+        }
+        if (st == HS_TRIPLEDECKER && b->built[HI_TOWER] && b->twFace[HIF_SCREEN] != b->built[HI_TOWER]) {
+            printf("FAIL: tripledecker: %ld of %ld towers of screen\n", b->twFace[HIF_SCREEN], b->built[HI_TOWER]); failures++;
+        }
+        if (st == HS_TRIPLEDECKER && b->stacks >= 50 && (b->stackConc < 0.1 * b->stacks || b->stackConc > 0.3 * b->stacks)) {
+            printf("FAIL: tripledecker: %ld of %ld porch stacks of concrete (about one in five)\n", b->stackConc, b->stacks); failures++;
+        }
+    }
+    /* (HM5n3b2: no other style has a solid tower, a side dormer or a concrete stack) */
+    for (int st = 0; st < HS_COUNT; ++st) {
+        const Ins *b = &g_ins[st];
+        if (home_style_region(st) == PLAN_REGION_NA && st != HS_ROWHOUSE) continue;
+        if (b->rmSide || b->twFace[HIF_SCREEN] || b->twFace[HIF_CONCRETE] || b->stackConc) {
+            printf("FAIL: %s has HM5n3b2's forms\n", home_style_name(st)); failures++;
+        }
     }
     printf("the insertions: %d short of their sheets\n", failures);
     return failures;
@@ -1272,7 +1310,9 @@ static int shell_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
     /* (HM5n2c: 62.5 a detached house, its average taken over the rows the city builds alone (city_row): the lab's brownstone houses,
      * which no city builds, had held it at 60.8; on the city's own rows HEAD's was 61.95, the triple-decker's full bay and stack 62.2) */
     /* (HM5n3b1: 63 a detached house: North America's insertions took HEAD's 62.4 to 62.8) */
-    if (S.farTris / (per ? per : 1) > (a == HOME_DETACHED ? 63.0f : 60.0f)) { printf("FAIL: %s: far shells over budget\n", ARCH[a]); failures++; }
+    /* (HM5n3b2: 64: the solid towers, which rise past the roofs and are seen far, and the side dormers, about one detached
+     * North American house in five (the user, 2026-12-06), took 62.8 to 63.6) */
+    if (S.farTris / (per ? per : 1) > (a == HOME_DETACHED ? 64.0f : 60.0f)) { printf("FAIL: %s: far shells over budget\n", ARCH[a]); failures++; }
     if (closeN) {
         /* HM5d2: a tenement close (docs/residential-target.md "Budgets") */
         printf("  tenement closes: near %.1f triangles a close (most %d), far %.1f (most %d)\n", closeTris[0] / closeN, closeMax[0], closeTris[1] / closeN, closeMax[1]);
