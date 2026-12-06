@@ -1023,7 +1023,7 @@ static void vig_shutters(Pm *pm) {
  * (docs/reference/international-residential): 8. a flat-roofed house (the RCC, self-built and shophouse sheets' panel
  * 1): a black tank on a stand and one on the deck, a solar canopy with its downlights over the front of the roof,
  * railings on the parapet, plants trailing over it, steel risers up the front and over onto the deck, a bank of
- * meters, a security gate over the door, a bulkhead, a vine, pots and an aerial. */
+ * meters, a security gate over the door, a bulkhead, a vine and an aerial. */
 static void vig_retrofit_flat(Pm *pm) {
     const float W = 7.0f, D = 8.0f, pl = 0.15f, sh = 3.0f, deck = 6.0f, top = 6.9f;
     const float o[5][4] = { { 0.5f, pl + 0.8f, 1.9f, pl + 2.0f }, { 3.7f, pl, 4.7f, pl + 2.2f },
@@ -1052,8 +1052,6 @@ static void vig_retrofit_flat(Pm *pm) {
     }
     pm_push(pm); pm_translate(pm, 6.55f, 1.1f, HR_PIPE_Z); pm_place(pm, PMK_R_VALVE); pm_pop(pm);
     pm_push(pm); pm_translate(pm, 5.65f, 0.0f, 0.0f); hr_vine(pm, 0.9f, 2.7f, HR_VINE_IVY); pm_pop(pm);
-    pm_push(pm); pm_translate(pm, 3.2f, 0.0f, 0.4f); pm_place(pm, PMK_R_POT_PALM); pm_pop(pm);
-    pm_push(pm); pm_translate(pm, 5.0f, 0.0f, 0.35f); pm_place(pm, PMK_R_POT); pm_pop(pm);
     /* the roof: tanks along the back, the canopy over the front, railings round the parapet, plants over its front */
     pm_push(pm); pm_translate(pm, W - 1.1f, deck, -D + 1.1f); hr_tank(pm, 0, 1.0f, 1.2f); pm_pop(pm);
     pm_push(pm); pm_translate(pm, W - 2.7f, deck, -D + 0.9f); hr_tank(pm, 0, 0.8f, 0.0f); pm_pop(pm);
@@ -1065,7 +1063,7 @@ static void vig_retrofit_flat(Pm *pm) {
 }
 /* 9. A pitched roof (the Victorian and inter-war sheets' panel 1): panels on the street's slope, a black tank on a
  * cradle by the ridge, a cross aerial on the stack, copper risers up the corner into the eaves, an LED strip under the
- * soffit, a lantern and a low meter by the door, a vine, a trough, pots. */
+ * soffit, a lantern and a low meter by the door, a vine and a trough. */
 static void vig_retrofit_pitched(Pm *pm) {
     const float W = 6.0f, pl = 0.15f, sh = 2.8f, eaves = 5.6f, pitch = 40.0f, depth = 8.0f, t = 0.12f;
     const float o[5][4] = { { 0.9f, pl + 0.8f, 2.4f, pl + 2.0f }, { 3.3f, pl, 4.2f, pl + 2.1f },
@@ -1120,11 +1118,10 @@ static void vig_retrofit_pitched(Pm *pm) {
     pm_push(pm); pm_translate(pm, 2.85f, 0.45f, 0.0f); pm_place(pm, PMK_R_METER); pm_pop(pm);
     pm_push(pm); pm_translate(pm, 5.35f, 0.0f, 0.0f); hr_vine(pm, 1.0f, 4.6f, HR_VINE_BOUGAINVILLEA); pm_pop(pm);
     pm_push(pm); pm_translate(pm, 0.9f, 0.0f, 0.25f); pm_scale(pm, 1.5f, 1.0f, 1.0f); pm_place(pm, PMK_R_TROUGH); pm_pop(pm);
-    pm_push(pm); pm_translate(pm, 2.95f, 0.0f, 0.4f); pm_place(pm, PMK_R_POT); pm_pop(pm);
 }
 /* 10. The yard's pieces (the block, compound and inter-war sheets' boundaries, which HM7 sets down): breeze-block
  * screens of both patterns on a low wall, razor wire along a wall's top, a sheet gate, a black tank on a tall stand
- * (the African sheets), a steel tank, a palm in its pot. */
+ * (the African sheets), a steel tank. */
 static void vig_retrofit_yard(Pm *pm) {
     si_box(pm, SI_RENDER, 0.0f, 0.0f, -0.2f, 5.6f, 0.6f, 0.0f);
     pm_push(pm); pm_translate(pm, 0.2f, 0.6f, -0.1f); hr_breeze(pm, 0, 2.4f, HR_BREEZE); pm_pop(pm);
@@ -1134,7 +1131,6 @@ static void vig_retrofit_yard(Pm *pm) {
     pm_push(pm); pm_translate(pm, 9.2f, 0.0f, -0.1f); pm_scale(pm, 1.6f, 1.0f, 1.0f); pm_place(pm, PMK_R_GATE_SHEET); pm_pop(pm);
     pm_push(pm); pm_translate(pm, 11.6f, 0.0f, -1.2f); hr_tank(pm, 0, 1.0f, 3.5f); pm_pop(pm);
     pm_push(pm); pm_translate(pm, 13.6f, 0.0f, -0.9f); hr_tank(pm, 1, 1.0f, 0.0f); pm_pop(pm);
-    pm_push(pm); pm_translate(pm, 8.0f, 0.0f, 1.0f); pm_place(pm, PMK_R_POT_PALM); pm_pop(pm);
 }
 
 /* HM5b1a, the other regions' kit (pmodel_region.h), each on its sheet's panel 1 (docs/reference/international-residential). */
@@ -1636,7 +1632,6 @@ static void vig_colonial(Pm *pm) {
         HkWindow hw = { HK_FRAME_CASEMENT, HK_SILL_STONE, HK_HEAD_NONE, 0, 0, 0, 1.2f, 1.6f, 0.15f };
         pm_push(pm); pm_translate(pm, wx, o[k][1], 0.0f); hk_window(pm, &hw); pm_pop(pm);
         put(pm, PMK_H_REJA, wx, o[k][1] - 0.1f, 0.0f, 1.1f, 1.1f);
-        put(pm, PMK_R_POT, wx - 0.3f, o[k][1] - 0.088f, 0.12f, 1.0f, 1.0f);
     }
     si_box(pm, SI_BRICK, 0.0f, 0.0f, 0.0f, W, 0.6f, 0.04f);   /* the painted plinth band */
     for (int k = 0; k < 16; ++k) put(pm, PMK_H_CORBEL_CARVED, 0.3f + 0.69f * (float)k, eaves, 0.0f, 1.0f, 1.0f);

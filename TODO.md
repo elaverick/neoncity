@@ -1324,7 +1324,7 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
   - Laundry on balconies (HM6), and trees under them (HM7's trees must keep clear of the slabs over a front yard).
   - The upper veranda flattens the ground porch's roof under it; a double veranda sharing its columns would be truer.
 - **The vines' leftovers** (HMv: the cards with steep parallax, `docs/residential-target.md` "The vines"):
-  - The pots', troughs' and trailing plants' leaves are still HM5c1's clumps, crude beside the vines. The atlas's
+  - The troughs' and trailing plants' leaves are still HM5c1's clumps, crude beside the vines. The atlas's
     columns could dress them too (a trough's plant as a short card; trailing plants as the columns hung upside down).
   - A tall vine (8-12 m up a three- or four-storey front) shows its 2.5 m tile repeating: each column starts at its own
     height, but one plant's flowers come round again. A second sheet per plant, or a tile twice as tall, would answer it.

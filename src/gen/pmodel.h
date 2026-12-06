@@ -110,7 +110,7 @@ enum {
     PMAT_HPOLY,        /* rotomoulded tank plastic: black, a few blue or green */
     PMAT_HSOLAR,       /* a solar panel's cells under glass (its uv the panel's metres: the cell grid) */
     PMAT_HBREEZE,      /* breeze blocks and pierced concrete, pale, some painted */
-    PMAT_HBLOOM,       /* flowers on vines and in pots: bougainvillea's magenta, some orange, white */
+    PMAT_HBLOOM,       /* flowers on vines and in troughs: bougainvillea's magenta, some orange, white */
     PMAT_HLED,         /* an LED strip's or a downlight's diffuser: warm white by night (it glows) */
     PMAT_HLAMP,        /* a lantern's or a bulkhead's glass: a warm lamp by night (it glows) */
     /* HMv: the vines */
@@ -361,7 +361,7 @@ enum {
     PMK_R_PIPE_CU, PMK_R_PIPE_FE, PMK_R_ELBOW_CU, PMK_R_ELBOW_FE, PMK_R_VALVE, PMK_R_PIPE_CLIP,
     PMK_R_BREEZE_DIAMOND, PMK_R_BREEZE_RING, PMK_R_RAIL,
     PMK_R_METER, PMK_R_LANTERN, PMK_R_BULKHEAD, PMK_R_GATE_BARS, PMK_R_GATE_SHEET, PMK_R_RAZOR,
-    PMK_R_POT, PMK_R_POT_PALM, PMK_R_TROUGH, PMK_R_VINE,
+    PMK_R_TROUGH, PMK_R_VINE,
     PMK_R_AERIAL_YAGI, PMK_R_AERIAL_CROSS,
     /* HM5e3: boundaries (pmodel_retrofit.c) */
     PMK_R_FENCE_STEEL, PMK_R_FENCE_MESH, PMK_R_GATE_PIERCED,

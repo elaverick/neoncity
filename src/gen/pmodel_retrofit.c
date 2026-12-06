@@ -635,57 +635,8 @@ void m_r_bulkhead(Pm *pm) {
 }
 
 /* ----------------------------------------------------------------- plants --- */
-/* Plants stand for the sheets' pot plants, vines and trailing greenery: clumps of leaves (squat blobs), stems, and
+/* Plants stand for the sheets' vines and trailing greenery: clumps of leaves (squat blobs), stems, and
  * flowers as small bright clumps; never a card, so they cast and catch the city's light as the rest of the kit does. */
-void m_r_pot(Pm *pm) {
-    quiet(pm);
-    pm_mat(pm, PMAT_HCLAY);
-    PmProf p[8] = { { 0, 0, 0 }, { 0.12f, 0.0f, 1 }, { 0.17f, 0.29f, 0 }, { 0.185f, 0.30f, 1 }, { 0.185f, 0.34f, 1 },
-                    { 0.165f, 0.34f, 1 }, { 0.165f, 0.32f, 1 }, { 0, 0.32f, 0 } };
-    pm_lathe(pm, p, 8, segs(pm, 14, 6), 0, 0);
-    pm_mat(pm, PMAT_HPLANT);
-    uint32_t h = 0x9071u;
-    const int n = L2 ? 2 : L1 ? 5 : 9;
-    for (int k = 0; k < n; ++k) {
-        const float a = 6.2831853f * rnd(&h), rr = 0.12f * rnd(&h);
-        pm->part = (uint8_t)k;
-        clump(pm, rr * cosf(a), 0.28f + 0.22f * rnd(&h), rr * sinf(a), 0.11f + 0.08f * rnd(&h), 0.18f + 0.14f * rnd(&h), 1.0f);
-    }
-    if (!L2) {
-        pm_mat(pm, PMAT_HBLOOM);
-        for (int k = 0; k < (L0 ? 4 : 2); ++k) {
-            const float a = 6.2831853f * rnd(&h);
-            clump(pm, 0.13f * cosf(a), 0.5f + 0.12f * rnd(&h), 0.13f * sinf(a), 0.04f, 0.05f, 1.0f);
-        }
-    }
-    pm->part = 0;
-}
-/* A banana or a palm in a big concrete pot: a stem and arching leaves (two pieces each), the sheets' tropical yards. */
-void m_r_pot_palm(Pm *pm) {
-    quiet(pm);
-    pm_mat(pm, PMAT_HCEMENT);
-    PmProf p[7] = { { 0, 0, 0 }, { 0.2f, 0.0f, 1 }, { 0.25f, 0.42f, 1 }, { 0.27f, 0.42f, 1 }, { 0.27f, 0.46f, 1 }, { 0.23f, 0.46f, 1 }, { 0, 0.44f, 0 } };
-    pm_lathe(pm, p, 7, segs(pm, 14, 6), 0, 0);
-    pm_mat(pm, PMAT_HTIMBER);
-    pm_cyl(pm, 0.4f, 1.0f, 0.04f, segs(pm, 7, 4));
-    pm_mat(pm, PMAT_HPLANT);
-    uint32_t h = 0xBA7Au;
-    const int n = L2 ? 5 : L1 ? 8 : 11;
-    for (int k = 0; k < n; ++k) {
-        /* each leaf arches up and out from the crown and droops at its tip: three pieces, broad in the middle */
-        const float a = 6.2831853f * ((float)k + 0.35f * rnd(&h)) / (float)n, c = cosf(a), s = sinf(a);
-        const float y0 = 0.92f + 0.2f * rnd(&h), reach = 0.5f + 0.3f * rnd(&h), lift = 0.3f + 0.3f * rnd(&h);
-        const float up[3] = { -s, 0.0f, c };   /* the leaf's flat across its sweep */
-        float P[4][3];
-        const float rr[4] = { 0.0f, 0.35f, 0.7f, 1.0f }, yy[4] = { 0.0f, 0.75f, 0.85f, 0.35f };
-        for (int j = 0; j < 4; ++j) { P[j][0] = c * reach * rr[j]; P[j][1] = y0 + lift * yy[j]; P[j][2] = s * reach * rr[j]; }
-        pm->part = (uint8_t)k;
-        if (L2) { beam(pm, P[0][0], P[0][1], P[0][2], P[3][0], P[3][1], P[3][2], 0.03f, 0.16f, up); continue; }
-        static const float WID[3] = { 0.09f, 0.17f, 0.1f };
-        for (int j = 0; j < 3; ++j) beam(pm, P[j][0], P[j][1], P[j][2], P[j + 1][0], P[j + 1][1], P[j + 1][2], 0.015f, WID[j], up);
-    }
-    pm->part = 0;
-}
 /* A concrete trough along x with shrubs and a few flowers. */
 void m_r_trough(Pm *pm) {
     quiet(pm);

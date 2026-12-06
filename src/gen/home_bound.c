@@ -929,7 +929,7 @@ void hs_bounds(DC *d) {
     }
     if (S->stoopRail)
         for (int u = 0; u < g->nunit; ++u) dress_stoop(d, u);
-    /* the retrofit layer keeps off the walls' tops (its pots and troughs stand in the yards) */
+    /* the retrofit layer keeps off the walls' tops (its troughs stand in the yards) */
     for (int i = 0; i < g->nbound; ++i) {
         const HBound *b = &g->bound[i];
         if (!home_bound_drawn(g, b) || b->role != HBR_FRONT) continue;

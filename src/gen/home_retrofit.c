@@ -52,7 +52,6 @@ typedef struct RProf {
     float led;                      /* LED strips under the eaves or a slab's edge */
     float aerial, cross;            /* an aerial; the old cross one */
     float vine, bloom;              /* climbing plants; their flowering share */
-    float pots, palm;               /* pots by the door; a palm or a banana among them */
     float trail, rail, breeze;      /* a flat roof's terrace: plants over its parapet, railings, a breeze-block screen */
     float gate, razor;              /* a security gate over the door; razor wire on the parapet */
 } RProf;
@@ -66,58 +65,58 @@ static void profile(const HGraph *g, int u, const HCharSet *cs, RProf *P) {
                                stack, copper risers, a lantern, the old cross aerials, climbing plants up the front */
         P->solar = 0.6f; P->canopy = 0.6f; P->ridge = 0.3f; P->tanks = 0.55f; P->steel = 0.35f;
         P->risers = 0.7f; P->copper = 0.6f; P->meter = 0.9f; P->light = 0.85f; P->lantern = 0.6f; P->pair = 0.15f;
-        P->led = 0.3f; P->aerial = 0.65f; P->cross = 0.5f; P->vine = 0.5f; P->bloom = 0.25f; P->pots = 0.7f;
+        P->led = 0.3f; P->aerial = 0.65f; P->cross = 0.5f; P->vine = 0.5f; P->bloom = 0.25f;
         P->trail = 0.3f; P->rail = 0.4f; P->breeze = 0.1f;
         break;
     case PLAN_REGION_NA:    /* the brownstone sheet: roof terraces, steel tanks, lanterns at the stoop, pots up it */
         P->solar = 0.55f; P->canopy = 0.7f; P->ridge = 0.2f; P->tanks = 0.6f; P->steel = 0.6f;
         P->risers = 0.6f; P->meter = 0.8f; P->light = 0.85f; P->lantern = 0.7f; P->pair = 0.4f;
-        P->led = 0.35f; P->aerial = 0.3f; P->cross = 0.3f; P->vine = 0.5f; P->pots = 0.8f;
+        P->led = 0.35f; P->aerial = 0.3f; P->cross = 0.3f; P->vine = 0.5f;
         P->trail = 0.35f; P->rail = 0.6f; P->breeze = 0.15f; P->gate = 0.05f;
         break;
     case PLAN_REGION_SEU:   /* bougainvillea, terraces, tanks */
         P->solar = 0.6f; P->canopy = 0.6f; P->ridge = 0.2f; P->tanks = 0.6f; P->steel = 0.4f;
         P->risers = 0.6f; P->meter = 0.9f; P->light = 0.8f; P->lantern = 0.6f; P->pair = 0.2f;
-        P->led = 0.35f; P->aerial = 0.4f; P->cross = 0.2f; P->vine = 0.6f; P->bloom = 0.45f; P->pots = 0.85f; P->palm = 0.25f;
+        P->led = 0.35f; P->aerial = 0.4f; P->cross = 0.2f; P->vine = 0.6f; P->bloom = 0.45f;
         P->trail = 0.45f; P->rail = 0.5f; P->breeze = 0.2f; P->gate = 0.1f;
         break;
     case PLAN_REGION_EAS:   /* Japan's meters, bulkheads and potted plants on the step; China's and Korea's tanks */
         P->solar = 0.45f; P->canopy = 0.5f; P->ridge = 0.1f; P->tanks = g->style == HS_JAPAN ? 0.1f : 0.7f; P->steel = 0.6f;
         P->risers = 0.6f; P->copper = 0.3f; P->meter = 1.0f; P->bank = g->style == HS_JAPAN ? 0.3f : 0.2f;
         P->light = 0.85f; P->lantern = 0.15f; P->led = 0.3f; P->aerial = 0.45f; P->cross = 0.1f;
-        P->vine = 0.35f; P->pots = 0.8f; P->trail = 0.35f; P->rail = 0.6f; P->breeze = 0.15f; P->gate = 0.15f;
+        P->vine = 0.35f; P->trail = 0.35f; P->rail = 0.6f; P->breeze = 0.15f; P->gate = 0.15f;
         break;
     case PLAN_REGION_SEA:   /* the shophouse and link house sheets: canopies, tanks, copper risers, plants everywhere */
         P->solar = 0.6f; P->canopy = 0.75f; P->ridge = 0.25f; P->tanks = 0.8f; P->steel = 0.4f;
         P->risers = 0.8f; P->copper = 0.7f; P->meter = 1.0f; P->bank = 0.2f; P->light = 0.75f; P->lantern = 0.3f;
-        P->led = 0.45f; P->aerial = 0.3f; P->cross = 0.1f; P->vine = 0.6f; P->bloom = 0.25f; P->pots = 0.9f; P->palm = 0.4f;
+        P->led = 0.45f; P->aerial = 0.3f; P->cross = 0.1f; P->vine = 0.6f; P->bloom = 0.25f;
         P->trail = 0.6f; P->rail = 0.7f; P->breeze = 0.4f; P->gate = 0.35f;
         break;
     case PLAN_REGION_SAS:   /* the RCC and bungalow sheets: black tanks on every roof, banks of meters, steel risers */
         P->solar = 0.5f; P->canopy = 0.7f; P->ridge = 0.1f; P->tanks = 0.95f; P->stand = 0.35f; P->steel = 0.1f;
         P->stand0 = 0.8f; P->stand1 = 1.8f; P->risers = 0.9f; P->copper = 0.35f; P->meter = 1.0f; P->bank = 0.55f;
         P->light = 0.7f; P->lantern = 0.15f; P->led = 0.4f; P->aerial = 0.55f; P->cross = 0.3f;
-        P->vine = 0.5f; P->bloom = 0.5f; P->pots = 0.7f; P->palm = 0.2f;
+        P->vine = 0.5f; P->bloom = 0.5f;
         P->trail = 0.45f; P->rail = 0.8f; P->breeze = 0.5f; P->gate = 0.55f; P->razor = 0.1f;
         break;
     case PLAN_REGION_MENA:  /* the villa and courtyard sheets: tanks on low stands, canopies, lanterns, bougainvillea */
         P->solar = 0.6f; P->canopy = 0.75f; P->tanks = 0.9f; P->stand = 0.3f; P->steel = 0.2f; P->stand0 = 0.6f; P->stand1 = 1.2f;
         P->risers = 0.6f; P->meter = 0.9f; P->light = 0.85f; P->lantern = 0.75f; P->pair = 0.5f;
-        P->led = 0.45f; P->aerial = 0.45f; P->cross = 0.2f; P->vine = 0.5f; P->bloom = 0.6f; P->pots = 0.7f; P->palm = 0.6f;
+        P->led = 0.45f; P->aerial = 0.45f; P->cross = 0.2f; P->vine = 0.5f; P->bloom = 0.6f;
         P->trail = 0.4f; P->rail = 0.4f; P->breeze = 0.6f; P->gate = 0.2f;
         break;
     case PLAN_REGION_SSA:   /* the block and compound sheets: tanks on tall steel stands, a bare bulkhead, gates, razor wire */
         P->solar = 0.4f; P->canopy = 0.5f; P->ridge = 0.1f; P->tanks = 0.9f; P->stand = 0.6f; P->steel = 0.05f;
         P->stand0 = 2.5f; P->stand1 = 4.5f; P->risers = 0.5f; P->copper = 0.2f; P->meter = 0.9f;
         P->light = 0.8f; P->lantern = 0.05f; P->led = 0.1f; P->aerial = 0.3f; P->cross = 0.2f;
-        P->vine = 0.3f; P->pots = 0.6f; P->palm = 0.5f; P->trail = 0.2f; P->rail = 0.4f; P->breeze = 0.6f;
+        P->vine = 0.3f; P->trail = 0.2f; P->rail = 0.4f; P->breeze = 0.6f;
         P->gate = 0.6f; P->razor = 0.4f;
         break;
     case PLAN_REGION_LAT:   /* the self-built and colonial sheets: a black tank and a canopy on every flat roof, railings */
         P->solar = 0.6f; P->canopy = 0.8f; P->ridge = 0.15f; P->tanks = 0.95f; P->stand = 0.25f; P->steel = 0.05f;
         P->stand0 = 1.0f; P->stand1 = 2.0f; P->risers = 0.7f; P->copper = 0.4f; P->meter = 1.0f; P->bank = 0.15f;
         P->light = 0.7f; P->lantern = 0.3f; P->led = 0.4f; P->aerial = 0.4f; P->cross = 0.2f;
-        P->vine = 0.5f; P->bloom = 0.35f; P->pots = 0.6f; P->palm = 0.3f;
+        P->vine = 0.5f; P->bloom = 0.35f;
         P->trail = 0.5f; P->rail = 0.8f; P->breeze = 0.5f; P->gate = 0.5f; P->razor = 0.2f;
         break;
     default: break;
@@ -131,29 +130,29 @@ static void profile(const HGraph *g, int u, const HCharSet *cs, RProf *P) {
     case HS_CRAFTSMAN:   /* tanks on a frame behind the ridge, panels on a side slope, copper risers, a terrace on a flat part */
         P->solar = 0.55f; P->canopy = 0.7f; P->ridge = 0.2f; P->tanks = 0.85f; P->steel = 0.85f; P->stand = 0.2f;
         P->risers = 0.75f; P->copper = 0.55f; P->meter = 0.9f; P->lantern = 0.8f; P->pair = 0.2f; P->led = 0.35f;
-        P->aerial = 0.5f; P->cross = 0.15f; P->vine = 0.45f; P->pots = 0.85f; P->trail = 0.5f; P->rail = 0.6f; P->breeze = 0.2f;
+        P->aerial = 0.5f; P->cross = 0.15f; P->vine = 0.45f; P->trail = 0.5f; P->rail = 0.6f; P->breeze = 0.2f;
         P->gate = 0.0f;
         break;
     case HS_MIDCENTURY:  /* plant and tanks over the flat roofs, a terrace under a canopy (2, 6), trailing plants over the fascia (5) */
         P->solar = 0.6f; P->canopy = 0.8f; P->tanks = 0.9f; P->steel = 0.85f; P->risers = 0.6f; P->meter = 0.9f;
         P->light = 0.8f; P->lantern = 0.25f; P->led = 0.55f; P->aerial = 0.35f; P->cross = 0.0f; P->vine = 0.35f;
-        P->pots = 0.75f; P->palm = 0.2f; P->trail = 0.55f; P->rail = 0.7f; P->breeze = 0.35f; P->gate = 0.0f;
+        P->trail = 0.55f; P->rail = 0.7f; P->breeze = 0.35f; P->gate = 0.0f;
         break;
     case HS_BUILDERCOLONIAL:   /* a steel tank on the rear slope, panels on the front (1, 5), risers down a side wall, vines (2, 4) */
         P->solar = 0.6f; P->canopy = 0.6f; P->ridge = 0.1f; P->tanks = 0.8f; P->steel = 0.9f; P->risers = 0.65f;
         P->meter = 0.9f; P->lantern = 0.85f; P->pair = 0.5f; P->led = 0.3f; P->aerial = 0.35f; P->cross = 0.1f;
-        P->vine = 0.55f; P->pots = 0.75f; P->gate = 0.0f;
+        P->vine = 0.55f; P->gate = 0.0f;
         break;
     case HS_SPANISH:     /* tanks, panels on frames (1, 6), weather vanes and aerials, bougainvillea, terracotta pots */
         P->solar = 0.6f; P->canopy = 0.75f; P->ridge = 0.3f; P->tanks = 0.85f; P->steel = 0.7f; P->risers = 0.6f;
         P->meter = 0.85f; P->lantern = 0.9f; P->pair = 0.4f; P->led = 0.3f; P->aerial = 0.6f; P->cross = 0.0f;
-        P->vine = 0.6f; P->bloom = 0.65f; P->pots = 0.9f; P->palm = 0.2f; P->trail = 0.5f; P->rail = 0.6f; P->breeze = 0.25f;
+        P->vine = 0.6f; P->bloom = 0.65f; P->trail = 0.5f; P->rail = 0.6f; P->breeze = 0.25f;
         P->gate = 0.0f;
         break;
     case HS_TRIPLEDECKER:   /* tanks over the flat roofs, a solar canopy (4, 6), a bank of meters (a flat a floor), risers */
         P->solar = 0.5f; P->canopy = 0.8f; P->ridge = 0.15f; P->tanks = 0.85f; P->steel = 0.8f; P->risers = 0.8f;
         P->meter = 1.0f; P->bank = 0.8f; P->light = 0.9f; P->lantern = 0.35f; P->led = 0.3f; P->aerial = 0.5f;
-        P->vine = 0.4f; P->pots = 0.6f; P->trail = 0.35f; P->rail = 0.6f; P->gate = 0.0f;
+        P->vine = 0.4f; P->trail = 0.35f; P->rail = 0.6f; P->gate = 0.0f;
         break;
     default: break;
     }
@@ -172,9 +171,9 @@ static void profile(const HGraph *g, int u, const HCharSet *cs, RProf *P) {
     P->stand = fminf(0.9f, P->stand * (1.3f - 0.6f * a));
     P->cross = fminf(0.9f, P->cross * (1.4f - 0.8f * a));
     const float green = 0.75f + 0.45f * a;
-    P->vine *= green; P->pots *= green; P->trail *= green;
-    if (cs->upkeep == HK_TIRED) { P->vine *= 0.85f; P->pots *= 0.8f; P->led *= 0.6f; }
-    if (cs->upkeep == HK_RUNDOWN) { P->vine *= 0.6f; P->pots *= 0.5f; P->trail *= 0.5f; P->led *= 0.2f; P->lantern *= 0.4f;
+    P->vine *= green; P->trail *= green;
+    if (cs->upkeep == HK_TIRED) { P->vine *= 0.85f; P->led *= 0.6f; }
+    if (cs->upkeep == HK_RUNDOWN) { P->vine *= 0.6f; P->trail *= 0.5f; P->led *= 0.2f; P->lantern *= 0.4f;
                                     P->gate = fminf(0.9f, P->gate + 0.15f); P->razor = fminf(0.8f, P->razor * 1.5f); }
     (void)u;
 }
@@ -354,7 +353,7 @@ static int placed_since(const DC *d, uint32_t n0) { return d->pm->inst ? (int)(d
 static uint32_t inst_n(const DC *d) { return d->pm->inst ? d->pm->inst->n : 0; }
 
 /* ---------------------------------------------------------------------------
- * The door: a light, a meter, a gate, pots
+ * The door: a light, a meter, a gate
  * ------------------------------------------------------------------------- */
 
 /* HM6a: where the light drawn found no room by the door (a lantern beside a window wall, a doorcase's pilasters), a smaller
@@ -509,48 +508,6 @@ static void door_gate(RU *r) {
     hc_done(d);
     const double lo[3] = { dr->x - 0.5 * w, dr->y0, dr->z - 0.06 }, hi[3] = { dr->x + 0.5 * w, dr->y0 + h, dr->z + 0.02 };
     hc_occupy(d, lo, hi);
-}
-
-static void door_pots(RU *r) {
-    DC *d = r->d;
-    Wall w;
-    if (!ch(r->o, 0x41u, r->P.pots) || !door_wall(r, &w)) return;
-    const HsDoor *dr = r->dr;
-    const int want = 1 + (int)(fr(r->o, 0x42u) * (r->lean ? 1.5f : 3.99f));
-    const double half = door_half(r);
-    int n = 0;
-    for (int k = 0; k < 8 && n < want; ++k) {
-        const int side = k & 1 ? 1 : -1;
-        const double s = dr->x + side * (half + 0.45 + 0.5 * (k >> 1));
-        const int palm = ch(r->o, 0x43u + (uint32_t)k, r->P.palm);
-        const double rad = palm ? 0.3 : 0.2, out = 0.12 + rad;
-        const double y = r->hr->dy;
-        /* on the ground in front of the wall: clear of the steps and the path up to the door */
-        if (fabs(s - dr->x) < 0.75) continue;
-        double c[3];
-        wall_pt(&w, s, y, out, c);
-        int ok = 1;
-        for (int j = 0; j < 5 && ok; ++j) {
-            const double q[3] = { c[0] + (j == 1 ? rad : j == 2 ? -rad : 0), y + (j == 0 ? 0.15 : 0.3), c[2] + (j == 3 ? rad : j == 4 ? -rad : 0) };
-            if (hs_inside(d->C, q, -1, 0.0) >= 0) ok = 0;
-        }
-        /* the ground under it: nothing below its foot but the garden (a pot never floats off a stoop) */
-        const double under[3] = { c[0], y - 0.05, c[2] };
-        if (hs_inside(d->C, under, -1, 0.0) >= 0) ok = 0;
-        const double lo[3] = { c[0] - rad, y, c[2] - rad }, hi[3] = { c[0] + rad, y + 1.0, c[2] + rad };
-        if (!ok || !hc_free(d, lo, hi)) continue;
-        /* on the plot: in front of the wall by no more than the yard */
-        hc_begin(d, r->u);
-        const double p[3] = { c[0], y, c[2] };
-        hc_push_wall(d, p, w.m[0], w.m[1]);
-        pm_rotate_y(d->pm, (float)(fr(r->o, 0x48u + (uint32_t)k) * 6.2831853));
-        if (!palm) { const float sc = 0.85f + 0.4f * fr(r->o, 0x50u + (uint32_t)k); pm_scale(d->pm, sc, sc, sc); }
-        pm_place(d->pm, palm ? PMK_R_POT_PALM : PMK_R_POT);
-        hc_pop(d);
-        hc_done(d);
-        hc_occupy(d, lo, hi);
-        n++;
-    }
 }
 
 /* ---------------------------------------------------------------------------
@@ -1042,26 +999,6 @@ static void deck_terrace(RU *r, const Deck *k) {
         }
     }
     hc_done(d);
-    /* pots along the inside of the street's parapet */
-    if (ch(r->o, 0xE6u, r->P.pots) && !r->lean) {
-        const int want = 2 + (int)(fr(r->o, 0xE7u) * 3.0f);
-        int got = 0;
-        for (int t = 0; t < 10 && got < want; ++t) {
-            const double x = k->x0 + 0.3 + (k->x1 - k->x0 - 0.6) * fr(r->o, 0xF0u + (uint32_t)t), z = k->z0 + 0.3;
-            if (!deck_clear(d, k, x - 0.22, z - 0.22, x + 0.22, z + 0.22, 0.9)) continue;
-            const int palm = ch(r->o, 0xFAu + (uint32_t)t, r->P.palm * 0.5f);
-            const double p[3] = { x, k->y, z };
-            hc_begin(d, r->u);
-            hc_push_wall(d, p, 0.0, -1.0);
-            pm_rotate_y(d->pm, (float)(fr(r->o, 0x100u + (uint32_t)t) * 6.2831853));
-            pm_place(d->pm, palm ? PMK_R_POT_PALM : PMK_R_POT);
-            hc_pop(d);
-            hc_done(d);
-            const double lo[3] = { x - 0.25, k->y, z - 0.25 }, hi[3] = { x + 0.25, k->y + 1.0, z + 0.25 };
-            hc_occupy(d, lo, hi);
-            got++;
-        }
-    }
     if (!any && (rail || breeze || trail || razor)) hc_repair(d, HDR_TERRACE, "no clear parapet for its terrace (%.0f)", r->u, 0.0);
 }
 
@@ -1497,7 +1434,6 @@ void hs_retrofit(DC *d) {
         vines(&r);
         eaves_led(&r);
         porch_breeze(&r);
-        door_pots(&r);
         d->D->st.retrofit += placed_since(d, n0);
     }
 }

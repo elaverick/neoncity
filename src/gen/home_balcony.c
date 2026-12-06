@@ -14,7 +14,7 @@
  *                 the windows behind it become French windows; home_check_balconies: their rules
  *   the shell     home_shell.c: slabs, ledges, upstands and caps as solids (both levels); loggias and verandas
  *                 carved (near); French windows
- *   the dressing  hs_balconies: rails, glazing, consoles, and what owners put out on them (pots, trailing
+ *   the dressing  hs_balconies: rails, glazing, consoles, and what owners put out on them (trailing
  *                 plants, an LED strip under the slab), kept out of the retrofit layer's way
  *
  * The rules (section 13.5's spirit, the projections' and clearances'): a balcony stands on an upper storey of
@@ -374,21 +374,21 @@ static void rail_run(DC *d, int rail, double x, double y, double z, double dx, d
     hc_pop(d);
 }
 
-/* What the region's owners put out on their balconies: pots (the chance), plants over the rail, an LED strip under it. */
-static void region_plants(int region, float *pots, float *trail, float *led) {
+/* What the region's owners put out on their balconies: plants over the rail, an LED strip under it. */
+static void region_plants(int region, float *trail, float *led) {
     switch (region) {
-    case PLAN_REGION_SEU: case PLAN_REGION_LAT: *pots = 0.6f; *trail = 0.45f; *led = 0.15f; break;
-    case PLAN_REGION_MENA: case PLAN_REGION_SAS: case PLAN_REGION_SEA: *pots = 0.55f; *trail = 0.35f; *led = 0.3f; break;
-    case PLAN_REGION_EAS: *pots = 0.45f; *trail = 0.15f; *led = 0.4f; break;
-    default: *pots = 0.3f; *trail = 0.15f; *led = 0.05f; break;
+    case PLAN_REGION_SEU: case PLAN_REGION_LAT: *trail = 0.45f; *led = 0.15f; break;
+    case PLAN_REGION_MENA: case PLAN_REGION_SAS: case PLAN_REGION_SEA: *trail = 0.35f; *led = 0.3f; break;
+    case PLAN_REGION_EAS: *trail = 0.15f; *led = 0.4f; break;
+    default: *trail = 0.15f; *led = 0.05f; break;
     }
 }
 
 void hs_balconies(DC *d) {
     const HGraph *g = d->g;
     const Ctx *C = d->C;
-    float pots, trail, led;
-    region_plants(g->region, &pots, &trail, &led);
+    float trail, led;
+    region_plants(g->region, &trail, &led);
     for (int i = 0; i < g->nbalc; ++i) {
         const HBalcony *b = &g->balc[i];
         const int u = b->unit;
@@ -481,17 +481,6 @@ void hs_balconies(DC *d) {
         /* the owners' (not on a balconette's ledge; fewer where the house is run down) */
         if (b->kind != HBK_BALCONETTE && !cs->lean) {
             const float keep = cs->upkeep == HK_RUNDOWN ? 0.5f : 1.0f;
-            const double inner = b->kind == HBK_LOGGIA || b->kind == HBK_VERANDA ? b->z + 0.35 : zf + 0.25;
-            if (b->depth >= 0.6 && ch(h, 1u, pots * keep)) {
-                const int two = ch(h, 2u, 0.4f) && b->x1 - b->x0 > 2.0;
-                for (int k = 0; k <= two; ++k) {
-                    const double p[3] = { k ? b->x1 - 0.3 : b->x0 + 0.3, y, inner };
-                    hc_push_wall(d, p, 0.0, -1.0);
-                    pm_scale(d->pm, 0.8f, 0.8f, 0.8f);
-                    pm_place(d->pm, ch(h, 3u + (uint32_t)k, 0.3f) ? PMK_R_POT_PALM : PMK_R_POT);
-                    hc_pop(d);
-                }
-            }
             if (!home_balcony_carved(b->kind) && b->kind != HBK_GLAZED && b->rail != HBL_NONE && ch(h, 5u, trail * keep)) {
                 /* plants over the front rail: on the wall's frame (its x runs the kit's way along the front) */
                 const double len = fmin(b->x1 - b->x0 - 0.3, 0.6 + 2.0 * hash_float(hash_combine(h, 6u)));

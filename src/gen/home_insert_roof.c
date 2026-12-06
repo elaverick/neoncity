@@ -782,7 +782,7 @@ void hs_roof_insert(DC *d, const HInsert *in, int idx) {
     const int door = home_room_door(g, in, &dx);
     if (door) {
         /* a downlight under the hood over its door (a concrete or screen room's), a bulkhead over a container's or a glass
-         * room's; a pot or two by it on the deck */
+         * room's */
         if (!glass && !cont) {
             push_up(d, dx, y1 - ROOM_SLAB + dy, zf - 0.5 * ROOM_HOOD);
             pm_place(d->pm, PMK_R_DOWNLIGHT);
@@ -791,14 +791,6 @@ void hs_roof_insert(DC *d, const HInsert *in, int idx) {
             const double p[3] = { dx, y0 + INS_DOOR_H + 0.22 + dy, zf };
             hc_push_wall(d, p, 0.0, -1.0);
             pm_place(d->pm, PMK_R_BULKHEAD);
-            hc_pop(d);
-        }
-        for (int k = 0; k < 2 && !cs->lean; ++k) {
-            if (hf(h, 20u + (uint32_t)k) >= 0.55f * keep) continue;
-            const double x = dx + (k ? 0.85 : -0.85);
-            if (x < in->x0 + 0.2 || x > in->x1 - 0.2) continue;
-            push_up(d, x, y0 + dy, zf - 0.35);
-            pm_place(d->pm, hf(h, 30u + (uint32_t)k) < 0.3f ? PMK_R_POT_PALM : PMK_R_POT);
             hc_pop(d);
         }
     }

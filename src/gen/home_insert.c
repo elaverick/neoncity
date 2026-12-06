@@ -2703,7 +2703,7 @@ static void flight_rail(DC *d, const HInsert *in, const HFlight *f, float t, dou
 }
 
 /* HM5c2c1: a stair's dressing: rails where it has no upstands (a steel stair's, a concrete one's on a kerb) up its flights'
- * open edges and round its landings; a bulkhead over each door; a pot or two on a concrete one's landings */
+ * open edges and round its landings; a bulkhead over each door */
 static void dress_stair(DC *d, const HInsert *in, int idx) {
     const HGraph *g = d->g;
     const int u = in->unit;
@@ -2744,15 +2744,6 @@ static void dress_stair(DC *d, const HInsert *in, int idx) {
         const double p[3] = { x, g->plinth + fk[k] * g->storeyH + INS_DOOR_H + 0.22 + dy, z };
         hc_push_wall(d, p, nx, nz);
         pm_place(d->pm, PMK_R_BULKHEAD);
-        hc_pop(d);
-    }
-    for (int i = 0; i < nl && !in->cage && !cs->lean; ++i) {
-        const HLanding *l = &la[i];
-        if (hf(h, 30u + (uint32_t)i) >= 0.4f) continue;
-        const double xe = l->xFree < 0.5 * (l->x0 + l->x1) ? l->x0 + 0.3 : l->x1 - 0.3;
-        wall_pt(in, xe, 0.35, &x, &z);
-        push_at(d, x, l->y + dy, z, ex, ez);
-        pm_place(d->pm, hf(h, 40u + (uint32_t)i) < 0.3f ? PMK_R_POT_PALM : PMK_R_POT);
         hc_pop(d);
     }
 }

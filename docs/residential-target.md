@@ -432,7 +432,7 @@ modules, so shaded by `shadeHouseKit`):
 | Services | copper and steel pipes, their elbows (collared sockets), a gate valve, saddle clips, a meter cabinet with a conduit | RCC 1-6, shophouse 2-6, self-built 1-6, Georgian 1-6 (pipes and meters up the fronts) |
 | Screens | breeze-block panels (diamonds, rings: three blocks of 0.4 m by three), a roof railing, a security gate (bars and a lattice, padlocked), a sheet gate, razor wire | Africa block 1-6, MENA villa 2-6, RCC 2-3, inter-war 3, 5 (boundaries, HM7's); RCC, self-built and shophouse roofs (railings) |
 | Lights | a coach lantern on its bracket, a bulkhead | Georgian 1-6, Victorian 1, MENA 1-6 (lanterns), Africa and Japan (bulkheads) |
-| Plants | a pot with a shrub and flowers, a palm or banana in a concrete pot, a trough, a climbing plant's card (HMv, below), trailing plants | every sheet: bougainvillea (MENA, Southern Europe, South Asia), vines up the fronts (inter-war 2, Georgian 2, 4, 5), plants over the parapets (shophouse 2, 4, 6) |
+| Plants | a trough (the pots with a shrub or a palm were taken out 2026-12-06: they looked bad and floated), a climbing plant's card (HMv, below), trailing plants | every sheet: bougainvillea (MENA, Southern Europe, South Asia), vines up the fronts (inter-war 2, Georgian 2, 4, 5), plants over the parapets (shophouse 2, 4, 6) |
 
 New materials (`PMAT_HGALV` on): galvanised or grey-painted steel with rust weeping from it, copper going brown
 with some verdigris, tank plastic (black; a few blue, green or cream), solar cells under glass (a grid of 0.16 m cells,
@@ -462,14 +462,14 @@ the old aerials with poverty) and its upkeep (tired and run-down thin the plants
 
 Where things go: a flat roof's deck takes its tanks along the back, then a canopy over its front (2.3-2.6 m, the
 lights along its street side), then its edges railings, a breeze screen on the street's parapet or razor wire on the
-others, plants trailing over the street's parapet (stopping short of the windows under it), pots and an aerial. A
+others, plants trailing over the street's parapet (stopping short of the windows under it) and an aerial. A
 pitched roof takes its tank on a stand in the yard (where that is the custom), on a flat extension's roof or on a
 cradle by the ridge (its legs down to the tiles), panels on a slope (the back mostly, the street's one in three)
 or a level frame over the ridge, and an aerial lashed to a stack or on the ridge. On the walls: a light by the door
 (a bulkhead over it where nothing stands there), a meter or a bank of them with a conduit up to the eaves, a
 security gate over the door, risers (one to three, the street's wall mostly) up to the eaves and into the wall or
 over a parapet and down onto the deck, a vine where a wall is clear to a window or the eaves (a trough at its foot),
-an LED strip under the street's eaves, a breeze-block wall along a veranda, pots by the door.
+an LED strip under the street's eaves, a breeze-block wall along a veranda.
 
 **The rules**, as HM5's: every piece keeps out of the shell's solids (sampled), out of the windows and doors with a
 margin, off a recess's opening, on its own wall, roof slab or deck, and out of what the character layer set down
@@ -480,7 +480,7 @@ its own earlier pieces. A piece that finds no place is a logged repair (`repair 
 **The budget.** HM5's 150 instances a house is raised to **230** (`UNIT_BUDGET`) for the kit the sheets put on every
 house: about 20 more instances a unit on average (the six styles without a sheet included at none), a flat roof's
 canopy and terrace 40-60 at most. A unit over it is dressed lean (HM5's), which also drops the retrofit's second vine,
-LED strips, trailing plants, screens and deck pots.
+LED strips, trailing plants and screens.
 
 ### The vines (HMv)
 
@@ -633,7 +633,7 @@ double veranda).
 **The dressing** (`hs_balconies`, before the retrofit layer, which keeps out of the balconies' boxes): rails along the
 front and back to the wall at both ends (plain or ornate iron with an end post, the retrofit kit's steel tube rail, or
 HM4's turned balustrade on a veranda), the glazing along an enclosed one's front and ends, stone consoles under the
-Southern European slabs; and the owners': pots and palms (by region, fewer where run down), plants trailing over the
+Southern European slabs; and the owners': plants trailing over the
 rail, an LED strip under the slab's edge (most in East Asia). Kit `h_win_french`, `h_rail_iron`, `h_rail_ornate`,
 `h_rail_post`, `h_glazing`, `h_console` (`pmodel_lab`).
 
@@ -878,7 +878,7 @@ sides with a spine between a dog-leg's lanes (Korea 2: `screen`) or a kerb and t
 apart on the treads, a top and a middle rail along the slope, the roof railing round the landings). **Steel** (`cage`; Self
 Built 5): two stringers a flight, plate treads, plate landings, posts under a grounded one's landings, all painted steel
 (`HF_TRIM`). Risers at most 0.2 m (0.22 hung), treads 0.21-0.25 m, flights 0.72-1.1 m wide (narrowed to a shallow yard). A
-bulkhead over each upper door, a pot on some concrete landings.
+bulkhead over each upper door.
 
 **Where:** the front and the free sides first, the back only where none of them takes it. On each wall (`stair_wall`: its run,
 the slice at the front and back, the main's depth on a side; its reach, to the front yard's margin, the rear boundary less
