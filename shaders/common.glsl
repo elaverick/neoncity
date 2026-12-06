@@ -393,8 +393,18 @@ bool vendorOpen(uint code) {
     if ((force & VENDORS_SHUT) != 0u) return false;
     return ((frame.vendorOpen[(code >> 5) & 3u] >> (code & 31u)) & 1u) != 0u;
 }
-// a light record (lightRec) a shut vendor's: its hours in its height's low 7 bits (src/city/light_tiles.c)
-bool vendorLightOff(uvec4 r) { return isVendorLight(r.w) && !vendorOpen(r.y & 127u); }
+/* HM6a: a house's light (src/city/light_tiles.c city_home_light): a vendor's record in a house's colour (HOME_WARM,
+ * HOME_RED), its unit's lamp byte where a vendor's seed is; on as its unit's lit kit is (house.glsl houseLightOn) */
+const uint HOME_WARM = 6u, HOME_RED = 7u;
+bool  isHomeLight(uint w) { return isVendorLight(w) && ((w >> 5) & 7u) == 3u; }   // colour 6 or 7
+float houseLampOn(uint lampByte);   // below, with the city's clock
+// a light record (lightRec) a shut vendor's: its hours in its height's low 7 bits (src/city/light_tiles.c); a house's
+// out by its unit's share of the evening
+bool vendorLightOff(uvec4 r) {
+    if (!isVendorLight(r.w)) return false;
+    if (isHomeLight(r.w)) return houseLampOn((r.w >> 8) & 255u) <= 0.0;
+    return !vendorOpen(r.y & 127u);
+}
 uint  vendorKind(uint w) { return (w >> 2) & 3u; }
 float vendorLen(uint w) { return float((w >> 24) & 31u) * 0.125; }
 vec3  vendorWay(uint w) { float a = float((w >> 16) & 255u) * (6.2831853 / 256.0); return vec3(cos(a), 0.0, sin(a)); }
@@ -405,7 +415,8 @@ float vendorReach(uint w) { uint k = vendorKind(w); return k == VL_TUBE ? (((w >
 // and coals' and a spit's radiants' orange (NB_EMBER, SF1)
 vec3 vendorWhite(uint i) {
     return i == 0u ? vec3(0.90, 0.96, 1.00) : i == 1u ? vec3(1.00, 0.95, 0.87) : i == 2u ? vec3(1.00, 0.73, 0.47)
-         : i == 3u ? vec3(1.00, 0.66, 0.37) : i == 5u ? vec3(1.00, 0.42, 0.12) : vec3(0.16, 0.36, 1.00);
+         : i == 3u ? vec3(1.00, 0.66, 0.37) : i == 5u ? vec3(1.00, 0.42, 0.12)
+         : i == HOME_WARM ? vec3(1.00, 0.70, 0.43) : i == HOME_RED ? vec3(1.00, 0.24, 0.09) : vec3(0.16, 0.36, 1.00);
 }
 // its colour before flicker; neon (8 and over) is the signs' own
 vec3 vendorTint(uint w) { uint c = (w >> 4) & 15u; return c >= 8u ? neonColor(c - 8u) : vendorWhite(c); }
@@ -415,6 +426,9 @@ float vendorPower(uint w) {
     uint k = vendorKind(w);
     float warm = ((w >> 4) & 15u) >= 2u ? 0.3 : 1.0;
     float ember = ((w >> 4) & 15u) == 5u ? 3.3 : 1.0;   // coals glow harder than a burner's flame (SF1)
+    // HM6a: a house's porch lamp or lantern (a 40-60 W bulb: about a twenty-fifth of a street lamp's lampFalloff), its
+    // strips a little under a vendor's warm batten
+    if (isHomeLight(w)) return k == VL_TUBE ? 1.0 * max(vendorLen(w), 0.3) : 3.0;
     return k == VL_TUBE ? 2.2 * warm * max(vendorLen(w), 0.3) : k == VL_LAMP ? 0.8 : k == VL_FLAME ? 0.12 * ember : 1.2;
 }
 // The point it lights p from: the nearest on a tube's axis, else its place.
@@ -428,6 +442,7 @@ vec3 vendorPoint(vec3 lp, uint w, vec3 p) {
 float vendorFalloff(uint w, float d) {
     uint k = vendorKind(w);
     float soft = k == VL_TUBE ? 0.25 : k == VL_LAMP ? 0.05 : k == VL_FLAME ? 0.01 : 0.1;   // a tube's nearest: no hot spots
+    if (isHomeLight(w) && k == VL_LAMP) soft = 0.25;   // a lantern's glass a hand's width off its wall: no hot spot on it
     float R = vendorReach(w);
     return vendorPower(w) / (d * d + soft) * smoothstep(R, 0.45 * R, d);
 }
@@ -599,6 +614,7 @@ vec3 vendorLightColor(uint w, float t) {
     uint k = vendorKind(w), seed = (w >> 8) & 255u;
     if (k == VL_NEON) c *= neonFlicker(seed, (w >> 29) & 3u, t);
     if (k == VL_FLAME) c *= 0.8 + 0.4 * vnoise(vec2(t * 9.0, float(seed) * 1.7), 0xF1A5u);
+    if (isHomeLight(w)) c *= houseLampOn(seed);   // its photocell's fade
     return c;
 }
 
@@ -990,6 +1006,16 @@ float cityHours(bool home) {
     float vb = home ? (we ? HOME_END[b] : HOME_WEEK[b]) : (we ? OFFICE_END[b] : OFFICE_WEEK[b]);
     return mix(va, vb, f);
 }
+/* HM6a: a house's outside lights (its lamp byte: src/city/homes.c home_lamp_byte, from its unit's seed): by the lamps'
+ * photocells (DN7: on under the cities' deck all day, out in daylight past its edge) and by the hour: most houses keep
+ * a light on through the evening, fewer in the small hours. Its kit's lit glass (house.glsl houseLightOn) and its light
+ * records (vendorLightOff) both read this. */
+float houseLampOn(uint lampByte) {
+    float day = 1.0 - smoothstep(0.25, 0.6, gLampDay);
+    float share = clamp(0.35 + 0.5 * cityHours(true), 0.0, 0.9);
+    return (float(lampByte) + 0.5) * (1.0 / 256.0) < share ? day : 0.0;
+}
+
 /* A building's share of lit rooms (litFrac, the facades' and proxies') at
  * this hour: homes where tintSel < 0.5 (makeRoom), offices otherwise. */
 float cityLitFrac(float litFrac, float tintSel) { return min(litFrac * cityHours(tintSel < 0.5), 0.9); }

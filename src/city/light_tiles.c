@@ -41,7 +41,6 @@
 
 enum { LE_LAMP = 0, LE_ARC_SODIUM = 1, LE_ARC_CROWN = 2, LE_FLAME = 3 };   /* must match emitterPoint in shaders/common.glsl */
 
-typedef struct LightSrc { float x, y, z, range; uint32_t w; } LightSrc;
 
 #define VENDOR_LIGHT (1u << 31)
 /* how far each kind of vendor light reaches (shaders/common.glsl vendorReach) */
@@ -113,9 +112,9 @@ void build_lights(Mesh *m, ChunkGen *g) {
     float bx0 = m->mn[0], bz0 = m->mn[2], bx1 = m->mx[0], bz1 = m->mx[2];
     int cap = 1024, ns = 0;
     float top = -1e30f;   /* record 5: how high the fire's light reaches */
-    LightSrc *src = (LightSrc *)malloc(sizeof(LightSrc) * cap);
+    CityLight *src = (CityLight *)malloc(sizeof(CityLight) * cap);
     if (!src) fatal("out of memory building chunk lights");
-#define ADD_LIGHT(X, Y, Z, R, W) do { if (ns == cap) { cap *= 2; src = (LightSrc *)realloc(src, sizeof(LightSrc) * cap); \
+#define ADD_LIGHT(X, Y, Z, R, W) do { if (ns == cap) { cap *= 2; src = (CityLight *)realloc(src, sizeof(CityLight) * cap); \
         if (!src) fatal("out of memory building chunk lights"); } \
         src[ns].x = (X); src[ns].y = (Y); src[ns].z = (Z); src[ns].range = (R); src[ns].w = (W); ns++; } while (0)
 
@@ -228,6 +227,17 @@ void build_lights(Mesh *m, ChunkGen *g) {
     }
 #undef ADD_LIGHT
 
+    m->lights = city_table_lights(src, ns, NULL, 0, m->mn, m->mx, top, &m->nlights);
+    /* kept for the streamer, which tables them again with the houses' near lamps (HM6a) */
+    free(m->lsrc);
+    m->lsrc = src;
+    m->nlsrc = m->caplsrc = (uint32_t)ns;
+    m->ltop = top;
+}
+
+uint32_t *city_table_lights(const CityLight *src, int n, const CityLight *more, int nmore, const float mn[3], const float mx[3],
+                            float top, uint32_t *nrec) {
+    const float bx0 = mn[0], bz0 = mn[2], bx1 = mx[0], bz1 = mx[2];
     uint32_t *rec = (uint32_t *)calloc(LIGHT_PAGE_RECS * 4, sizeof(uint32_t));
     if (!rec) fatal("out of memory building chunk lights");
     float sx = maxf((bx1 - bx0) * 0.25f, 0.25f), sz = maxf((bz1 - bz0) * 0.25f, 0.25f);
@@ -238,18 +248,43 @@ void build_lights(Mesh *m, ChunkGen *g) {
     for (int t = 0; t < 16; ++t) {
         float tx0 = bx0 + (t & 3) * sx, tz0 = bz0 + (t >> 2) * sz, tx1 = tx0 + sx, tz1 = tz0 + sz;
         uint32_t start = next, count = 0;
-        for (int i = 0; i < ns && next < LIGHT_PAGE_RECS; ++i) {
-            float dx = maxf(maxf(tx0 - src[i].x, src[i].x - tx1), 0.0f);
-            float dz = maxf(maxf(tz0 - src[i].z, src[i].z - tz1), 0.0f);
-            if (dx * dx + dz * dz > src[i].range * src[i].range) continue;
+        for (int i = 0; i < n + nmore && next < LIGHT_PAGE_RECS; ++i) {
+            const CityLight *L = i < n ? &src[i] : &more[i - n];
+            float dx = maxf(maxf(tx0 - L->x, L->x - tx1), 0.0f);
+            float dz = maxf(maxf(tz0 - L->z, L->z - tz1), 0.0f);
+            if (dx * dx + dz * dz > L->range * L->range) continue;
             uint32_t *o = &rec[next * 4];
-            memcpy(&o[0], &src[i].x, 4); memcpy(&o[1], &src[i].y, 4); memcpy(&o[2], &src[i].z, 4);
-            o[3] = src[i].w;
+            memcpy(&o[0], &L->x, 4); memcpy(&o[1], &L->y, 4); memcpy(&o[2], &L->z, 4);
+            o[3] = L->w;
             next++; count++;
         }
         rec[4 + t] = (start << 16) | count;
     }
-    free(src);
-    m->lights = rec;
-    m->nlights = next;
+    *nrec = next;
+    return rec;
+}
+
+/* HM6a: a house's light into its near layer's list (m->lsrc, chunk-local): a vendor's record in a house's colour
+ * (HOME_WARM, HOME_RED: shaders/common.glsl isHomeLight), its unit's lamp byte in the seed's place (houseLampOn), always
+ * open by the vendors' hours (code 0 in its height's low bits). kind NB_LIGHT_LAMP or NB_LIGHT_TUBE (a strip along
+ * (ux, uz), len long; reaching VL_HALL_REACH as a food hall's batten does). */
+void city_home_light(Mesh *m, int kind, float x, float y, float z, float ux, float uz, float len, int colour, uint8_t lampByte) {
+    uint32_t way = (uint32_t)(int)floorf(atan2f(uz, ux) / 6.2831853f * 256.0f + 256.5f) & 255u;
+    uint32_t ln = (uint32_t)clampf(len * 8.0f + 0.5f, 0.0f, 31.0f);
+    const int tube = kind == NB_LIGHT_TUBE;
+    uint32_t w = 3u | (uint32_t)(kind & 3) << 2 | (uint32_t)(colour & 15) << 4 | (uint32_t)lampByte << 8 | way << 16 | ln << 24
+               | (tube ? 1u : 0u) << 29 | VENDOR_LIGHT;
+    uint32_t yb;
+    memcpy(&yb, &y, 4);
+    yb &= ~127u;   /* NB_HOURS_ALWAYS */
+    memcpy(&y, &yb, 4);
+    if (m->nlsrc == m->caplsrc) {
+        m->caplsrc = m->caplsrc ? m->caplsrc * 2 : 64;
+        m->lsrc = (CityLight *)realloc(m->lsrc, sizeof(CityLight) * m->caplsrc);
+        if (!m->lsrc) fatal("out of memory gathering the houses' lights");
+    }
+    CityLight *o = &m->lsrc[m->nlsrc++];
+    o->x = x; o->y = y; o->z = z;
+    o->range = tube ? VL_HALL_REACH + 0.5f * len : VL_REACH[NB_LIGHT_LAMP];
+    o->w = w;
 }

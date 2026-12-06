@@ -5,7 +5,7 @@
  * Mesh emission helpers
  * ========================================================================= */
 
-void mesh_free(Mesh *m) { free(m->v); free(m->lights); free(m->sky); free(m->air); free(m->flame); free(m->plume); free(m->grass); free(m->kit); free(m->vbody); memset(m, 0, sizeof(*m)); }
+void mesh_free(Mesh *m) { free(m->v); free(m->lights); free(m->sky); free(m->air); free(m->flame); free(m->plume); free(m->grass); free(m->kit); free(m->vbody); free(m->lsrc); memset(m, 0, sizeof(*m)); }
 
 void mesh_begin(Mesh *m, int cx, int cz) {
     m->count = 0;
@@ -24,6 +24,10 @@ void mesh_begin(Mesh *m, int cx, int cz) {
     free(m->lights);
     m->lights = NULL;
     m->nlights = 0;
+    free(m->lsrc);
+    m->lsrc = NULL;
+    m->nlsrc = m->caplsrc = 0;
+    m->ltop = -1e30f;
 }
 
 float mesh_ground_local(const Mesh *m, float x, float z) {

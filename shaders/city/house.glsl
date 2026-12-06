@@ -780,11 +780,7 @@ vec3 shadeVine(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, vec3 lit
 /* HM5c1: whether a house's outside lights are on (its LEDs, downlights, lantern: one seed a unit, src/city/homes.c).
  * By the lamps' photocells (DN7: on under the cities' deck all day, out in daylight past its edge) and by the hour: most
  * houses keep a light on through the evening, fewer in the small hours. */
-float houseLightOn(uint seed) {
-    float day = 1.0 - smoothstep(0.25, 0.6, gLampDay);
-    float share = clamp(0.35 + 0.5 * cityHours(true), 0.0, 0.9);
-    return hfloat(hash_combine(seed, 0x11D8u)) < share ? day : 0.0;
-}
+float houseLightOn(uint seed) { return houseLampOn(hash_combine(seed, 0x11D8u) >> 24); }   // HM6a: its lights' rule
 vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, float occ, uint aux) {
     uint m = prm.y & 255u, fl = prm.w, part = prm.z;
     uint trim = (fl >> HOUSE_KIT_TRIM) & 7u, door = (fl >> HOUSE_KIT_DOOR) & 15u, brick = (fl >> HOUSE_KIT_BRICK) & 7u;

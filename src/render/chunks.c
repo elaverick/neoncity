@@ -73,6 +73,12 @@ typedef struct Entry {
     int      lightPage;     /* -1 if the chunk has no light table */
     uint32_t graffiti;      /* city_graffiti_corners: how much its walls are painted (ChunkGPU.info[3]) */
     float    lightRect[4];  /* chunk-local x0, z0, x1, z1 its table's lights reach (x0 > x1: none) */
+    /* HM6a: a base layer's lights before tabling, tabled again with its and its neighbours' houses' lamps (a homes
+     * layer's own: its lamps) whenever a homes layer round it comes or goes (relight) */
+    CityLight *lsrc;
+    uint32_t  nlsrc;
+    float     ltop;
+    int       relight;
     uint32_t vcount;
     float    mn[3], mx[3];  /* chunk-local bounds */
     SkyLight *sky;          /* kept while RESIDENT (chunks_sky_lights) */
@@ -99,6 +105,13 @@ typedef struct Entry {
     uint32_t  rtCount[MAX_CHUNK_PAGES];
     uint32_t  rtTotal;
     int       blas;         /* -1: none */
+    /* HM6a: a base layer's houses' far shells (their roofs and stacks) in a structure of their own, left out of the
+     * TLAS while the chunk's near shells are drawn (their roofs would lie over the near decks: the sky trace saw
+     * them as cover) */
+    uint16_t *rtIdxFar;
+    uint32_t  rtCountFar[MAX_CHUNK_PAGES];
+    uint32_t  rtTotalFar;
+    int       blasFar;      /* -1: none */
 } Entry;
 
 /* A job is built in the frame it was asked for in (TerrainFrame), and its
@@ -206,6 +219,7 @@ static int table_insert(ChunkSystem *cs, int cx, int cz, int layer) {
     e->cx = cx; e->cz = cz; e->layer = layer;
     e->lightPage = -1;
     e->blas = -1;
+    e->blasFar = -1;
     e->graffiti = city_graffiti_corners(cx, cz);
     uint32_t b = bucket_of(cx, cz, layer);
     e->next = cs->buckets[b];
@@ -226,6 +240,12 @@ static void table_remove(ChunkSystem *cs, int idx) {
     free(e->plume);
     free(e->grass);
     free(e->rtIdx);
+    free(e->rtIdxFar);
+    e->rtIdxFar = NULL;
+    e->rtTotalFar = 0;
+    free(e->lsrc);
+    e->lsrc = NULL;
+    e->nlsrc = 0;
     free(e->kit);
     e->kit = NULL;
     e->nkit = 0;
@@ -385,16 +405,27 @@ static KnownBounds *known_slot(ChunkSystem *cs, int cx, int cz, bool insert) {
 
 /* ---------------------------------------------------------------- pages --- */
 
+/* HM6a: the base layers whose tables a homes layer at (cx, cz) reaches into, to be tabled again (relight_bases). */
+static void mark_relight(ChunkSystem *cs, int cx, int cz) {
+    for (int dz = -1; dz <= 1; ++dz)
+        for (int dx = -1; dx <= 1; ++dx) {
+            int b = table_find(cs, cx + dx, cz + dz, 0);
+            if (b >= 0 && cs->entries[b].state == CS_RESIDENT) cs->entries[b].relight = 1;
+        }
+}
+
 static void evict(ChunkSystem *cs, int idx, uint64_t frame) {
     Entry *e = &cs->entries[idx];
+    if (e->layer == LAYER_HOMES && e->nlsrc) mark_relight(cs, e->cx, e->cz);   /* its lamps go from the tables round it */
     for (int i = 0; i < e->npages; ++i) {
         cs->pendingFree[cs->pendingFreeCount].page = e->pages[i];
         cs->pendingFree[cs->pendingFreeCount].frame = frame;
         cs->pendingFreeCount++;
     }
     e->npages = 0;
-    if (cs->rt) rt_free_blas(cs->rt, e->blas, frame);
+    if (cs->rt) { rt_free_blas(cs->rt, e->blas, frame); rt_free_blas(cs->rt, e->blasFar, frame); }
     e->blas = -1;
+    e->blasFar = -1;
     if (e->lightPage >= 0) {
         cs->pendingLight[cs->pendingLightCount].page = (uint16_t)e->lightPage;
         cs->pendingLight[cs->pendingLightCount].frame = frame;
@@ -515,27 +546,32 @@ static void reclaim_pages(ChunkSystem *cs, uint64_t frame) {
 
 /* -------------------------------------------------------------- shadows --- */
 
-/* The casting triangles of each page, as page-local indices (city_casts_shadow). */
+/* The casting triangles of each page, as page-local indices (city_casts_shadow); a base layer's houses' far shells
+ * apart (HM6a: city_home_far). */
 static void caster_indices(Entry *e, const Vertex *v, uint32_t vc) {
     free(e->rtIdx);
-    e->rtIdx = NULL;
-    e->rtTotal = 0;
+    free(e->rtIdxFar);
+    e->rtIdx = e->rtIdxFar = NULL;
+    e->rtTotal = e->rtTotalFar = 0;
     memset(e->rtCount, 0, sizeof(e->rtCount));
+    memset(e->rtCountFar, 0, sizeof(e->rtCountFar));
     if (e->layer == LAYER_PLANTS) return;   /* lit by the lobby panels only, which cast no shadows yet */
     uint16_t *idx = (uint16_t *)malloc(sizeof(uint16_t) * (vc ? vc : 1));
-    if (!idx) fatal("out of memory");
-    uint32_t n = 0;
+    uint16_t *far = (uint16_t *)malloc(sizeof(uint16_t) * (vc ? vc : 1));
+    if (!idx || !far) fatal("out of memory");
+    uint32_t n = 0, nf = 0;
     for (int p = 0; p < e->npages; ++p) {
-        uint32_t first = p * PAGE_VERTS, cnt = vc - first < PAGE_VERTS ? vc - first : PAGE_VERTS, start = n;
+        uint32_t first = p * PAGE_VERTS, cnt = vc - first < PAGE_VERTS ? vc - first : PAGE_VERTS, start = n, startf = nf;
         for (uint32_t t = 0; t + 2 < cnt; t += 3) {
             if (!city_casts_shadow(&v[first + t])) continue;
-            idx[n++] = (uint16_t)t; idx[n++] = (uint16_t)(t + 1); idx[n++] = (uint16_t)(t + 2);
+            if (city_home_far(&v[first + t])) { far[nf++] = (uint16_t)t; far[nf++] = (uint16_t)(t + 1); far[nf++] = (uint16_t)(t + 2); }
+            else { idx[n++] = (uint16_t)t; idx[n++] = (uint16_t)(t + 1); idx[n++] = (uint16_t)(t + 2); }
         }
         e->rtCount[p] = n - start;
+        e->rtCountFar[p] = nf - startf;
     }
-    if (!n) { free(idx); return; }
-    e->rtIdx = idx;
-    e->rtTotal = n;
+    if (n) { e->rtIdx = idx; e->rtTotal = n; } else free(idx);
+    if (nf) { e->rtIdxFar = far; e->rtTotalFar = nf; } else free(far);
 }
 
 static uint32_t rt_mask(int layer) {
@@ -555,8 +591,19 @@ static bool build_blas(ChunkSystem *cs, VkCommandBuffer cmd, int slot, Entry *e)
         uint32_t first = p * PAGE_VERTS;
         verts[p] = e->vcount - first < PAGE_VERTS ? e->vcount - first : PAGE_VERTS;
     }
-    e->blas = rt_build_blas(cs->rt, cmd, slot, cs->pool.buf, e->pages, e->npages, verts, e->rtIdx, e->rtCount);
-    return e->blas >= 0;
+    if (e->rtTotal && e->blas < 0)
+        e->blas = rt_build_blas(cs->rt, cmd, slot, cs->pool.buf, e->pages, e->npages, verts, e->rtIdx, e->rtCount);
+    if (e->rtTotalFar && e->blasFar < 0 && rt_can_build(cs->rt, slot, e->rtTotalFar))
+        e->blasFar = rt_build_blas(cs->rt, cmd, slot, cs->pool.buf, e->pages, e->npages, verts, e->rtIdxFar, e->rtCountFar);
+    return e->blas >= 0 || e->blasFar >= 0;
+}
+
+/* Whether a base layer's houses' near shells are drawn this frame (as build_draw_list's CHUNK_HOMES_NEAR_BIT): its
+ * far shells' structure stays out of the TLAS then. */
+static bool homes_near_drawn(ChunkSystem *cs, const Entry *e) {
+    if (e->layer != 0 || !e->nhome) return false;
+    int hi = table_find(cs, e->cx, e->cz, LAYER_HOMES);
+    return hi >= 0 && cs->entries[hi].state == CS_RESIDENT && cs->entries[hi].npages && cs->entries[hi].lastSeen == cs->frame;
 }
 
 typedef struct RtCand { int idx; float d; } RtCand;
@@ -574,28 +621,30 @@ static void update_shadows(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint6
     int n = 0;
     for (int i = 0; i < MAX_ENTRIES; ++i) {
         Entry *e = &cs->entries[i];
-        if (e->state != CS_RESIDENT || !e->rtTotal) continue;
+        if (e->state != CS_RESIDENT || (!e->rtTotal && !e->rtTotalFar)) continue;
         float d = chunk_dist(e, cam);
-        if (e->blas >= 0 && d > RT_RANGE + RT_HYSTERESIS) {
+        if ((e->blas >= 0 || e->blasFar >= 0) && d > RT_RANGE + RT_HYSTERESIS) {
             rt_free_blas(cs->rt, e->blas, frame);
-            e->blas = -1;
-        } else if (e->blas < 0 && d < RT_RANGE) {
+            rt_free_blas(cs->rt, e->blasFar, frame);
+            e->blas = e->blasFar = -1;
+        } else if (((e->rtTotal && e->blas < 0) || (e->rtTotalFar && e->blasFar < 0)) && d < RT_RANGE) {
             cand[n].idx = i; cand[n].d = d; n++;
         }
     }
     qsort(cand, n, sizeof(RtCand), cmp_rtcand);
     for (int i = 0; i < n; ++i) {
         Entry *e = &cs->entries[cand[i].idx];
-        if (!rt_can_build(cs->rt, slot, e->rtTotal)) break;
+        if (!rt_can_build(cs->rt, slot, e->blas < 0 ? e->rtTotal : e->rtTotalFar)) break;
         build_blas(cs, cmd, slot, e);
     }
 
     const float P = CHUNK_SIZE;
     for (int i = 0; i < MAX_ENTRIES; ++i) {
         Entry *e = &cs->entries[i];
-        if (e->state != CS_RESIDENT || e->blas < 0) continue;
+        if (e->state != CS_RESIDENT || (e->blas < 0 && e->blasFar < 0)) continue;
         float o[3] = { (float)(e->cx * (double)P - cam[0]), -(float)cam[1], (float)(e->cz * (double)P - cam[2]) };
-        rt_add_instance(cs->rt, slot, e->blas, o, rt_mask(e->layer));
+        if (e->blas >= 0) rt_add_instance(cs->rt, slot, e->blas, o, rt_mask(e->layer));
+        if (e->blasFar >= 0 && !homes_near_drawn(cs, e)) rt_add_instance(cs->rt, slot, e->blasFar, o, rt_mask(e->layer));
     }
 }
 
@@ -803,6 +852,81 @@ static int queue_wanted(ChunkSystem *cs, uint64_t frame, const double cam[3]) {
     return queued;
 }
 
+/* How far a table's lights reach (records from 6: light_tiles.c build_lights), each as far as cityLights takes it, for
+ * the land's (build_land_records). */
+static void light_rect(Entry *e, const uint32_t *recs, uint32_t n) {
+    e->lightRect[0] = e->lightRect[1] = 1e9f;
+    e->lightRect[2] = e->lightRect[3] = -1e9f;
+    for (uint32_t k = 6; k < n; ++k) {
+        const uint32_t *rec = &recs[k * 4];
+        float x, z;
+        memcpy(&x, &rec[0], 4);
+        memcpy(&z, &rec[2], 4);
+        uint32_t w = rec[3];
+        int flame = (w & 3u) < 2u && ((w >> 26) & 3u) == 3u;   /* common.glsl isFlame */
+        float reach = flame ? 80.0f : (w & 3u) < 2u ? SHADOW_REACH : 12.0f;   /* common.glsl FLAME_REACH, lampFalloff, shopFalloff */
+        e->lightRect[0] = fminf(e->lightRect[0], x - reach); e->lightRect[1] = fminf(e->lightRect[1], z - reach);
+        e->lightRect[2] = fmaxf(e->lightRect[2], x + reach); e->lightRect[3] = fmaxf(e->lightRect[3], z + reach);
+    }
+}
+
+/* Whether a homes layer with lamps is resident at or beside (cx, cz). */
+static int homes_lit_round(ChunkSystem *cs, int cx, int cz) {
+    for (int dz = -1; dz <= 1; ++dz)
+        for (int dx = -1; dx <= 1; ++dx) {
+            int h = table_find(cs, cx + dx, cz + dz, LAYER_HOMES);
+            if (h >= 0 && cs->entries[h].state == CS_RESIDENT && cs->entries[h].nlsrc) return 1;
+        }
+    return 0;
+}
+
+/* HM6a: the base layers marked to relight, their tables built again (city_table_lights) from their own lights and the
+ * lamps of the homes layers resident round them, each into a fresh page (the old one freed once the frames drawing
+ * with it retire), within what is left of the staging buffer. */
+static void relight_bases(ChunkSystem *cs, Buffer *stg, VkDeviceSize *stgOff, VkBufferCopy *regions, int *nreg, int maxReg, uint64_t frame) {
+    static CityLight more[4096];
+    for (int i = 0; i < MAX_ENTRIES; ++i) {
+        Entry *e = &cs->entries[i];
+        if (!e->relight || e->state != CS_RESIDENT || e->layer != 0) { e->relight = 0; continue; }
+        if (*nreg >= maxReg || !cs->freeLightCount) return;
+        int nm = 0;
+        for (int dz = -1; dz <= 1; ++dz)
+            for (int dx = -1; dx <= 1; ++dx) {
+                int h = table_find(cs, e->cx + dx, e->cz + dz, LAYER_HOMES);
+                if (h < 0 || cs->entries[h].state != CS_RESIDENT) continue;
+                const Entry *eh = &cs->entries[h];
+                for (uint32_t k = 0; k < eh->nlsrc && nm < (int)ARRAY_LEN(more); ++k) {
+                    CityLight L = eh->lsrc[k];
+                    L.x += (float)dx * CHUNK_SIZE;
+                    L.z += (float)dz * CHUNK_SIZE;
+                    if (L.x < e->mn[0] - L.range || L.x > e->mx[0] + L.range || L.z < e->mn[2] - L.range || L.z > e->mx[2] + L.range) continue;
+                    more[nm++] = L;
+                }
+            }
+        uint32_t nrec;
+        uint32_t *rec = city_table_lights(e->lsrc, (int)e->nlsrc, more, nm, e->mn, e->mx, e->ltop, &nrec);
+        VkDeviceSize lbytes = (VkDeviceSize)nrec * 16, off = (*stgOff + 255) & ~(VkDeviceSize)255;
+        if (off + lbytes > STAGING_BYTES) { free(rec); return; }
+        uint16_t lp = cs->freeLight[--cs->freeLightCount];
+        memcpy((uint8_t *)stg->mapped + off, rec, lbytes);
+        regions[*nreg].srcOffset = off;
+        regions[*nreg].dstOffset = (VkDeviceSize)lp * LIGHT_PAGE_RECS * 16;
+        regions[*nreg].size = lbytes;
+        (*nreg)++;
+        *stgOff = off + lbytes;
+        if (e->lightPage >= 0) {
+            cs->pendingLight[cs->pendingLightCount].page = (uint16_t)e->lightPage;
+            cs->pendingLight[cs->pendingLightCount].frame = frame;
+            cs->pendingLightCount++;
+        }
+        e->lightPage = lp;
+        light_rect(e, rec, nrec);
+        free(rec);
+        e->relight = 0;
+        cs->stats.relights++;
+    }
+}
+
 /* 4. Upload ready meshes, nearest first, within the staging budget; build
  *    the BLAS of those arriving within shadow range. Returns how many. */
 static int upload_ready(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t frame, const double cam[3]) {
@@ -835,21 +959,7 @@ static int upload_ready(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t
             nlreg++;
             e->lightPage = lp;
         }
-        /* how far its table's lights reach (records from 6: light_tiles.c build_lights), each
-         * as far as cityLights takes it, for the land's (build_land_records) */
-        e->lightRect[0] = e->lightRect[1] = 1e9f;
-        e->lightRect[2] = e->lightRect[3] = -1e9f;
-        for (uint32_t k = 6; k < e->mesh.nlights; ++k) {
-            const uint32_t *rec = &e->mesh.lights[k * 4];
-            float x, z;
-            memcpy(&x, &rec[0], 4);
-            memcpy(&z, &rec[2], 4);
-            uint32_t w = rec[3];
-            int flame = (w & 3u) < 2u && ((w >> 26) & 3u) == 3u;   /* common.glsl isFlame */
-            float reach = flame ? 80.0f : (w & 3u) < 2u ? SHADOW_REACH : 12.0f;   /* common.glsl FLAME_REACH, lampFalloff, shopFalloff */
-            e->lightRect[0] = fminf(e->lightRect[0], x - reach); e->lightRect[1] = fminf(e->lightRect[1], z - reach);
-            e->lightRect[2] = fmaxf(e->lightRect[2], x + reach); e->lightRect[3] = fmaxf(e->lightRect[3], z + reach);
-        }
+        light_rect(e, e->mesh.lights, e->mesh.nlights);
         memcpy((uint8_t *)stg->mapped + stgOff, e->mesh.v, bytes);
         for (int p = 0; p < np; ++p) {
             uint16_t page = cs->freePages[--cs->freePageCount];
@@ -898,10 +1008,18 @@ static int upload_ready(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t
         e->nvbody = e->mesh.nvbody;
         e->mesh.vbody = NULL;
         e->nhome = e->mesh.nhome;
+        e->lsrc = e->mesh.lsrc;
+        e->nlsrc = e->mesh.nlsrc;
+        e->ltop = e->mesh.ltop;
+        e->mesh.lsrc = NULL;
         mesh_free(&e->mesh);
         e->state = CS_RESIDENT;
+        /* HM6a: a homes layer's lamps into the tables round it; a base layer's table with the lamps already there */
+        if (e->layer == LAYER_HOMES && e->nlsrc) mark_relight(cs, e->cx, e->cz);
+        else if (e->layer == 0 && homes_lit_round(cs, e->cx, e->cz)) e->relight = 1;
         uploads++;
     }
+    relight_bases(cs, stg, &stgOff, lightRegions, &nlreg, (int)ARRAY_LEN(lightRegions), frame);
     memmove(cs->ready, cs->ready + r, sizeof(int) * (cs->readyCount - r));
     cs->readyCount -= r;
     if (nreg) vkCmdCopyBuffer(cmd, stg->buf, cs->pool.buf, (uint32_t)nreg, regions);
@@ -918,7 +1036,7 @@ static int upload_ready(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t
      * drawn, so it never appears without its shadows. */
     for (int u = 0; cs->rt && u < uploads; ++u) {
         Entry *e = &cs->entries[cs->uploaded[u]];
-        if (e->rtTotal && chunk_dist(e, cam) < RT_RANGE) build_blas(cs, cmd, slot, e);
+        if ((e->rtTotal || e->rtTotalFar) && chunk_dist(e, cam) < RT_RANGE) build_blas(cs, cmd, slot, e);
     }
     return uploads;
 }

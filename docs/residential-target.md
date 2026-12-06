@@ -1695,6 +1695,54 @@ the roofs 0.16 ms cheaper (its towers hide roof and yard behind them); the kit p
 home_lab's repair tallies no longer start a fresh tag from the count the last archetype left in its slot (at HEAD the semis'
 "insert" and "lean" were 906 and 3,114 too high, the terraces' likewise).
 
+## Lamps and shadows (HM6a)
+
+The first of HM6's four steps (lived-in and lit: the plan's section "HM6"). Every sheet's night panels light each door
+(lanterns, bulkheads, a porch soffit's downlights) and the light falls on the wall, the steps and the yard round it. Until
+now the houses' lights were emissive only, and the houses themselves were left out of the ray-traced lit set.
+
+**The houses in the ray-traced lit set.** `prepass.frag` now marks `MAT_HOUSE` and the houses' kit `PG_LIT` and `PG_SKY`:
+lamps' shadows from slots (soft, denoised) instead of a hard ray traced in `city.frag` for each light, and the sky trace by
+day (under eaves, porches and balconies the sky's light falls off). What kept them out (found at HM4): a base chunk's far
+shells, in the TLAS to 584 m, lay over the near shells' decks within 220 m, so flat roofs went black. A base chunk's far-shell
+casters (its roofs and stacks: `city_home_far`) are now a second BLAS (`blasFar` in src/render/chunks.c), left out of the TLAS
+while the chunk's near shells are drawn (the CPU twin of `CHUNK_HOMES_NEAR_BIT`).
+
+**The lamps.** What of a unit's kit glows (`lamp_of` in src/city/homes.c) becomes a light: a lantern (the retrofit's, the iron
+one, a red paper one) or a bulkhead as a lamp at its glass's middle, a downlight 5 cm under its lens, an LED strip as a tube
+along it. A unit's lamps within 1.2 m of each other are one (a canopy's row of downlights), and a unit keeps three: by the door
+first, then downlights, then strips. Each is a vendor's light record (src/city/light_tiles.c `city_home_light`) in a house's
+colour (6 warm, 7 a paper lantern's red), its unit's lamp byte in the seed's place; `houseLampOn` (common.glsl) turns both the
+glass and the light on together, by the lamps' photocells and the homes' hours. A lamp reaches 5 m, a strip 5 m past its ends;
+a lamp is 3.0 strong with a soft core (a lantern's glass a hand's width off its wall), about a twenty-fifth of a street lamp.
+The lanterns and bulkheads no longer cast (their glass held their own light in).
+
+**Where the lamps are tabled.** They are where the near layer's kit is, which the base chunk's generation never builds (it
+would dress every row out to the view's 1.9 km). So a homes layer carries its lamps, and when one arrives or goes the streamer
+tables the base chunks round it again with them (`relight_bases`: their own lights kept since `build_lights`, the lamps of the
+homes layers in the 3 x 3 chunks round each, a fresh light page, the old one freed once the frames drawing with it retire).
+Past 220 m (no near layer) a lamp's glass glows but lights nothing; there it is a few pixels.
+
+**A lamp by every door.** About a fifth of the doors found no room for the lamp drawn (a lantern beside a window wall, a
+doorcase's pilasters): now a bulkhead beside or over the door is tried, then a downlight in the ceiling of a porch carved out of
+the house (a recessed porch's, a five-foot way's, pilotis'). home_lab's "no room for a light by its door" fell from 0.22 a house
+to 0.07; its `--coverage` prints each style's share of units with a lamp by the door and with any light.
+
+**Costs** (GPU ms a frame, best of two 30 s runs at `city_test --home`'s views, HEAD 8ced620 against HM6a):
+
+| View | HEAD | HM6a | Of which |
+|---|---|---|---|
+| night 010m | 3.90 | 4.50 | shadow rays +0.21, filter +0.17, city +0.13 |
+| night 030m | 3.79 | 4.61 | shadow rays +0.30, filter +0.25, city +0.21 |
+| night aerial | 9.09 | 9.48 | city +0.19, rays +0.09, filter +0.11 |
+| noon aerial | 8.88 | 9.35 | city +0.24, rays +0.13, filter +0.09 |
+| noon roofs | 6.09 | 6.96 | rays +0.40, filter +0.28 |
+| noon 003m | 3.55 | 4.52 | rays +0.46, filter +0.41 |
+
+Most of it is the houses in the lit set (their pixels' shadow slots and the filter, by day the sky trace), not the lamps:
+without the lamps' shadows the night views were 0.1-0.2 ms cheaper. The light loops (city.frag `cityLights`, `shadow_trace`)
+test a light's reach before `vendorLightOff`, as a house's reads the clock: that took 0.5 ms off the night aerial.
+
 ## Massing and parts
 
 | Part | Size | Notes |

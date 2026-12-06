@@ -43,8 +43,8 @@ void main() {
     // they take the city's daylight too (ambientLight), at any height (PG_SKY)
     float above = vLocal.y - vBase;
     bool sky = m <= MAT_ROOF || m == MAT_METAL || m == MAT_DOOR || m == MAT_LITTER || m == MAT_ARCOLOGY || m == MAT_INDUSTRY || m == MAT_PROP || m == MAT_TRIM ||
-               (m == MAT_KIT && (vParams.y & 255u) < 49u);   // not the houses' kit (PMAT_HTRIM on: HM4): it lights as the shells do,
-                                                              // which stay out while their far shells' roofs are in the TLAS over the near decks
+               m == MAT_KIT || m == MAT_HOUSE;   // HM6a: the houses and their kit too, now that their far shells' roofs leave
+                                                 // the TLAS while the near shells are drawn (src/render/chunks.c blasFar)
     bool lit = sky && lightsReach(chunks[vChunk].info.z, vLocal.y, above);
     // lobby surfaces the ceiling's panels light (not its lights, screens, signs, skylight or the offices above)
     uint is = vParams.y;

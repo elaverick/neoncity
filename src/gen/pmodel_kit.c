@@ -1889,6 +1889,8 @@ int pm_module_is_icon(int id) { return (id >= PMK_ICON_BOWL && id <= PMK_ICON_CU
 int pm_module_casts(int id) {
     return id >= 0 && id < PMK_COUNT && !pm_module_is_icon(id) && id != PMK_FLAME_RING && id != PMK_FLAME_JET && id != PMK_LAMP &&
            id != PMK_BATTEN_TUBE && id != PMK_R_DOWNLIGHT && id != PMK_R_LED_STRIP &&
+           /* HM6a: the houses' lamps light from inside their glass (src/city/homes.c lamp_of), which would hold it in */
+           id != PMK_R_LANTERN && id != PMK_R_BULKHEAD && id != PMK_H_LANTERN_IRON && id != PMK_H_LANTERN_PAPER &&
            !pm_module_cut(id);   /* a vine's card would cast its whole rectangle: its leaves shadow themselves (shadeVine) */
 }
 

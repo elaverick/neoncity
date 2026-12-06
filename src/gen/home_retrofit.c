@@ -357,6 +357,42 @@ static uint32_t inst_n(const DC *d) { return d->pm->inst ? d->pm->inst->n : 0; }
  * The door: a light, a meter, a gate, pots
  * ------------------------------------------------------------------------- */
 
+/* HM6a: where the light drawn found no room by the door (a lantern beside a window wall, a doorcase's pilasters), a smaller
+ * one: a bulkhead beside the door or over it, else a downlight in the ceiling of a porch carved out of the house before it
+ * (a recessed porch's, a five-foot way's, pilotis'). The sheets light every door. */
+static int door_light_fallback(RU *r, const Wall *w) {
+    DC *d = r->d;
+    const HsDoor *dr = r->dr;
+    const double half = door_half(r);
+    for (int k = 0; k < 3; ++k) {
+        double s = dr->x * w->e[0], y = dr->y1 - 0.2;
+        if (k < 2) s += (k ? -1.0 : 1.0) * (half + 0.2);
+        else if (d->doorTop[r->u] > dr->y1 + 0.05) continue;
+        else y = dr->y1 + 0.16;
+        if (!wall_clear(d, w, s - 0.13, s + 0.13, y - 0.1, y + 0.1, 0.12, 0.04)) continue;
+        hc_begin(d, r->u);
+        push_on(d, w, s, y, 0.0);
+        pm_place(d->pm, PMK_R_BULKHEAD);
+        hc_pop(d);
+        hc_done(d);
+        wall_occupy(d, w, s - 0.13, s + 0.13, y - 0.1, y + 0.1, 0.12);
+        r->lightSide = k < 2 ? (k ? -1 : 1) : 0;
+        return 1;
+    }
+    for (int i = 0; i < d->g->nvol; ++i) {
+        const HVol *p = &d->g->vol[i];
+        if (p->role != HV_PORCH || p->unit != r->u || !home_porch_recessed(p->kind) || p->x0 > dr->x || p->x1 < dr->x) continue;
+        const double c[3] = { dr->x, p->eaves + r->hr->dy, 0.5 * (p->z0 + p->z1) };
+        hc_begin(d, r->u);
+        hc_push_wall(d, c, 0.0, -1.0);
+        pm_place(d->pm, PMK_R_DOWNLIGHT);
+        hc_pop(d);
+        hc_done(d);
+        return 1;
+    }
+    return 0;
+}
+
 static void door_light(RU *r) {
     DC *d = r->d;
     Wall w;
@@ -398,6 +434,7 @@ static void door_light(RU *r) {
         else r->lightSide = 0;
         done++;
     }
+    if (!done) done = door_light_fallback(r, &w);
     if (!done) hc_repair(d, HDR_WALLKIT, "no room for a light by its door (%.0f)", r->u, (double)lantern);
 }
 

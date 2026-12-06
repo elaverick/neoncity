@@ -1298,7 +1298,6 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
     grilles.
   - Rounded bays are plain in the far shell (no ribbon glass past 220 m); a round tower's conical roof (the Southern European
     villa's, panel 6) is not built: rounded bays stop under the eaves.
-  - The downlights and LED strips under the boxes are emissive only, as the retrofit kit's are (HM6's light table).
   - A balcony's LED strip over a box (its top fitted under the slab) may meet the box's top where the box is deeper.
   - `home_balcony.c`'s `drop_vol` shifts the volumes without fixing what refers to them (a canopy dropped before a chimney's
     volume would leave the chimney's index stale); `home_drop_vol` (home_insert.c) fixes them: switch the balconies to it and
@@ -1313,7 +1312,6 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
   - Railings' spearheads squash on a dwarf wall's shorter railing (the module is stretched in height).
   - Bottle glass on a wall's coping (the plan offered it beside razor wire) is not built.
   - The far shell (past 220 m) keeps only walls 1.5 m and taller, without copings or piers.
-  - The gate lanterns are emissive only, as the retrofit kit's are (HM6's light table).
 - **The balconies' leftovers** (HM5e2, `docs/residential-target.md` "Balconies"):
   - China's balconies stand only on its flat blocks; the capture's slice street is one-storey courtyard rows, so few show.
     HM5e3's courtyard wall and gatehouse put the blocks behind the rows, as the sheet has them.
@@ -1337,7 +1335,8 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
   - The far shell (past 220 m) carves nothing: a five-foot way's, pilotis' and a shop's ground storey are walls with
     painted windows there. A dark band in the far wall's rhythm would do if a rise shows it.
   - Shops' lights are their own glow, not in the light table: the five-foot way's ceiling and the pavement get nothing
-    from them at night. HM6, with the porch lamps.
+    from them at night. HM6b: a shop's hours are keyed in the shader by its opening's corner (`houseShop`), which a light
+    record can't follow; key them by the unit, as HM6b does the rooms, then a strip under each open shop's head.
   - Arched doors have no kit: the shell's plank leaves, no surround, fanlight or carved frame. HM5b1's carved surrounds
     (the courtyard house's, the villa's) and the colonial's rejas.
   - Korea's mansard is a hip (the sheet's dormered mansard roof is a shape the roofs don't make). A mansard roof kind if
@@ -1346,8 +1345,6 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
   - Units built up unevenly are flat rows only (self-built, RCC): a pitched row's units share one roof line.
   - China's one-storey rows are its hutong houses facing the street; their courtyard wall and gatehouse are HM5e3's.
 - **The retrofit kit's leftovers** (HM5c1):
-  - Its lights (downlights, LED strips, lanterns, bulkheads) are emissive only: no light table entries, no RT
-    shadows. HM6 puts the porch and entrance lamps in the light table; take these with them.
   - Terrace fronts are crowded (door, bay, downpipe, porch): their units mostly get a meter, a light and now and
     then a riser. Denser fronts want the bodies of HM5e first.
   - The bungalow's 3 m noon capture once died mid-load (the log stops after the sky line, no message); three reruns
@@ -1371,12 +1368,6 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
     now (loft conversions are the owners'); a shallow-pitch variant would let mid-century low house and builder's colonial roofs take one.
   - The other regions' sets are first drafts (South-East Asia, South Asia, MENA, Sub-Saharan Africa, Latin America:
     plain frames, grilles, flat canopies); HM5b (the other regions' kit and grammar breadth) refines them.
-- **The houses get no ray-traced lamp shadows or sky trace** (found at HM4): `prepass.frag` leaves `MAT_HOUSE` out
-  of `PG_SKY`/`PG_LIT`, and the houses' kit (`PMAT_HTRIM` on) out with it, so both light alike. Put the shells in
-  and the far shell's roofs (in the TLAS while the near layer is drawn) cover the near decks: flat roofs turn black
-  and the houses darken under them, at +0.35 ms from the air (shadow rays 0.50 to 0.70 ms, the filter 0.40 to 0.56).
-  Take the far shell out of the TLAS where the near layer stands (a second, near-only BLAS, or the near shell's
-  own), then flag both.
 - **The kit's L0 has no support loops** (HM4, `quiet` in `pmodel_house.c`): baked occlusion and wear smear across a
   part's faces. Fine for parts seen from the street (the house shader barely uses wear); add loops to the few
   that look flat close up.

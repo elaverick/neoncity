@@ -405,8 +405,8 @@ static void capture_step(Capture *c, GLFWwindow *win, ChunkSystem *chunks, Rende
             printf("walk: %d frames, in-view chunks within 700 m not yet drawn: %.1f on average, %d at most\n",
                    c->missingFrames, (double)c->missingSum / c->missingFrames, c->missingMost);
         if (renderer_shadows(renderer))
-            printf("shadows: %d bottom-level structures (%d MB, %d built so far), %d TLAS instances\n",
-                   s.blas, s.blasMB, s.blasBuilds, s.instances);
+            printf("shadows: %d bottom-level structures (%d MB, %d built so far), %d TLAS instances; %d light tables relit with the houses' lamps\n",
+                   s.blas, s.blasMB, s.blasBuilds, s.instances, s.relights);
         {
             KitStats ks = kit_stats(chunks_kit(chunks));
             printf("kit: library %d triangles (%.1f MB, built in %.0f ms); %d instances offered, drawn L0 %d L1 %d L2 %d "

@@ -1384,6 +1384,9 @@ static long g_covUnits[HS_COUNT], g_cov[HS_COUNT][PMK_COUNT];
  * units with no portico, garage or front gable, and outnumber its houses in the lab's rows) */
 static long g_covUnitsD[HS_COUNT], g_covD[HS_COUNT][PMK_COUNT];
 static int  g_coverage;   /* home_lab ... --coverage: print the table */
+/* HM6a: units with a lamp by the door (a lantern, an iron or paper lantern, a bulkhead) and with any light (downlights,
+ * strips too): what src/city/homes.c row_lamps puts in the light tables */
+static long g_lampDoor[HS_COUNT], g_lampAny[HS_COUNT];
 
 static void cover(const HGraph *g, const PmInstances *I, const uint8_t *unit) {
     static uint8_t has[HG_MAX_UNITS][PMK_COUNT];
@@ -1393,6 +1396,9 @@ static void cover(const HGraph *g, const PmInstances *I, const uint8_t *unit) {
     for (int u = 0; u < g->nunit; ++u) {
         g_covUnits[g->style]++;
         for (int m = 0; m < PMK_COUNT; ++m) g_cov[g->style][m] += has[u][m];
+        const int door = has[u][PMK_R_LANTERN] || has[u][PMK_R_BULKHEAD] || has[u][PMK_H_LANTERN_IRON] || has[u][PMK_H_LANTERN_PAPER];
+        g_lampDoor[g->style] += door;
+        g_lampAny[g->style] += door || has[u][PMK_R_DOWNLIGHT] || has[u][PMK_R_LED_STRIP];
         if (g->arch != HOME_DETACHED) continue;
         g_covUnitsD[g->style]++;
         for (int m = 0; m < PMK_COUNT; ++m) g_covD[g->style][m] += has[u][m];
@@ -2003,6 +2009,9 @@ int main(int argc, char **argv) {
                 if (pm_module_is_house(m) && g_cov[st][m]) printf(" %s %.2f", pm_module(m)->name + 2, (double)g_cov[st][m] / g_covUnits[st]);
             printf("\n");
         }
+        printf("\nthe houses' lights (HM6a): the share of a style's units with a lamp by the door, and with any light\n");
+        for (int st = 0; st < HS_COUNT; ++st)
+            if (g_covUnits[st]) printf("%-12s door %.2f any %.2f\n", home_style_name(st), (double)g_lampDoor[st] / g_covUnits[st], (double)g_lampAny[st] / g_covUnits[st]);
         printf("\n...and on detached houses alone (North America's)\n");
         for (int st = 0; st < HS_COUNT; ++st) {
             if (!g_covUnitsD[st] || home_style_region(st) != PLAN_REGION_NA) continue;

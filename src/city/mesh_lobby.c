@@ -70,6 +70,8 @@ int city_casts_shadow(const Vertex *v) {
     }
 }
 
+int city_home_far(const Vertex *v) { return v->params[0] == MAT_HOUSE && (v->aux & HOUSE_AUX_FAR); }
+
 /* params: y surface, z variety (a region or fixture type), w ceiling height above the floor (half metres). */
 static Mat imat(const BGraph *g, const ILayout *L, int surface, int sub) {
     return mat(MAT_INTERIOR, g->seed, (uint8_t)surface, (uint8_t)sub, q_half(L->ceilY - L->floorY));

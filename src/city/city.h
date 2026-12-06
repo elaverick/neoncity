@@ -195,6 +195,9 @@ static inline float city_grass_maintained(uint8_t w) { return w ? (float)(w - 1)
 typedef struct VendorBodySpot { float x, y, z, r; uint32_t hours; } VendorBodySpot;   /* hours: its code (SF4: what is in view) */
 /* grime: nb_grime's * 127 (NB7); hours, show (SF4): the vendor's hours code and when the instance is seen
  * (src/gen/noodle_bar.h nb_hours, NB_SHOW_*: the streamer draws it, and casts its shadow, only then) */
+/* A light before it is tabled (src/city/light_tiles.c): chunk-local, how far it reaches, its record's word. */
+typedef struct CityLight { float x, y, z, range; uint32_t w; } CityLight;
+
 typedef struct KitInst { float xf[12]; uint16_t module, flags; uint8_t part; int8_t grime; uint8_t hours, show; float base; uint32_t seed; } KitInst;
 
 typedef struct Mesh {
@@ -218,6 +221,11 @@ typedef struct Mesh {
     VendorBodySpot *vbody; /* SF2: the base layer's vendors with near bodies, in order (their far shells' index) */
     uint32_t  nvbody, capvbody;
     uint32_t  nhome;     /* HM3a: the houses whose far shells the base layer holds (the streamer wants their near layer) */
+    /* HM6a: a base layer's lights before tabling (build_lights: the streamer tables them again with its houses' near
+     * lights, city_table_lights), and how high its fire reaches (record 5); a homes layer's: its houses' lamps */
+    CityLight *lsrc;
+    uint32_t  nlsrc, caplsrc;
+    float     ltop;
     int       xf;        /* emission transform: local frame -> chunk-local */
     float     xc, xs, xx, xz;
     float     xy;        /* ...raised this far: a building's or a lamp's base on the ground (city_ground_y),
@@ -301,10 +309,19 @@ int      city_chunk_props(int cx, int cz, Prop *out, int max);
 /* The outline a piece's collision keeps the walker out of (world), or 0 for one out of reach (a condenser). */
 int      prop_outline(const Prop *p, double (*v)[2]);
 void     mesh_free(Mesh *m);
+/* HM6a: a chunk's light table (4 words a record, *nrec of them; free it) for its lights src[0..n) and those of the
+ * houses' near layers round it (more[0..nmore), chunk-local to this chunk), over the chunk's bounds mn..mx: a
+ * base layer's table again once its houses' lamps are there (src/render/chunks.c). top: how high a fire's light
+ * reaches (record 5). */
+uint32_t *city_table_lights(const CityLight *src, int n, const CityLight *more, int nmore, const float mn[3], const float mx[3],
+                            float top, uint32_t *nrec);
 /* Whether a triangle with this vertex casts ray-traced shadows (src/render/rt.c).
  * Glass, veils of light, puddles and contact shadows don't; nor does flat or
  * wind-stirred litter, whose shape the vertex shader changes. */
 int      city_casts_shadow(const Vertex *v);
+/* HM6a: whether a casting vertex is a house's far shell (its roofs and stacks): src/render/chunks.c keeps those in a
+ * structure of their own, out of the TLAS while the chunk's near shells are drawn. */
+int      city_home_far(const Vertex *v);
 
 /* Buildings filling one plan block (all of them, wherever their centres are). */
 int      city_block_buildings(const Block *bk, Building *out, int max);

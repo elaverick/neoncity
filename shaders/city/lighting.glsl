@@ -382,7 +382,6 @@ void cityLights(vec3 p, vec3 n, vec3 V, float shin, float specK, float rough, in
     int first = base + int(tile >> 16), count = int(tile & 0xFFFFu);
     for (int i = 0; i < count; ++i) {
         uvec4 r = lightRec[first + i];
-        if (vendorLightOff(r)) continue;   // SF4: a shut vendor's lights
         vec3 lp = uintBitsToFloat(r.xyz);
         uint type = r.w & 3u;
         bool flame = isFlame(r.w);
@@ -390,6 +389,7 @@ void cityLights(vec3 p, vec3 n, vec3 V, float shin, float specK, float rough, in
         bool vend = isVendorLight(r.w);
         float reach = flame ? FLAME_REACH : vend ? vendorReach(r.w) + 0.5 * vendorLen(r.w) : type < 2u ? 34.0 : 12.0;
         if (dot(l, l) > reach * reach) continue;   // out of its reach (addLamp, addShop, addFlame)
+        if (vendorLightOff(r)) continue;   // SF4: a shut vendor's lights (after the reach: a house's reads the clock)
         float vis = shadowVis(p, n, V, lp, r.w);
         if (vis <= 0.0) continue;
         vis *= RELIEF_SHADOW(normalize(l));
@@ -441,15 +441,14 @@ vec3 paneSheen(vec3 p, vec3 n, vec3 V) {
         int first = base + int(tile >> 16), count = int(tile & 0xFFFFu);
         for (int i = 0; i < count; ++i) {
             uvec4 r = lightRec[first + i];
-            if (vendorLightOff(r)) continue;   // SF4: a shut vendor's lights
+            // Shop and lobby lights stand in for the glow spilling out of the
+            // glass, not for anything you could see: they'd reflect as balls
+            // of light floating at chest height. (Vendors' and houses' are type 3: never here.)
+            uint type = r.w & 3u;
+            if (type >= 2u) continue;
             vec3 l = uintBitsToFloat(r.xyz) - p;
             float d = length(l);
             if (dot(l, n) <= 0.0) continue;   // behind the pane
-            // Shop and lobby lights stand in for the glow spilling out of the
-            // glass, not for anything you could see: they'd reflect as balls
-            // of light floating at chest height.
-            uint type = r.w & 3u;
-            if (type >= 2u) continue;
             vec3 lc = isFlame(r.w) ? flameLightColor(r.w, gTime) : lampColor(int(type)) * lampState(r.w >> 2, gTime);
             float k = max(dot(R, l / d), 0.0);
             float bloom = pow(k, 40.0) * 3.0 + pow(k, 6.0) * 0.25;   // a soft core in a wide halo

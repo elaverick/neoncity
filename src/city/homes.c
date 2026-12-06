@@ -1,6 +1,8 @@
 #include "city_internal.h"
 #include "home_shell.h"
 #include "pmodel_house.h"
+#include "pmodel_retrofit.h"
+#include "pmodel_region.h"
 #include "noodle_bar.h"
 
 /* ===========================================================================
@@ -236,6 +238,98 @@ static int g_homes = HOMES_NEAR;
 void city_set_homes(int mode) { g_homes = mode; }
 int  city_homes_mode(void) { return g_homes; }
 
+/* ---------------------------------------------------------------------------
+ * The houses' lights (HM6a): what of a unit's kit glows (a door's lantern or bulkhead, an iron or paper lantern, a
+ * canopy's downlights, an LED strip) as lights in the chunk's table, so they light the walls, steps and yards round
+ * them and cast ray-traced shadows. Each from its module's glass (its frame: src/gen/pmodel_retrofit.h); lamps of a
+ * unit within LAMP_MERGE of each other are one (a canopy's row of downlights), and a unit keeps its LAMPS_A_UNIT
+ * first: by the door, then downlights, then strips. On while its unit's lit kit is (common.glsl houseLampOn).
+ * ------------------------------------------------------------------------- */
+
+#define LAMPS_A_UNIT 3
+#define LAMP_MERGE   1.2f   /* m */
+
+typedef struct HLamp { int u, prio, kind, colour, n; float p[3], ux, uz, len; } HLamp;
+
+/* Module id's light, if it is one: its kind, colour, rank, and its glass's middle in its frame (a strip's: its middle,
+ * along x). */
+static int lamp_of(int id, int *kind, int *colour, int *prio, float off[3]) {
+    *kind = NB_LIGHT_LAMP; *colour = 6; off[0] = off[1] = off[2] = 0.0f;
+    switch (id) {
+    case PMK_R_LANTERN:       *prio = 0; off[1] = -0.065f; off[2] = HR_LANTERN_Z; return 1;
+    case PMK_H_LANTERN_IRON:  *prio = 0; off[1] = -0.08f; off[2] = HK_ILANTERN_Z; return 1;
+    case PMK_R_BULKHEAD:      *prio = 0; off[2] = 0.09f; return 1;
+    case PMK_H_LANTERN_PAPER: *prio = 0; *colour = 7; off[1] = -0.285f; return 1;
+    case PMK_R_DOWNLIGHT:     *prio = 1; off[1] = -0.05f; return 1;
+    case PMK_R_LED_STRIP:     *prio = 2; *kind = NB_LIGHT_TUBE; off[0] = 0.5f; off[1] = -0.03f; return 1;
+    default:                  return 0;
+    }
+}
+
+/* A unit's lamp byte (common.glsl houseLampOn): from the seed its lit kit carries (push_kit), as house.glsl's
+ * houseLightOn takes it. */
+static uint8_t home_lamp_byte(uint32_t unitSeed) { return (uint8_t)(hash_combine(hash_combine(unitSeed, 0x11D7u), 0x11D8u) >> 24); }
+
+static int cmp_lamp(const void *a, const void *b) {
+    const HLamp *x = (const HLamp *)a, *y = (const HLamp *)b;
+    return x->u != y->u ? x->u - y->u : x->prio - y->prio;
+}
+
+/* The lamps of a dressed row's kit (its records from first on, units by unitOf) into m's lights. */
+static void row_lamps(Mesh *m, const HGraph *G, uint32_t first, const uint8_t *unitOf, uint32_t n) {
+    HLamp *L = (HLamp *)malloc(sizeof(HLamp) * (n ? n : 1));
+    if (!L) fatal("out of memory gathering the houses' lights");
+    int nl = 0;
+    for (uint32_t i = 0; i < n; ++i) {
+        const KitInst *k = &m->kit[first + i];
+        int kind, colour, prio;
+        float o[3];
+        if (!lamp_of(k->module, &kind, &colour, &prio, o)) continue;
+        HLamp *l = &L[nl];
+        l->u = unitOf[i] < G->nunit ? unitOf[i] : 0;
+        l->prio = prio; l->kind = kind; l->colour = colour; l->n = 1;
+        for (int a = 0; a < 3; ++a) l->p[a] = k->xf[a * 4] * o[0] + k->xf[a * 4 + 1] * o[1] + k->xf[a * 4 + 2] * o[2] + k->xf[a * 4 + 3];
+        l->len = 0.0f; l->ux = 1.0f; l->uz = 0.0f;
+        if (kind == NB_LIGHT_TUBE) {   /* its x column: along it, as long as it is stretched */
+            const float ax = k->xf[0], az = k->xf[8];
+            l->len = sqrtf(ax * ax + k->xf[4] * k->xf[4] + az * az);
+            if (l->len < 0.2f) continue;
+            const float h = sqrtf(ax * ax + az * az);
+            if (h < 1e-3f) continue;
+            l->ux = ax / h; l->uz = az / h;
+        }
+        nl++;
+    }
+    qsort(L, (size_t)nl, sizeof(HLamp), cmp_lamp);
+    for (int a = 0; a < nl;) {
+        int b = a;
+        while (b < nl && L[b].u == L[a].u) b++;
+        /* merge near lamps of a kind into their mean */
+        for (int i = a; i < b; ++i) {
+            if (!L[i].n || L[i].kind != NB_LIGHT_LAMP) continue;
+            for (int j = i + 1; j < b; ++j) {
+                if (!L[j].n || L[j].kind != NB_LIGHT_LAMP || L[j].colour != L[i].colour) continue;
+                const float dx = L[j].p[0] - L[i].p[0] / (float)L[i].n, dy = L[j].p[1] - L[i].p[1] / (float)L[i].n,
+                            dz = L[j].p[2] - L[i].p[2] / (float)L[i].n;
+                if (dx * dx + dy * dy + dz * dz > LAMP_MERGE * LAMP_MERGE) continue;
+                for (int c = 0; c < 3; ++c) L[i].p[c] += L[j].p[c];
+                L[i].n++;
+                L[j].n = 0;
+            }
+        }
+        const uint8_t byte = home_lamp_byte(G->unit[L[a].u].seed);
+        int kept = 0;
+        for (int i = a; i < b && kept < LAMPS_A_UNIT; ++i) {
+            if (!L[i].n) continue;
+            const float w = 1.0f / (float)L[i].n;
+            city_home_light(m, L[i].kind, L[i].p[0] * w, L[i].p[1] * w, L[i].p[2] * w, L[i].ux, L[i].uz, L[i].len, L[i].colour, byte);
+            kept++;
+        }
+        a = b;
+    }
+    free(L);
+}
+
 /* The kit's instances of a dressed row (HM5: home_shell_kit, in the mesh's frame: the row's with x scaled by sx)
  * into the chunk: turned and moved as the shell's faces are (mesh_push), each with its unit's flags, its ground
  * and a seed of its own. */
@@ -300,7 +394,9 @@ static void emit_row(Mesh *m, ChunkGen *g, int ri, int lod) {
         D.pm = &pm;
         D.sx = sx;
         home_shell_kit(G, r->dy, emit_face, &E, NULL, &D);
+        const uint32_t k0 = m->nkit;
         push_kit(m, G, r, &inst, D.unit);
+        row_lamps(m, G, k0, D.unit, m->nkit - k0);
         free(D.unit);
         pm_inst_free(&inst);
     } else home_shell(G, lod, r->dy, emit_face, &E, NULL);

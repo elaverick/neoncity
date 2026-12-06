@@ -162,6 +162,7 @@ void main() {
         return;
     }
     vec3 n = octDecode(g.x), V = -rel / dist;
+    gLampDay = lampDaylight(skyCover(rel));   // HM6a: the houses' lamps' photocells (vendorLightOff), as city.frag's
 
     vec4 hdr = uintBitsToFloat(lightRec[base]);
     ivec2 t = clamp(ivec2(floor((p.xz - hdr.xy) * hdr.zw)), ivec2(0), ivec2(3));
@@ -173,8 +174,9 @@ void main() {
     float total = 0.0;
     for (int i = 0; i < count; ++i) {
         uvec4 r = lightRec[first + i];
-        if (vendorLightOff(r)) continue;   // SF4: a shut vendor's lights
-        total += lightImportance(p, n, V, uintBitsToFloat(r.xyz), r.w);
+        float m = lightImportance(p, n, V, uintBitsToFloat(r.xyz), r.w);
+        if (m <= 0.0 || vendorLightOff(r)) continue;   // SF4: a shut vendor's lights (tested last: a house's reads the clock)
+        total += m;
     }
     float faint = max(LIGHT_NEGLIGIBLE, total * 0.01);
 
@@ -185,9 +187,8 @@ void main() {
     bool overflow = false;
     for (int i = 0; i < count; ++i) {
         uvec4 r = lightRec[first + i];
-        if (vendorLightOff(r)) continue;   // SF4: a shut vendor's lights
         float m = lightImportance(p, n, V, uintBitsToFloat(r.xyz), r.w);
-        if (m < faint || !castsShadow(r.w)) continue;
+        if (m < faint || !castsShadow(r.w) || vendorLightOff(r)) continue;   // SF4: a shut vendor's lights
         if (nk == cap) {
             overflow = true;
             if (m <= imp[cap - 1]) continue;
