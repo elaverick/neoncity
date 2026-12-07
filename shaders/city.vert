@@ -160,6 +160,8 @@ void main() {
         local += d;
     } else if (inParams.x == MAT_KIT) {
         lit = vec2(float(inParams.z), float(inParams.w)) / 255.0;   // a noodle bar's body: its baked occlusion, wear
+    } else if (inParams.x == MAT_HOUSE) {
+        lit = vec2(inNrm.w, 0.0);   // HM6d1: a stain face's weight (src/gen/home_shell.c sill_stains), 0 elsewhere
     } else if (inParams.x == MAT_INTERIOR && (inParams.y == 10u || inParams.y == 20u)) {
         lit = vec2(inNrm.w, 0.0);   // lobby plants (grow_plants in src/city/mesh_planting.c): how open the crown is there
     } else if (inParams.x == MAT_ARCOLOGY && inParams.y == 23u) {
@@ -223,6 +225,12 @@ void main() {
     vChunk = uint(gl_InstanceIndex);
     vFacePack = uint(max(inUV.y, 0.0) + 0.5);
     if (inParams.x == MAT_FACADE) vFacePack |= uint(inNrm.w * 127.0 + 0.5) << 24;   // facade_mat (src/city/mesh_building.c)
+    // HM6d1: a house's tag face (src/gen/home_shell.c wall_tags) carries its square's corner where its base would be: handed
+    // on here, its base found again from uv (metres over its unit's garden: house_surf.h)
+    if (inParams.x == MAT_HOUSE && (inParams.y & (HOUSE_SURF_STAIN | HOUSE_SURF_STREET)) == (HOUSE_SURF_STAIN | HOUSE_SURF_STREET)) {
+        vFacePack = uint(round(inBase));
+        vBase = inPos.y - inUV.y - SIDEWALK_HEIGHT;
+    }
     vAux = inAux;
     gl_Position = frame.viewProj * vec4(rel, 1.0);
     // a vendor's far shell while its own near body is resident (src/core/common.h KIT_AUX_FAR, ChunkGPU.bodies; SF2)

@@ -64,7 +64,8 @@ int city_casts_shadow(const Vertex *v) {
         return !(v->aux & KIT_AUX_FAR) && p[1] != PMAT_SHUTTER && p[1] != PMAT_GLASS && p[1] != PMAT_GLAZING && !pm_mat_glows(p[1]);
     case MAT_HOUSE:    /* a house's shell, not its glass; of its far shell, the roofs and stacks only: its walls stand flush
                         * over the near shell's set-back windows and doors, which they would keep in shadow (HM3a) */
-        return (v->aux & HOUSE_AUX_FAR) ? p[1] != HF_WALL : p[1] != HF_GLASS;
+        if (p[1] & HOUSE_SURF_STAIN) return 0;   /* HM6d1: a sill's streaks, 8 mm off its wall, would shadow it */
+        return (v->aux & HOUSE_AUX_FAR) ? (p[1] & HOUSE_SURF_MASK) != HF_WALL : (p[1] & HOUSE_SURF_MASK) != HF_GLASS;
     default:
         return 1;
     }

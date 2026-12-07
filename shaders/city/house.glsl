@@ -147,6 +147,51 @@ float houseCames(vec2 uv, vec2 s, float aa) {
  * By day the dressing is faintly there in the light through the glass, the room dark behind it.
  * ==================================================================== */
 float gHouseH = 0.0;       // the pixel's height over its ground (shadeHouse, shadeHouseKit): the light on the wall
+float gHouseStain = 0.0;   // HM6d1: a stain face's weight (city.frag: vLitter.x, src/gen/home_shell.c sill_stains), else 0;
+                           // a tag face's side in 2 cm over 127
+uint gHouseTag = 0u;       // HM6d1: a tag face's square's corner (city.vert: x | y << 12, uv in cm; home_shell.c wall_tags)
+
+/* HM6d1: wear by the unit's upkeep (house_surf.h HOUSE_SURF_UPKEEP: HK_KEPT 0, HK_TIRED 1, HK_RUNDOWN 2) */
+float houseWear(uint up) { return up == 0u ? 0.0 : up == 1u ? 0.5 : 1.0; }
+// Paint gone chalky in the weather: tired and run-down render, siding and trim
+vec3 houseFade(vec3 a, uint up, float k) {
+    float f = (up == 0u ? 0.0 : up == 1u ? 0.12 : 0.25) * k;
+    return mix(a, vec3(dot(a, vec3(0.2126, 0.7152, 0.0722))) * 1.08 + 0.025, f);
+}
+// Paint flaking off timber (trim, fascias, doors), q metres on the surface (x along its grain): how much is off, and what
+// shows (bare): small flakes, clustered where the paint has given up, more low down (the bottom rails, the sills), breaking
+// first to an older, paler coat and deeper to grey weathered timber, the paint's lip shading the break. None on a kept
+// house; a few on a tired one, more on a run-down one (never the whole face).
+float housePaintFlake(vec2 q, float h, uint up, uint seed, vec3 paint, out vec3 bare) {
+    bare = paint;
+    if (up == 0u) return 0.0;
+    vec2 o = vec2(float(seed & 1023u) * 0.37, float((seed >> 10) & 1023u) * 0.29);
+    vec2 sp = q + o;
+    float region = vnoise(sp * 0.9, 0x5C05u);
+    float nz = vnoise(sp * 6.0, 0x5C01u) * 0.5 + vnoise(sp * 17.0, 0x5C02u) * 0.3 + vnoise(sp * 45.0, 0x5C03u) * 0.2;
+    float low = 1.0 - smoothstep(0.0, 1.0, h);
+    float t = nz - (up == 1u ? 0.84 - 0.06 * low - 0.08 * region : 0.75 - 0.06 * low - 0.12 * region);
+    float aa = fwidth(t) + 1e-4;
+    float flake = smoothstep(-aa, aa, t);
+    float deep = smoothstep(0.04 - aa, 0.04 + aa, t);
+    float grain = vnoise(vec2(sp.x * 1.5, sp.y * 40.0), 0x5C04u);
+    vec3 older = mix(paint, vec3(0.50, 0.48, 0.42), 0.55);
+    vec3 timber = vec3(0.27, 0.255, 0.225) * mix(0.8, 1.1, grain);
+    bare = mix(older, timber, deep) * (1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.02, t)));
+    return flake;
+}
+// The streaks under a sill on its stain face (weight wgt: 1 at the sill, 0 at the stain's foot and its sides): a wash
+// fading down, and columns of runs each reaching its own way down; along: metres along the wall
+float houseSillStreak(float wgt, float along, float y, uint up) {
+    float c1 = vnoise(vec2(along * 9.0, 0.5), 0x5B01u), c2 = vnoise(vec2(along * 26.0, 1.5), 0x5B02u);
+    float reach = vnoise(vec2(along * 5.0, 2.5), 0x5B03u);   // where each column stops (its share of the stain's length)
+    float runs = smoothstep(0.45, 0.8, c1) * 0.8 + smoothstep(0.55, 0.85, c2) * 0.5;
+    runs *= smoothstep(reach * 0.9, reach * 0.9 + 0.25, wgt) * mix(0.75, 1.0, vnoise(vec2(along * 9.0, y * 3.0), 0x5B04u));
+    float wash = pow(wgt, 1.2) * 0.7;
+    float k = up == 0u ? 0.75 : up == 1u ? 0.9 : 1.0;
+    return clamp((wash + 1.4 * runs * wgt) * k, 0.0, 0.95);
+}
+
 float gHouseShare = 0.0;   // the share of windows lit now (houseWindowShare)
 const float HOUSE_LAMP_POWER = 10.0;   // a room's lamp: a lit room several times the street-lit wall beside it
 const float DRESS_DAY = 0.22;          // the share of the light on the wall outside that reaches a dressing through the glass
@@ -559,7 +604,16 @@ vec3 houseShop(vec3 p, vec3 n, vec3 V, vec2 uv, vec2 s, uint seed, uint col, uin
     if (pbrLoaded(PBR_SHUTTER)) { Grain g = pbrGrain(PBR_SHUTTER, q, dFdx(q), dFdy(q), T, B, n); alb *= g.tint * g.ao; nn = g.n; }
     else alb *= 0.65 + 0.35 * smoothstep(0.3, 0.5, abs(fract(uv.y / 0.08) - 0.5) * 2.0);
     float rail = step(uv.y, 0.06);   // the bottom rail
-    alb *= grime * mix(1.0, 0.6, rail) * mix(1.0, 0.75, wet);
+    alb *= grime * mix(1.0, 0.6, rail);
+    // HM6d1: tagged as the street's shutters are (the district's level)
+    // (one spot the shutter's width, so a piece is never cut by its edges)
+    if (pbrLoaded(PBR_GRAFFITI)) {
+        float chance = pbrParams(PBR_GRAFFITI).z * graffitiLevel();
+        vec4 graf = graffitiPaint(graffitiBand(vec2(uv.x, uv.y), vec2(dFdx(uv.x), dFdx(uv.y)), vec2(dFdy(uv.x), dFdy(uv.y)),
+                                               hash_combine(key, 0x6A21u), 0.2, min(s.y - boxH - 0.05, 2.7), s.x, chance, 1));
+        alb = mix(alb, graf.rgb, graf.a);
+    }
+    alb *= mix(1.0, 0.75, wet);
     vec3 diff = wallLighting(p, nn, V, mix(20.0, 60.0, wet), mix(0.12, 0.35, wet), h, spec);
     return alb * diff + spec;
 }
@@ -617,7 +671,10 @@ vec3 houseGarageDoor(vec3 p, vec3 n, vec3 V, vec2 uv, vec2 uvx, vec2 uvy, vec2 s
 vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint aux) {
     vec3 V = -normalize(rel);
     gLocalHouse = p;
-    uint surf = prm.y, fin = prm.z, col = prm.w;
+    uint surf = prm.y & HOUSE_SURF_MASK, fin = prm.z, col = prm.w;
+    uint up = (prm.y >> HOUSE_SURF_UPKEEP) & 3u;                       // HM6d1: its unit's upkeep
+    bool street = (prm.y & HOUSE_SURF_STREET) != 0u, stain = (prm.y & HOUSE_SURF_STAIN) != 0u;
+    float wear = houseWear(up);
     float h = p.y - gBase;
     gHouseDist = length(rel);
     gHouseH = h;
@@ -639,7 +696,7 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
         else if (surf == HF_GARAGE) alb = H_GARAGE[col % 6u];
         else if (surf == HF_STEP) alb = vec3(0.30, 0.29, 0.27);
         else alb = houseWallColour(fin, col) * (fin == HW_SIDING ? 0.85 : 0.82);
-        alb *= vary * mix(1.0, 0.75, wet);
+        alb *= vary * mix(1.0, 0.75, wet) * (1.0 - 0.07 * wear);   // (HM6d1: the near grime's mean)
         vec3 diff = wallLighting(p, n, V, mix(12.0, 60.0, wet), surf == HF_ROOF ? mix(0.05, 0.35, wet) : 0.04, h, spec);
         vec3 c = alb * diff + spec;
         if ((aux & HOUSE_AUX_WINDOWS) != 0u && surf == HF_WALL) c = houseFarWindows(c, n, V, uv, fw, seed, aux);
@@ -714,8 +771,13 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
         vec2 q = vec2(uv.x, -uv.y);
         vec3 T = abs(n.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(n.z, 0.0, -n.x)), B = normalize(cross(n, T));
         if (pbrLoaded(PBR_KIT_PAINT)) { Grain g = pbrGrain(PBR_KIT_PAINT, q, dFdx(q), dFdy(q), T, B, n); alb *= mix(vec3(1.0), g.tint, 0.4); }
-        alb *= mix(0.8, 1.0, vnoise(gWorld.xz * 0.9 + gWorld.y, 0x4A14u));
-        vec3 diff = wallLighting(p, nn, V, 20.0, 0.06, h, spec);
+        // HM6d1: its paint faded and flaking by upkeep (timber under it); grimed in blotches the more
+        alb = houseFade(alb, up, 1.0);
+        vec3 bare;
+        float flake = housePaintFlake(vec2(uv.x, uv.y), h, up, seed, alb, bare);
+        alb = mix(alb, bare, flake);
+        alb *= mix(0.8 - 0.1 * wear, 1.0, vnoise(gWorld.xz * 0.9 + gWorld.y, 0x4A14u));
+        vec3 diff = wallLighting(p, nn, V, mix(20.0, 8.0, flake), mix(0.06, 0.03, flake), h, spec);
         return alb * diff + spec;
     }
 
@@ -752,7 +814,13 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
             Grain g = pbrGrain(PBR_KIT_PAINT, q, dFdx(q), dFdy(q), normalize(vec3(n.z, 0.0, -n.x)), vec3(0.0, 1.0, 0.0), n);
             alb *= mix(vec3(1.0), g.tint, 0.5);
         }
-        vec3 diff = wallLighting(p, n, V, 30.0, 0.1, h, spec);
+        // HM6d1: faded and flaking by upkeep, its foot kicked and grimed
+        alb = houseFade(alb, up, 1.0);
+        vec3 bare;
+        float flake = housePaintFlake(vec2(uv.y, uv.x), uv.y, up, seed ^ 0xD00Du, alb, bare);
+        alb = mix(alb, bare, flake);
+        alb *= 1.0 - (0.1 + 0.2 * wear) * (1.0 - smoothstep(0.0, 0.3, uv.y));
+        vec3 diff = wallLighting(p, n, V, mix(30.0, 8.0, flake), mix(0.1, 0.03, flake), h, spec);
         return alb * shade * diff + spec;
     }
 
@@ -796,6 +864,7 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
         if (zoneD > 0.0) { fin = zf - 1u; col = (aux >> HOUSE_AUX_ZCOL) & 31u; }
     }
     alb = houseWallColour(fin, col) * vary;
+    if (fin == HW_RENDER || fin == HW_SIDING) alb = houseFade(alb, up, 1.0);   // HM6d1
     // a band painted over render takes a harder paint than the wall's limewash: deeper and stronger
     if (zoneD > 0.0 && zf - 1u == HW_RENDER && prm.z == HW_RENDER) alb = max(mix(vec3(dot(alb, vec3(0.2126, 0.7152, 0.0722))), alb, 1.25), vec3(0.0)) * 0.78;
     if (surf == HF_COPING) alb = fin == HW_BRICK ? vec3(0.38, 0.36, 0.33) : alb * 1.08;
@@ -874,12 +943,46 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
         }
     }
     if (surf == HF_REVEAL) alb *= 0.85;
-    // grime: splashback towards the ground, blotches, and the rain's runs down the wall, each unit's own amount
-    // (upkeep, HM6, will set it; until then a spread by the unit's seed)
-    float grime = mix(0.35, 1.0, hf(seed, 0x4A16u));
+    // grime by the unit's upkeep (HM6d1): splashback at the foot (higher and darker the less kept, green-black where it
+    // stays wet), blotches, and the rain's runs down the wall from what is over it
+    float grime = (up == 0u ? mix(0.45, 0.7, hf(seed, 0x4A16u)) : up == 1u ? mix(0.75, 1.0, hf(seed, 0x4A16u)) : mix(1.05, 1.3, hf(seed, 0x4A16u)));
     float runs = smoothstep(0.55, 0.85, vnoise(vec2(along * 3.1, gWorld.y * 0.22), 0x4A17u)) * smoothstep(0.3, 0.7, vnoise(vec2(along * 0.7, gWorld.y * 0.05), 0x4A18u));
-    alb *= mix(0.8, 1.0, smoothstep(0.0, 1.2, h)) * mix(0.85, 1.05, vnoise(vec2(along * 0.8, gWorld.y * 0.15), 0x4A15u));
-    alb *= 1.0 - 0.28 * grime * runs * (abs(n.y) > 0.9 ? 0.0 : 1.0);
+    float splashH = (up == 0u ? 0.35 : up == 1u ? 0.6 : 0.9) * (0.85 + 0.3 * vnoise(vec2(along * 1.7, 0.3), 0x4A19u));
+    float splash = (1.0 - smoothstep(splashH * 0.3, splashH, h)) * mix(0.7, 1.0, vnoise(vec2(along * 7.0, h * 5.0), 0x4A1Au));
+    if (abs(n.y) > 0.9) splash = 0.0;
+    alb *= 1.0 - (0.18 + 0.22 * wear) * splash;
+    alb = mix(alb, alb * vec3(0.82, 0.92, 0.76), splash * wear * 0.6);
+    alb *= mix(0.85 - 0.12 * wear, 1.05, vnoise(vec2(along * 0.8, gWorld.y * 0.15), 0x4A15u));
+    alb *= 1.0 - (0.3 + 0.2 * wear) * grime * runs * (abs(n.y) > 0.9 ? 0.0 : 1.0);
+    // a sill's streaks (HM6d1: its stain face, the wall's own shading 8 mm proud)
+    if (stain && !street) {
+        float st = houseSillStreak(clamp(gHouseStain, 0.0, 1.0), along, gWorld.y, up);
+        alb = mix(alb, alb * vec3(0.30, 0.28, 0.25), st);
+    }
+    // a tag (HM6d1): a face of its own over a street wall, a square placed whole on the wall (src/gen/home_shell.c wall_tags);
+    // painted by the district's level (the city's rule) and the upkeep, never on a kept house in the richer districts (the
+    // same draw the placement kept it by). The piece is turned a little and sized to stay inside its square.
+    if (stain && street && pbrLoaded(PBR_GRAFFITI)) {
+        float lvl = graffitiLevel();
+        float k = up == 0u ? (lvl < 0.35 ? 0.0 : 0.2) : up == 1u ? 0.6 : 1.0;
+        uint tk = hash_combine(hash_combine(seed, 0x7A61u), gHouseTag);
+        float E = round(gHouseStain * 127.0) * 0.02;
+        if (hfloat(tk) < pbrParams(PBR_GRAFFITI).z * lvl * k && E > 0.0) {
+            vec2 q2 = uv - vec2(float(gHouseTag & 4095u), float(gHouseTag >> 12)) * 0.01;
+            // a mirrored row's uv runs right to left as seen from the street: the piece reads the right way round
+            vec3 px = dFdx(gWorld), py = dFdy(gWorld);
+            vec3 Tu = px * uvy.y - py * uvx.y;
+            if (dot(Tu, cross(-n, vec3(0.0, 1.0, 0.0))) < 0.0) q2.x = E - q2.x;
+            float a = (hf(tk, 1u) * 2.0 - 1.0) * radians(pbrParams(PBR_GRAFFITI).w);
+            float side = E / (cos(a) + sin(abs(a))) * 0.96;
+            uint piece = uint(hf(tk, 2u) * float(GRAFFITI_COLS * GRAFFITI_ROWS)) % uint(GRAFFITI_COLS * GRAFFITI_ROWS);
+            vec4 pc = graffitiPiece(q2, dFdx(q2), dFdy(q2), vec2(0.5 * E), side, a, piece);
+            pc.a *= mix(0.7, 0.95, hf(tk, 3u));   // the older faded by the weather
+            vec4 gp = graffitiPaint(vec4(pc.rgb * pc.a, pc.a));
+            alb = mix(alb, gp.rgb, gp.a);
+            specK *= 1.0 - 0.5 * gp.a;
+        }
+    }
     alb *= mix(1.0, 0.8, wet);
     if (tileRelief) reliefLightsOn();
     vec3 diff = wallLighting(p, nn, V, shin, specK, h, spec);
@@ -1207,17 +1310,22 @@ vec3 shadeVine(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, vec3 lit
  * By the lamps' photocells (DN7: on under the cities' deck all day, out in daylight past its edge) and by the hour: most
  * houses keep a light on through the evening, fewer in the small hours. */
 float houseLightOn(uint seed) { return houseLampOn(hash_combine(seed, 0x11D8u) >> 24); }   // HM6a: its lights' rule
-vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, float occ, uint aux) {
+vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, float occ, uint aux, float grimeIn) {
     uint m = prm.y & 255u, fl = prm.w, part = prm.z;
+    // HM6d1: its unit's upkeep (src/city/homes.c push_kit: upkeep + 1 in the instance's grime byte)
+    uint up = uint(clamp(int(round(grimeIn * 127.0)) - 1, 0, 2));
+    float wear = houseWear(up);
+    gHouseStain = 0.0;
     uint trim = (fl >> HOUSE_KIT_TRIM) & 7u, door = (fl >> HOUSE_KIT_DOOR) & 15u, brick = (fl >> HOUSE_KIT_BRICK) & 7u;
     uint stone = (fl >> HOUSE_KIT_STONE) & 3u, rain = (fl >> HOUSE_KIT_RAIN) & 3u;
     uint roofFin = (part >> HOUSE_KIT_ROOF) & 15u, roofCol = (part >> HOUSE_KIT_ROOFCOL) & 7u;
     bool old = ((fl >> HOUSE_KIT_OLD) & 1u) != 0u;
     float ao = mix(0.4, 1.0, occ);
     // the shells' own surfaces: trim, the roof's covering (a dormer's or a canopy's), hung clay tiles
-    if (m == PMAT_HTRIM)  return shadeHouse(p, rel, n, uv, seed, uvec4(MAT_HOUSE, HF_TRIM, 0u, trim), 0u) * ao;
-    if (m == PMAT_HROOF)  return shadeHouse(p, rel, n, uv, seed, uvec4(MAT_HOUSE, HF_ROOF, roofFin, roofCol), 0u) * ao;
-    if (m == PMAT_HTILE)  return shadeHouse(p, rel, n, uv, seed, uvec4(MAT_HOUSE, HF_ROOF, HRM_CLAY, roofFin == HRM_CLAY ? roofCol : 1u), 0u) * ao;
+    uint upB = up << HOUSE_SURF_UPKEEP;
+    if (m == PMAT_HTRIM)  return shadeHouse(p, rel, n, uv, seed, uvec4(MAT_HOUSE, HF_TRIM | upB, 0u, trim), 0u) * ao;
+    if (m == PMAT_HROOF)  return shadeHouse(p, rel, n, uv, seed, uvec4(MAT_HOUSE, HF_ROOF | upB, roofFin, roofCol), 0u) * ao;
+    if (m == PMAT_HTILE)  return shadeHouse(p, rel, n, uv, seed, uvec4(MAT_HOUSE, HF_ROOF | upB, HRM_CLAY, roofFin == HRM_CLAY ? roofCol : 1u), 0u) * ao;
 
     vec3 V = -normalize(rel);
     gLocalHouse = p;
@@ -1441,13 +1549,21 @@ vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, floa
     }
     else                        { alb = H_DOOR[door % 12u]; set = PBR_KIT_PAINT; grainK = 0.5; shin = 30.0; specK = 0.1; }   // PMAT_HDOOR
     alb *= vary;
+    float flake = 0.0;
+    if (m == PMAT_HDOOR) {   // HM6d1: a door's or a shutter's paint, faded and flaking by upkeep
+        alb = houseFade(alb, up, 1.0);
+        vec3 bare;
+        flake = housePaintFlake(q, h, up, seed, alb, bare);
+        alb = mix(alb, bare, flake);
+        shin = mix(shin, 8.0, flake); specK = mix(specK, 0.03, flake);
+    }
     if (set >= 0 && pbrLoaded(set)) {
         Grain g = pbrGrain(set, q, dFdx(q), dFdy(q), T, B, n);
         alb *= mix(vec3(1.0), g.tint * g.ao, grainK);
         nn = normalize(mix(n, g.n, grainK));
     }
-    // the city's grime: in the module's corners and down what faces up, more on the stone and brick
-    alb *= mix(0.75, 1.0, occ) * mix(0.85, 1.0, smoothstep(0.0, 1.2, h));
+    // the city's grime: in the module's corners and down what faces up, more on the stone and brick; more the less kept
+    alb *= mix(0.75 - 0.1 * wear, 1.0, occ) * mix(0.85 - 0.1 * wear, 1.0, smoothstep(0.0, 1.2, h));
     alb *= mix(1.0, 0.75, wet);
     shin = mix(shin, 60.0, wet); specK = mix(specK, 0.3, wet);
     vec3 diff = wallLighting(p, nn, V, shin, specK, h, spec);

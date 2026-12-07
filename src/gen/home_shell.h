@@ -47,6 +47,12 @@ typedef struct HShellFace {
     uint8_t  surf, finish, colour;    /* HF_*, and params z, w (house_surf.h) */
     int8_t   unit;                    /* the unit it stands on (its base) */
     uint32_t aux;                     /* house_surf.h */
+    /* HM6d1: params y's high bits (house_surf.h HOUSE_SURF_UPKEEP, _STREET, _STAIN: the consumer ors them over surf); a
+     * stain face's weight at each corner, 0..127 (the normal's w) */
+    uint8_t  wear;
+    int8_t   wgt[HSH_MAXV];
+    uint32_t tag;                     /* a tag face's (wear STAIN | STREET): its square's lower left corner, uv in cm (x | y << 12);
+                                         its side in 2 cm is wgt */
 } HShellFace;
 typedef void (*HShellFn)(void *ctx, const HShellFace *f);
 

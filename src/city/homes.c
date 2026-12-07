@@ -233,7 +233,7 @@ static void emit_face(void *ctx, const HShellFace *f) {
     const int u = f->unit >= 0 && f->unit < E->g->nunit ? f->unit : 0;
     const float dy = E->r->dy[u];
     m->xy = E->r->base + dy;   /* the unit's ground: what its heights count from (Vertex.base), and its walls' footing */
-    const uint8_t prm[4] = { MAT_HOUSE, f->surf, f->finish, f->colour };
+    const uint8_t prm[4] = { MAT_HOUSE, (uint8_t)(f->surf | f->wear), f->finish, f->colour };   /* HM6d1: upkeep, street, stain */
     const uint32_t seed = E->g->unit[u].seed;
     const vec3 n = v3(E->sx * f->nrm[0], f->nrm[1], f->nrm[2]);
     vec3 p[HSH_MAXV];
@@ -255,7 +255,12 @@ static void emit_face(void *ctx, const HShellFace *f) {
     for (int t = 1; t + 1 < f->n; ++t) {
         int k[3] = { 0, t, t + 1 };
         if (v3_dot(v3_cross(v3_sub(p[k[1]], p[k[0]]), v3_sub(p[k[2]], p[k[0]])), n) < 0.0f) { k[1] = t + 1; k[2] = t; }
-        for (int q = 0; q < 3; ++q) mesh_push(m, p[k[q]], n, uv[k[q]][0], uv[k[q]][1], seed, prm, f->aux);
+        for (int q = 0; q < 3; ++q) {
+            mesh_push(m, p[k[q]], n, uv[k[q]][0], uv[k[q]][1], seed, prm, f->aux);
+            m->v[m->count - 1].nrm[3] = f->wgt[k[q]];   /* HM6d1: a stain face's weight, a tag's size (0 elsewhere) */
+            /* HM6d1: a tag face carries its square's corner where its base would be (house.glsl finds its ground from uv) */
+            if ((f->wear & (HOUSE_SURF_STAIN | HOUSE_SURF_STREET)) == (HOUSE_SURF_STAIN | HOUSE_SURF_STREET)) m->v[m->count - 1].base = (float)f->tag;
+        }
     }
 }
 
@@ -362,7 +367,8 @@ static void row_lamps(Mesh *m, const HGraph *G, uint32_t first, const uint8_t *u
 static void push_kit(Mesh *m, const HGraph *G, const HomeRow *r, const PmInstances *L, const uint8_t *unitOf, uint8_t *kept) {
     if (!L->n) return;
     uint16_t flags[HG_MAX_UNITS];
-    for (int u = 0; u < G->nunit && u < HG_MAX_UNITS; ++u) flags[u] = home_kit_flags(G, u, NULL);
+    int8_t up[HG_MAX_UNITS];
+    for (int u = 0; u < G->nunit && u < HG_MAX_UNITS; ++u) { flags[u] = home_kit_flags(G, u, NULL); up[u] = (int8_t)(1 + home_upkeep(G, u)); }
     if (m->nkit + L->n > m->capkit) {
         m->capkit = (m->nkit + L->n) * 2;
         m->kit = (KitInst *)realloc(m->kit, sizeof(KitInst) * m->capkit);
@@ -399,6 +405,7 @@ static void push_kit(Mesh *m, const HGraph *G, const HomeRow *r, const PmInstanc
         k->module = pi->module;
         k->part = pi->part;
         k->flags = flags[u];
+        k->grime = up[u];   /* HM6d1: its unit's upkeep + 1 (kit.vert's grime; house.glsl shadeHouseKit) */
         /* HM5c1: a house's lights (its LEDs, downlights, lantern) share their unit's seed, so they are on or off together
          * (house.glsl houseLightOn) */
         k->seed = home_kit_light(pi->module) ? hash_combine(G->unit[u].seed, 0x11D7u) : hash_combine(G->unit[u].seed, i + 0x484Bu);

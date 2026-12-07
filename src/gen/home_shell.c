@@ -463,7 +463,209 @@ static int subtract(const SPoly *P, const double *nf, const Solid *T, int tie, i
  * Emitting a face: its surface, finish, colour, uv and aux
  * ------------------------------------------------------------------------- */
 
-static void emit_piece(Ctx *C, const Solid *s, int surf, const SPoly *P, const double *n, double u0, double ulen) {
+/* HM6d1: the streaks under the sills on wall piece P (a near wall's, vertical, normal n; f the face as it was emitted, h
+ * and u0 its uv's frame): for each window in P's plane, the stain under it, in three linear pieces (its sill's width and a
+ * wedge each side), each clipped to P, so a stain lies on the wall alone (never over an opening below, a corner or a
+ * bay's side); emitted as the wall's own face pushed 8 mm out, with its weight a corner (1 at the sill, 0 at the stain's
+ * foot and its wedges' tips; linear in a piece, so exact a vertex). house.glsl draws the wall there and streaks it. */
+#define STAIN_WEDGE 0.25
+/* How far window w's stain runs down under its sill (0: none), its unit's upkeep up */
+static double stain_len(const Ctx *C, const HsWin *w, int up) {
+    if (w->balc >= 0 || w->kind == HSW_WALL) return 0.0;
+    const double L0 = up == HK_KEPT ? 0.6 : up == HK_TIRED ? 1.1 : 1.7, ys = w->y0;
+    const int wu = w->unit >= 0 && w->unit < C->g->nunit ? w->unit : 0;
+    const uint32_t hw = hash_combine(hash_combine(C->g->unit[wu].seed, 0x5711u),
+                                     (uint32_t)(int)floor(w->a0 * 10.0) * 977u + (uint32_t)(int)floor(ys * 10.0));
+    const double L = fmin(L0 * (0.8 + 0.4 * hash_float(hw)), ys - (C->dy ? C->dy[wu] : 0.0) - 0.05);
+    return L < 0.2 ? 0.0 : L;
+}
+
+static void sill_stains(Ctx *C, const HShellFace *f, const SPoly *P, const double *n, const double *h, double u0, double dy, int up) {
+    if (!C->nwin || P->n < 3) return;
+    const double off = 0.008, E = STAIN_WEDGE;
+    /* P's inside: its edges' outward normals, from its middle */
+    double c[3] = { 0.0, 0.0, 0.0 };
+    for (int q = 0; q < P->n; ++q) for (int k = 0; k < 3; ++k) c[k] += P->p[q][k] / P->n;
+    const double faceAt = n[0] * c[0] + n[2] * c[2];
+    double ymin = 1e30, ymax = -1e30;
+    for (int q = 0; q < P->n; ++q) { ymin = fmin(ymin, P->p[q][1]); ymax = fmax(ymax, P->p[q][1]); }
+    for (int wi = 0; wi < C->nwin; ++wi) {
+        const HsWin *w = &C->win[wi];
+        if (fabs(w->m[0] - n[0]) + fabs(w->m[1] - n[2]) > 0.02 || fabs(w->at - faceAt) > 0.02) continue;
+        const double ys = w->y0;
+        if (ys <= ymin + 0.05 || ys - 0.05 > ymax) continue;
+        const double L = stain_len(C, w, up);
+        if (L <= 0.0) continue;
+        const double a0 = w->a0, a1 = w->a0 + w->w, yb = ys - L;
+        /* the pieces in (a along e, y): the middle, the left wedge, the right */
+        const double pc[3][4][2] = {
+            { { a0, yb }, { a1, yb }, { a1, ys }, { a0, ys } },
+            { { a0 - E, ys }, { a0, yb }, { a0, ys }, { 0, 0 } },
+            { { a1, yb }, { a1 + E, ys }, { a1, ys }, { 0, 0 } },
+        };
+        for (int k = 0; k < 3; ++k) {
+            SPoly A, B;
+            A.n = k == 0 ? 4 : 3;
+            for (int q = 0; q < A.n; ++q) {
+                const double a = pc[k][q][0];
+                A.p[q][0] = n[0] * faceAt + w->e[0] * a;
+                A.p[q][1] = pc[k][q][1];
+                A.p[q][2] = n[2] * faceAt + w->e[1] * a;
+            }
+            /* clipped to P's edges */
+            for (int q = 0; q < P->n && A.n >= 3; ++q) {
+                const double *pa = P->p[q], *pb = P->p[(q + 1) % P->n];
+                const double d[3] = { pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2] };
+                double en[3];
+                cross3(d, n, en);
+                if (dot3(en, en) < 1e-12) continue;
+                double ed = dot3(en, pa);
+                if (dot3(en, c) > ed) { for (int j = 0; j < 3; ++j) en[j] = -en[j]; ed = -ed; }
+                clip_poly(&A, en, ed, 1.0, &B);
+                A = B;
+            }
+            poly_weld(&A);
+            if (poly_area2(&A, n) < 0.0)   /* anticlockwise seen from in front, as every face */
+                for (int q = 0; q < A.n / 2; ++q) {
+                    double t[3];
+                    memcpy(t, A.p[q], sizeof(t)); memcpy(A.p[q], A.p[A.n - 1 - q], sizeof(t)); memcpy(A.p[A.n - 1 - q], t, sizeof(t));
+                }
+            if (!poly_ok(&A, n) || A.n > HSH_MAXV) continue;
+            HShellFace g = *f;
+            g.n = A.n;
+            g.wear |= HOUSE_SURF_STAIN;
+            g.wear &= (uint8_t)~HOUSE_SURF_STREET;   /* (STAIN and STREET together mark a tag) */
+            int any = 0;
+            for (int q = 0; q < A.n; ++q) {
+                const double *p = A.p[q];
+                const double a = w->e[0] * p[0] + w->e[1] * p[2];
+                double wt = k == 0 ? (p[1] - yb) / L : 1.0 - (ys - p[1]) / L - (k == 1 ? a0 - a : a - a1) / E;
+                wt = fmin(1.0, fmax(0.0, wt));
+                any |= wt > 0.02;
+                g.wgt[q] = (int8_t)(wt * 127.0 + 0.5);
+                for (int j = 0; j < 3; ++j) g.p[q][j] = (float)(p[j] + n[j] * off);
+                g.uv[q][0] = (float)(dot3(p, h) - u0);
+                g.uv[q][1] = (float)(p[1] - dy);
+            }
+            if (!any) continue;
+            C->fn(C->ctx, &g);
+            C->st.faces++;
+            C->st.tris += g.n - 2;
+        }
+    }
+}
+
+/* HM6d1: graffiti on a street-facing wall: each tag a square wholly on the wall, never cut by an edge. Spots along the face
+ * (its whole face before it is cut, F; tmpl one of its pieces as emitted), one a 2.6 m cell, each tried at sizes from its
+ * hash's down to 0.6 m until one fits: inside F, between 0.25 and 2.6 m over the unit's garden, over no opening (a point
+ * behind it in no opening), behind nothing (a point in front of it in no other solid: a pier, a bay, a porch, a step), and
+ * clear of the sills' streaks. A spot that fits is a face of its own (the wall's shading 12 mm proud, as a stain face's),
+ * marked STAIN | STREET, its square's corner and size in its vertices (HShellFace.tag, .wgt; house.glsl paints the piece
+ * inside it, whether by the district's level and the upkeep). Only spots the upkeep's share could ever paint are kept (the
+ * shader's draw is the same hash, its share under this one). */
+static int tag_point_clear(const Ctx *C, int si, const double *p, const double *n) {
+    double f[3], b[3];
+    for (int k = 0; k < 3; ++k) { f[k] = p[k] + n[k] * 0.03; b[k] = p[k] - n[k] * 0.03; }
+    for (int i = 0; i < C->ns; ++i) {
+        const Solid *T = &C->s[i];
+        if (i == si || !T->live) continue;
+        const double *q = T->neg ? b : f;
+        if (q[0] < T->mn[0] || q[0] > T->mx[0] || q[1] < T->mn[1] || q[1] > T->mx[1] || q[2] < T->mn[2] || q[2] > T->mx[2]) continue;
+        if (hs_in_solid(T, q, 0.0)) return 0;
+    }
+    return 1;
+}
+
+static void wall_tags(Ctx *C, int si, const HShellFace *tmpl, const SPoly *F, const double *n, const double *h, double u0) {
+    if (F->n < 3) return;
+    const int unit = tmpl->unit >= 0 && tmpl->unit < C->g->nunit ? tmpl->unit : 0;
+    const double dy = C->dy ? C->dy[unit] : 0.0;
+    const int up = home_upkeep(C->g, unit);
+    const float share = up == HK_KEPT ? 0.2f : up == HK_TIRED ? 0.6f : 1.0f;   /* house.glsl's, over the district's level */
+    const uint32_t useed = C->g->unit[unit].seed;
+    /* F's inside (its edges' outward normals) and its extent */
+    double c[3] = { 0.0, 0.0, 0.0 }, en[HSH_MAXV + 8][3], ed[HSH_MAXV + 8];
+    int ne = 0;
+    for (int q = 0; q < F->n; ++q) for (int k = 0; k < 3; ++k) c[k] += F->p[q][k] / F->n;
+    for (int q = 0; q < F->n && ne < HSH_MAXV + 8; ++q) {
+        const double *pa = F->p[q], *pb = F->p[(q + 1) % F->n];
+        const double d[3] = { pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2] };
+        cross3(d, n, en[ne]);
+        if (dot3(en[ne], en[ne]) < 1e-12) continue;
+        ed[ne] = dot3(en[ne], pa);
+        if (dot3(en[ne], c) > ed[ne]) { for (int j = 0; j < 3; ++j) en[ne][j] = -en[ne][j]; ed[ne] = -ed[ne]; }
+        ++ne;
+    }
+    const double at = n[0] * c[0] + n[2] * c[2];
+    double ua = 1e30, ub = -1e30, ytop = -1e30;
+    for (int q = 0; q < F->n; ++q) { const double u = dot3(F->p[q], h); ua = fmin(ua, u); ub = fmax(ub, u); ytop = fmax(ytop, F->p[q][1]); }
+    const double hiUv = fmin(2.6, ytop - dy - 0.1), loUv = 0.25, cw = 2.6;
+    if (hiUv - loUv < 0.6 || ub - ua < 0.8) return;
+    const int ncell = (int)fmax(1.0, floor((ub - ua) / cw));
+    for (int ci = 0; ci < ncell; ++ci) {
+        const double c0 = ua + ci * cw, c1 = ci == ncell - 1 ? ub : c0 + cw;
+        const uint32_t hc = hash_combine(hash_combine(useed, 0x7A60u), (uint32_t)(int)floor(c0 * 4.0 + 0.5) * 131u + (uint32_t)si);
+        double E = 0.9 + 1.0 * hash_float(hash_combine(hc, 1u));
+        for (int t = 0; t < 8; ++t, E *= 0.85) {
+            E = fmin(E, fmin(c1 - c0 - 0.2, hiUv - loUv));
+            if (E < 0.6) break;
+            const uint32_t ht = hash_combine(hc, (uint32_t)t + 2u);
+            const double a = c0 + 0.1 + hash_float(hash_combine(ht, 1u)) * (c1 - c0 - 0.2 - E);
+            const double y = loUv + hash_float(hash_combine(ht, 2u)) * (hiUv - loUv - E);
+            /* snapped to what the vertices carry: its corner in cm (uv), its size in 2 cm */
+            const int xcm = (int)floor((a - u0) * 100.0 + 0.5), ycm = (int)floor(y * 100.0 + 0.5), ecode = (int)floor(E / 0.02);
+            if (xcm < 0 || xcm > 4095 || ycm > 511 || ecode > 127 || ecode < 30) continue;
+            const double A = u0 + xcm * 0.01, Y = ycm * 0.01 + dy, S = ecode * 0.02;
+            /* on F, over no opening, behind nothing */
+            int ok = 1;
+            for (int i = 0; i <= 4 && ok; ++i)
+                for (int j = 0; j <= 4 && ok; ++j) {
+                    const double u = A + S * (0.01 + 0.98 * i / 4.0), yy = Y + S * (0.01 + 0.98 * j / 4.0);
+                    const double p[3] = { n[0] * at + h[0] * u, yy, n[2] * at + h[2] * u };
+                    for (int e = 0; e < ne && ok; ++e) ok = dot3(en[e], p) <= ed[e] - 0.02;
+                    if (ok) ok = tag_point_clear(C, si, p, n);
+                }
+            /* clear of the sills' streaks (a stain face over it would hide the paint) */
+            for (int wi = 0; wi < C->nwin && ok; ++wi) {
+                const HsWin *w = &C->win[wi];
+                if (fabs(w->m[0] - n[0]) + fabs(w->m[1] - n[2]) > 0.02 || fabs(w->at - at) > 0.02) continue;
+                const double L = stain_len(C, w, up);
+                if (L <= 0.0) continue;
+                /* the window's run along h (its e runs the other way) */
+                const double w0 = -(w->a0 + w->w) - STAIN_WEDGE, w1 = -w->a0 + STAIN_WEDGE;
+                ok = A + S <= w0 || A >= w1 || Y + S <= w->y0 - L || Y >= w->y0;
+            }
+            if (!ok) continue;
+            const uint32_t code = (uint32_t)xcm | (uint32_t)ycm << 12;
+            if (hash_float(hash_combine(hash_combine(useed, 0x7A61u), code)) >= share) break;   /* never painted: no face */
+            HShellFace g = *tmpl;
+            g.n = 4;
+            g.wear = (uint8_t)(up << HOUSE_SURF_UPKEEP | HOUSE_SURF_STREET | HOUSE_SURF_STAIN);
+            g.tag = code;
+            const double cu[4] = { A, A + S, A + S, A }, cy[4] = { Y, Y, Y + S, Y + S };
+            SPoly Q;
+            Q.n = 4;
+            for (int q = 0; q < 4; ++q) { Q.p[q][0] = n[0] * at + h[0] * cu[q]; Q.p[q][1] = cy[q]; Q.p[q][2] = n[2] * at + h[2] * cu[q]; }
+            if (poly_area2(&Q, n) < 0.0)
+                for (int q = 0; q < 2; ++q) {
+                    double tt[3];
+                    memcpy(tt, Q.p[q], sizeof(tt)); memcpy(Q.p[q], Q.p[3 - q], sizeof(tt)); memcpy(Q.p[3 - q], tt, sizeof(tt));
+                }
+            for (int q = 0; q < 4; ++q) {
+                for (int j = 0; j < 3; ++j) g.p[q][j] = (float)(Q.p[q][j] + n[j] * 0.012);
+                g.uv[q][0] = (float)(dot3(Q.p[q], h) - u0);
+                g.uv[q][1] = (float)(Q.p[q][1] - dy);
+                g.wgt[q] = (int8_t)ecode;
+            }
+            C->fn(C->ctx, &g);
+            C->st.faces++;
+            C->st.tris += 2;
+            break;
+        }
+    }
+}
+
+static void emit_piece(Ctx *C, const Solid *s, int surf, const SPoly *P, const double *n, double u0, double ulen, HShellFace *tmpl) {
     HShellFace f;
     memset(&f, 0, sizeof(f));
     const int unit = s->unit >= 0 ? s->unit : 0;
@@ -530,9 +732,15 @@ static void emit_piece(Ctx *C, const Solid *s, int surf, const SPoly *P, const d
             f.aux |= s->aux | HOUSE_AUX_WINDOWS | len << HOUSE_AUX_LENGTH;
         }
     }
+    /* HM6d1: its unit's upkeep, and whether it looks at the street (house_surf.h HOUSE_SURF_*) */
+    const int up = home_upkeep(C->g, unit);
+    f.wear = (uint8_t)(up << HOUSE_SURF_UPKEEP);
+    if (vertical && n[2] < -0.7 && !s->neg) f.wear |= HOUSE_SURF_STREET;
+    if (tmpl) *tmpl = f;
     C->fn(C->ctx, &f);
     C->st.faces++;
     C->st.tris += f.n - 2;
+    if (C->kit && surf == HF_WALL && vertical && !s->neg && s->vol >= 0) sill_stains(C, &f, P, n, h, u0, dy, up);
 }
 
 /* Every face of every solid, less the others. */
@@ -594,7 +802,11 @@ static void emit_all(Ctx *C) {
                 SPoly *sw2 = C->piece; C->piece = C->next; C->next = sw2;
                 np = nn;
             }
-            for (int p = 0; p < np; ++p) emit_piece(C, &sw, s->surf[i], &C->piece[p], n, u0, u1 - u0);
+            HShellFace tmpl;
+            for (int p = 0; p < np; ++p) emit_piece(C, &sw, s->surf[i], &C->piece[p], n, u0, u1 - u0, &tmpl);
+            /* HM6d1: graffiti on a street-facing wall, placed whole (wall_tags) */
+            if (np > 0 && C->kit && s->surf[i] == HF_WALL && !s->neg && fabs(n[1]) < 0.05 && n[2] < -0.7)
+                wall_tags(C, si, &tmpl, &face, n, h, u0);
         }
     }
 }

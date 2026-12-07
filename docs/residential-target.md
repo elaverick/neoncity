@@ -1994,6 +1994,83 @@ view close by. Each figure is the better of two runs.
 before the poles; moving them onto the poles is a lamps change. Bins have no collision. A house served from a pole across a
 junction gets nothing (spans stop at the road's ends).
 
+## The walls' and the paint's wear (HM6d1)
+
+The first half of HM6d (HM6d2 has the roofs, the mismatched replacements and the condensers' drips). Until now a wall's grime
+was a spread drawn from its unit's seed; now it follows the unit's upkeep (`home_upkeep`: kept, tired, run-down, the spread
+in "Upkeep" above), and houses gain what reads at 3-30 m on the sheets and in the setting's rain and soot: dirt washed down
+from every sill, a splash band at the foot, paint gone chalky and flaking, tags within a passer-by's reach.
+
+**The bits.** A house vertex's params y is its surface in the low four bits and, over them, its unit's upkeep, whether it looks
+at the street, and whether it is a stain face (house_surf.h `HOUSE_SURF_*`). Everything that read the surface masks it
+(house.glsl, mesh_lobby.c's casting test). The kit carries its unit's upkeep + 1 in its instance's grime byte (homes.c
+`push_kit`; kit.vert passes it on), so the kit's trim, doors and shutters wear as their walls do.
+
+**Grime by upkeep** (house.glsl `shadeHouse`), kept / tired / run-down:
+
+| | Kept | Tired | Run-down |
+|---|---|---|---|
+| The rain's runs down the wall | 0.45-0.7 | 0.75-1.0 | 1.05-1.3 |
+| Splash band at the foot | 0.35 m | 0.6 m | 0.9 m, green-black where it stays wet |
+| Blotches (stained render) | light | more | most |
+| Paint faded chalky (render, siding, trim, doors) | none | 0.12 | 0.25 |
+| Sill streaks | 0.6 m, light | 1.1 m | 1.7 m, dark |
+| Flaking paint | none | a few flakes, low first | clusters, never the whole face |
+
+Kept houses stay weathered (the setting's rain and soot over the references' clean photos): they lose the dirtiest
+draws of the old spread, not the dirt.
+
+**Sill streaks** (`sill_stains`, home_shell.c). The streaks come from each window's sill, which the wall's shader can't see. So the near
+shell emits them as faces: under each window (its record, `HsWin`) a stain of three linear pieces, the sill's width and a
+0.25 m wedge each side, its weight 1 at the sill falling to 0 at its foot and the wedges' tips. Each piece is clipped to every
+wall piece in the window's plane, so a stain lies on wall alone (never over the opening below it, past a corner or onto a bay's
+side), pushed 8 mm out, and shaded as the wall it lies on (same seed, uv, finish, colour and aux, so it matches at its edges)
+with the streaks over it: a wash fading down and columns of runs, each stopping at its own length. The weight rides in the
+normal's w (per vertex, exact, since it is linear in each piece). Stain faces are left out of the ray-traced set (8 mm off
+their wall, they would shadow it). Tags keep clear of them. About five faces a
+window (a Victorian terrace of 63 windows: 352).
+
+**Flaking paint** (`housePaintFlake`): trim, fascias, soffits, porch posts and pediments, doors and garage doors (the shell's),
+the kit's trim (through the shell's shading) and its doors and shutters. Small flakes clustered where the paint has given up,
+more on the bottom rails and sills, breaking first to an older, paler coat and deeper to grey weathered timber, the paint's
+lip shading the break.
+
+**Graffiti** (`wall_tags`, home_shell.c; the city's pieces). Nobody sprays a tag a pier's corner cuts off (the user, at the
+board), so tags are placed whole by the shell, which knows the walls, not by the shader, which doesn't. Along each
+street-facing wall (its whole face before it is cut), a spot every 2.6 m, tried at sizes from its hash's (0.9-1.9 m) down
+to 0.6 m and moved within its spot until one fits: inside the face, 0.25-2.6 m over the unit's garden, over no opening, behind
+nothing (a pier, a bay, a porch, a step: a point just in front of it in no other solid), clear of the sills' streaks. A spot
+that fits is a face of its own, the wall's shading 12 mm proud as a stain face's, marked STAIN | STREET; its square's corner
+rides in the vertex's base (city.vert hands it on and finds the base again from uv) and its size in the normal's w. The
+shader paints one piece inside the square, turned a little and sized to stay in it, mirrored rows read the right way round,
+by the district's level (`graffitiLevel`) times 0.2 kept, 0.6 tired, 1 run-down, and never on a kept house where the district's
+level is under 0.35 (the same draw the shell kept the spot by, so a spot the upkeep could never paint has no face). Shops'
+roller shutters take one piece a shutter, inside it.
+
+**Costs** (GPU ms a frame, `--shot`'s 64-frame average, the better of two runs; HEAD's figures are HM6c2's own runs of
+the same views, the code at HEAD):
+
+| View | HEAD | HM6d1 | Of which |
+|---|---|---|---|
+| noon 010m | 4.86 | 5.29 | city +0.18, shadow rays +0.07, clouds +0.04, proxies +0.04, shadow filter +0.04, prepass +0.03 |
+| noon 030m | 4.88 | 5.09 | city +0.13, shadow rays +0.03, shadow filter +0.03 |
+| noon roofs | 6.89 | 7.23 | city +0.24, clouds +0.03 |
+| noon aerial | 9.16 | 9.79 | city +0.34, shadow filter +0.13, shadow rays +0.12 |
+| noon pole | 5.10 | 5.34 | city +0.14, clouds +0.03, prepass +0.03 |
+| noon 010m, victorian | 4.58 | 4.70 | city +0.09, prepass +0.02 |
+| noon roofs, victorian | 6.63 | 6.80 | city +0.15 |
+| noon 010m, rcc | 5.20 | 5.41 | city +0.10, shadow rays +0.03 |
+| noon roofs, rcc | 7.74 | 8.11 | city +0.26, shadow rays +0.04, prepass +0.03, clouds +0.03 |
+| noon 010m, japan | 4.80 | 4.88 | city +0.07 |
+| noon roofs, japan | 7.23 | 7.93 | city +0.37, shadow rays +0.14, shadow filter +0.09, proxies +0.04, prepass +0.02, clouds +0.02 |
+
+The step costs 0.07-0.37 ms, nearly all in the city pass: the house shader's extra noise (splash, flakes) and graffiti
+bands over every street wall pixel, and the stain faces drawn over their walls (about five a window). The shadow passes'
+moves (aerial, Japan's roofs) are between sessions, not this step's: stain faces are out of the ray-traced set.
+
+**Not here** (HM6d2): patched roofs, tarps, rusted-through sheet roofs; mismatched replacements window by window; drips under
+the condensers (they can use the stain faces). The far shell (past 220 m) has the near grime's mean only, no streaks.
+
 ## Massing and parts
 
 | Part | Size | Notes |

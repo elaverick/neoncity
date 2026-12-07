@@ -32,6 +32,13 @@
 #define HF_TRIM      12   /* painted timber: a porch's posts and its pediment */
 #define HF_CEILING   13   /* a porch's ceiling, a recessed porch's */
 #define HF_COUNT     14
+/* HM6d1: params y carries more than the surface: its unit's upkeep (HK_KEPT, HK_TIRED, HK_RUNDOWN: src/gen/home_shell.h), a
+ * vertical face looking at the street (graffiti's), and a stain face (a sill's streaks: the wall's own shading 8 mm proud of
+ * it, a weight a vertex in the normal's w; never casts). Readers of the surface mask it. */
+#define HOUSE_SURF_MASK     0x0Fu
+#define HOUSE_SURF_UPKEEP   4             /* 2 bits */
+#define HOUSE_SURF_STREET   0x40u
+#define HOUSE_SURF_STAIN    0x80u
 
 /* Wall finishes (params z of HF_WALL, HF_REVEAL, HF_CHIMNEY, HF_COPING) */
 #define HW_BRICK     0

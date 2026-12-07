@@ -161,9 +161,9 @@ void shadePixel() {
     else if (mat == MAT_INDUSTRY)  col = shadeIndustry(vLocal, vRel, n, vUV, vSeed, vParams);
     else if (mat == MAT_PROP)      col = shadeProp(vLocal, vRel, n, vUV, vSeed, vParams);
     else if (mat == MAT_KIT)       col = (vParams.y & 255u) == PMAT_HVINE ? shadeVine(vLocal, vRel, n, vUV, vSeed, vParams, vLitter)   // HMv
-                                         : kitIsHouse(vParams.y & 255u) ? shadeHouseKit(vLocal, vRel, n, vUV, vSeed, vParams, vLitter.x, vAux)   // HM4
+                                         : kitIsHouse(vParams.y & 255u) ? shadeHouseKit(vLocal, vRel, n, vUV, vSeed, vParams, vLitter.x, vAux, vLitter.z)   // HM4
                                          : shadeKit(vLocal, vRel, n, vUV, vSeed, vParams, vLitter.x, vLitter.y, vLitter.z);
-    else if (mat == MAT_HOUSE)     col = shadeHouse(vLocal, vRel, n, vUV, vSeed, vParams, vAux);
+    else if (mat == MAT_HOUSE)     { gHouseStain = vLitter.x; gHouseTag = vFacePack; col = shadeHouse(vLocal, vRel, n, vUV, vSeed, vParams, vAux); }
     else {
         // LED strip: steady or chasing
         float chase = vParams.z == 1u ? 0.25 + 0.75 * step(0.5, fract(vUV.x / 6.0 - gTime * 0.7)) : 1.0;
