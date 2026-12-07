@@ -1051,3 +1051,328 @@ void m_r_number(Pm *pm) {
     }
     pm->part = 0;
 }
+
+/* ------------------------------------------------------- the street's (HM6c2) --- */
+/* Bins and sacks are PMAT_HBIN: the vertex's piece says what (0 the body, 1 the lid, 2 a tyre, 3 dark steel: axles,
+ * hinges, a drum's rims), the instance's part its colours (house.glsl: the body's in the low four bits, the lid's in the
+ * high four). Poles are concrete (PMAT_HCEMENT) or PMAT_HUTIL: piece 0 weathered pole timber, 1 porcelain, 2 a
+ * transformer's grey paint. */
+
+/* A 240 litre wheelie bin: a tapered body (a rounded rectangle turned up from its foot, flaring to a rim), its lid
+ * overhanging the rim and lipped at the front, the hinge bar and handle across its back, two wheels on an axle under it,
+ * a foot under its front and the lifting comb's ledge across its front. Standing on y 0, its front +z. */
+void m_r_wheelie(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HBIN);
+    const float hx = 0.17f, hz = 0.21f, s = (float)segs(pm, 24, 8);
+    pm->part = 0;
+    {   /* the body: up from its foot (0.04) flaring to the rim's step (0.93), the rim's band to 1.0 */
+        static const PmProf p[7] = { { 0.0f, 0.04f, 0 }, { 0.07f, 0.04f, 1 }, { 0.112f, 0.88f, 0 }, { 0.118f, 0.93f, 1 }, { 0.13f, 0.935f, 1 },
+                                     { 0.13f, 1.0f, 1 }, { 0.0f, 1.0f, 0 } };
+        static const PmProf q[4] = { { 0.0f, 0.04f, 0 }, { 0.07f, 0.04f, 1 }, { 0.13f, 1.0f, 1 }, { 0.0f, 1.0f, 0 } };
+        pm_lathe(pm, L2 ? q : p, L2 ? 4 : 7, (int)s, hx, hz);
+    }
+    /* its foot under the front and the comb's ledge across the front */
+    bx(pm, -0.17f, 0.0f, 0.17f, 0.17f, 0.05f, 0.27f, 0.01f);
+    if (!L2) bx(pm, -0.24f, 0.80f, 0.30f, 0.24f, 0.85f, 0.345f, 0.008f);
+    /* the lid: over the rim, a little proud all round and lipped at the front */
+    pm->part = 1;
+    {
+        PmProf p[5] = { { 0.0f, 1.0f, 0 }, { 0.145f, 1.0f, 1 }, { 0.15f, 1.02f, 0 }, { 0.14f, 1.065f, 1 }, { 0.0f, 1.07f, 0 } };
+        pm_push(pm); pm_translate(pm, 0.0f, 0.0f, 0.012f);
+        pm_lathe(pm, p, 5, (int)s, hx, hz);
+        pm_pop(pm);
+    }
+    if (!L2) bx(pm, -0.09f, 1.0f, 0.35f, 0.09f, 1.045f, 0.38f, 0.008f);   /* the front tab */
+    /* the hinge bar and handle across the back, on lugs moulded with the body */
+    pm->part = 0;
+    if (!L2) for (int k = -1; k <= 1; k += 2) bx(pm, (float)k * 0.2f - 0.03f, 0.92f, -0.375f, (float)k * 0.2f + 0.03f, 1.0f, -0.33f, 0.008f);
+    pm->part = 3;
+    if (!L2) {
+        cyl_x(pm, -0.27f, 0.27f, 0.965f, -0.385f, 0.02f, segs(pm, 10, 4));
+        /* the axle and its wheels in the back corners */
+        cyl_x(pm, -0.26f, 0.26f, 0.1f, -0.29f, 0.013f, segs(pm, 6, 4));
+    }
+    pm->part = 2;
+    for (int k = -1; k <= 1; k += 2) {
+        cyl_x(pm, (float)k * 0.215f - 0.026f, (float)k * 0.215f + 0.026f, 0.1f, -0.29f, 0.1f, segs(pm, 16, 6));
+        if (L0) { pm->part = 0; cyl_x(pm, (float)k * 0.215f - 0.03f, (float)k * 0.215f + 0.03f, 0.1f, -0.29f, 0.045f, 8); pm->part = 2; }   /* the hub */
+    }
+    pm->part = 0;
+}
+
+/* A round dustbin with its lid on: ribbed, its handles at the sides, a grip on the lid. Standing on y 0. */
+void m_r_dustbin(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HBIN);
+    const int s = segs(pm, 22, 8);
+    pm->part = 0;
+    {
+        PmProf p[6] = { { 0.0f, 0.0f, 0 }, { 0.20f, 0.0f, 1 }, { 0.237f, 0.63f, 0 }, { 0.25f, 0.64f, 1 }, { 0.25f, 0.665f, 1 }, { 0.0f, 0.665f, 0 } };
+        pm_lathe(pm, p, 6, s, 0.0f, 0.0f);
+    }
+    if (!L2) {
+        pm->part = 3;
+        for (int k = 0; k < 2; ++k) {   /* two ribs (a drum's rolling hoops when it is steel) */
+            const float y = k ? 0.46f : 0.2f, r = 0.20f + 0.037f * y / 0.63f;
+            pm_push(pm); pm_translate(pm, 0.0f, y, 0.0f); pm_torus(pm, r, 0.011f, s, L0 ? 6 : 4); pm_pop(pm);
+        }
+        pm->part = 0;
+        for (int k = -1; k <= 1; k += 2) bx(pm, (float)k * 0.25f - 0.02f, 0.53f, -0.06f, (float)k * 0.25f + 0.02f, 0.58f, 0.06f, 0.006f);
+    }
+    pm->part = 1;
+    {
+        PmProf p[5] = { { 0.0f, 0.655f, 0 }, { 0.265f, 0.655f, 1 }, { 0.265f, 0.68f, 0 }, { 0.20f, 0.715f, 0 }, { 0.0f, 0.725f, 0 } };
+        pm_lathe(pm, p, 5, s, 0.0f, 0.0f);
+    }
+    bx(pm, -0.07f, 0.715f, -0.02f, 0.07f, HR_DUSTBIN_H, 0.02f, L0 ? 0.006f : 0.0f);
+    pm->part = 0;
+}
+
+/* A tied refuse sack: a heavy lump with two bulges where its contents push out, gathered at a neck and tied in two ears.
+ * Standing on y 0. */
+void m_r_sack(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HBIN);
+    pm->part = 0;
+    const int s = segs(pm, 14, 6);
+    {
+        PmProf p[7] = { { 0.0f, 0.0f, 0 }, { 0.17f, 0.01f, 0 }, { 0.245f, 0.13f, 0 }, { 0.235f, 0.31f, 0 }, { 0.15f, 0.45f, 0 },
+                        { 0.045f, 0.52f, 0 }, { 0.0f, 0.53f, 0 } };
+        pm_push(pm); pm_scale(pm, 1.0f, 1.0f, 0.86f);
+        pm_lathe(pm, p, 7, s, 0.0f, 0.0f);
+        pm_pop(pm);
+    }
+    if (!L2) {   /* the bulges, low on one side and higher on the other */
+        PmProf b[4] = { { 0.0f, -0.1f, 0 }, { 0.12f, 0.0f, 0 }, { 0.08f, 0.1f, 0 }, { 0.0f, 0.13f, 0 } };
+        pm_push(pm); pm_translate(pm, 0.11f, 0.12f, 0.06f); pm_scale(pm, 1.0f, 1.0f, 0.9f); pm_lathe(pm, b, 4, segs(pm, 10, 5), 0.0f, 0.0f); pm_pop(pm);
+        pm_push(pm); pm_translate(pm, -0.08f, 0.24f, -0.07f); pm_scale(pm, 0.9f, 0.8f, 1.0f); pm_lathe(pm, b, 4, segs(pm, 10, 5), 0.0f, 0.0f); pm_pop(pm);
+    }
+    /* the neck and the knot's two ears */
+    {
+        PmProf n[4] = { { 0.0f, 0.50f, 0 }, { 0.035f, 0.51f, 0 }, { 0.028f, 0.575f, 0 }, { 0.0f, 0.58f, 0 } };
+        pm_lathe(pm, n, 4, segs(pm, 8, 4), 0.0f, 0.0f);
+    }
+    if (!L2) for (int k = -1; k <= 1; k += 2) {
+        const float a[3] = { 0.0f, 0.565f, 0.0f }, b[3] = { (float)k * 0.07f, HR_SACK_H, (float)k * 0.025f }, up[3] = { 0.0f, 0.0f, 1.0f };
+        pm_beam(pm, a, b, 0.05f, 0.012f, 0.0f, up);
+    }
+}
+
+/* Brazil's lixeira: a steel post with a mesh basket on it, its long side along x, the rim's top at HR_BASKET_H; bars up
+ * its sides between a rim and a bottom frame, a flat bottom grid. Standing on y 0. */
+void m_r_basket(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HGALV);
+    const float hw = 0.5f * HR_BASKET_W, hd = 0.5f * HR_BASKET_D, y1 = HR_BASKET_H, y0 = y1 - 0.34f, w = 0.012f;
+    cyl_y(pm, 0.0f, y0 + 0.02f, 0.0f, 0.0f, 0.03f, segs(pm, 10, 5));
+    bx(pm, -0.06f, y0 - 0.04f, -0.06f, 0.06f, y0, 0.06f, 0.0f);   /* its saddle under the basket */
+    for (int k = 0; k < 2; ++k) {   /* the rim and the bottom frame */
+        const float y = k ? y1 - 0.02f : y0, t = k ? 0.02f : 0.016f;
+        bx(pm, -hw, y, -hd, hw, y + t, -hd + t, 0.0f); bx(pm, -hw, y, hd - t, hw, y + t, hd, 0.0f);
+        bx(pm, -hw, y, -hd, -hw + t, y + t, hd, 0.0f); bx(pm, hw - t, y, -hd, hw, y + t, hd, 0.0f);
+    }
+    const float pitch = L0 ? 0.07f : L1 ? 0.14f : 0.32f;
+    const int nx = (int)(HR_BASKET_W / pitch), nz = (int)(HR_BASKET_D / pitch);
+    for (int i = 1; i < nx; ++i) {   /* the bars up the long sides, and across the bottom */
+        const float x = -hw + HR_BASKET_W * (float)i / (float)nx;
+        for (int k = -1; k <= 1; k += 2) bx(pm, x - 0.5f * w, y0, (float)k * hd - 0.5f * w, x + 0.5f * w, y1 - 0.02f, (float)k * hd + 0.5f * w, 0.0f);
+        if (!L2) bx(pm, x - 0.5f * w, y0, -hd, x + 0.5f * w, y0 + w, hd, 0.0f);
+    }
+    for (int i = 1; i < nz; ++i) {   /* and up the ends */
+        const float z = -hd + HR_BASKET_D * (float)i / (float)nz;
+        for (int k = -1; k <= 1; k += 2) bx(pm, (float)k * hw - 0.5f * w, y0, z - 0.5f * w, (float)k * hw + 0.5f * w, y1 - 0.02f, z + 0.5f * w, 0.0f);
+    }
+}
+
+/* A spun concrete pole tapering from HR_POLE_R0 to HR_POLE_R1 over HR_POLE_H, its top chamfered; step bolts up it from
+ * 2.2 m, on alternate sides along the line (x). */
+void m_r_pole_round(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HCEMENT);
+    const float H = HR_POLE_H;
+    PmProf p[5] = { { 0.0f, 0.0f, 0 }, { HR_POLE_R0, 0.0f, 1 }, { HR_POLE_R1, H - 0.03f, 1 }, { HR_POLE_R1 - 0.03f, H, 1 }, { 0.0f, H, 0 } };
+    pm_lathe(pm, p, 5, segs(pm, 18, 6), 0.0f, 0.0f);
+    if (L2) return;
+    pm_mat(pm, PMAT_HGALV);
+    int k = 0;
+    for (float y = 2.2f; y < H - 1.4f; y += 0.45f, ++k) {
+        const float r = HR_POLE_R0 + (HR_POLE_R1 - HR_POLE_R0) * y / H, sx = (k & 1) ? 1.0f : -1.0f;
+        cyl_x(pm, sx > 0.0f ? r - 0.02f : -r - 0.17f, sx > 0.0f ? r + 0.17f : -r + 0.02f, y, 0.0f, 0.012f, segs(pm, 6, 4));
+    }
+    /* the bands the arms and the rack clamp to are the placing's; a number plate at 2.5 m on the street side (+z) */
+    pm_mat(pm, PMAT_HUTIL);
+    pm->part = 2;
+    bx(pm, -0.08f, 2.4f, HR_POLE_R0 - 0.01f, 0.08f, 2.72f, HR_POLE_R0 + 0.006f, 0.0f);
+    pm->part = 0;
+}
+
+/* Latin America's tapered concrete pole, a double tee: two flanges facing +-z joined by a web and its edge ribs, narrowing
+ * along x from 2 HR_SPOLE_X0 at its foot to 2 HR_SPOLE_X1 at its top, its faces between the ribs sunk. */
+void m_r_pole_square(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HCEMENT);
+    const float H = HR_POLE_H, a = HR_SPOLE_X0, b = HR_SPOLE_X1, zf = HR_SPOLE_Z, tf = 0.04f;
+    const float face[4][2] = { { -a, 0.0f }, { a, 0.0f }, { b, H }, { -b, H } };
+    pm_extrude(pm, face, 4, zf - tf, zf);
+    pm_extrude(pm, face, 4, -zf, -zf + tf);
+    if (L2) {
+        const float web[4][2] = { { -a + 0.02f, 0.0f }, { a - 0.02f, 0.0f }, { b - 0.02f, H }, { -b + 0.02f, H } };
+        pm_extrude(pm, web, 4, -zf + tf, zf - tf);
+        return;
+    }
+    /* the web down the middle, and a rib along each edge between the flanges (the sunk faces between them) */
+    const float web[4][2] = { { -0.03f, 0.0f }, { 0.03f, 0.0f }, { 0.03f, H }, { -0.03f, H } };
+    pm_extrude(pm, web, 4, -zf + tf, zf - tf);
+    const float ribL[4][2] = { { -a, 0.0f }, { -a + 0.035f, 0.0f }, { -b + 0.03f, H }, { -b, H } };
+    const float ribR[4][2] = { { a - 0.035f, 0.0f }, { a, 0.0f }, { b, H }, { b - 0.03f, H } };
+    pm_extrude(pm, ribL, 4, -zf + tf, zf - tf);
+    pm_extrude(pm, ribR, 4, -zf + tf, zf - tf);
+    pm_mat(pm, PMAT_HUTIL);
+    pm->part = 2;
+    bx(pm, -0.07f, 2.4f, zf - 0.005f, 0.07f, 2.7f, zf + 0.006f, 0.0f);
+    pm->part = 0;
+}
+
+/* North America's creosoted timber pole, tapering from HR_TPOLE_R0 to HR_TPOLE_R1, its top bevelled; a tag at 1.8 m and
+ * steps from 2.6 m on alternate sides. */
+void m_r_pole_timber(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HUTIL);
+    pm->part = 0;
+    const float H = HR_POLE_H;
+    PmProf p[6] = { { 0.0f, 0.0f, 0 }, { HR_TPOLE_R0, 0.0f, 1 }, { 0.5f * (HR_TPOLE_R0 + HR_TPOLE_R1) + 0.004f, 0.5f * H, 0 },
+                    { HR_TPOLE_R1, H - 0.06f, 1 }, { 0.05f, H, 1 }, { 0.0f, H, 0 } };
+    pm_lathe(pm, p, 6, segs(pm, 16, 6), 0.0f, 0.0f);
+    if (L2) return;
+    pm_mat(pm, PMAT_HGALV);
+    int k = 0;
+    for (float y = 2.6f; y < H - 1.6f; y += 0.46f, ++k) {
+        const float r = HR_TPOLE_R0 + (HR_TPOLE_R1 - HR_TPOLE_R0) * y / H, sx = (k & 1) ? 1.0f : -1.0f;
+        cyl_x(pm, sx > 0.0f ? r - 0.02f : -r - 0.16f, sx > 0.0f ? r + 0.16f : -r + 0.02f, y, 0.0f, 0.011f, segs(pm, 6, 4));
+    }
+    if (L0) bx(pm, -0.05f, 1.75f, HR_TPOLE_R0 - 0.012f, 0.05f, 1.85f, HR_TPOLE_R0 + 0.004f, 0.0f);   /* its tag */
+}
+
+/* Japan's hazard sleeve round a round pole's foot: yellow and black, HR_SLEEVE_H tall. */
+void m_r_pole_sleeve(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HHAZARD);
+    pm->part = 1;   /* (house.glsl: wound round it, not flat) */
+    const float r0 = HR_POLE_R0 + 0.012f, r1 = HR_POLE_R0 + (HR_POLE_R1 - HR_POLE_R0) * HR_SLEEVE_H / HR_POLE_H + 0.012f;
+    PmProf p[4] = { { 0.0f, 0.05f, 0 }, { r0, 0.05f, 1 }, { r1, HR_SLEEVE_H, 1 }, { 0.0f, HR_SLEEVE_H, 0 } };
+    pm_lathe(pm, p, 4, segs(pm, 18, 6), 0.0f, 0.0f);
+    pm->part = 0;
+}
+
+/* A pin insulator on its spindle, its foot at (x, y0, 0): porcelain sheds, the wire's groove at HR_ARM_WIRE_Y. */
+static void pin_insulator(Pm *pm, float x, float y0) {
+    pm_mat(pm, PMAT_HGALV);
+    cyl_y(pm, y0 - 0.01f, y0 + 0.05f, x, 0.0f, 0.012f, segs(pm, 6, 4));
+    pm_mat(pm, PMAT_HUTIL);
+    pm->part = 1;
+    const float b = y0 + 0.04f;
+    const PmProf p[8] = { { 0.0f, b, 0 }, { 0.03f, b, 1 }, { 0.062f, b + 0.045f, 1 }, { 0.036f, b + 0.055f, 0 }, { 0.052f, b + 0.095f, 1 },
+                          { 0.032f, b + 0.105f, 0 }, { 0.026f, HR_ARM_WIRE_Y + 0.02f, 0 }, { 0.0f, HR_ARM_WIRE_Y + 0.025f, 0 } };
+    const PmProf q[4] = { { 0.0f, b, 0 }, { 0.055f, b + 0.04f, 1 }, { 0.03f, HR_ARM_WIRE_Y + 0.02f, 0 }, { 0.0f, HR_ARM_WIRE_Y + 0.025f, 0 } };
+    pm_push(pm); pm_translate(pm, x, 0.0f, 0.0f);
+    pm_lathe(pm, L2 ? q : p, L2 ? 4 : 8, segs(pm, 12, 5), 0.0f, 0.0f);
+    pm_pop(pm);
+    pm->part = 0;
+}
+
+/* A timber crossarm 2.4 m long (0.09 by 0.11), its insulators on its top, two steel braces down the pole's face. */
+void m_r_arm_timber(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HUTIL);
+    pm->part = 0;
+    bx(pm, -1.2f, -0.055f, -0.045f, 1.2f, 0.055f, 0.045f, 0.006f);
+    pm_mat(pm, PMAT_HGALV);
+    if (!L2) for (int s = -1; s <= 1; s += 2) {
+        const float up[3] = { 0.0f, 0.0f, 1.0f };
+        beam(pm, (float)s * 0.62f, -0.05f, 0.06f, 0.0f, -0.68f, HR_TPOLE_R1 + 0.02f, 0.035f, 0.008f, up);
+    }
+    for (int k = 0; k < HR_ARM_N; ++k) pin_insulator(pm, HR_ARM_X[k], 0.055f);
+}
+
+/* A galvanised steel angle crossarm 2.2 m long, its insulators on it, two angle braces down the pole. */
+void m_r_arm_steel(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HGALV);
+    const float L = 1.1f, t = 0.007f, f = 0.075f;
+    bx(pm, -L, 0.055f - t, -0.5f * f, L, 0.055f, 0.5f * f, 0.0f);          /* its top flange */
+    bx(pm, -L, 0.055f - f, 0.5f * f - t, L, 0.055f, 0.5f * f, 0.0f);      /* its upstand, on the street side */
+    if (!L2) {
+        bx(pm, -0.09f, -0.12f, -0.5f * f - 0.03f, 0.09f, 0.055f, -0.5f * f, 0.0f);   /* the clamp's plate behind the pole */
+        for (int s = -1; s <= 1; s += 2) {
+            const float up[3] = { 0.0f, 0.0f, 1.0f };
+            beam(pm, (float)s * 0.6f, 0.0f, 0.0f, 0.0f, -0.62f, HR_POLE_R1 + 0.02f, 0.04f, 0.006f, up);
+        }
+    }
+    for (int k = 0; k < HR_ARM_N; ++k) pin_insulator(pm, HR_ARM_X[k], 0.055f);
+}
+
+/* A pole transformer: a grey can (its lid domed) on two hangers whose backs are on the pole at z 0, its foot at y 0; two
+ * porcelain bushings on its lid. */
+void m_r_transformer(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HUTIL);
+    pm->part = 2;
+    const float R = HR_XF_R;
+    PmProf p[7] = { { 0.0f, 0.0f, 0 }, { R - 0.02f, 0.0f, 1 }, { R, 0.03f, 1 }, { R, 0.74f, 1 }, { R + 0.012f, 0.76f, 1 }, { R - 0.05f, 0.84f, 0 }, { 0.0f, 0.86f, 0 } };
+    pm_push(pm); pm_translate(pm, 0.0f, 0.0f, HR_XF_Z);
+    pm_lathe(pm, p, 7, segs(pm, 20, 8), 0.0f, 0.0f);
+    pm_pop(pm);
+    if (!L2) {   /* cooling ribs down its sides away from the pole */
+        for (int k = -2; k <= 2; ++k) {
+            const float a = 0.55f * (float)k, x = sinf(a) * R, z = HR_XF_Z + cosf(a) * R;
+            pm_push(pm); pm_translate(pm, x, 0.0f, z); pm_rotate_y(pm, a);
+            bx(pm, -0.008f, 0.12f, -0.01f, 0.008f, 0.66f, 0.05f, 0.0f);
+            pm_pop(pm);
+        }
+    }
+    pm_mat(pm, PMAT_HGALV);
+    for (int k = 0; k < 2; ++k) bx(pm, -0.14f, k ? 0.58f : 0.16f, 0.0f, 0.14f, (k ? 0.58f : 0.16f) + 0.07f, HR_XF_Z - R + 0.02f, 0.0f);
+    pm_mat(pm, PMAT_HUTIL);
+    pm->part = 1;
+    for (int k = -1; k <= 1; k += 2) {
+        PmProf b[6] = { { 0.0f, 0.80f, 0 }, { 0.04f, 0.80f, 1 }, { 0.045f, 0.84f, 0 }, { 0.03f, 0.87f, 0 }, { 0.022f, HR_XF_H, 0 }, { 0.0f, HR_XF_H + 0.005f, 0 } };
+        pm_push(pm); pm_translate(pm, (float)k * 0.1f, 0.0f, HR_XF_Z - 0.04f);
+        pm_lathe(pm, b, 6, segs(pm, 10, 5), 0.0f, 0.0f);
+        pm_pop(pm);
+    }
+    pm->part = 0;
+}
+
+/* A spool insulator on its bolt along +z from the strap (its waist at z HR_RACK_Z), at height y. */
+static void spool(Pm *pm, float x, float y, float z0) {
+    pm_mat(pm, PMAT_HGALV);
+    cyl_z(pm, z0, z0 + HR_RACK_Z + 0.04f, x, y, 0.008f, segs(pm, 6, 4));
+    pm_mat(pm, PMAT_HUTIL);
+    pm->part = 1;
+    /* (the lathe's axis, local y, turned to +z) */
+    const PmProf p[6] = { { 0.0f, 0.025f, 0 }, { 0.036f, 0.025f, 1 }, { 0.036f, 0.04f, 0 }, { 0.026f, HR_RACK_Z, 0 },
+                          { 0.036f, HR_RACK_Z + 0.025f, 1 }, { 0.0f, HR_RACK_Z + 0.03f, 0 } };
+    pm_push(pm); pm_translate(pm, x, y, z0); pm_rotate_x(pm, HALF_PI);
+    pm_lathe(pm, p, 6, segs(pm, 10, 5), 0.0f, 0.0f);
+    pm_pop(pm);
+    pm->part = 0;
+}
+
+/* A secondary rack: a steel strap on the pole's face (z 0), three spools up it every HR_RACK_PITCH from y 0. */
+void m_r_rack(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HGALV);
+    bx(pm, -0.025f, -0.06f, 0.0f, 0.025f, 2.0f * HR_RACK_PITCH + 0.06f, 0.014f, 0.0f);
+    if (L2) { bx(pm, -0.03f, -0.03f, 0.014f, 0.03f, 2.0f * HR_RACK_PITCH + 0.03f, HR_RACK_Z + 0.03f, 0.0f); return; }   /* the spools as one */
+    for (int k = 0; k < 3; ++k) spool(pm, 0.0f, (float)k * HR_RACK_PITCH, 0.0f);
+}
+
+/* A house's drop hook: a plate on the wall (z 0) and a spool out from it, its waist at (0, 0, HR_HOOK_Z). */
+void m_r_hook(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HGALV);
+    bx(pm, -0.035f, -0.035f, 0.0f, 0.035f, 0.035f, 0.01f, 0.0f);
+    if (L2) { bx(pm, -0.03f, -0.03f, 0.01f, 0.03f, 0.03f, HR_HOOK_Z + 0.03f, 0.0f); return; }
+    spool(pm, 0.0f, 0.0f, 0.0f);
+}

@@ -30,7 +30,6 @@
 #define ALLEY_GAP_U 0.3f   /* ...and in an alley, either side, where a skewed cable runs close along the wall... */
 #define ALLEY_GAP_V 0.15f  /* ...and above and below, where it leaves the wall near level */
 
-typedef struct Cable { vec3 a, b; float sag, thick; } Cable;
 /* distance (< 0: none), building, section, loop (1: courtyard), edge, metres along the edge */
 typedef struct WallHit { double t; int b, s, li, k; float u; } WallHit;
 
@@ -305,7 +304,7 @@ static void emit_strand(Mesh *m, vec3 a, float da, vec3 b, float db, float sag, 
  * vertex shader swings it about its chord in the gusts (cableSway in
  * shaders/city.vert): params.w flags it, aux holds the direction it swings
  * in (across the chord, horizontal) as an angle in 16 bits. */
-static void emit_cable(Mesh *m, const Cable *c, Mat mt) {
+void emit_cable(Mesh *m, const Cable *c, Mat mt) {
     vec3 d = v3_sub(c->b, c->a);
     float span = sqrtf(d.x * d.x + d.z * d.z);
     int n = (int)clampf(span / 3.5f, 5.0f, 12.0f);

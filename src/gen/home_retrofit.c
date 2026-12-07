@@ -1709,6 +1709,274 @@ static void house_number(RU *r) {
 }
 
 /* ---------------------------------------------------------------------------
+ * HM6c2: the unit's bins. What a household puts out by its region's way of collecting (docs/residential-target.md
+ * "The street's"), lined up by the gate: inside the front boundary, against the house's front, down the side gap, or
+ * outside on the pavement. Each stands where nothing is (the house's solids, the boundary, the kit already set down),
+ * off the path, the drive and the gates; src/city/homes.c sets it on the ground where it stands. A bin's colours ride
+ * in its instance's part (house.glsl PMAT_HBIN: the body's low four bits, the lid's high four).
+ * ------------------------------------------------------------------------- */
+
+enum { BC_BLACK = 0, BC_GREY, BC_GREEN, BC_BLUE, BC_BROWN, BC_PALE, BC_GALV, BC_DRUM, BC_LIME, BC_ORANGE,
+       BC_SACK, BC_SACK_WHITE, BC_SACK_BLUE, BC_MAROON, BC_PURPLE };
+typedef struct BinItem { int module; float sx, sy, sz, yaw; uint8_t body, lid; } BinItem;
+#define BIN_MAX 5
+
+/* an item's footprint about its frame's origin (x across, z0..z1 deep: a wheelie bin's wheels and hinge stand out
+ * behind it) and its height, at its scale */
+static void bin_box(const BinItem *b, double *hw, double *z0, double *z1, double *h) {
+    switch (b->module) {
+    case PMK_R_WHEELIE: *hw = 0.32 * b->sx; *z0 = -0.42 * b->sz; *z1 = 0.39 * b->sz; *h = HR_BIN_H * b->sy; break;
+    case PMK_R_DUSTBIN: *hw = 0.28 * b->sx; *z0 = -0.28 * b->sz; *z1 = 0.28 * b->sz; *h = HR_DUSTBIN_H * b->sy; break;
+    case PMK_R_BASKET:  *hw = 0.5 * HR_BASKET_W + 0.02; *z0 = -0.5 * HR_BASKET_D - 0.02; *z1 = 0.5 * HR_BASKET_D + 0.02; *h = HR_BASKET_H; break;
+    default:            *hw = 0.27 * b->sx; *z0 = -0.27 * b->sz; *z1 = 0.27 * b->sz; *h = HR_SACK_H * b->sy; break;   /* a sack, any way round */
+    }
+}
+
+static int add_item(BinItem *it, int n, int module, float s, uint8_t body, uint8_t lid) {
+    if (n >= BIN_MAX) return n;
+    it[n] = (BinItem){ module, s, s, s, 0.0f, body, lid };
+    return n + 1;
+}
+static int add_sacks(BinItem *it, int n, uint32_t o, int k) {
+    for (int i = 0; i < k && n < BIN_MAX; ++i) {
+        const float c = fr(o, 0x51u + (uint32_t)i);
+        const uint8_t col = c < 0.7f ? BC_SACK : c < 0.85f ? BC_SACK_WHITE : BC_SACK_BLUE;
+        const float s = 0.8f + 0.35f * fr(o, 0x61u + (uint32_t)i);
+        it[n] = (BinItem){ PMK_R_SACK, s, s * (0.85f + 0.3f * fr(o, 0x71u + (uint32_t)i)), s, 6.2832f * fr(o, 0x81u + (uint32_t)i), col, col };
+        n++;
+    }
+    return n;
+}
+
+/* What unit r's household puts out, by its region and its style, and where it goes first: 0 inside the front boundary,
+ * 1 outside it on the pavement. */
+static int bin_items(const RU *r, BinItem *it, int *outside) {
+    const HGraph *g = r->d->g;
+    const uint32_t o = hash_combine(r->o, 0xB1A0u);
+    const float a = (float)clampd(g->affluence, 0.0, 1.0);
+    const int rundown = r->cs->upkeep == HK_RUNDOWN;
+    int n = 0;
+    *outside = 0;
+    switch (g->region) {
+    case PLAN_REGION_UK: {   /* wheelie bins: the general's black or grey, recycling's blue lid, the garden's brown or green */
+        if (g->style == HS_TENEMENT || !ch(o, 1, 0.9f)) return 0;   /* (a tenement's are the back court's) */
+        const uint8_t gen = ch(o, 2, 0.6f) ? BC_BLACK : BC_GREY;
+        n = add_item(it, n, PMK_R_WHEELIE, 1.0f, gen, gen);
+        if (ch(o, 3, 0.85f)) n = ch(o, 4, 0.3f) ? add_item(it, n, PMK_R_WHEELIE, 1.0f, BC_BLUE, BC_BLUE) : add_item(it, n, PMK_R_WHEELIE, 1.0f, gen, BC_BLUE);
+        if (ch(o, 5, 0.25f + 0.35f * a)) n = add_item(it, n, PMK_R_WHEELIE, 1.0f, ch(o, 6, 0.5f) ? BC_BROWN : BC_GREEN, ch(o, 7, 0.5f) ? BC_BROWN : BC_GREEN);
+        if (ch(o, 8, 0.12f)) n = add_item(it, n, PMK_R_WHEELIE, 1.0f, gen, ch(o, 9, 0.5f) ? BC_MAROON : BC_PURPLE);
+        if (rundown && ch(o, 10, 0.5f)) n = add_sacks(it, n, o, 1 + (int)(fr(o, 11) * 2.0f));
+        break;
+    }
+    case PLAN_REGION_NA: {   /* 96 gallon carts: trash, recycling */
+        if (!ch(o, 1, 0.85f)) return 0;
+        const float c = fr(o, 2);
+        const uint8_t t = c < 0.45f ? BC_BLACK : c < 0.75f ? BC_GREY : BC_GREEN;
+        n = add_item(it, n, PMK_R_WHEELIE, 1.1f, t, t);
+        if (ch(o, 3, 0.85f)) n = ch(o, 4, 0.5f) ? add_item(it, n, PMK_R_WHEELIE, 1.1f, BC_BLUE, BC_BLUE) : add_item(it, n, PMK_R_WHEELIE, 1.1f, t, BC_BLUE);
+        if (ch(o, 5, 0.2f)) n = add_item(it, n, PMK_R_WHEELIE, 1.1f, BC_GREEN, BC_GREEN);
+        break;
+    }
+    case PLAN_REGION_SEA: {  /* Malaysia's green 120 litre bin outside the gate; the shophouse's on its five-foot way */
+        if (!ch(o, 1, g->style == HS_SHOPHOUSE ? 0.45f : 0.7f)) return 0;
+        n = add_item(it, n, PMK_R_WHEELIE, 0.82f, BC_LIME, BC_LIME);
+        it[0].sz = 0.76f;
+        if (rundown && ch(o, 2, 0.5f)) n = add_sacks(it, n, o, 1);
+        *outside = 1;
+        break;
+    }
+    case PLAN_REGION_SAS: {  /* a plastic dustbin inside the gate; sacks */
+        if (ch(o, 1, 0.5f)) {
+            const float c = fr(o, 2);
+            const uint8_t b = c < 0.35f ? BC_BLUE : c < 0.65f ? BC_GREEN : c < 0.85f ? BC_GREY : BC_ORANGE;
+            n = add_item(it, n, PMK_R_DUSTBIN, 0.9f, b, b);
+        }
+        if (ch(o, 3, 0.3f + (rundown ? 0.2f : 0.0f))) n = add_sacks(it, n, o, 1 + (int)(fr(o, 4) * 2.0f));
+        break;
+    }
+    case PLAN_REGION_MENA: { /* sacks outside the gate for the night's collection; a dustbin */
+        if (ch(o, 1, 0.3f)) n = add_item(it, n, PMK_R_DUSTBIN, 1.0f, ch(o, 2, 0.6f) ? BC_GREY : BC_GALV, ch(o, 2, 0.6f) ? BC_GREY : BC_GALV);
+        if (ch(o, 3, 0.45f)) n = add_sacks(it, n, o, 1 + (int)(fr(o, 4) * 3.0f));
+        *outside = 1;
+        break;
+    }
+    case PLAN_REGION_SSA: {  /* a steel drum for a bin, rusting; sacks */
+        if (ch(o, 1, 0.55f)) {
+            const uint8_t b = ch(o, 2, 0.5f) ? BC_DRUM : BC_GALV;
+            n = add_item(it, n, PMK_R_DUSTBIN, 1.0f, b, b);
+            it[n - 1].sx = it[n - 1].sz = 1.12f; it[n - 1].sy = 1.2f;
+        }
+        if (ch(o, 3, 0.3f + (rundown ? 0.2f : 0.0f))) n = add_sacks(it, n, o, 1 + (int)(fr(o, 4) * 2.0f));
+        *outside = ch(o, 5, 0.5f);
+        break;
+    }
+    case PLAN_REGION_LAT: {  /* Brazil's basket on its post by the gate, sacks in it or under it */
+        if (ch(o, 1, 0.55f)) n = add_item(it, n, PMK_R_BASKET, 1.0f, 0, 0);
+        if (ch(o, 2, 0.3f)) n = add_sacks(it, n, o, 1 + (int)(fr(o, 3) * 2.0f));
+        *outside = 1;
+        break;
+    }
+    case PLAN_REGION_EAS: {  /* Japan takes its rubbish to the street's collection points; China and Korea a dustbin */
+        if (g->style == HS_JAPAN || !ch(o, 1, 0.3f)) return 0;
+        const float c = fr(o, 2);
+        const uint8_t b = c < 0.4f ? BC_GREEN : c < 0.7f ? BC_BLUE : BC_GREY;
+        n = add_item(it, n, PMK_R_DUSTBIN, 0.9f, b, b);
+        *outside = ch(o, 3, 0.5f);
+        break;
+    }
+    case PLAN_REGION_SEU: {  /* the street's communal containers take most; a small bin by a few doors */
+        if (!ch(o, 1, 0.15f)) return 0;
+        const uint8_t b = ch(o, 2, 0.5f) ? BC_GREY : BC_GREEN;
+        n = add_item(it, n, PMK_R_DUSTBIN, 0.8f, b, b);
+        *outside = home_style_street(g->style);
+        break;
+    }
+    default: break;
+    }
+    /* a street-line front has no yard: everything outside */
+    if (home_style_street(g->style)) *outside = 1;
+    return n;
+}
+
+/* Whether a footprint (the row's frame) lies on unit u's path, drive or car (with a margin), or, at the front, before a
+ * gate's opening, where its leaves swing and people pass. */
+static int bin_in_way(const HGraph *g, int u, const double lo[3], const double hi[3], int gates) {
+    for (int i = 0; i < g->nsite; ++i) {
+        const HSite *s = &g->site[i];
+        if (s->unit != u || (s->kind != HE_PATH && s->kind != HE_DRIVE && s->kind != HE_CAR)) continue;
+        if (hi[0] > s->x0 - 0.15 && lo[0] < s->x1 + 0.15 && hi[2] > s->z0 - 0.15 && lo[2] < s->z1 + 0.15) return 1;
+    }
+    if (gates)
+        for (int i = 0; i < g->ngate; ++i) {
+            const HGate *gt = &g->gate[i];
+            if (hi[0] > gt->x - 0.5 * gt->w - 0.2 && lo[0] < gt->x + 0.5 * gt->w + 0.2) return 1;
+        }
+    return 0;
+}
+
+/* Lines the items up along a run: from (x, z) along (ex, ez) for len metres, facing (mx, mz) (their fronts; their
+ * backs to the wall), the ground at y. Each where it is clear; returns how many were placed. kind: 0 inside the front
+ * yard (the plot, off the path), 1 the pavement (the unit's frontage, in front of the boundary), 2 the side gap. */
+static int bin_run(RU *r, BinItem *it, int n, int *done, double x, double z, double ex, double ez, double mx, double mz, double len,
+                   int kind) {
+    DC *d = r->d;
+    const HGraph *g = d->g;
+    const HUnit *U = &g->unit[r->u];
+    const double y = r->hr->dy;
+    int placed = 0;
+    double cur = 0.0;
+    for (int i = 0; i < n; ++i) {
+        if (done[i]) continue;
+        double hw, z0, z1, h;
+        bin_box(&it[i], &hw, &z0, &z1, &h);
+        int got = 0;
+        for (; cur + 2.0 * hw <= len + 1e-6 && !got; cur += 0.15)
+          for (int k = 0; k < 3 && !got; ++k) {
+            /* the frame: its origin at the item's middle along the run, its back z0 off the wall line (and a little more,
+             * past what stands along it: a pier, a step's end) */
+            const double c = cur + hw, off = 0.15 * k;
+            const double px = x + ex * c + mx * (off - z0), pz = z + ez * c + mz * (off - z0);
+            double lo[3] = { 1e30, y, 1e30 }, hi[3] = { -1e30, y + h, -1e30 };
+            int ok = 1;
+            for (int a = 0; a <= 2 && ok; ++a)
+                for (int b = 0; b <= 2 && ok; ++b) {
+                    const double sa = -hw + hw * a, sb = z0 + (z1 - z0) * 0.5 * b;
+                    const double qx = px + ex * sa + mx * sb, qz = pz + ez * sa + mz * sb;
+                    lo[0] = fmin(lo[0], qx); hi[0] = fmax(hi[0], qx); lo[2] = fmin(lo[2], qz); hi[2] = fmax(hi[2], qz);
+                    for (int l = 0; l < 3 && ok; ++l) ok = clear_at(d, qx, y + 0.08 + (h - 0.1) * 0.5 * l, qz);
+                }
+            if (!ok) continue;
+            if (lo[0] < U->x0 + 0.05 || hi[0] > U->x1 - 0.05) continue;
+            if (kind == 1 ? (hi[2] > 0.0 || lo[2] < -1.3) : (lo[2] < 0.05 || hi[2] > U->depth - 0.05)) continue;
+            if (bin_in_way(g, r->u, lo, hi, kind != 2)) continue;
+            /* not across a shop's front, but beside the piers at its unit's ends */
+            if (kind == 1 && U->shopX1 > U->shopX0 && hi[0] > U->shopX0 - 0.1 && lo[0] < U->shopX1 + 0.1 &&
+                lo[0] > U->x0 + 0.9 && hi[0] < U->x1 - 0.9) continue;
+            if (!hc_free(d, lo, hi)) continue;
+            hc_begin(d, r->u);
+            const double p[3] = { px, y, pz };
+            hc_push_wall(d, p, mx, mz);
+            if (it[i].yaw != 0.0f) pm_rotate_y(d->pm, it[i].yaw);
+            pm_scale(d->pm, it[i].sx, it[i].sy, it[i].sz);
+            d->pm->part = (uint8_t)(it[i].body | it[i].lid << 4);
+            pm_place(d->pm, it[i].module);
+            d->pm->part = 0;
+            hc_pop(d);
+            hc_done(d);
+            hc_occupy(d, lo, hi);
+            done[i] = 1;
+            placed++;
+            cur += 2.0 * hw + 0.05;
+            got = 1;
+          }
+    }
+    return placed;
+}
+
+static void bins(RU *r) {
+    DC *d = r->d;
+    const HGraph *g = d->g;
+    BinItem it[BIN_MAX];
+    int outside;
+    const int n = bin_items(r, it, &outside);
+    if (!n) return;
+    int done[BIN_MAX] = { 0 }, left = n;
+    const HUnit *U = &g->unit[r->u];
+    const double front = r->v->z0;   /* the main's front wall */
+    /* the gate (the path's first, else a drive's), else the door: the runs start beside it */
+    double gx = r->dr ? r->dr->x : 0.5 * (U->x0 + U->x1), gw = r->dr ? r->dr->w : 1.0;
+    for (int i = 0; i < g->ngate; ++i)
+        if (g->gate[i].unit == r->u && (!g->gate[i].drive || gw <= 1.0)) { gx = g->gate[i].x; gw = g->gate[i].w; if (!g->gate[i].drive) break; }
+    const double L = 3.2;
+    /* the front boundary's depth into the yard: its thickness, its piers' */
+    double zb = 0.05, pw = 0.0;
+    if (g->bset.drawn) {
+        for (int i = 0; i < g->nbound; ++i) {
+            const HBound *b = &g->bound[i];
+            if (b->role == HBR_FRONT && home_bound_drawn(g, b)) zb = fmax(zb, home_bound_thick(b) + 0.04);
+        }
+        pw = g->bset.pierW;
+        if (pw > 0.0) zb = fmax(zb, pw + 0.02);
+    }
+    for (int pass = 0; pass < 2 && left > 0; ++pass) {
+        const int out = pass == 0 ? outside : !outside;
+        if (out) {
+            /* the pavement, in front of the boundary (or the house's street wall), either side of the gate */
+            const double zw = home_style_street(g->style) ? fmin(front, 0.0) : 0.0;
+            for (int s = 0; s < 2 && left > 0; ++s) {
+                const double dir = (s == 0) == ch(r->o, 0xB1, 0.5f) ? 1.0 : -1.0;
+                left -= bin_run(r, it, n, done, gx + dir * (0.5 * gw + 0.25), zw - 0.03, dir, 0.0, 0.0, -1.0, L, 1);
+            }
+            /* a street-line front's: by the piers at its ends */
+            if (home_style_street(g->style))
+                for (int s = 0; s < 2 && left > 0; ++s)
+                    left -= bin_run(r, it, n, done, s == 0 ? U->x0 + 0.08 : U->x1 - 0.08, zw - 0.03, s == 0 ? 1.0 : -1.0, 0.0, 0.0, -1.0, 1.6, 1);
+            continue;
+        }
+        if (home_style_street(g->style) || front < 1.0) continue;   /* no front yard to keep them in */
+        /* inside the front boundary either side of the gate, their backs to it */
+        for (int s = 0; s < 2 && left > 0; ++s) {
+            const double dir = (s == 0) == ch(r->o, 0xB2, 0.5f) ? 1.0 : -1.0;
+            left -= bin_run(r, it, n, done, gx + dir * (0.5 * gw + 0.2), zb, dir, 0.0, 0.0, 1.0, L, 0);
+        }
+        /* against the house's front, either side of its door */
+        if (left > 0 && front > 1.9 && r->dr)
+            for (int s = 0; s < 2 && left > 0; ++s) {
+                const double dir = s == 0 ? 1.0 : -1.0;
+                left -= bin_run(r, it, n, done, r->dr->x + dir * (d->doorHalf[r->u] + 0.45), front - 0.03, dir, 0.0, 0.0, -1.0, L, 0);
+            }
+        /* down a side gap, their backs to the house's side wall, from its front corner in */
+        for (int s = 0; s < 2 && left > 0; ++s) {
+            const double wx = s == 0 ? r->v->x0 : r->v->x1;
+            const double gap = s == 0 ? wx - U->x0 : U->x1 - wx;
+            if (gap < 0.95) continue;
+            left -= bin_run(r, it, n, done, wx + (s == 0 ? -0.03 : 0.03), front + 0.3, 0.0, 1.0, s == 0 ? -1.0 : 1.0, 0.0, L, 2);
+        }
+    }
+    if (left > 0) hc_repair(d, HDR_WALLKIT, "no room for its bins (%.0f left)", r->u, (double)left);
+}
+
+/* ---------------------------------------------------------------------------
  * The driver
  * ------------------------------------------------------------------------- */
 
@@ -1747,6 +2015,7 @@ void hs_retrofit(DC *d) {
         door_gate(&r);
         door_meter(&r);
         house_number(&r);
+        bins(&r);
         risers(&r);
         if (flat) flat_roof(&r, 1);
         aircons(&r);

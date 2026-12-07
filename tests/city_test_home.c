@@ -331,6 +331,54 @@ static int home_cams(int argc, char **argv) {
         printf("view home_roofs --cam %.2f %.2f %.1f %.1f %.2f   (40 m out, 22 m up)\n", px, pz, yaw, pitch, eye);
         views++;
     }
+    {   /* HM6c2: the street's pole nearest the slice (home_pole: from 7 m along the kerb at eye height; home_poletop: up at
+         * its arm from 5 m off it; not counted) */
+        const int kx0 = (int)floor(tx / CHUNK_SIZE), kz0 = (int)floor(tz / CHUNK_SIZE);
+        double best = 1e30, px = 0.0, pz = 0.0, py = 0.0, ax = 0.0, az = 0.0;
+        for (int j = -1; j <= 1; ++j)
+            for (int i = -1; i <= 1; ++i) {
+                Mesh hm;
+                memset(&hm, 0, sizeof(hm));
+                city_build_homes(kx0 + i, kz0 + j, &hm);
+                for (uint32_t q = 0; q < hm.nkit; ++q) {
+                    const KitInst *k = &hm.kit[q];
+                    if (k->module != PMK_R_POLE_TIMBER && k->module != PMK_R_POLE_ROUND && k->module != PMK_R_POLE_SQUARE) continue;
+                    const double wx = k->xf[3] + (kx0 + i) * (double)CHUNK_SIZE, wz = k->xf[11] + (kz0 + j) * (double)CHUNK_SIZE;
+                    const double d = hypot(wx - tx, wz - tz);
+                    if (d < best) { best = d; px = wx; pz = wz; py = k->xf[7]; ax = k->xf[2]; az = k->xf[10]; }
+                }
+                mesh_free(&hm);
+            }
+        {   /* what the lines cost to work out: the 3 x 3 chunks round the slice, each level (the base layer's stand-ins, the near
+             * layer's poles, lines and drops) against the near layer's whole build */
+            extern void city_home_lines(Mesh *m, int cx, int cz, int near);
+            extern void mesh_begin(Mesh *m, int cx, int cz);
+            double ms[3] = { 0.0, 0.0, 0.0 };
+            for (int pass = 0; pass < 3; ++pass)
+                for (int j = -1; j <= 1; ++j)
+                    for (int i = -1; i <= 1; ++i) {
+                        Mesh hm;
+                        memset(&hm, 0, sizeof(hm));
+                        if (pass < 2) mesh_begin(&hm, kx0 + i, kz0 + j);
+                        const clock_t c0 = clock();
+                        if (pass < 2) city_home_lines(&hm, kx0 + i, kz0 + j, pass);
+                        else city_build_homes(kx0 + i, kz0 + j, &hm);
+                        ms[pass] += 1000.0 * (double)(clock() - c0) / CLOCKS_PER_SEC;
+                        mesh_free(&hm);
+                    }
+            printf("lines: %.1f ms a chunk far, %.1f near, of the near layer's %.1f\n", ms[0] / 9.0, ms[1] / 9.0, ms[2] / 9.0);
+        }
+        if (best < 200.0) {
+            const double an = hypot(ax, az), cx = ax / an, cz = az / an;   /* across, towards the road */
+            const double lx = cz, lz = -cx;   /* along the kerb */
+            const double ex = px + lx * 7.0 - cx * 1.5, ez = pz + lz * 7.0 - cz * 1.5, ey = city_ground_y(ex, ez) + 1.7;
+            printf("view home_pole --cam %.2f %.2f %.1f %.1f %.2f   (7 m from the pole at %.1f %.1f)\n", ex, ez,
+                   atan2(px - ex, -(pz - ez)) * 57.2958, atan2(py + 4.5 - ey, hypot(px - ex, pz - ez)) * 57.2958, ey, px, pz);
+            const double fx = px + lx * 3.5 - cx * 3.5, fz = pz + lz * 3.5 - cz * 3.5, fy = city_ground_y(fx, fz) + 1.7;
+            printf("view home_poletop --cam %.2f %.2f %.1f %.1f %.2f   (up at its arm)\n", fx, fz,
+                   atan2(px - fx, -(pz - fz)) * 57.2958, atan2(py + 9.0 - fy, hypot(px - fx, pz - fz)) * 57.2958, fy);
+        }
+    }
     {   /* HMv: up to three vines near the slice, each from 3.5 m off its card's middle (home_vine0..2: not counted) */
         static const char *const SPECIES[HR_VINE_SPECIES] = { "clematis", "ivy", "wisteria", "passionflower", "bougainvillea", "black-eyed Susan" };
         const int kx0 = (int)floor(tx / CHUNK_SIZE), kz0 = (int)floor(tz / CHUNK_SIZE);

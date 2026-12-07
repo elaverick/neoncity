@@ -18,7 +18,12 @@
 #define KIT_RT_LOD    PM_LOD1 /* the level the modules' BLASes are built over */
 
 /* HM5d1: the modules standing in for a part of a near house shell (kit_stands_in): drawn as far as it, never shrunk */
-static int kit_stands_in(int mod) { return mod == PMK_H_BALUSTRADE_STONE; }
+/* HM6c2: and the street's poles with their arms and cans, which the homes layer carries as far as it is drawn (its far
+ * stand-in in the base layer gives way to it) */
+static int kit_stands_in(int mod) {
+    return mod == PMK_H_BALUSTRADE_STONE || mod == PMK_R_POLE_ROUND || mod == PMK_R_POLE_SQUARE || mod == PMK_R_POLE_TIMBER ||
+           mod == PMK_R_ARM_TIMBER || mod == PMK_R_ARM_STEEL || mod == PMK_R_TRANSFORMER;
+}
 
 typedef struct KitGroup { uint32_t firstIndex, indexCount; int32_t vertexOffset; uint32_t nverts; } KitGroup;
 

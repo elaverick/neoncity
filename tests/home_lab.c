@@ -1937,6 +1937,14 @@ int main(int argc, char **argv) {
             }
         }
         printf("the kit's coverage on detached houses: %d of %d short\n", shortD, (int)(sizeof(WANTD) / sizeof(WANTD[0])));
+        /* HM6c2: the bins by style: the share of units with each kind put out */
+        printf("the bins by style (HM6c2): units with a wheelie bin, a dustbin, a sack, a basket\n");
+        for (int st = 0; st < HS_COUNT; ++st) {
+            if (g_covUnits[st] < 50) continue;
+            const double n = (double)g_covUnits[st];
+            printf("  %-16s %5.2f %5.2f %5.2f %5.2f\n", home_style_name(st), g_cov[st][PMK_R_WHEELIE] / n, g_cov[st][PMK_R_DUSTBIN] / n,
+                   g_cov[st][PMK_R_SACK] / n, g_cov[st][PMK_R_BASKET] / n);
+        }
     }
     {   /* HM5b2: the British pieces a region's sheet never shows (the first drafts' leftovers), on none of its units */
         static const char *const BRIT[] = { "h_canopy_gable", "h_fanlight", "h_doorcase", "h_doorcase_ped", "h_hood_mould", "h_barge_gothic",

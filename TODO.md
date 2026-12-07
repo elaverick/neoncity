@@ -1349,6 +1349,16 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
   - The mid-century's window walls leave room for a number by the door on about half its units; a number on the garage or a
     post by the drive would do the rest.
   - aircon.glb overlaps a few of its own faces (city_test --zfight: 42 pairs a condenser), here and in the props layer.
+- **The street's leftovers** (HM6c2, `docs/residential-target.md` "The street's"):
+  - Japan's street lamps hang from its poles on the sheets; ours are the city's own columns beside them. Lamps on the poles
+    wants the lamps placed after the poles (a lamps change, and the lines' lamp test with it).
+  - Southern Europe, the Middle East and Africa have no poles (the open call at HM6c2's board).
+  - Bins don't collide (the walker passes through them); poles do.
+  - Spans stop at a road's ends, so a house round a corner from its street's last pole gets no drop; corner poles carrying a
+    line on round the junction would close it.
+  - The self-built's fronts take a drop on about 0.63 of their houses (insertions and balconies fill them); a drop to a
+    balcony's rail or an insertion's face would do the rest.
+  - The UK's modern style has no retrofit dressing at all, so no bins (nor numbers, condensers, dishes).
 - **The vines' leftovers** (HMv: the cards with steep parallax, `docs/residential-target.md` "The vines"):
   - The troughs' and trailing plants' leaves are still HM5c1's clumps, crude beside the vines. The atlas's
     columns could dress them too (a trough's plant as a short card; trailing plants as the columns hung upside down).

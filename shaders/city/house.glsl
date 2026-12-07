@@ -909,8 +909,9 @@ const uint PMAT_HTRIM = 49u, PMAT_HDOOR = 50u, PMAT_HSTONE = 51u, PMAT_HBRICK = 
            PMAT_HALU = 73u, PMAT_HPAPER = 74u, PMAT_HLANTERN = 75u, PMAT_HHAZARD = 76u, PMAT_HCANVAS = 77u, PMAT_HFROST = 78u,
            PMAT_HTIN = 79u,   // HM5b1b: corrugated tin
            PMAT_HSOIL = 80u,  // HM5n3a: a raised bed's soil
-           PMAT_HNUMBER = 81u;   // HM6c1: a house number's plate (houseNumber)
-bool kitIsHouse(uint m) { return m >= PMAT_HTRIM && m <= PMAT_HNUMBER; }
+           PMAT_HNUMBER = 81u,   // HM6c1: a house number's plate (houseNumber)
+           PMAT_HBIN = 82u, PMAT_HUTIL = 83u;   // HM6c2: bins and sacks; the poles' timber, porcelain and paint
+bool kitIsHouse(uint m) { return m >= PMAT_HTRIM && m <= PMAT_HUTIL; }
 
 /* HM5b1a: a character brushed on a couplet (c in 0..1 over its cell): four strokes, each across or down a span of the
  * character's box, from its own hash; blocky at a street's distance, which is all a couplet is seen from. */
@@ -1344,7 +1345,9 @@ vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, floa
         specK = 0.02; shin = 8.0;
     }
     else if (m == PMAT_HHAZARD) {
-        float s = step(0.5, fract((q.x + q.y) * 2.5));
+        // (HM6c2: a pole's sleeve (piece 1) wound in a helix round it, by its normal's bearing: three turns of stripe a round)
+        float s = aux == 1u ? step(0.5, fract(h * 2.2 + atan(n.z, n.x) * (3.0 / 6.2831853)))
+                            : step(0.5, fract((q.x + q.y) * 2.5));
         alb = mix(vec3(0.020, 0.020, 0.018), vec3(0.58, 0.40, 0.02), s);
         // scuffed by bumpers low down, grimed
         float scuff = smoothstep(0.55, 0.85, vnoise(vec2(q.x * 6.0, h * 3.0), 0x4D05u)) * (1.0 - smoothstep(0.2, 0.9, h));
@@ -1385,6 +1388,57 @@ vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, floa
         set = PBR_LAND_SOIL; grainK = 0.8; shin = 8.0; specK = 0.03;
     }
     else if (m == PMAT_HNUMBER) { alb = houseNumber(uv, seed, aux == 1u, shin, specK); }
+    else if (m == PMAT_HBIN) {
+        // HM6c2: bin plastic and sack film. The piece (aux) says what: 0 the body, 1 the lid (their colours in the instance's
+        // part: src/gen/home_retrofit.c BIN_*), 2 a tyre, 3 dark steel (an axle, a hinge bar, a drum's hoops)
+        const vec3 BC[15] = vec3[15](vec3(0.018, 0.018, 0.02), vec3(0.055, 0.058, 0.06), vec3(0.02, 0.065, 0.03), vec3(0.02, 0.055, 0.17),
+                                     vec3(0.075, 0.04, 0.02), vec3(0.24, 0.24, 0.23), vec3(0.30, 0.31, 0.31), vec3(0.06, 0.10, 0.20),
+                                     vec3(0.04, 0.20, 0.06), vec3(0.45, 0.20, 0.02), vec3(0.012, 0.012, 0.014), vec3(0.42, 0.42, 0.40),
+                                     vec3(0.03, 0.08, 0.25), vec3(0.15, 0.02, 0.025), vec3(0.09, 0.03, 0.13));
+        uint c = aux == 1u ? (part >> 4) & 15u : part & 15u;
+        c = min(c, 14u);
+        if (aux == 2u)      { alb = vec3(0.02); shin = 12.0; specK = 0.04; }
+        else if (aux == 3u) { alb = vec3(0.05, 0.05, 0.055); shin = 40.0; specK = 0.1; }
+        else {
+            alb = BC[c];
+            if (c == 6u || c == 7u) {   // galvanised or a painted steel drum: rust in blotches and up from the ground
+                float rust = smoothstep(0.55, 0.85, vnoise(vec2(dot(gWorld.xz, vec2(0.8, 0.6)) * 4.0, gWorld.y * 2.0), 0x4E01u))
+                           + (1.0 - smoothstep(0.0, 0.35, h)) * 0.6;
+                alb = mix(alb, vec3(0.17, 0.07, 0.03), clamp(rust, 0.0, 1.0) * (c == 7u ? 0.8 : 0.5));
+                set = PBR_KIT_GALV; grainK = 0.5; shin = 30.0; specK = 0.08;
+            } else if (c >= 10u && c <= 12u) {   // a sack's film: creased, glossy, its folds catching the light
+                float cr = vnoise(gWorld.xz * 18.0 + gWorld.y * 21.0, 0x4E02u) - 0.5;
+                nn = normalize(n + 0.35 * vec3(cr, vnoise(gWorld.zy * 19.0, 0x4E03u) - 0.5, -cr));
+                shin = 70.0; specK = 0.16;
+            } else {                         // rotomoulded plastic: dull, scuffed pale on its edges, dirt up from its foot
+                alb *= mix(0.85, 1.1, vnoise(gWorld.xz * 6.0 + gWorld.y * 5.0, 0x4E04u));
+                alb = mix(alb, vec3(0.16, 0.15, 0.13), (1.0 - smoothstep(0.0, 0.3, h)) * 0.4);
+                set = PBR_KIT_RUBBER; grainK = 0.3; shin = 22.0; specK = 0.06;
+            }
+        }
+    }
+    else if (m == PMAT_HUTIL) {
+        // HM6c2: a timber pole (piece 0): creosote near black at its foot weathering to silver grey up it, split along its
+        // grain in checks; porcelain (1): brown glaze, or grey polymer; a transformer's paint (2): pale grey-green, rust
+        // weeping from its seams
+        if (aux == 1u) {
+            alb = hf(seed, 0x4E11u) < 0.6 ? vec3(0.17, 0.065, 0.025) : vec3(0.36, 0.37, 0.36);
+            shin = 90.0; specK = 0.3;
+        } else if (aux == 2u) {
+            alb = vec3(0.28, 0.30, 0.28) * mix(0.85, 1.05, vnoise(gWorld.xz * 3.0 + gWorld.y * 2.0, 0x4E12u));
+            alb = mix(alb, vec3(0.16, 0.08, 0.04), smoothstep(0.6, 0.9, vnoise(vec2(dot(gWorld.xz, vec2(0.7, 0.7)) * 9.0, gWorld.y * 1.5), 0x4E13u)) * 0.5);
+            set = PBR_KIT_PAINT; grainK = 0.4; shin = 30.0; specK = 0.08;
+        } else {
+            // (brown weathered grey-brown, not grey: the bleached silver only in patches)
+            float up = smoothstep(0.3, 3.5, h);
+            vec3 weathered = mix(vec3(0.16, 0.12, 0.085), vec3(0.22, 0.20, 0.17), vnoise(vec2(gWorld.x + gWorld.z, gWorld.y * 0.15) * 2.0, 0x4E14u));
+            alb = mix(vec3(0.055, 0.038, 0.026), weathered, up);
+            // checks running up it: noise round the pole by its normal (no seam), slow up it
+            float check = smoothstep(0.78, 0.92, vnoise(vec2(n.x * 4.0 + gWorld.y * 0.12, n.z * 4.0 - gWorld.y * 0.1), 0x4E15u));
+            alb *= 1.0 - 0.6 * check;
+            set = PBR_VENDOR_PLANKS; grainK = 0.6; shin = 10.0; specK = 0.03;
+        }
+    }
     else                        { alb = H_DOOR[door % 12u]; set = PBR_KIT_PAINT; grainK = 0.5; shin = 30.0; specK = 0.1; }   // PMAT_HDOOR
     alb *= vary;
     if (set >= 0 && pbrLoaded(set)) {

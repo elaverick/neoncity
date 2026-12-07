@@ -99,6 +99,15 @@ void city_layout(int cx, int cz, BlockLayout *L) {
         for (int k = 0; k < n && coll_begin(L, 4); ++k)
             for (int c = 0; c < 4; ++c) { L->collv[L->ncollv][0] = hv[k][c][0]; L->collv[L->ncollv][1] = hv[k][c][1]; L->ncollv++; }
     }
+    {   /* HM6c2: the street's poles, standing in the walker's way as a lamp's column does */
+        double pz[64][3];
+        const int np = city_home_poles(cx, cz, pz, 64);
+        for (int i = 0; i < np && coll_begin(L, 4); ++i) {
+            const double r = pz[i][2] + 0.02;
+            static const double C[4][2] = { { -1, -1 }, { -1, 1 }, { 1, 1 }, { 1, -1 } };
+            for (int c = 0; c < 4; ++c) { L->collv[L->ncollv][0] = pz[i][0] + C[c][0] * r; L->collv[L->ncollv][1] = pz[i][1] + C[c][1] * r; L->ncollv++; }
+        }
+    }
     for (int i = 0; i < g.nl && L->nlamps < MAX_LAMPS; ++i)
         if (chunk_gen_owns(&g, g.lamp[i].x, g.lamp[i].z)) L->lamp[L->nlamps++] = g.lamp[i];
     /* the street furniture standing in the chunk: bins, bollards, post boxes, signal poles, dumpsters */

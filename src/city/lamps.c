@@ -29,6 +29,8 @@ static int lamp_site_ok(const PlanArea *pa, int ri, DVec2 q) {
     return 0;
 }
 
+int city_lamp_site_ok(const PlanArea *pa, int ri, DVec2 q) { return lamp_site_ok(pa, ri, q); }
+
 int city_road_lamps(const PlanArea *pa, int ri, double x0, double z0, double x1, double z1, Lamp *out, int max) {
     const Road *rd = &pa->roads[ri];
     DVec2 d = dsub(rd->b, rd->a);

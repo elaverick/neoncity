@@ -1890,6 +1890,110 @@ the streets that hang two or three a house it is +0.25 to +0.64 ms, nearly all t
 the near layer at full detail at any distance (the kit's modules have levels and fade; the props layer's few condensers never
 needed them). The other pieces are kit and cost little. A cheaper far condenser is filed in TODO (the houses' leftovers).
 
+## The street's (HM6c2)
+
+The second half of HM6c's lived-in kit: what stands in the street. The sheets show concrete poles at the kerb with crossarms,
+cans and a fan of drops to the houses (RCC panels 1 and 6; Japan's every panel, the poles round, a hazard sleeve at the foot)
+and Britain's lines roof to roof (Victorian sheet 2). No sheet shows a bin; those come from the regions' streets.
+
+**Bins** (`bins`, home_retrofit.c, after the number). Four kit modules: `PMK_R_WHEELIE` (a 240 litre two-wheeled bin, scaled up
+for North America's 96 gallon carts and down for Malaysia's 120 litre), `PMK_R_DUSTBIN` (a ribbed round bin and its lid; at 1.12
+by 1.2 Africa's steel drum), `PMK_R_SACK` (a tied sack, lumpy, any way round) and `PMK_R_BASKET` (Brazil's lixeira, a steel mesh
+basket on its post). One new material, `PMAT_HBIN` (house.glsl): fifteen colours, the body's in the instance part's low four
+bits and the lid's in the high four, plastic grained and dirty low down, galvanised and painted drums rusting, sacks' film
+creased and glossy. A unit's household puts out, by region:
+
+| Region | Units with any (lab) | What |
+|---|---|---|
+| Britain | 0.87-0.90 | a general bin (black or grey), recycling (a blue lid), garden waste (brown or green) with affluence, now and then a fourth (maroon or purple lid); sacks at run-down houses. Tenements none (the back court's) |
+| North America | 0.81-0.87 | two or three carts (trash; recycling's blue lid; green waste 0.2) |
+| South-East Asia | link house 0.56, shophouse 0.46 | the green 120 litre bin outside the gate; the shophouse's by a pier at its unit's end |
+| South Asia | 0.44 dustbin, 0.29 sacks | a plastic dustbin inside the gate (blue, green, grey, orange); sacks |
+| Middle East | 0.3 dustbin, 0.47 sacks | sacks by the gate outside for the night's collection; a dustbin |
+| Africa | 0.53 drum, 0.3 sacks | a steel drum, painted or galvanised, rusting; sacks |
+| Latin America | 0.54 basket, 0.29 sacks | the basket on its post on the pavement by the gate; sacks |
+| East Asia | Japan 0, China 0.3, Korea 0.13 | Japan takes its rubbish to the street's collection points; a dustbin |
+| Southern Europe | 0.15-0.17 | a small dustbin (the communal containers are the street's) |
+
+They line up beside the gate, inside the front boundary with their backs to it (Britain, South Asia, the yards that keep them),
+or outside it on the pavement (the regions that put them out), then against the house's front either side of the door, then
+down a side gap. Each stands only where nothing is: the house's solids, the boundary and its piers, the kit already set down,
+the path, the drive, a gate's swing. homes.c `push_kit` sets each on the ground where it stands (the yard's or the pavement's,
+not its unit's footing). The few with no room are counted as repairs (0.00-0.03 a house). The UK's modern style has no bins, as
+it has no retrofit dressing at all.
+
+**Poles** (`src/city/home_lines.c`, new). Where the user's call 2 put them: North America on creosoted timber
+(`PMK_R_POLE_TIMBER`), Latin America on tapered concrete double tees (`PMK_R_POLE_SQUARE`), East, South-East and South Asia on
+spun concrete (`PMK_R_POLE_ROUND`, Japan's with its hazard sleeve, `PMK_R_POLE_SLEEVE`). Southern Europe, the Middle East and
+Africa have none (an open call); Britain has none but its eaves lines. Each suburban street (a `Road` with houses fronting it)
+carries one line of poles down one side, the road's hash's, else the side with houses near. Stations every 40 m in North
+America, 30 in East Asia and 34 elsewhere, jittered by 3, from a stream of the road alone. Each stands at the kerb, its axis
+0.35 m in, and slides up to 6 m along it to keep off gates, paths and drives (the fronting rows' graphs), drop kerbs and side
+streets (`city_lamp_site_ok`, the lamps' own test) and 2 m off a lamp. A station with no clear spot is dropped, and one with
+no house fronting the road within 30 m stands nowhere. A pole is 10-11 m (North America 10.6-11.6). It carries:
+- an arm at its top (`PMK_R_ARM_TIMBER` in North America, else `PMK_R_ARM_STEEL`), three pin insulators across the street,
+- two secondary racks at 7.9 m (`PMK_R_RACK`, three spools each), one facing the houses on its side, one the road,
+- a transformer about one pole in four (`PMK_R_TRANSFORMER`, its leads up to the primaries) in North America, Japan and Latin
+  America, one in five elsewhere,
+- the telecom cables' clamps on its road face from 6.0 m, 0.13 m apart.
+
+One new material, `PMAT_HUTIL` (house.glsl): the timber dark with creosote at the foot weathering grey-brown up it, split in
+checks; porcelain brown-glazed or grey; the transformer's grey-green paint weeping rust. The poles are kit in the houses' near
+layer (levels, ray-traced shadows), drawn to the layer's edge (`kit_stands_in`). Past it, the base layer has a stand-in: a
+tapered square shaft and its arm as a far house wall (concrete, or charred timber for the creosote), which gives way with the
+far shells (`HOUSE_AUX_FAR`). The far layer counts its poles in `m->nhome`, so the near layer streams where they stand. Poles
+collide (collision.c, as a lamp's column does). Bins do not.
+
+**Lines.** Pole to pole, to the next live station within 60 m: three primaries on the arm (sag 1.3% of the span), the secondary
+from the road rack's top spool (1.6%), then the telecom: one or two in North America and Japan, three to six in South and
+South-East Asia, Latin America, China and Korea, slacker (2.2-5%), some fat. They are city cables (`emit_cable`, now public:
+they sway in the wind). Every span keeps 4.8 m over the pavement, 5 m over a carriageway, and clear of the lamps: not through
+a column, nor within 0.55 m of an arm's height over its reach. Any line that can't is eased (its sag halved, up to four times)
+or left out. The secondary and the telecom hang on the pole's road face because the lamps stand 0.35 m behind the poles' axis:
+a line on the back face ran 0.15 m from every column on its side, and the lamp test, rightly, took them all out.
+
+**Drops.** Each unit fronting the street is served by the nearest live pole along it, within 0.6 of the spacing (no house is
+served twice: the owner of a pole works out its neighbours too). The drop runs from the rack on the house's side of the street
+to a hook on its main's front wall (`PMK_R_HOOK`). The hook goes at the corner nearer the pole first, then the other, then a
+third and two thirds along the front: under the first eaves a drop reaches, at most 6.4 m, else under the roof's slab or eaves,
+above the balconies and sunshades. Each line is checked against the lamps, the roads' clearance and every house near it: bodies,
+bays, porches and wings (their overhang under the roof), insertions and balconies (its last 0.5 m to the wall excepted). Where
+the cables tangle, half the houses get a second drop, the telephone's, from a telecom clamp. Served: Los Angeles about every
+house, RCC about 0.94, the self-built about 0.63 (their insertions and balconies fill their fronts).
+
+**Britain**: no poles. Telephone lines run eaves to eaves along a terrace in runs of two to four houses, hooked under the eaves
+at each house's corner, a run breaking where a bay or porch stands in the way. From a run's first house, one in five crosses the
+street to the row facing it, as the Victorian sheet's do. Tenements have none.
+
+**Costs.** Generating the lines, the 3 x 3 chunks round the slice (`city_test --home`, which prints it): Los Angeles 1.8 ms a
+chunk for the base layer's stand-ins and 4.3 ms for the near layer's lines, poles and drops, against that layer's 28.6 ms; RCC
+4.4 and 11.4 against 120.6; Victorian 0.8 and 2.6 against 59.7. Each level plans its own area 130 m round the chunk and builds
+the graphs of the rows within 100 m that a pole or a line comes near.
+
+GPU (ms a frame, `--shot`'s 64-frame average, HEAD 9844b5c against HM6c2):
+
+| View | HEAD | HM6c2 | Of which |
+|---|---|---|---|
+| noon 010m | 4.57 | 4.86 | shadow filter +0.13, shadow rays +0.06, city +0.05, prepass +0.02 |
+| noon 030m | 4.66 | 4.88 | shadow rays +0.11, shadow filter +0.05, city +0.03, kit +0.02 |
+| noon roofs | 6.61 | 6.89 | city +0.15, shadow rays +0.05, shadow filter +0.04, kit +0.03 |
+| noon aerial | 9.03 | 9.16 | city +0.06, shadow rays +0.03 |
+| noon pole | 4.78 | 5.10 | city +0.19, shadow rays +0.05, shadow filter +0.04, kit +0.03, clouds -0.02 |
+| noon 010m, rcc | 4.93 | 5.20 | city +0.10, shadow rays +0.08, shadow filter +0.06, prepass +0.02, kit +0.02 |
+| noon roofs, rcc | 7.44 | 7.74 | city +0.16, shadow rays +0.04, kit +0.04, prepass +0.02, shadow filter +0.02 |
+| noon 010m, japan | 4.52 | 4.80 | shadow rays +0.10, shadow filter +0.09, city +0.06, kit +0.03 |
+| noon roofs, japan | 6.98 | 7.23 | city +0.15, shadow rays +0.04, kit +0.03, shadow filter +0.02 |
+| noon 010m, victorian | 4.49 | 4.58 | kit +0.04, shadow filter +0.03, shadow rays +0.02 |
+| noon roofs, victorian | 6.56 | 6.63 | kit +0.03 |
+
+The step costs 0.1 ms in Britain (bins and eaves lines) and 0.13-0.32 ms where poles stand: the cables are triangles in the
+near layer (city), and the poles cast ray-traced shadows (shadow rays and their filter), most where a pole's lines cross the
+view close by. Each figure is the better of two runs.
+
+**Not here.** Japan's street lamps on the poles (its sheets show the lamp's arm on the pole): the lamps are the city's, placed
+before the poles; moving them onto the poles is a lamps change. Bins have no collision. A house served from a pole across a
+junction gets nothing (spans stop at the road's ends).
+
 ## Massing and parts
 
 | Part | Size | Notes |

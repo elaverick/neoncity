@@ -59,6 +59,38 @@
 #define HR_DISH_ARM_Y  0.22f   /* a wall arm's mast top over its plate's middle... */
 #define HR_DISH_ARM_Z  0.30f   /* ...and out from the wall */
 #define HR_DISH_FOOT_H 0.90f   /* a roof stand's mast top */
+/* HM6c2: the street's. Bins (a wheelie bin's 240 litres: scaled for a North American cart and a 120 litre bin) */
+#define HR_BIN_W       0.60f   /* a wheelie bin across (x), deep (z: its handle and wheels at -z), tall to its lid's top */
+#define HR_BIN_D       0.74f
+#define HR_BIN_H       1.07f
+#define HR_DUSTBIN_R   0.265f  /* a dustbin's lid's radius and its top */
+#define HR_DUSTBIN_H   0.74f
+#define HR_SACK_R      0.25f   /* a sack's girth and height */
+#define HR_SACK_H      0.62f
+#define HR_BASKET_H    1.20f   /* Brazil's basket on its post: its rim's top, and its size */
+#define HR_BASKET_W    0.64f
+#define HR_BASKET_D    0.40f
+/* Poles and lines: a pole's nominal height (stretched to its own), its radius at its foot and its top (the round concrete
+ * pole's, the timber's; the square's half sides), a crossarm's wires over its middle (on the insulators' tops) and the
+ * insulators along it, a rack's spools (the secondaries and drops), a house's hook */
+#define HR_POLE_H      10.0f
+#define HR_POLE_R0     0.19f
+#define HR_POLE_R1     0.125f
+#define HR_TPOLE_R0    0.165f
+#define HR_TPOLE_R1    0.11f
+#define HR_SPOLE_X0    0.15f   /* the square pole: half its width along the line at its foot and top, half its depth */
+#define HR_SPOLE_X1    0.09f
+#define HR_SPOLE_Z     0.10f
+#define HR_ARM_WIRE_Y  0.215f
+#define HR_ARM_N       3
+static const float HR_ARM_X[HR_ARM_N] = { -0.95f, 0.35f, 0.95f };
+#define HR_RACK_PITCH  0.20f   /* three spools up a strap: the lowest at y 0 */
+#define HR_RACK_Z      0.065f  /* a spool's waist off the strap's back */
+#define HR_HOOK_Z      0.065f
+#define HR_XF_R        0.25f   /* a transformer's can and how far its middle stands off its back */
+#define HR_XF_Z        0.33f
+#define HR_XF_H        0.92f
+#define HR_SLEEVE_H    2.0f
 /* HMv: the vine atlas's plants, in its order (tools/vine_pack.py; house.glsl shadeVine) */
 enum { HR_VINE_CLEMATIS, HR_VINE_IVY, HR_VINE_WISTERIA, HR_VINE_PASSION, HR_VINE_BOUGAINVILLEA, HR_VINE_THUNBERGIA, HR_VINE_SPECIES };
 
@@ -79,6 +111,10 @@ void m_r_aerial_yagi(Pm *pm);  void m_r_aerial_cross(Pm *pm);
 /* HM6c1 (frames below) */
 void m_r_aircon(Pm *pm);  void m_r_ac_bracket(Pm *pm);  void m_r_ac_pad(Pm *pm);  void m_r_duct(Pm *pm);  void m_r_lineset(Pm *pm);
 void m_r_dish(Pm *pm);  void m_r_dish_arm(Pm *pm);  void m_r_dish_foot(Pm *pm);  void m_r_number(Pm *pm);
+/* HM6c2 (frames below) */
+void m_r_wheelie(Pm *pm);  void m_r_dustbin(Pm *pm);  void m_r_sack(Pm *pm);  void m_r_basket(Pm *pm);
+void m_r_pole_round(Pm *pm);  void m_r_pole_square(Pm *pm);  void m_r_pole_timber(Pm *pm);  void m_r_pole_sleeve(Pm *pm);
+void m_r_arm_timber(Pm *pm);  void m_r_arm_steel(Pm *pm);  void m_r_transformer(Pm *pm);  void m_r_rack(Pm *pm);  void m_r_hook(Pm *pm);
 /* HM5e3: boundaries (x 0..1 and y 0..1 stretched, centred on z 0: a run's piece or a gate's leaf) */
 void m_r_fence_steel(Pm *pm);  void m_r_fence_mesh(Pm *pm);  void m_r_gate_pierced(Pm *pm);
 /* HM5c2c2: starter bars: four bars at the corners of a column's cage (0.2 m square, centred, standing on y 0), 1 m tall
@@ -122,7 +158,18 @@ void m_r_ladder(Pm *pm);
  *   dish          its clamp at the origin (a mast's top), its boresight +z; scaled by its size / HR_DISH_D
  *   dish arm      its wall plate's middle at the origin; the dish's clamp at (0, HR_DISH_ARM_Y, HR_DISH_ARM_Z)
  *   dish foot     standing on y 0 centred; the dish's clamp at (0, HR_DISH_FOOT_H, 0)
- *   number        a plate x -0.5..0.5, y 0..1, z 0..1 (stretched to its size), its face at z 1 */
+ *   number        a plate x -0.5..0.5, y 0..1, z 0..1 (stretched to its size), its face at z 1
+ *   wheelie       standing on y 0 centred, its front +z, its handle, hinge and wheels at -z; HR_BIN_* (scaled for the others)
+ *   dustbin       standing on y 0 centred, round, its lid on (HR_DUSTBIN_*; scaled for a drum)
+ *   sack          standing on y 0 centred, tied at its top
+ *   basket        Brazil's lixeira: a post standing on y 0, the basket's rim at HR_BASKET_H, its long side along x
+ *   poles         standing on y 0 centred, HR_POLE_H tall (stretched in y to their own), round or square (its wide sides
+ *                 face +-z: the line runs along x); the sleeve round a round pole's foot, HR_SLEEVE_H tall
+ *   arm           a crossarm along x centred on the pole's axis (the origin), its wires on its insulators' tops at
+ *                 (HR_ARM_X[k], HR_ARM_WIRE_Y, 0); its braces down the pole's +z face
+ *   transformer   a can on its hangers, their backs on a pole's face at z 0, its foot at y 0
+ *   rack          a strap on a pole's face at z 0, three spools up it from y 0 every HR_RACK_PITCH, their waists HR_RACK_Z out
+ *   hook          a drop's knob on a wall at z 0, its spool's waist at (0, 0, HR_HOOK_Z) */
 
 /* ------------------------------------------------------------- assemblies --- */
 /* Each places modules (pm_place: instances, or built in) with the builder's current transform as its frame. */

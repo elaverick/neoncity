@@ -164,6 +164,7 @@ void city_build_mesh(int cx, int cz, Mesh *m) {
 
     /* HM3a: the houses' far shells first, so the lawns they stand on go unshaded under them (early depth) */
     build_homes(m, &g, HSH_FAR);
+    city_home_lines(m, cx, cz, 0);   /* HM6c2: the poles' far stand-ins */
     const uint32_t streets = m->count;
     m->drape = 1;   /* the streets' surfaces lie on the ground, vertex by vertex */
     build_roads(m, &g);

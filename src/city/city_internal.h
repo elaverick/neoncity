@@ -91,6 +91,8 @@ typedef struct HomeRow {
 void                 chunk_gen_homes(ChunkGen *g);
 const struct HGraph *chunk_gen_home(ChunkGen *g, int ri);
 int                  chunk_gen_owns_home(const ChunkGen *g, int ri);
+/* HM6c2: chunk_gen_homes, gathering the rows whose plots come within reach (home_lines.c: the street's poles') */
+void                 chunk_gen_homes_reach(ChunkGen *g, double reach);
 /* The houses owned by g's chunk, their shells at level lod (HSH_NEAR, HSH_FAR: src/gen/home_shell.h) into m;
  * the far level counts them in m->nhome. */
 void                 build_homes(Mesh *m, ChunkGen *g, int lod);
@@ -384,6 +386,16 @@ void city_shop_light(Mesh *m, float x, float y, float z, float ux, float uz, flo
 
 /* cables.c */
 void build_cables(Mesh *m, ChunkGen *g);
+/* A city cable (chunk-local ends, its sag at its middle, its thickness), as thin beams that sway in the wind (cables.c) */
+typedef struct Cable { vec3 a, b; float sag, thick; } Cable;
+void emit_cable(Mesh *m, const Cable *c, Mat mt);
+/* Whether a lamp could stand at q by road ri: on its pavement, off side streets and drop kerbs (lamps.c) */
+int  city_lamp_site_ok(const PlanArea *pa, int ri, DVec2 q);
+/* HM6c2 (home_lines.c): the suburbs' poles, lines and drops owned by chunk (cx, cz): near, the kit and the lines into the
+ * houses' near layer; far, the poles' stand-ins into the base layer (counted in m->nhome) */
+void city_home_lines(Mesh *m, int cx, int cz, int near);
+/* ...and the poles standing in the chunk: their feet (world x, z) and radius */
+int  city_home_poles(int cx, int cz, double (*xz)[3], int max);
 
 /* props.c */
 /* The models (models.h), standing on y = 0, centred, their fronts to +z; a

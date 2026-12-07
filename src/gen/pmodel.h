@@ -127,6 +127,10 @@ enum {
     PMAT_HTIN,         /* corrugated tin: galvanised going to rust, some painted and faded (awnings) */
     PMAT_HSOIL,        /* HM5n3a: a raised bed's bare soil, damp, a little bark and grit (the terrain's land_soil grain) */
     PMAT_HNUMBER,      /* HM6c1: a house number's plate (its face the vertex's piece 1: the number in the instance's seed) */
+    /* HM6c2: the street's */
+    PMAT_HBIN,         /* bin plastic and sack film: the vertex's piece the part (0 body, 1 lid, 2 tyre, 3 dark steel), the
+                          instance's part its colours (house.glsl: the body's low four bits, the lid's high four) */
+    PMAT_HUTIL,        /* the poles' own: the vertex's piece 0 weathered creosoted timber, 1 porcelain, 2 a transformer's grey paint */
     PMAT_COUNT
 };
 
@@ -417,6 +421,12 @@ enum {
      * pad, the line set's trunking and lagged pipe, a satellite dish, its wall arm and its roof stand, a house number */
     PMK_R_AIRCON, PMK_R_AC_BRACKET, PMK_R_AC_PAD, PMK_R_DUCT, PMK_R_LINESET, PMK_R_DISH, PMK_R_DISH_ARM, PMK_R_DISH_FOOT,
     PMK_R_NUMBER,
+    /* HM6c2: the street's (pmodel_retrofit.c): a wheelie bin, a dustbin, a sack, Brazil's basket on its post; poles (round
+     * concrete, square concrete, timber) and the round one's hazard sleeve, crossarms (timber, steel), a transformer, a
+     * secondary rack, a house's drop hook */
+    PMK_R_WHEELIE, PMK_R_DUSTBIN, PMK_R_SACK, PMK_R_BASKET,
+    PMK_R_POLE_ROUND, PMK_R_POLE_SQUARE, PMK_R_POLE_TIMBER, PMK_R_POLE_SLEEVE,
+    PMK_R_ARM_TIMBER, PMK_R_ARM_STEEL, PMK_R_TRANSFORMER, PMK_R_RACK, PMK_R_HOOK,
     PMK_COUNT
 };
 typedef struct PmModuleDef {

@@ -1536,6 +1536,7 @@ const char *const PM_MAT_NAME[PMAT_COUNT] = {
     [PMAT_HALU] = "h_alu", [PMAT_HPAPER] = "h_paper", [PMAT_HLANTERN] = "h_lantern", [PMAT_HHAZARD] = "h_hazard",
     [PMAT_HCANVAS] = "h_canvas", [PMAT_HFROST] = "h_frost",
     [PMAT_HTIN] = "h_tin", [PMAT_HSOIL] = "h_soil", [PMAT_HNUMBER] = "h_number",
+    [PMAT_HBIN] = "h_bin", [PMAT_HUTIL] = "h_util",
 };
 /* Mirrored by kitSet in shaders/city/kit.glsl. Sets may serve two materials in different colours (the
  * rubber's grain under black plastic, the white paint's under red): the share check counts them together. */
@@ -1555,6 +1556,8 @@ const char *const PM_MAT_SET[PMAT_COUNT] = {
     [PMAT_HGALV] = "kit_galv", [PMAT_HCOPPER] = "kit_copper", [PMAT_HBREEZE] = "concrete",
     /* HM5b1b: tin awnings, the vendors' rusted sheet */
     [PMAT_HTIN] = "kit_rust_sheet", [PMAT_HSOIL] = "land_soil",   /* (HM5n3a: the terrain's soil under a bed's) */
+    /* HM6c2: bin plastic the rubber's grain, the poles' timber the planks' */
+    [PMAT_HBIN] = "kit_rubber", [PMAT_HUTIL] = "vendor_planks",
 };
 
 /* --------------------------------------------------------------- table --- */
@@ -1890,6 +1893,20 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_R_DISH_ARM] = { "r_dish_arm", m_r_dish_arm, { 160, 110, 70 }, 1 },
     [PMK_R_DISH_FOOT] = { "r_dish_foot", m_r_dish_foot, { 340, 320, 140 }, 1 },
     [PMK_R_NUMBER] = { "r_number", m_r_number, { 12, 12, 12 }, 0 },   /* (its faces apart: the face carries its own uv) */
+    /* HM6c2: the street's (pmodel_retrofit.c) */
+    [PMK_R_WHEELIE] = { "r_wheelie", m_r_wheelie, { 1100, 760, 200 }, 1 },
+    [PMK_R_DUSTBIN] = { "r_dustbin", m_r_dustbin, { 1100, 520, 140 }, 1 },
+    [PMK_R_SACK] = { "r_sack", m_r_sack, { 320, 210, 90 }, 1 },
+    [PMK_R_BASKET] = { "r_basket", m_r_basket, { 600, 300, 170 }, 1 },
+    [PMK_R_POLE_ROUND] = { "r_pole_round", m_r_pole_round, { 540, 370, 40 }, 1 },
+    [PMK_R_POLE_SQUARE] = { "r_pole_square", m_r_pole_square, { 84, 84, 40 }, 1 },
+    [PMK_R_POLE_TIMBER] = { "r_pole_timber", m_r_pole_timber, { 520, 330, 56 }, 1 },
+    [PMK_R_POLE_SLEEVE] = { "r_pole_sleeve", m_r_pole_sleeve, { 84, 56, 28 }, 1 },
+    [PMK_R_ARM_TIMBER] = { "r_arm_timber", m_r_arm_timber, { 660, 470, 140 }, 1 },
+    [PMK_R_ARM_STEEL] = { "r_arm_steel", m_r_arm_steel, { 650, 460, 150 }, 1 },
+    [PMK_R_TRANSFORMER] = { "r_transformer", m_r_transformer, { 510, 360, 210 }, 1 },
+    [PMK_R_RACK] = { "r_rack", m_r_rack, { 370, 240, 30 }, 1 },
+    [PMK_R_HOOK] = { "r_hook", m_r_hook, { 140, 90, 30 }, 1 },
 };
 
 int pm_module_is_icon(int id) { return (id >= PMK_ICON_BOWL && id <= PMK_ICON_CUP) || (id >= PMK_ICON_SKEWER && id <= PMK_ICON_FLAME); }

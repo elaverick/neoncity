@@ -33,14 +33,16 @@ static void row_extent(const HomePlot *P, int n, HomeRow *r) {
     }
 }
 
-void chunk_gen_homes(ChunkGen *g) {
+void chunk_gen_homes(ChunkGen *g) { chunk_gen_homes_reach(g, HOME_REACH); }
+
+void chunk_gen_homes_reach(ChunkGen *g, double reach) {
     if (g->homesDone) return;
     g->homesDone = 1;
     HomePlot *P = (HomePlot *)malloc(sizeof(HomePlot) * HOME_MAX_PLOTS);
     if (!P) fatal("out of memory gathering houses");
     for (int bi = 0; bi < g->pa->nblocks; ++bi) {
         const Block *bk = &g->pa->blocks[bi];
-        if (bk->zone != ZONE_SUBURB || !chunk_gen_near(g, bk->x0, bk->z0, bk->x1, bk->z1, HOME_REACH)) continue;
+        if (bk->zone != ZONE_SUBURB || !chunk_gen_near(g, bk->x0, bk->z0, bk->x1, bk->z1, reach)) continue;
         const int n = city_block_plots(bk, P, HOME_MAX_PLOTS);
         for (int i = 0; i < n;) {
             int j = i + 1;
@@ -48,7 +50,7 @@ void chunk_gen_homes(ChunkGen *g) {
             HomeRow r;
             memset(&r, 0, sizeof(r));
             row_extent(&P[i], j - i, &r);
-            if (chunk_gen_near(g, r.x0, r.z0, r.x1, r.z1, HOME_REACH)) {
+            if (chunk_gen_near(g, r.x0, r.z0, r.x1, r.z1, reach)) {
                 if (g->nhplot + (j - i) > g->caphplot) {
                     g->caphplot = (g->caphplot ? g->caphplot * 2 : 256) + (j - i);
                     g->hplot = (HomePlot *)realloc(g->hplot, sizeof(HomePlot) * (size_t)g->caphplot);
@@ -404,6 +406,11 @@ static void push_kit(Mesh *m, const HGraph *G, const HomeRow *r, const PmInstanc
         if (pi->module == PMK_R_NUMBER)
             k->seed = (uint32_t)home_unit_number(G, u) | (uint32_t)home_number_kind(G, u) << HOUSE_NUM_KIND | (k->seed & 0xFFFFE000u);
         k->base = r->base + r->dy[u];
+        /* HM6c2: a bin or a sack stands on the ground where it is (the yard's, the pavement's), not at its unit's footing */
+        if (pi->module == PMK_R_WHEELIE || pi->module == PMK_R_DUSTBIN || pi->module == PMK_R_SACK || pi->module == PMK_R_BASKET) {
+            k->xf[7] = city_ground_y(m->ox + k->xf[3], m->oz + k->xf[11]) + SIDEWALK_HEIGHT;
+            k->base = k->xf[7];
+        }
         k->hours = NB_HOURS_ALWAYS;
         k->show = NB_SHOW_ALWAYS;
         for (int a = 0; a < 3; ++a) {
@@ -466,6 +473,7 @@ void city_build_homes(int cx, int cz, Mesh *m) {
     mesh_begin(m, cx, cz);
     build_homes(m, &g, HSH_NEAR);
     chunk_gen_free(&g);
+    city_home_lines(m, cx, cz, 1);   /* HM6c2: the street's poles and lines */
 }
 
 int city_home_inserts(int cx, int cz, HomeInsertView *out, int max) {
