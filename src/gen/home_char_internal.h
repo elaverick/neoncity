@@ -61,6 +61,10 @@ int    hc_free(const DC *d, const double lo[3], const double hi[3]);
  * hazard sleeves and mailboxes), after the posts and before the balconies */
 void   hs_region(DC *d);
 
+/* home_roof_wear.c (HM6d2): a roof's wear by its unit's upkeep (after the retrofit layer, keeping clear of it): tarps and
+ * their weights, weights on sheet roofs (kit), patches of newer tiles and slipped tiles (Ctx.patch: the shell's faces) */
+void   hs_roof_wear(DC *d);
+
 /* home_retrofit.c: the shared retrofit kit set down on a unit's house (after the character layer) */
 void   hs_retrofit(DC *d);
 /* Whether a style takes the retrofit kit (the styles with a concept sheet: the user, 2026-11-20). */

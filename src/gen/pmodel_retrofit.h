@@ -91,6 +91,20 @@ static const float HR_ARM_X[HR_ARM_N] = { -0.95f, 0.35f, 0.95f };
 #define HR_XF_Z        0.33f
 #define HR_XF_H        0.92f
 #define HR_SLEEVE_H    2.0f
+/* HM6d2: a roof's wear. A tarp (1 x 1, stretched to its size) is held down at its weights' points (x across it, z down it, in
+ * its unit square: where the dresser sets them); a tyre, a sandbag and a concrete block are what holds it (and a sheet roof) */
+#define HR_TARP_NW     6
+static const float HR_TARP_WT[HR_TARP_NW][2] = { { -0.43f, 0.06f }, { 0.0f, 0.05f }, { 0.43f, 0.06f },
+                                                  { -0.43f, 0.94f }, { 0.43f, 0.94f }, { 0.0f, 0.55f } };
+#define HR_TYRE_R      0.29f   /* a car tyre's outer radius, its bead's, its width (lying flat) */
+#define HR_TYRE_RI     0.19f
+#define HR_TYRE_W      0.19f
+#define HR_SANDBAG_W   0.58f   /* a filled sandbag lying flat: long (x), wide (z), its height */
+#define HR_SANDBAG_D   0.36f
+#define HR_SANDBAG_H   0.13f
+#define HR_BLOCK_W     0.44f   /* a concrete block lying on its side */
+#define HR_BLOCK_D     0.215f
+#define HR_BLOCK_H     0.10f
 /* HMv: the vine atlas's plants, in its order (tools/vine_pack.py; house.glsl shadeVine) */
 enum { HR_VINE_CLEMATIS, HR_VINE_IVY, HR_VINE_WISTERIA, HR_VINE_PASSION, HR_VINE_BOUGAINVILLEA, HR_VINE_THUNBERGIA, HR_VINE_SPECIES };
 
@@ -115,6 +129,8 @@ void m_r_dish(Pm *pm);  void m_r_dish_arm(Pm *pm);  void m_r_dish_foot(Pm *pm); 
 void m_r_wheelie(Pm *pm);  void m_r_dustbin(Pm *pm);  void m_r_sack(Pm *pm);  void m_r_basket(Pm *pm);
 void m_r_pole_round(Pm *pm);  void m_r_pole_square(Pm *pm);  void m_r_pole_timber(Pm *pm);  void m_r_pole_sleeve(Pm *pm);
 void m_r_arm_timber(Pm *pm);  void m_r_arm_steel(Pm *pm);  void m_r_transformer(Pm *pm);  void m_r_rack(Pm *pm);  void m_r_hook(Pm *pm);
+/* HM6d2 (frames below) */
+void m_r_tarp(Pm *pm);  void m_r_tyre(Pm *pm);  void m_r_sandbag(Pm *pm);  void m_r_block(Pm *pm);
 /* HM5e3: boundaries (x 0..1 and y 0..1 stretched, centred on z 0: a run's piece or a gate's leaf) */
 void m_r_fence_steel(Pm *pm);  void m_r_fence_mesh(Pm *pm);  void m_r_gate_pierced(Pm *pm);
 /* HM5c2c2: starter bars: four bars at the corners of a column's cage (0.2 m square, centred, standing on y 0), 1 m tall
@@ -169,7 +185,12 @@ void m_r_ladder(Pm *pm);
  *                 (HR_ARM_X[k], HR_ARM_WIRE_Y, 0); its braces down the pole's +z face
  *   transformer   a can on its hangers, their backs on a pole's face at z 0, its foot at y 0
  *   rack          a strap on a pole's face at z 0, three spools up it from y 0 every HR_RACK_PITCH, their waists HR_RACK_Z out
- *   hook          a drop's knob on a wall at z 0, its spool's waist at (0, 0, HR_HOOK_Z) */
+ *   hook          a drop's knob on a wall at z 0, its spool's waist at (0, 0, HR_HOOK_Z)
+ *   tarp          a plastic sheet on a slope: x -0.5..0.5 across it, z 0..1 down it from its top edge, y off the covering
+ *                 (stretched to its size in x and z), pressed down at HR_TARP_WT and billowing between, its hem on y 0
+ *   tyre          a car tyre lying flat, centred, on y 0 (HR_TYRE_*)
+ *   sandbag       lying flat, centred, on y 0, long along x (HR_SANDBAG_*)
+ *   block         a concrete block lying on its side, centred, on y 0, long along x (HR_BLOCK_*) */
 
 /* ------------------------------------------------------------- assemblies --- */
 /* Each places modules (pm_place: instances, or built in) with the builder's current transform as its frame. */

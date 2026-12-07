@@ -7,6 +7,7 @@
  * solids a near shell is built from, its roofs, and what the dressing reads off them (where each window, door,
  * porch post, stack and roof edge ended up). Not part of home_shell.h. */
 
+#define GROW(arr, n, cap) do { if ((n) == (cap)) { (cap) = (cap) ? (cap) * 2 : 32; (arr) = realloc((arr), sizeof(*(arr)) * (size_t)(cap)); if (!(arr)) abort(); } } while (0)
 #define MAXP    24
 #define PV      40
 #define NOFACE  255
@@ -93,6 +94,24 @@ typedef struct HsPost { int8_t unit, vol; uint8_t storey, cast; double x, z, y0,
                                                                                                  concrete stack's cast pier, no kit column) */
 typedef struct HsStack { int8_t unit, chim; double x, z, w, d, top; } HsStack;
 typedef struct HsRoof { int8_t vol, unit; double dy; Roof R; } HsRoof;
+/* HM6d2: a condenser's drip (home_retrofit.c ac_at): on the wall m.(x, z) = at, its drain's run along e from a0 (DRIP_W
+ * wide: home_shell.c), from y down; the condenser's own run along e c0..c1 and its top (a sill's streak above it stops
+ * on it) */
+typedef struct HsDrip { int8_t unit; double m[2], e[2], at, a0, y, c0, c1, top; } HsDrip;
+#define DRIP_W     0.16   /* a drip's run across, and its wedge each side */
+#define DRIP_WEDGE 0.14
+/* HM6d2: a patch on a roof's slope (home_roof_wear.c): newer tiles, or a slipped tile, faces of their own over the covering,
+ * course by course on the covering's own tiles. Its slope's plane n.p = d (the solid's: the row's frame, dy in it), its
+ * pieces in the slope's uv (hs_slope_uv: u along the eaves, v up the slope, as emit_piece gives the covering) */
+enum { HRP_NEW = 0, HRP_SLIP };
+#define HP_MAXQ 10
+typedef struct HsPatch {
+    int8_t  unit, vol;
+    uint8_t kind, done;
+    double  n[3], d, dy;
+    int     nq;
+    float   q[HP_MAXQ][4];   /* u0, u1, v0, v1 */
+} HsPatch;
 
 typedef struct Ctx {
     const HGraph *g;
@@ -116,9 +135,15 @@ typedef struct Ctx {
     HsPost *post;  int npost, cappost;
     HsStack *stack; int nstack, capstack;
     HsRoof *roof;  int nroof, caproof;
+    HsDrip *drip;  int ndrip, capdrip;     /* HM6d2 */
+    HsPatch *patch; int npatch, cappatch;
 } Ctx;
 
 /* home_shell.c */
+/* HM6d2: a sloped face's uv frame, as emit_piece gives its faces: h along it level, b up it (n's own; both unit, square to n),
+ * the uv (p - (0, dy, 0)).h, .b; and a point of a slope n.p = d at (u, v), out off it */
+void hs_slope_frame(const double n[3], double h[3], double b[3]);
+void hs_slope_point(const double n[3], double d, double dy, double u, double v, double out, double p[3]);
 /* The first live solid (not an opening) other than `skip` that holds p at least `in` deep, or -1. */
 int  hs_inside(const Ctx *C, const double p[3], int skip, double in);
 /* Whether p lies inside solid s at least `in` deep (all its planes). */
@@ -151,3 +176,8 @@ void hs_dress(Ctx *C, HDress *D);
 /* The frame (HK_FRAME_*) a unit's window takes: the street's or the rest's, a mid-century low house's picture window only in a
  * wide light on the street's ground floor. */
 int  home_char_frame(const HCharSet *cs, int front, int storey, double w);
+/* HM6d2: ...or a replacement of its own, window by window: by its key (home_window_key: its first edge, storey and facing;
+ * home_bay_key: a bay's storey, its lights replaced together). The shell's glazing and the kit's frame both ask. */
+uint32_t home_window_key(double a0, int storey, double mx, double mz);
+uint32_t home_bay_key(int vol, int storey);
+int  home_char_frame_at(const HGraph *g, int unit, const HCharSet *cs, int front, int storey, double w, uint32_t key);

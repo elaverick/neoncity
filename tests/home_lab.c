@@ -1436,6 +1436,7 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
     static long modCount[PMK_COUNT];
     memset(modCount, 0, sizeof(modCount));
     long windows = 0, doors = 0, gutters = 0, pipes = 0, dormers = 0, stacks = 0, retro = 0;
+    long patches = 0, slips = 0, laid = 0, drips = 0;   /* HM6d2 */
     double ms = 0.0;
     PmInstances I1 = { 0 }, I2 = { 0 };
     HDress D1, D2;
@@ -1463,6 +1464,7 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
         inst += D1.st.instances;
         if (D1.st.maxUnit > maxUnit) maxUnit = D1.st.maxUnit;
         for (int r = 0; r < HDR_COUNT; ++r) repairs[r] += D1.st.repairs[r];
+        patches += D1.st.patches; slips += D1.st.slips; laid += D1.st.laid; drips += D1.st.drips;
         retro += D1.st.retrofit; windows += D1.st.windows; doors += D1.st.doors; gutters += D1.st.gutters; pipes += D1.st.pipes; dormers += D1.st.dormers; stacks += D1.st.stacks;
         if (D1.st.repairs[HDR_BUDGET] && over++ < 6) printf("  over budget: %s seed %d (%s), %d on a unit\n", ARCH[a], s, home_style_name(style), D1.st.maxUnit);
         for (uint32_t i = 0; i < I1.n; ++i) if (I1.v[i].module < PMK_COUNT) modCount[I1.v[i].module]++;
@@ -1541,6 +1543,9 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
         printf("\n");
     }
     printf("  the retrofit kit (HM5c1): %.1f instances a %s\n", (double)retro / (per ? per : 1), a == HOME_DETACHED ? "house" : "unit");
+    printf("  the roofs' wear (HM6d2): patches %.3f a unit, slipped tiles %.3f, %ld of %ld laid on their slopes; drips %.3f\n",
+           (double)patches / (units ? units : 1), (double)slips / (units ? units : 1), laid, patches + slips, (double)drips / (units ? units : 1));
+    if (laid < patches + slips) { printf("FAIL: %s: %ld of the roofs' patches found no slope to lie on\n", ARCH[a], patches + slips - laid); failures++; }
     print_tags("the dressing's repairs by reason", whys, nwhy, units);
     printf("  the dressing's repairs:");
     for (int r = 0; r < HDR_COUNT; ++r) if (repairs[r]) printf(" %s %d (%.3f a unit),", home_dress_rule(r), repairs[r], (double)repairs[r] / units);
@@ -1586,6 +1591,7 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
 }
 
 int main(int argc, char **argv) {
+    home_roof_grids_load(NEONCITY_ASSETS);   /* HM6d2: the tiled roofs' grids */
     if (argc > 5 && strcmp(argv[1], "--find") == 0) {   /* --find ARCH STYLE KIND N: the --view seeds under N whose row has an insertion of KIND */
         int a = 0, style = home_style_find(-1, argv[3]), kind = -1, found = 0;
         for (int k = 0; k < HOME_ARCH_COUNT; ++k) if (strcmp(argv[2], ARCH[k]) == 0) a = k;

@@ -379,6 +379,116 @@ static int home_cams(int argc, char **argv) {
                    atan2(px - fx, -(pz - fz)) * 57.2958, atan2(py + 9.0 - fy, hypot(px - fx, pz - fz)) * 57.2958, fy);
         }
     }
+    {   /* HM6d2: the tarp nearest the slice, from 7 m off its sheet and above it (home_tarp: not counted) */
+        const int kx0 = (int)floor(tx / CHUNK_SIZE), kz0 = (int)floor(tz / CHUNK_SIZE);
+        double best = 1e30, m[3] = { 0.0, 0.0, 0.0 }, up[3] = { 0.0, 1.0, 0.0 };
+        int found = 0;
+        for (int j = -1; j <= 1; ++j)
+            for (int i = -1; i <= 1; ++i) {
+                Mesh hm;
+                memset(&hm, 0, sizeof(hm));
+                city_build_homes(kx0 + i, kz0 + j, &hm);
+                for (uint32_t q = 0; q < hm.nkit; ++q) {
+                    const KitInst *k = &hm.kit[q];
+                    if (k->module != PMK_R_TARP) continue;
+                    const float *x = k->xf;   /* rows; the sheet's middle is (0, 0, 0.5), its normal the local +y */
+                    const double wx = x[2] * 0.5 + x[3] + (kx0 + i) * (double)CHUNK_SIZE, wy = x[6] * 0.5 + x[7];
+                    const double wz = x[10] * 0.5 + x[11] + (kz0 + j) * (double)CHUNK_SIZE;
+                    const double d = hypot(wx - tx, wz - tz);
+                    const double nl = sqrt(x[1] * x[1] + x[5] * x[5] + x[9] * x[9]);
+                    if (d >= best || nl < 1e-6) continue;
+                    best = d; found = 1;
+                    m[0] = wx; m[1] = wy; m[2] = wz; up[0] = x[1] / nl; up[1] = x[5] / nl; up[2] = x[9] / nl;
+                }
+                mesh_free(&hm);
+            }
+        if (found) {
+            /* out along the sheet's normal, lifted to look down on it */
+            const double ex = m[0] + up[0] * 7.0, ez = m[2] + up[2] * 7.0, ey = m[1] + up[1] * 7.0 + 2.0;
+            printf("view home_tarp --cam %.2f %.2f %.1f %.1f %.2f   (%.0f m from the slice)\n", ex, ez, atan2(m[0] - ex, -(m[2] - ez)) * 57.2958,
+                   atan2(m[1] - ey, hypot(m[0] - ex, m[2] - ez)) * 57.2958, ey, best);
+        } else printf("view home_tarp: no tarp near the slice\n");
+    }
+    {   /* HM6d2: the condenser's drip nearest the slice (its stain face's head: weight -1), from 4 m off its wall, a little below
+         * the condenser (home_drip: not counted) */
+        const int kx0 = (int)floor(tx / CHUNK_SIZE), kz0 = (int)floor(tz / CHUNK_SIZE);
+        double best = 1e30, m[3] = { 0.0, 0.0, 0.0 }, nr[2] = { 0.0, 0.0 };
+        for (int j = -1; j <= 1; ++j)
+            for (int i = -1; i <= 1; ++i) {
+                Mesh hm;
+                memset(&hm, 0, sizeof(hm));
+                city_build_homes(kx0 + i, kz0 + j, &hm);
+                for (uint32_t q = 0; q < hm.count; ++q) {
+                    const Vertex *v = &hm.v[q];
+                    if (v->params[0] != MAT_HOUSE || (v->params[1] & (HOUSE_SURF_STAIN | HOUSE_SURF_STREET)) != HOUSE_SURF_STAIN || v->nrm[3] > -120)
+                        continue;
+                    const double wx = v->pos[0] + (kx0 + i) * (double)CHUNK_SIZE, wz = v->pos[2] + (kz0 + j) * (double)CHUNK_SIZE;
+                    const double d = hypot(wx - tx, wz - tz);
+                    const double nl = hypot(v->nrm[0], v->nrm[2]);
+                    if (d >= best || nl < 1.0) continue;
+                    best = d;
+                    m[0] = wx; m[1] = v->pos[1]; m[2] = wz; nr[0] = v->nrm[0] / nl; nr[1] = v->nrm[2] / nl;
+                }
+                mesh_free(&hm);
+            }
+        if (best < 1e29) {
+            const double ex = m[0] + nr[0] * 4.0, ez = m[2] + nr[1] * 4.0, ey = fmax(city_ground_y(ex, ez) + 1.7, m[1] - 1.0);
+            printf("view home_drip --cam %.2f %.2f %.1f %.1f %.2f   (%.0f m from the slice)\n", ex, ez, atan2(m[0] - ex, -(m[2] - ez)) * 57.2958,
+                   atan2(m[1] - 1.0 - ey, hypot(m[0] - ex, m[2] - ez)) * 57.2958, ey, best);
+        } else printf("view home_drip: no drip near the slice\n");
+    }
+    {   /* HM6d2: the patch of newer tiles nearest the slice (a roof's stain face, weight 1), from 6 m off its slope and above
+         * (home_patch: not counted) */
+        const int kx0 = (int)floor(tx / CHUNK_SIZE), kz0 = (int)floor(tz / CHUNK_SIZE);
+        double best = 1e30, m[3] = { 0.0, 0.0, 0.0 }, nr[3] = { 0.0, 1.0, 0.0 };
+        int count = 0, fin = 0;
+        for (int j = -1; j <= 1; ++j)
+            for (int i = -1; i <= 1; ++i) {
+                Mesh hm;
+                memset(&hm, 0, sizeof(hm));
+                city_build_homes(kx0 + i, kz0 + j, &hm);
+                for (uint32_t q = 0; q < hm.count; ++q) {
+                    const Vertex *v = &hm.v[q];
+                    if (v->params[0] != MAT_HOUSE || (v->params[1] & HOUSE_SURF_MASK) != HF_ROOF || !(v->params[1] & HOUSE_SURF_STAIN) || v->nrm[3] < 120)
+                        continue;
+                    count++;
+                    const double wx = v->pos[0] + (kx0 + i) * (double)CHUNK_SIZE, wz = v->pos[2] + (kz0 + j) * (double)CHUNK_SIZE;
+                    const double d = hypot(wx - tx, wz - tz);
+                    if (d >= best) continue;
+                    best = d;
+                    const double nl = sqrt((double)v->nrm[0] * v->nrm[0] + (double)v->nrm[1] * v->nrm[1] + (double)v->nrm[2] * v->nrm[2]);
+                    m[0] = wx; m[1] = v->pos[1]; m[2] = wz; nr[0] = v->nrm[0] / nl; nr[1] = v->nrm[1] / nl; nr[2] = v->nrm[2] / nl;
+                    fin = v->params[2];
+                }
+                mesh_free(&hm);
+            }
+        if (best < 1e29) {
+            /* the roof faces round it on its slope (same normal, within 3 m): how far each lies off the patch's plane */
+            double lo = 1e9, hi = -1e9;
+            for (int j = -1; j <= 1; ++j)
+                for (int i = -1; i <= 1; ++i) {
+                    Mesh hm;
+                    memset(&hm, 0, sizeof(hm));
+                    city_build_homes(kx0 + i, kz0 + j, &hm);
+                    for (uint32_t q = 0; q < hm.count; ++q) {
+                        const Vertex *v = &hm.v[q];
+                        if (v->params[0] != MAT_HOUSE || (v->params[1] & HOUSE_SURF_MASK) != HF_ROOF || (v->params[1] & HOUSE_SURF_STAIN)) continue;
+                        const double nl = sqrt((double)v->nrm[0] * v->nrm[0] + (double)v->nrm[1] * v->nrm[1] + (double)v->nrm[2] * v->nrm[2]);
+                        if (fabs(v->nrm[0] / nl - nr[0]) + fabs(v->nrm[1] / nl - nr[1]) + fabs(v->nrm[2] / nl - nr[2]) > 0.02) continue;
+                        const double wx = v->pos[0] + (kx0 + i) * (double)CHUNK_SIZE, wz = v->pos[2] + (kz0 + j) * (double)CHUNK_SIZE;
+                        if (hypot(wx - m[0], wz - m[2]) > 3.0) continue;
+                        const double off = (wx - m[0]) * nr[0] + (v->pos[1] - m[1]) * nr[1] + (wz - m[2]) * nr[2];
+                        lo = fmin(lo, off); hi = fmax(hi, off);
+                    }
+                    mesh_free(&hm);
+                }
+            printf("  (the roof's faces round it lie %.3f .. %.3f m off the patch's face)\n", lo, hi);
+            const double ex = m[0] + nr[0] * 6.0, ez = m[2] + nr[2] * 6.0, ey = m[1] + nr[1] * 6.0 + 1.5;
+            printf("view home_patch --cam %.2f %.2f %.1f %.1f %.2f   (%.0f m from the slice; %d patch vertices round it; at %.2f %.2f %.2f, n %.2f %.2f %.2f, covering %d)\n", ex, ez,
+                   atan2(m[0] - ex, -(m[2] - ez)) * 57.2958, atan2(m[1] - ey, hypot(m[0] - ex, m[2] - ez)) * 57.2958, ey, best, count,
+                   m[0], m[1], m[2], nr[0], nr[1], nr[2], fin);
+        } else printf("view home_patch: no patch near the slice\n");
+    }
     {   /* HMv: up to three vines near the slice, each from 3.5 m off its card's middle (home_vine0..2: not counted) */
         static const char *const SPECIES[HR_VINE_SPECIES] = { "clematis", "ivy", "wisteria", "passionflower", "bougainvillea", "black-eyed Susan" };
         const int kx0 = (int)floor(tx / CHUNK_SIZE), kz0 = (int)floor(tz / CHUNK_SIZE);

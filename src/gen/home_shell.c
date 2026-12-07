@@ -412,7 +412,6 @@ int hs_inside(const Ctx *C, const double p[3], int skip, double in) {
 static uint32_t opening_aux(double w, double h, int pattern);
 
 /* The dressing's records, grown as the shell is built (kit only). */
-#define GROW(arr, n, cap) do { if ((n) == (cap)) { (cap) = (cap) ? (cap) * 2 : 32; (arr) = realloc((arr), sizeof(*(arr)) * (size_t)(cap)); if (!(arr)) abort(); } } while (0)
 
 /* The parts of piece P (normal nf) outside solid T, into out (at most max); returns how many. tie: T was made
  * first, so where P lies on one of T's faces looking the same way, P gives way. Openings (T->neg) shrink by
@@ -470,20 +469,132 @@ static int subtract(const SPoly *P, const double *nf, const Solid *T, int tie, i
  * foot and its wedges' tips; linear in a piece, so exact a vertex). house.glsl draws the wall there and streaks it. */
 #define STAIN_WEDGE 0.25
 /* How far window w's stain runs down under its sill (0: none), its unit's upkeep up */
+/* HM6d2: two runs along a wall (its normal m, its face at) on the same wall, and overlapping along it (a..b each) */
+static int same_wall(const double *m1, double at1, const double *m2, double at2) {
+    return fabs(m1[0] - m2[0]) + fabs(m1[1] - m2[1]) <= 0.02 && fabs(at1 - at2) <= 0.02;
+}
+static int runs_meet(double a0, double a1, double b0, double b1) { return a0 < b1 && b0 < a1; }
+
 static double stain_len(const Ctx *C, const HsWin *w, int up) {
     if (w->balc >= 0 || w->kind == HSW_WALL) return 0.0;
     const double L0 = up == HK_KEPT ? 0.6 : up == HK_TIRED ? 1.1 : 1.7, ys = w->y0;
     const int wu = w->unit >= 0 && w->unit < C->g->nunit ? w->unit : 0;
     const uint32_t hw = hash_combine(hash_combine(C->g->unit[wu].seed, 0x5711u),
                                      (uint32_t)(int)floor(w->a0 * 10.0) * 977u + (uint32_t)(int)floor(ys * 10.0));
-    const double L = fmin(L0 * (0.8 + 0.4 * hash_float(hw)), ys - (C->dy ? C->dy[wu] : 0.0) - 0.05);
+    double L = fmin(L0 * (0.8 + 0.4 * hash_float(hw)), ys - (C->dy ? C->dy[wu] : 0.0) - 0.05);
+    /* HM6d2: a condenser under the sill catches its water: the streak stops on the condenser's top (or its drip's run) */
+    for (int di = 0; di < C->ndrip; ++di) {
+        const HsDrip *r = &C->drip[di];
+        if (!same_wall(r->m, r->at, w->m, w->at)) continue;
+        if (!runs_meet(w->a0 - STAIN_WEDGE, w->a0 + w->w + STAIN_WEDGE, fmin(r->c0, r->a0 - DRIP_WEDGE), fmax(r->c1, r->a0 + DRIP_W + DRIP_WEDGE)))
+            continue;
+        if (r->top <= ys + 0.01 && r->top > ys - L) L = ys - r->top;
+    }
     return L < 0.2 ? 0.0 : L;
 }
 
+/* HM6d2: how far a condenser's drip runs down the wall under it (to just over the ground at most), its unit's upkeep up */
+static double drip_len(const Ctx *C, const HsDrip *r, int up) {
+    const int u = r->unit >= 0 && r->unit < C->g->nunit ? r->unit : 0;
+    const double L0 = up == HK_KEPT ? 1.0 : up == HK_TIRED ? 1.8 : 2.8;
+    const uint32_t hw = hash_combine(hash_combine(C->g->unit[u].seed, 0x5712u), (uint32_t)(int)floor(r->a0 * 10.0) * 977u + (uint32_t)(int)floor(r->y * 10.0));
+    double L = fmin(L0 * (0.75 + 0.5 * hash_float(hw)), r->y - (C->dy ? C->dy[u] : 0.0) - 0.05);
+    const double d0 = r->a0 - DRIP_WEDGE, d1 = r->a0 + DRIP_W + DRIP_WEDGE;
+    /* it runs onto a window's head below it, or a condenser's top, and stops there */
+    for (int wi = 0; wi < C->nwin; ++wi) {
+        const HsWin *w = &C->win[wi];
+        if (!same_wall(w->m, w->at, r->m, r->at) || !runs_meet(d0, d1, w->a0, w->a0 + w->w)) continue;
+        if (w->y1 <= r->y + 0.01 && w->y1 > r->y - L) L = r->y - w->y1;
+    }
+    for (int di = 0; di < C->ndrip; ++di) {
+        const HsDrip *o = &C->drip[di];
+        if (o == r || !same_wall(o->m, o->at, r->m, r->at) || !runs_meet(d0, d1, fmin(o->c0, o->a0 - DRIP_WEDGE), fmax(o->c1, o->a0 + DRIP_W + DRIP_WEDGE)))
+            continue;
+        if (o->top <= r->y + 0.01 && o->top > r->y - L) L = r->y - o->top;
+    }
+    if (L < 0.25) return 0.0;
+    /* where it would still lie over a sill's streak (a condenser beside a window, its wedge over the streak's), or over an
+     * earlier drip beside it (that one's whole run at most), it goes: two stain faces on one plane would fight */
+    for (int wi = 0; wi < C->nwin; ++wi) {
+        const HsWin *w = &C->win[wi];
+        if (!same_wall(w->m, w->at, r->m, r->at) || !runs_meet(d0, d1, w->a0 - STAIN_WEDGE, w->a0 + w->w + STAIN_WEDGE)) continue;
+        const double Ls = stain_len(C, w, up);
+        if (Ls > 0.0 && runs_meet(r->y - L, r->y, w->y0 - Ls, w->y0)) return 0.0;
+    }
+    for (const HsDrip *o = C->drip; o < r; ++o) {
+        if (!same_wall(o->m, o->at, r->m, r->at) || !runs_meet(d0, d1, o->a0 - DRIP_WEDGE, o->a0 + DRIP_W + DRIP_WEDGE)) continue;
+        if (runs_meet(r->y - L, r->y, o->y - 2.8 * 1.25, o->y)) return 0.0;
+    }
+    return L;
+}
+
+/* One stain on wall piece P (its face m.(x, z) = faceAt, the stain's run along e from a0 to a1, from ys down L, a wedge E each
+ * side; c P's middle): three linear pieces each clipped to P, emitted as the wall's own face pushed 8 mm out, weight 1 at
+ * the top falling to 0 at the foot and the wedges' tips, times sign (HM6d2: a condenser's drip is negative). */
+static void stain_emit(Ctx *C, const HShellFace *f, const SPoly *P, const double *n, const double *h, double u0, double dy,
+                       const double *c, double faceAt, const double e[2], double a0, double a1, double ys, double L, double E,
+                       double sign) {
+    const double off = 0.008, yb = ys - L;
+    /* the pieces in (a along e, y): the middle, the left wedge, the right */
+    const double pc[3][4][2] = {
+        { { a0, yb }, { a1, yb }, { a1, ys }, { a0, ys } },
+        { { a0 - E, ys }, { a0, yb }, { a0, ys }, { 0, 0 } },
+        { { a1, yb }, { a1 + E, ys }, { a1, ys }, { 0, 0 } },
+    };
+    for (int k = 0; k < 3; ++k) {
+        SPoly A, B;
+        A.n = k == 0 ? 4 : 3;
+        for (int q = 0; q < A.n; ++q) {
+            const double a = pc[k][q][0];
+            A.p[q][0] = n[0] * faceAt + e[0] * a;
+            A.p[q][1] = pc[k][q][1];
+            A.p[q][2] = n[2] * faceAt + e[1] * a;
+        }
+        /* clipped to P's edges */
+        for (int q = 0; q < P->n && A.n >= 3; ++q) {
+            const double *pa = P->p[q], *pb = P->p[(q + 1) % P->n];
+            const double d[3] = { pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2] };
+            double en[3];
+            cross3(d, n, en);
+            if (dot3(en, en) < 1e-12) continue;
+            double ed = dot3(en, pa);
+            if (dot3(en, c) > ed) { for (int j = 0; j < 3; ++j) en[j] = -en[j]; ed = -ed; }
+            clip_poly(&A, en, ed, 1.0, &B);
+            A = B;
+        }
+        poly_weld(&A);
+        if (poly_area2(&A, n) < 0.0)   /* anticlockwise seen from in front, as every face */
+            for (int q = 0; q < A.n / 2; ++q) {
+                double t[3];
+                memcpy(t, A.p[q], sizeof(t)); memcpy(A.p[q], A.p[A.n - 1 - q], sizeof(t)); memcpy(A.p[A.n - 1 - q], t, sizeof(t));
+            }
+        if (!poly_ok(&A, n) || A.n > HSH_MAXV) continue;
+        HShellFace g = *f;
+        g.n = A.n;
+        g.wear |= HOUSE_SURF_STAIN;
+        g.wear &= (uint8_t)~HOUSE_SURF_STREET;   /* (STAIN and STREET together mark a tag) */
+        int any = 0;
+        for (int q = 0; q < A.n; ++q) {
+            const double *p = A.p[q];
+            const double a = e[0] * p[0] + e[1] * p[2];
+            double wt = k == 0 ? (p[1] - yb) / L : 1.0 - (ys - p[1]) / L - (k == 1 ? a0 - a : a - a1) / E;
+            wt = fmin(1.0, fmax(0.0, wt));
+            any |= wt > 0.02;
+            g.wgt[q] = (int8_t)(sign * (wt * 127.0 + 0.5));
+            for (int j = 0; j < 3; ++j) g.p[q][j] = (float)(p[j] + n[j] * off);
+            g.uv[q][0] = (float)(dot3(p, h) - u0);
+            g.uv[q][1] = (float)(p[1] - dy);
+        }
+        if (!any) continue;
+        C->fn(C->ctx, &g);
+        C->st.faces++;
+        C->st.tris += g.n - 2;
+    }
+}
+
 static void sill_stains(Ctx *C, const HShellFace *f, const SPoly *P, const double *n, const double *h, double u0, double dy, int up) {
-    if (!C->nwin || P->n < 3) return;
-    const double off = 0.008, E = STAIN_WEDGE;
-    /* P's inside: its edges' outward normals, from its middle */
+    if ((!C->nwin && !C->ndrip) || P->n < 3) return;
+    /* P's middle (its edges' outward normals are found from it) and its face */
     double c[3] = { 0.0, 0.0, 0.0 };
     for (int q = 0; q < P->n; ++q) for (int k = 0; k < 3; ++k) c[k] += P->p[q][k] / P->n;
     const double faceAt = n[0] * c[0] + n[2] * c[2];
@@ -496,62 +607,16 @@ static void sill_stains(Ctx *C, const HShellFace *f, const SPoly *P, const doubl
         if (ys <= ymin + 0.05 || ys - 0.05 > ymax) continue;
         const double L = stain_len(C, w, up);
         if (L <= 0.0) continue;
-        const double a0 = w->a0, a1 = w->a0 + w->w, yb = ys - L;
-        /* the pieces in (a along e, y): the middle, the left wedge, the right */
-        const double pc[3][4][2] = {
-            { { a0, yb }, { a1, yb }, { a1, ys }, { a0, ys } },
-            { { a0 - E, ys }, { a0, yb }, { a0, ys }, { 0, 0 } },
-            { { a1, yb }, { a1 + E, ys }, { a1, ys }, { 0, 0 } },
-        };
-        for (int k = 0; k < 3; ++k) {
-            SPoly A, B;
-            A.n = k == 0 ? 4 : 3;
-            for (int q = 0; q < A.n; ++q) {
-                const double a = pc[k][q][0];
-                A.p[q][0] = n[0] * faceAt + w->e[0] * a;
-                A.p[q][1] = pc[k][q][1];
-                A.p[q][2] = n[2] * faceAt + w->e[1] * a;
-            }
-            /* clipped to P's edges */
-            for (int q = 0; q < P->n && A.n >= 3; ++q) {
-                const double *pa = P->p[q], *pb = P->p[(q + 1) % P->n];
-                const double d[3] = { pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2] };
-                double en[3];
-                cross3(d, n, en);
-                if (dot3(en, en) < 1e-12) continue;
-                double ed = dot3(en, pa);
-                if (dot3(en, c) > ed) { for (int j = 0; j < 3; ++j) en[j] = -en[j]; ed = -ed; }
-                clip_poly(&A, en, ed, 1.0, &B);
-                A = B;
-            }
-            poly_weld(&A);
-            if (poly_area2(&A, n) < 0.0)   /* anticlockwise seen from in front, as every face */
-                for (int q = 0; q < A.n / 2; ++q) {
-                    double t[3];
-                    memcpy(t, A.p[q], sizeof(t)); memcpy(A.p[q], A.p[A.n - 1 - q], sizeof(t)); memcpy(A.p[A.n - 1 - q], t, sizeof(t));
-                }
-            if (!poly_ok(&A, n) || A.n > HSH_MAXV) continue;
-            HShellFace g = *f;
-            g.n = A.n;
-            g.wear |= HOUSE_SURF_STAIN;
-            g.wear &= (uint8_t)~HOUSE_SURF_STREET;   /* (STAIN and STREET together mark a tag) */
-            int any = 0;
-            for (int q = 0; q < A.n; ++q) {
-                const double *p = A.p[q];
-                const double a = w->e[0] * p[0] + w->e[1] * p[2];
-                double wt = k == 0 ? (p[1] - yb) / L : 1.0 - (ys - p[1]) / L - (k == 1 ? a0 - a : a - a1) / E;
-                wt = fmin(1.0, fmax(0.0, wt));
-                any |= wt > 0.02;
-                g.wgt[q] = (int8_t)(wt * 127.0 + 0.5);
-                for (int j = 0; j < 3; ++j) g.p[q][j] = (float)(p[j] + n[j] * off);
-                g.uv[q][0] = (float)(dot3(p, h) - u0);
-                g.uv[q][1] = (float)(p[1] - dy);
-            }
-            if (!any) continue;
-            C->fn(C->ctx, &g);
-            C->st.faces++;
-            C->st.tris += g.n - 2;
-        }
+        stain_emit(C, f, P, n, h, u0, dy, c, faceAt, w->e, w->a0, w->a0 + w->w, ys, L, STAIN_WEDGE, 1.0);
+    }
+    /* HM6d2: the condensers' drips (home_retrofit.c ac_at), their weights negative */
+    for (int di = 0; di < C->ndrip; ++di) {
+        const HsDrip *r = &C->drip[di];
+        if (fabs(r->m[0] - n[0]) + fabs(r->m[1] - n[2]) > 0.02 || fabs(r->at - faceAt) > 0.02) continue;
+        if (r->y <= ymin + 0.05 || r->y - 0.05 > ymax) continue;
+        const double L = drip_len(C, r, up);
+        if (L <= 0.0) continue;
+        stain_emit(C, f, P, n, h, u0, dy, c, faceAt, r->e, r->a0, r->a0 + DRIP_W, r->y, L, DRIP_WEDGE, -1.0);
     }
 }
 
@@ -635,6 +700,15 @@ static void wall_tags(Ctx *C, int si, const HShellFace *tmpl, const SPoly *F, co
                 const double w0 = -(w->a0 + w->w) - STAIN_WEDGE, w1 = -w->a0 + STAIN_WEDGE;
                 ok = A + S <= w0 || A >= w1 || Y + S <= w->y0 - L || Y >= w->y0;
             }
+            /* ...and of the condensers' drips (HM6d2) */
+            for (int di = 0; di < C->ndrip && ok; ++di) {
+                const HsDrip *r = &C->drip[di];
+                if (fabs(r->m[0] - n[0]) + fabs(r->m[1] - n[2]) > 0.02 || fabs(r->at - at) > 0.02) continue;
+                const double L = drip_len(C, r, up);
+                if (L <= 0.0) continue;
+                const double w0 = -(r->a0 + DRIP_W) - DRIP_WEDGE, w1 = -r->a0 + DRIP_WEDGE;
+                ok = A + S <= w0 || A >= w1 || Y + S <= r->y - L || Y >= r->y;
+            }
             if (!ok) continue;
             const uint32_t code = (uint32_t)xcm | (uint32_t)ycm << 12;
             if (hash_float(hash_combine(hash_combine(useed, 0x7A61u), code)) >= share) break;   /* never painted: no face */
@@ -661,6 +735,53 @@ static void wall_tags(Ctx *C, int si, const HShellFace *tmpl, const SPoly *F, co
             C->st.faces++;
             C->st.tris += 2;
             break;
+        }
+    }
+}
+
+/* HM6d2: a slope's uv frame (emit_piece's for a face neither upright nor level) */
+void hs_slope_frame(const double n[3], double h[3], double b[3]) {
+    h[0] = n[2]; h[1] = 0.0; h[2] = -n[0];
+    norm3(h);
+    b[0] = -n[0] * n[1]; b[1] = 1.0 - n[1] * n[1]; b[2] = -n[2] * n[1];
+    norm3(b);
+}
+void hs_slope_point(const double n[3], double d, double dy, double u, double v, double out, double p[3]) {
+    double h[3], b[3];
+    hs_slope_frame(n, h, b);
+    const double t = d - n[1] * dy + out;   /* (p - (0, dy, 0)).n */
+    for (int k = 0; k < 3; ++k) p[k] = h[k] * u + b[k] * v + n[k] * t;
+    p[1] += dy;
+}
+
+/* HM6d2: the patches recorded on this slope (home_roof_wear.c: whole tiles on the covering's own grid, placed whole on the
+ * slope): each piece a face of its own 6 mm proud, shaded as the covering (tmpl: one of its faces as emitted), marked STAIN,
+ * its kind in its weight (newer tiles 1, a slipped tile's hole 0.5) */
+static void roof_patches(Ctx *C, const Solid *s, const SPlane *pl, const HShellFace *tmpl) {
+    for (int pi = 0; pi < C->npatch; ++pi) {
+        HsPatch *r = &C->patch[pi];
+        if (r->done || r->vol != s->vol || r->unit != s->unit) continue;
+        if (fabs(r->n[0] - pl->n[0]) + fabs(r->n[1] - pl->n[1]) + fabs(r->n[2] - pl->n[2]) > 0.003 || fabs(r->d - pl->d) > 0.005) continue;
+        r->done = 1;
+        for (int k = 0; k < r->nq; ++k) {
+            HShellFace g = *tmpl;
+            g.n = 4;
+            g.wear = (uint8_t)((tmpl->wear & ~(HOUSE_SURF_STREET)) | HOUSE_SURF_STAIN);
+            g.tag = 0;
+            const double cu[4] = { r->q[k][0], r->q[k][1], r->q[k][1], r->q[k][0] }, cv[4] = { r->q[k][2], r->q[k][2], r->q[k][3], r->q[k][3] };
+            SPoly Q;
+            Q.n = 4;
+            for (int q = 0; q < 4; ++q) hs_slope_point(r->n, r->d, r->dy, cu[q], cv[q], 0.006, Q.p[q]);
+            int rev = poly_area2(&Q, r->n) < 0.0;
+            for (int q = 0; q < 4; ++q) {
+                const int j = rev ? 3 - q : q;
+                for (int c = 0; c < 3; ++c) g.p[q][c] = (float)Q.p[j][c];
+                g.uv[q][0] = (float)cu[j]; g.uv[q][1] = (float)cv[j];
+                g.wgt[q] = (int8_t)(r->kind == HRP_NEW ? 127 : 64);
+            }
+            C->fn(C->ctx, &g);
+            C->st.faces++;
+            C->st.tris += 2;
         }
     }
 }
@@ -804,6 +925,8 @@ static void emit_all(Ctx *C) {
             }
             HShellFace tmpl;
             for (int p = 0; p < np; ++p) emit_piece(C, &sw, s->surf[i], &C->piece[p], n, u0, u1 - u0, &tmpl);
+            /* HM6d2: a roof's patches, on the slope they were placed on whole */
+            if (np > 0 && C->kit && C->npatch && s->surf[i] == HF_ROOF && !s->neg) roof_patches(C, s, &s->pl[i], &tmpl);
             /* HM6d1: graffiti on a street-facing wall, placed whole (wall_tags) */
             if (np > 0 && C->kit && s->surf[i] == HF_WALL && !s->neg && fabs(n[1]) < 0.05 && n[2] < -0.7)
                 wall_tags(C, si, &tmpl, &face, n, h, u0);
@@ -2517,7 +2640,9 @@ static void add_windows(Ctx *C, int vi, int unit) {
                     /* the kit's frame stands in it: the shader paints the glazing bars only past the kit's reach,
                      * and they are the frame's (a replacement's plain glass) */
                     if (bay) depth = 0.08;   /* a bay's thin walls (hk_bay's frames) */
-                    const int fr = fb >= 0 ? HK_FRAME_CASEMENT : home_char_frame(&C->cs[unit], m[1] < -0.7, k, ww);
+                    /* (HM6d2: window by window, as the kit's frame is: a bay's lights the bay's, as dress_bay's) */
+                    const int fr = fb >= 0 ? HK_FRAME_CASEMENT : bay ? home_char_frame_at(g, unit, &C->cs[unit], 1, k, ww, home_bay_key(vi, k))
+                                 : home_char_frame_at(g, unit, &C->cs[unit], m[1] < -0.7, k, ww, home_window_key(a0, k, m[0], m[1]));
                     static const uint8_t PAT[] = { HG_PLAIN, HG_SASH, HG_GEORGIAN, HG_CASEMENT, HG_GRID, HG_PLAIN, HG_PLAIN };
                     int pat = PAT[fr <= HK_FRAME_UPVC ? fr : 0];
                     /* HM5d1: the inter-war's leaded top lights, its street's casements (the bays' too) */
@@ -3383,10 +3508,18 @@ static void shell_build(const HGraph *g, int lod, const float *dy, HShellFn fn, 
     }
     if (C.kit) hs_dress(&C, D);
     emit_all(&C);
+    if (D) {   /* HM6d2: what the roofs' wear recorded, and how much of it found its slope */
+        for (int i = 0; i < C.npatch; ++i) {
+            if (C.patch[i].kind == HRP_NEW) D->st.patches++;
+            else D->st.slips++;
+            D->st.laid += C.patch[i].done;
+        }
+        D->st.drips += C.ndrip;
+    }
     if (st) *st = C.st;
     free(C.pool);
     free(C.s);
-    free(C.win); free(C.door); free(C.post); free(C.stack); free(C.roof);
+    free(C.win); free(C.door); free(C.post); free(C.stack); free(C.roof); free(C.drip); free(C.patch);
 }
 
 void home_shell(const HGraph *g, int lod, const float *dy, HShellFn fn, void *ctx, HShellStats *st) { shell_build(g, lod, dy, fn, ctx, st, NULL); }

@@ -1,0 +1,17 @@
+// Box-profile steel sheet, its blue paint rusting through in streaks down its fall: the houses' run-down sheet roofs
+// (shadeHouse, HM6d2), repainted in the roof's own colour where the paint holds (its rust found from the albedo's red over
+// its blue), and the rust under the other sheet roofs' paint as they tire; its ribs run up the image, down the slope.
+// CorrugatedSteel007B (ambientCG, CC0), packed at 1024 by tools/pbr_pack.c.
+{
+  "maps": {
+    "albedo": "../textures/corrugated_steel_007b/albedo.png",
+    "normal": "../textures/corrugated_steel_007b/normal.png",
+    "orm":    "../textures/corrugated_steel_007b/orm.png"
+  },
+  "tile": 1.0,                 // metres per image: four box ribs, 25 cm apart (a sheet's cover)
+  "albedo_mean": [0.166, 0.247, 0.280],   // per channel (pbr_pack): the tint divides by it
+  // how much of the albedo's variation shows (1 all); how strongly the normal map bends the surface (1 as authored)
+  "params": [1.0, 1.0],
+  // the ribs, crest to trough, metres: parallax occlusion mapped (pbrGrainRelief; the height in the normal map's alpha, tools/relief_pack.py)
+  "depth": 0.025
+}

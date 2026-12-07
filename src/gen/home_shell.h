@@ -68,6 +68,12 @@ void home_shell(const HGraph *g, int lod, const float *dy, HShellFn fn, void *ct
 /* A unit's reach: the highest point of anything of the house (its ridge, a stack's top), y in the graph's frame. */
 float home_top(const HGraph *g);
 
+/* HM6d2: the tiled coverings' grids (their courses and joints: tools/roof_courses.py, in their material files under assets/),
+ * for the roofs' patches (src/gen/home_roof_wear.c). Read once, before any house is built (as the models are); a covering
+ * whose grid is missing goes unpatched. dir: the assets' directory (NULL: beside the executable, then the working
+ * directory). Returns how many were read. */
+int home_roof_grids_load(const char *dir);
+
 /* ---------------------------------------------------------------------------
  * The character layer (residential roadmap HM5; src/gen/home_character.c): the HM4 kit (pmodel_house.h) set
  * down on a near shell by a second grammar. Style, affluence and upkeep choose a set a unit (HCharSet); a row
@@ -188,6 +194,8 @@ typedef struct HDressStats {
     int retrofit;                  /* HM5c1: the retrofit kit's instances (of instances) */
     int balconies;                 /* HM5e2: balconies dressed */
     int inserts;                   /* HM5c2: insertions dressed */
+    int patches, slips, laid;      /* HM6d2: the roofs' patches and slipped tiles recorded, and those laid on their slopes */
+    int drips;                     /* HM6d2: the condensers' drips recorded */
 } HDressStats;
 /* Where a dressing goes: a modelling builder (its instance list, or its mesh with the modules built in), the
  * row's frame to the mesh's (x scaled by sx: -1 for a mirrored row; the kit itself is never mirrored), each

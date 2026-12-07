@@ -1536,7 +1536,7 @@ const char *const PM_MAT_NAME[PMAT_COUNT] = {
     [PMAT_HALU] = "h_alu", [PMAT_HPAPER] = "h_paper", [PMAT_HLANTERN] = "h_lantern", [PMAT_HHAZARD] = "h_hazard",
     [PMAT_HCANVAS] = "h_canvas", [PMAT_HFROST] = "h_frost",
     [PMAT_HTIN] = "h_tin", [PMAT_HSOIL] = "h_soil", [PMAT_HNUMBER] = "h_number",
-    [PMAT_HBIN] = "h_bin", [PMAT_HUTIL] = "h_util",
+    [PMAT_HBIN] = "h_bin", [PMAT_HUTIL] = "h_util", [PMAT_HTARP] = "h_tarp",
 };
 /* Mirrored by kitSet in shaders/city/kit.glsl. Sets may serve two materials in different colours (the
  * rubber's grain under black plastic, the white paint's under red): the share check counts them together. */
@@ -1557,7 +1557,7 @@ const char *const PM_MAT_SET[PMAT_COUNT] = {
     /* HM5b1b: tin awnings, the vendors' rusted sheet */
     [PMAT_HTIN] = "kit_rust_sheet", [PMAT_HSOIL] = "land_soil",   /* (HM5n3a: the terrain's soil under a bed's) */
     /* HM6c2: bin plastic the rubber's grain, the poles' timber the planks' */
-    [PMAT_HBIN] = "kit_rubber", [PMAT_HUTIL] = "vendor_planks",
+    [PMAT_HBIN] = "kit_rubber", [PMAT_HUTIL] = "vendor_planks", [PMAT_HTARP] = "kit_rubber",
 };
 
 /* --------------------------------------------------------------- table --- */
@@ -1907,6 +1907,11 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_R_TRANSFORMER] = { "r_transformer", m_r_transformer, { 510, 360, 210 }, 1 },
     [PMK_R_RACK] = { "r_rack", m_r_rack, { 370, 240, 30 }, 1 },
     [PMK_R_HOOK] = { "r_hook", m_r_hook, { 140, 90, 30 }, 1 },
+    /* HM6d2: a roof's wear */
+    [PMK_R_TARP] = { "r_tarp", m_r_tarp, { 600, 160, 12 }, 0 },   /* (an open sheet: its hem lies on the covering) */
+    [PMK_R_TYRE] = { "r_tyre", m_r_tyre, { 480, 170, 60 }, 1 },
+    [PMK_R_SANDBAG] = { "r_sandbag", m_r_sandbag, { 260, 120, 12 }, 1 },
+    [PMK_R_BLOCK] = { "r_block", m_r_block, { 48, 12, 12 }, 1 },
 };
 
 int pm_module_is_icon(int id) { return (id >= PMK_ICON_BOWL && id <= PMK_ICON_CUP) || (id >= PMK_ICON_SKEWER && id <= PMK_ICON_FLAME); }
@@ -1916,6 +1921,8 @@ int pm_module_casts(int id) {
            id != PMK_BATTEN_TUBE && id != PMK_R_DOWNLIGHT && id != PMK_R_LED_STRIP &&
            /* HM6a: the houses' lamps light from inside their glass (src/city/homes.c lamp_of), which would hold it in */
            id != PMK_R_LANTERN && id != PMK_R_BULKHEAD && id != PMK_H_LANTERN_IRON && id != PMK_H_LANTERN_PAPER &&
+           /* HM6d2: a tarp lies on its roof: its BLAS (the coarser level) would shadow the drawn sheet's folds */
+           id != PMK_R_TARP &&
            !pm_module_cut(id);   /* a vine's card would cast its whole rectangle: its leaves shadow themselves (shadeVine) */
 }
 

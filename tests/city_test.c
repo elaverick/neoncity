@@ -22,6 +22,7 @@
 #include "pmodel.h"
 #include "pmodel_retrofit.h"
 #include "home.h"
+#include "home_shell.h"
 #include <time.h>
 
 #define N_CHUNKS 400
@@ -1278,6 +1279,7 @@ int main(int argc, char **argv) {
     terrain_earth_load(NULL);
     plan_world_init(cpu_count());   /* before the workers below ask the plan */
     models_load(NEONCITY_ASSETS);   /* the street furniture's models (src/city/models.h), from the source tree */
+    home_roof_grids_load(NEONCITY_ASSETS);   /* HM6d2: the tiled roofs' grids */
     /* A scattered set of chunks, including far-away and negative coordinates. */
     Rng r = rng_make(1234);
     for (int i = 0; i < N_CHUNKS; ++i) {

@@ -23,6 +23,8 @@
  *     "wet":          [0.35, 0.5, 1], // in the rain: how much darker it goes, how readily water stands on it, how its film shines (0 .. 1)
  *     "snow":         [1.4, 0.0],   // snow on it: how soon it lies (1 as the cover's weight), where (0 hollows .. 1 tops)
  *     "params":       [ ... ]       // up to four numbers of the material's own, read by its shader
+ *     "courses":      { ... }       // a tiled roof's courses and joints (tools/roof_courses.py): passed over here, read
+ *                                   // by the houses' generator (src/gen/home_roof_wear.c)
  *   }
  *
  * Only the albedo, normal and orm maps are required; every other key has a

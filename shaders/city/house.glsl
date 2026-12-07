@@ -192,6 +192,18 @@ float houseSillStreak(float wgt, float along, float y, uint up) {
     return clamp((wash + 1.4 * runs * wgt) * k, 0.0, 0.95);
 }
 
+// HM6d2: a condenser's drip on its stain face (weight wgt: 1 under the drain, 0 at the foot and the sides): a wash and fine
+// runs, denser and longer than a sill's
+float houseDrip(float wgt, float along, float y, uint up) {
+    float c1 = vnoise(vec2(along * 22.0, 0.5), 0x5B11u), c2 = vnoise(vec2(along * 55.0, 1.5), 0x5B12u);
+    float reach = vnoise(vec2(along * 12.0, 2.5), 0x5B13u);
+    float runs = smoothstep(0.35, 0.75, c1) * 0.8 + smoothstep(0.5, 0.85, c2) * 0.5;
+    runs *= smoothstep(reach * 0.8, reach * 0.8 + 0.2, wgt) * mix(0.7, 1.0, vnoise(vec2(along * 20.0, y * 4.0), 0x5B14u));
+    float wash = pow(wgt, 0.6) * 0.75;
+    float k = up == 0u ? 0.7 : up == 1u ? 0.85 : 1.0;
+    return clamp((wash + 1.2 * runs * wgt) * k, 0.0, 0.92);
+}
+
 float gHouseShare = 0.0;   // the share of windows lit now (houseWindowShare)
 const float HOUSE_LAMP_POWER = 10.0;   // a room's lamp: a lit room several times the street-lit wall beside it
 const float DRESS_DAY = 0.22;          // the share of the light on the wall outside that reaches a dressing through the glass
@@ -691,6 +703,7 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
     // average shade stands in for them)
     if (gHouseDist > HOME_FAR_SHADE && surf != HF_GLASS) {
         if (surf == HF_ROOF || surf == HF_FLAT) alb = houseRoofColour(fin, col) * 0.85 * mix(0.7, 1.05, vnoise(gWorld.xz * 0.15, 0x4A12u));
+        if (surf == HF_ROOF && fin == HRM_METAL && up >= 1u) alb = mix(alb, vec3(0.13, 0.06, 0.03), up == 2u ? 0.55 : 0.12);   // (HM6d2: its rust's mean)
         else if (surf == HF_SOFFIT || surf == HF_FASCIA || surf == HF_TRIM || surf == HF_CEILING) alb = H_TRIM[col & 7u] * 0.9;
         else if (surf == HF_DOOR) alb = H_DOOR[col % 12u];
         else if (surf == HF_GARAGE) alb = H_GARAGE[col % 6u];
@@ -730,23 +743,96 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
         vec3 T = abs(n.y) > 0.98 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(n.z, 0.0, -n.x)), B = normalize(cross(n, T));   // (level: a kit dormer's cheek's top)
         if (dot(B, vec3(0.0, 1.0, 0.0)) < 0.0) B = -B;
         vec2 q = vec2(uv.x, -uv.y);
+        // HM6d2: a patch's face over the covering (src/gen/home_roof_wear.c, whole tiles on the set's own grid): newer tiles,
+        // or a slipped tile's hole (its weight 0.5): the felt and the dark of the roof space under it
+        bool patchNew = stain && gHouseStain > 0.75, slipped = stain && !patchNew;
+        if (slipped) {
+            float fe = vnoise(gWorld.xz * 9.0 + gWorld.y * 7.0, 0x6E10u);
+            alb = vec3(0.028, 0.026, 0.024) * mix(0.7, 1.3, fe);
+            vec3 diff = wallLighting(p, n, V, 8.0, 0.02, h, spec);
+            return alb * diff * 0.6 + spec * 0.3;
+        }
         int m = houseRoofSet(fin);
+        // HM6d2: a run-down sheet roof is on the rusting set, its paint the roof's own colour where it holds
+        bool rustSet = fin == HRM_METAL && up == 2u && pbrLoaded(PBR_HOUSE_SHEET_RUST);
+        if (rustSet) m = PBR_HOUSE_SHEET_RUST;
+        // a sheet roof sheet by sheet (a metre across on the set's own repeat, a lap every 2.4 m up the slope), each its own age
+        float sheetAge = 0.0;
+        uint sk = 0u;
+        if (fin == HRM_METAL) {
+            float sy = floor(uv.y / 2.4 + hf(seed, 0x6E02u));
+            sk = hash2i(seed ^ 0x6E01u, int(floor(uv.x)), int(sy));
+            sheetAge = hfloat(sk);
+            q.y += float(sk & 255u) * 0.37;   // (each sheet its own rust and grime: shifted down its ribs, which keeps them in line)
+        }
         if (pbrLoaded(m)) {
             // PD1: the covering's relief, parallax occlusion mapped where its set has a depth (its laps, rolls, ribs), shadowing
             // its own lights below
             vec2 qs = q * (fin == HRM_GLAZED ? 0.85 : 1.0);
             Grain g = pbrGrainRelief(m, qs, dFdx(qs), dFdy(qs), T, B, n, V);
             alb *= g.tint * g.ao;
+            if (patchNew) {
+                // HM6d2: newer tiles, shaded from the covering's colour as it came from the yard: none of the set's lichen and
+                // grime (its tint mostly gone, its relief's occlusion kept), the colour unfaded (more saturated). A repair is
+                // matched (most of a kept house's) or another batch, the palette's next colour (most of a run-down house's);
+                // new slate darker and bluer whichever, and glossier (below)
+                uint pk = hash_combine(seed, 0x6E05u);
+                bool other = hfloat(pk) < (up == 0u ? 0.4 : up == 1u ? 0.65 : 0.8);
+                vec3 c0 = houseRoofColour(fin, other ? col + 1u + (pk & 1u) : col);
+                float l0 = dot(c0, vec3(0.2126, 0.7152, 0.0722));
+                c0 = max(mix(vec3(l0), c0, 1.4), vec3(0.0));
+                // (old concrete, shingles and glaze fade paler, so new ones are darker; old clay darkens with lichen, so new
+                // clay is brighter)
+                if (fin == HRM_SLATE) c0 = c0 * vec3(0.8, 0.86, 1.02);
+                else if (fin == HRM_CLAY || fin == HRM_BARREL) c0 *= 1.15;
+                else c0 *= 0.62;
+                alb = c0 * mix(g.tint, vec3(1.0), 0.75) * g.ao;
+            }
             nn = g.n;
-            specK = (fin == HRM_METAL ? 0.12 : 0.05) * grainSpec(g);
-            if (fin == HRM_METAL) shin = 40.0;
+            specK = (fin == HRM_METAL ? 0.12 : 0.05) * grainSpec(g) * (patchNew ? (fin == HRM_SLATE ? 2.2 : 1.4) : 1.0);
+            if (fin == HRM_METAL) {
+                shin = 40.0;
+                // the rust under the paint (the rusting set's albedo: its red over its blue), on this sheet's own stretch
+                vec3 raw = rustSet ? g.tint * g.ao * vec3(0.166, 0.247, 0.280) : vec3(0.0);
+                if (!rustSet && up >= 1u && pbrLoaded(PBR_HOUSE_SHEET_RUST)) {
+                    Grain r = pbrGrain(PBR_HOUSE_SHEET_RUST, q, dFdx(q), dFdy(q), T, B, n);
+                    raw = r.tint * vec3(0.166, 0.247, 0.280);
+                }
+                float red = raw.r - raw.b;   // paint about -0.15, rust over 0
+                float lum = dot(raw, vec3(0.2126, 0.7152, 0.0722));
+                // the rust's colour: a rust palette lit by the set's own (its dark rust is near black, a sheet of it a hole)
+                vec3 rustC = mix(vec3(0.20, 0.085, 0.035), vec3(0.38, 0.18, 0.075), clamp(lum * 4.0, 0.0, 1.0));
+                // rust spreads in zones (where water sits, under the laps), not pixel by pixel: the set's mask moved by a slow field
+                float zone = vnoise(q * vec2(0.9, 0.45) + float(sk & 63u), 0x6E04u) - 0.5;
+                float rust = 0.0;
+                if (rustSet) {
+                    // run-down: most sheets rusty, the oldest through; a newer galvanised one now and then
+                    rust = smoothstep(-0.08, 0.04, red + 0.3 * zone + 0.16 * (sheetAge - 0.45));
+                    vec3 paint = houseRoofColour(fin, col) * vary * mix(0.75, 1.15, clamp(lum * 2.2, 0.0, 1.0));
+                    alb = mix(paint, rustC, rust) * g.ao;
+                    if (sheetAge < 0.12) { alb = vec3(0.42, 0.43, 0.44) * g.ao * mix(0.8, 1.0, lum * 3.0); rust = 0.0; shin = 70.0; }
+                } else if (up == 1u) {
+                    // tired: rust bleeding from the laps (the foot of each sheet) and from the older sheets' fixings
+                    float lap = 1.0 - smoothstep(0.0, 0.5, fract(uv.y / 2.4 + hf(seed, 0x6E02u)) * 2.4);
+                    rust = smoothstep(-0.02, 0.06, red + 0.15 * zone) * clamp(lap * 0.9 + smoothstep(0.6, 1.0, sheetAge) * 0.7, 0.0, 1.0);
+                    alb = mix(alb, rustC * g.ao, rust * 0.85);
+                } else if (sheetAge < 0.1) alb *= vec3(1.12, 1.12, 1.16);   // kept: a newer sheet among them
+                // rusted through: a few holes where the rust is deepest on the oldest sheets, the roof space's dark under them
+                if (rustSet && sheetAge > 0.88) {
+                    float hole = smoothstep(0.8, 0.84, vnoise(q * vec2(1.6, 0.8), 0x6E03u) * 0.75 + rust * 0.25);
+                    alb = mix(alb, vec3(0.01), hole);
+                    specK *= 1.0 - hole;
+                }
+                specK *= 1.0 - 0.8 * rust;
+                shin = mix(shin, 10.0, rust);
+            }
         } else {
             vec2 cr = houseCourses(fin, uv, fw, seed);
             alb *= cr.x * (0.85 + 0.3 * vnoise(gWorld.xz * 0.7, 0x4A11u));
             nn = normalize(n - B * cr.y * 0.6);
             if (fin == HRM_METAL) { float r = cos(uv.x / 0.076 * 6.2831853); nn = normalize(n + T * r * 0.35); shin = 40.0; specK = 0.2; }
         }
-        alb *= mix(0.7, 1.05, vnoise(gWorld.xz * 0.15, 0x4A12u));   // weathering in blotches
+        alb *= mix(patchNew ? 0.9 : 0.7, 1.05, vnoise(gWorld.xz * 0.15, 0x4A12u));   // weathering in blotches (less on newer tiles)
         alb *= mix(1.0, 0.7, wet);
         shin = mix(shin, 60.0, wet); specK = mix(specK, 0.35, wet);
         reliefLightsOn();
@@ -762,7 +848,37 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
         int m = fin == HRM_FELT ? PBR_ROOF_GRAVEL : PBR_CONCRETE;
         if (pbrLoaded(m)) { Grain g = pbrGrain(m, q, dFdx(q), dFdy(q), T, B, n); alb *= g.tint * g.ao; nn = g.n; }
         alb *= mix(0.65, 1.1, vnoise(gWorld.xz * 0.3, 0x4A13u)) * mix(1.0, 0.65, wet);
-        vec3 diff = wallLighting(p, nn, V, mix(10.0, 80.0, wet), mix(0.03, 0.5, wet), h, spec);
+        float fshin = mix(10.0, 80.0, wet), fspec = mix(0.03, 0.5, wet);
+        if (up >= 1u || hf(seed, 0x6E20u) < 0.15) {
+            // HM6d2: patched by upkeep (a cell in 2.6 m: kept now and then, tired some, run-down most): a felt roof's newer felt,
+            // black and smooth, its lapped seam proud round it; a slab's bitumen paint, or a pale screed
+            vec2 cell = floor(uv / 2.6);
+            uint ck = hash2i(seed ^ 0x6E21u, int(cell.x), int(cell.y));
+            float pp = up == 0u ? 0.06 : up == 1u ? 0.22 : 0.45;
+            if (hfloat(ck) < pp) {
+                vec2 sz = vec2(0.8 + 1.4 * hf(ck, 1u), 0.6 + 1.1 * hf(ck, 2u)), o = (2.6 - sz) * vec2(hf(ck, 3u), hf(ck, 4u));
+                vec2 l = uv - cell * 2.6 - o;
+                float aa = max(fw.x, fw.y);
+                float in_ = boxPulse(l.x, 0.0, sz.x, aa) * boxPulse(l.y, 0.0, sz.y, aa);
+                float seam = in_ * (1.0 - boxPulse(l.x, 0.04, sz.x - 0.04, aa) * boxPulse(l.y, 0.04, sz.y - 0.04, aa));
+                bool pale = fin == HRM_SLAB && hf(ck, 5u) < 0.5;
+                vec3 pc = pale ? vec3(0.36, 0.35, 0.33) * mix(0.85, 1.05, vnoise(uv * 3.0, 0x6E22u)) : vec3(0.025, 0.025, 0.027);
+                alb = mix(alb, pc, in_);
+                alb *= 1.0 - 0.35 * seam;
+                fshin = mix(fshin, pale ? 12.0 : 45.0, in_); fspec = mix(fspec, pale ? 0.03 : 0.12, in_);
+            }
+        }
+        if (up >= 1u) {
+            // ponding where the deck sags (tired, run-down): a silt ring at its shore, dark and algae-green inside, water in rain
+            float pn = vnoise(uv * 0.32 + float(seed & 255u), 0x6E23u) + 0.15 * vnoise(uv * 1.7, 0x6E24u);
+            float lvl = up == 1u ? 0.74 : 0.66;
+            float aa = fwidth(pn) + 1e-4;
+            float pond = smoothstep(lvl - aa, lvl + aa, pn), shore = pond * (1.0 - smoothstep(lvl + 0.02, lvl + 0.05, pn));
+            alb = mix(alb, alb * vec3(0.55, 0.6, 0.5), pond * 0.6);
+            alb = mix(alb, vec3(0.2, 0.17, 0.13), shore * 0.7);
+            fshin = mix(fshin, 120.0, pond * wet); fspec = mix(fspec, 0.7, pond * wet);
+        }
+        vec3 diff = wallLighting(p, nn, V, fshin, fspec, h, spec);
         return alb * diff + spec;
     }
 
@@ -955,9 +1071,18 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
     alb *= mix(0.85 - 0.12 * wear, 1.05, vnoise(vec2(along * 0.8, gWorld.y * 0.15), 0x4A15u));
     alb *= 1.0 - (0.3 + 0.2 * wear) * grime * runs * (abs(n.y) > 0.9 ? 0.0 : 1.0);
     // a sill's streaks (HM6d1: its stain face, the wall's own shading 8 mm proud)
-    if (stain && !street) {
+    if (stain && !street && gHouseStain >= 0.0) {
         float st = houseSillStreak(clamp(gHouseStain, 0.0, 1.0), along, gWorld.y, up);
         alb = mix(alb, alb * vec3(0.30, 0.28, 0.25), st);
+    }
+    // HM6d2: a condenser's drip (its stain face's weight negative: src/gen/home_shell.c sill_stains): a narrow run that never
+    // dries, dark and green, rust from the brackets at its head; damp, so a little glossy
+    if (stain && !street && gHouseStain < 0.0) {
+        float wgt = clamp(-gHouseStain, 0.0, 1.0);
+        float st = houseDrip(wgt, along, gWorld.y, up);
+        alb = mix(alb, alb * vec3(0.12, 0.16, 0.11), st);
+        alb = mix(alb, vec3(0.17, 0.08, 0.035), st * smoothstep(0.75, 1.0, wgt) * 0.4);
+        shin = mix(shin, 40.0, st * 0.5); specK = mix(specK, 0.12, st * 0.5);
     }
     // a tag (HM6d1): a face of its own over a street wall, a square placed whole on the wall (src/gen/home_shell.c wall_tags);
     // painted by the district's level (the city's rule) and the upkeep, never on a kept house in the richer districts (the
@@ -1013,8 +1138,9 @@ const uint PMAT_HTRIM = 49u, PMAT_HDOOR = 50u, PMAT_HSTONE = 51u, PMAT_HBRICK = 
            PMAT_HTIN = 79u,   // HM5b1b: corrugated tin
            PMAT_HSOIL = 80u,  // HM5n3a: a raised bed's soil
            PMAT_HNUMBER = 81u,   // HM6c1: a house number's plate (houseNumber)
-           PMAT_HBIN = 82u, PMAT_HUTIL = 83u;   // HM6c2: bins and sacks; the poles' timber, porcelain and paint
-bool kitIsHouse(uint m) { return m >= PMAT_HTRIM && m <= PMAT_HUTIL; }
+           PMAT_HBIN = 82u, PMAT_HUTIL = 83u,   // HM6c2: bins and sacks; the poles' timber, porcelain and paint
+           PMAT_HTARP = 84u;   // HM6d2: a roof's tarp, tyres, sandbags
+bool kitIsHouse(uint m) { return m >= PMAT_HTRIM && m <= PMAT_HTARP; }
 
 /* HM5b1a: a character brushed on a couplet (c in 0..1 over its cell): four strokes, each across or down a span of the
  * character's box, from its own hash; blocky at a street's distance, which is all a couplet is seen from. */
@@ -1545,6 +1671,31 @@ vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, floa
             float check = smoothstep(0.78, 0.92, vnoise(vec2(n.x * 4.0 + gWorld.y * 0.12, n.z * 4.0 - gWorld.y * 0.1), 0x4E15u));
             alb *= 1.0 - 0.6 * check;
             set = PBR_VENDOR_PLANKS; grainK = 0.6; shin = 10.0; specK = 0.03;
+        }
+    }
+    else if (m == PMAT_HTARP) {
+        // HM6d2: a tarp (piece 0): woven polyethylene, blue mostly (green, silver, orange-brown, black: the instance's),
+        // bleached by the sun the longer it has been up, its weave fine, grime in its folds (the occlusion below); a tyre (1):
+        // worn black rubber; a sandbag (2): woven polypropylene, white gone grey, or green
+        if (aux == 1u) {
+            alb = vec3(0.022, 0.022, 0.024) * mix(0.8, 1.3, vnoise(gWorld.xz * 9.0 + gWorld.y * 7.0, 0x4E21u));
+            set = PBR_KIT_RUBBER; grainK = 0.5; shin = 14.0; specK = 0.05;
+        } else if (aux == 2u) {
+            alb = hf(seed, 0x4E24u) < 0.7 ? vec3(0.42, 0.41, 0.37) : vec3(0.10, 0.16, 0.08);
+            alb *= mix(0.6, 1.0, vnoise(gWorld.xz * 4.0 + gWorld.y * 3.0, 0x4E25u));
+            set = PBR_KIT_RUBBER; grainK = 0.2; shin = 10.0; specK = 0.03;
+        } else {
+            const vec3 TC[6] = vec3[6](vec3(0.03, 0.12, 0.38), vec3(0.02, 0.06, 0.22), vec3(0.05, 0.16, 0.07), vec3(0.34, 0.35, 0.36),
+                                       vec3(0.30, 0.12, 0.04), vec3(0.015, 0.015, 0.017));
+            float r = hf(seed, 0x4E22u);
+            int c = r < 0.45 ? 0 : r < 0.6 ? 1 : r < 0.72 ? 2 : r < 0.84 ? 3 : r < 0.94 ? 4 : 5;
+            alb = TC[c];
+            float fade = (0.15 + 0.35 * wear) * hf(seed, 0x4E23u);
+            alb = mix(alb, vec3(dot(alb, vec3(0.2126, 0.7152, 0.0722))) * 1.3 + 0.06, fade);
+            float aa = max(fwidth(uv.x), fwidth(uv.y)) * 120.0;
+            float weave = mix(0.92 + 0.08 * hStripe(uv.x * 120.0, 0.0, 0.5, aa) * hStripe(uv.y * 120.0, 0.0, 0.5, aa), 0.96, smoothstep(0.3, 1.0, aa));
+            alb *= weave * mix(0.8, 1.05, vnoise(gWorld.xz * 1.3, 0x4E26u));
+            set = -1; grainK = 0.0; shin = 45.0; specK = 0.1;
         }
     }
     else                        { alb = H_DOOR[door % 12u]; set = PBR_KIT_PAINT; grainK = 0.5; shin = 30.0; specK = 0.1; }   // PMAT_HDOOR

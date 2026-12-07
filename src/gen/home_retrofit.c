@@ -1519,6 +1519,15 @@ static int ac_at(RU *r, const Wall *w, double s, double y, int pad, double room,
     wall_occupy(d, w, s - hw, s + hw, y - 0.34, y + HR_AC_H + 0.04, HR_AC_D + HR_AC_GAP + 0.08);
     const int side = fr(r->o, 0x6C0Bu + (uint32_t)(s * 7.0 + y * 3.0)) < 0.5f ? -1 : 1;
     ac_lines(r, w, s, y, room, duct, side, hw);
+    /* HM6d2: its drip, from the drain at the end away from its lines down the wall under it (the shell's stain face) */
+    Ctx *C = d->C;
+    GROW(C->drip, C->ndrip, C->capdrip);
+    HsDrip *dr = &C->drip[C->ndrip++];
+    dr->unit = (int8_t)r->u;
+    dr->m[0] = w->m[0]; dr->m[1] = w->m[1]; dr->e[0] = w->e[0]; dr->e[1] = w->e[1]; dr->at = w->at;
+    dr->a0 = s - side * (0.5 * HR_AC_W - 0.12) - 0.5 * DRIP_W;
+    dr->y = y;
+    dr->c0 = s - 0.5 * HR_AC_W; dr->c1 = s + 0.5 * HR_AC_W; dr->top = y + HR_AC_H;
     return 1;
 }
 

@@ -2071,6 +2071,107 @@ moves (aerial, Japan's roofs) are between sessions, not this step's: stain faces
 **Not here** (HM6d2): patched roofs, tarps, rusted-through sheet roofs; mismatched replacements window by window; drips under
 the condensers (they can use the stain faces). The far shell (past 220 m) has the near grime's mean only, no streaks.
 
+## Roofs and replacements (HM6d2)
+
+The second half of HM6d: the roofs' wear, single windows replaced, the condensers' drips. The rule from HM6d1's board holds:
+nothing is cut by an edge it would not be cut by in life. A patch is whole tiles on the covering's own grid, a tarp lies
+whole on one slope, a drip lies on wall alone and stops where the water would.
+
+**The tiles' grid** (tools/roof_courses.py). A patch has to end on the tiles' joints, which only the covering's image knows.
+The tool measures each tiled set's height map (the normal map's alpha): its courses down the image from the period of the
+drops where a course laps the one below, their phase, and each course's joints from the peaks of the height's slope across
+it (a shingle's slot or a pantile's roll, two edges close together, counted as one joint). It writes them into the
+material's file as `"courses": { "rows", "top", "joints" }` (the renderer passes over the key; `--check DIR` draws them over
+the albedo for a look). The houses' generator reads them at start-up (`home_roof_grids_load`, src/gen/home_roof_wear.c):
+
+| Covering (its set) | Courses an image | Joints a course |
+|---|---|---|
+| Clay pantiles (house_clay) | 11 | 19 |
+| Slate (house_slate) | 16 | 8-9 |
+| Concrete tiles (house_concrete_tile) | 8 | 16 |
+| Shingles (house_shingle) | 13 | 11 |
+| Barrel and glazed (roof_tiles; glazed at its 0.85 scale) | 13 | 13 |
+
+A covering whose grid is missing goes unpatched.
+
+**Patches** (`hs_roof_wear`, after the retrofit, last in the dresser). On each pitched slope of a unit's house bodies, in
+the slope's own (u, v), the shader's: a run of 3-8 courses, each course's ends snapped to its joints and ragged as a repair
+is, tested at every corner: under the covering in this unit's own slab, nothing over it (a dormer, a stack, the ridge, a
+hip or a valley), clear of the kit's occupancy. The shell emits a patch as faces of its own, 6 mm proud and marked STAIN,
+uv the covering's, so the tiles line up with the ones round them. The shader shades newer tiles from the covering's own
+colour as it came from the yard: none of the set's lichen and grime (its relief's occlusion kept), unfaded. A repair is
+matched or from another batch, the palette's next colour (kept 0.4, tired 0.65, run-down 0.8 of units' repairs): what
+shows from the street is mostly the mismatch, since the sky's reflection runs on across a matched patch. Old concrete,
+shingles and glaze fade paler, so new ones are darker; old clay darkens with lichen, so new clay is brighter; new slate is
+darker, bluer and glossier. A slipped tile is one tile's face, weight 0.5: the felt and the roof space's dark through the
+gap. home_lab counts them (0.13-0.18 patches and 0.14-0.16 slipped tiles a unit over every style and upkeep) and fails if
+one finds no slope to lie on.
+
+| | Kept | Tired | Run-down |
+|---|---|---|---|
+| Patches of newer tiles | 0.08 | 0.4 + 0.15 | 0.85 + 0.5 + 0.2 |
+| Slipped tiles | none | a quarter of units, one | 0.8 of units, 1-4 |
+| Tarp (times the region's and 0.7 + 0.6 poverty) | none | 0.04 | 0.35 |
+| Sheet roof weighed down (South Asia, Africa, Latin America, South-East Asia) | 0.05 | 0.25 | 0.6 |
+
+**Tarps** (kit `r_tarp`, PMAT_HTARP; pmodel_retrofit.c). A sheet 1.8-3.6 m across and 1.5-3.2 m down the slope, smaller on
+later tries, its top edge 0.3 m under the ridge (lower now and then: a leak's own patch), thrown over rather than laid
+square (turned up to 5 degrees in the slope), whole on one slope (the patches' tests over its turned box), pressed into
+its weights with folds, a belly and a hem. Its four corners are always held, its two middle weights now and then: tyres
+(South Asia, Africa, Latin America), Japan's sandbags, blocks elsewhere. Regions: South Asia 1.3; Japan, South-East Asia,
+Latin America, Africa 1.0; the Middle East, East Asia 0.6; southern Europe 0.4; North America 0.3; Britain and the rest
+0.25. Its colour from the instance's seed: blue mostly, navy, green, silver, orange-brown, black; bleached by the sun the
+longer it has been up (by the unit's upkeep), its weave fine and fading out with distance. The sheet casts no ray-traced
+shadow (its BLAS, the coarser level, would shadow the drawn sheet's folds); its weights do. A unit over its kit budget (the
+lean pass) keeps its patches and drops the tarp and the weights.
+
+**Sheet roofs** (house.glsl, `HRM_METAL`). Sheet by sheet: a metre across on the set's own repeat, a lap every 2.4 m up the
+slope, each sheet its own age (its rust and grime shifted along its ribs so the ribs stay in line). Kept: painted, a newer
+sheet among them. Tired: rust bleeding from the laps and the oldest sheets. Run-down: on CorrugatedSteel007B's set
+(`house_sheet_rust`), its paint the roof's colour where it holds, most sheets rusty, a few holes rusted through on the
+oldest, a newer galvanised sheet now and then. Where the rust is comes from the set's own albedo (its red over its blue)
+moved by a slow field, so it spreads in zones, not pixel by pixel; its colour is a rust palette lit by the set (the set's
+darkest rust would read as holes). Far off, the shell's mean is rustier the worse the upkeep.
+
+**Flat roofs** (house.glsl, `HF_FLAT`). Patched in cells of 2.6 m (kept 0.06 of cells, now and then; tired 0.22; run-down
+0.45): a felt roof's newer black felt with its lapped seam, a slab's bitumen paint or a pale screed. Ponding where the deck
+sags (tired, run-down): a silt ring at its shore, darker and greener inside, standing water in the rain.
+
+**Windows replaced one at a time** (`home_char_frame_at`, home_character.c). A unit not replaced whole has single windows
+replaced, the back first (front 0.7, back 1.3 times the style's rate, by upkeep 1, 1.4, 1.8, at most 0.45): a white uPVC
+frame among timber sashes, Georgian bars or casements, never where the region's own frames rule or in Japan's grids. Each
+window's draw is keyed by its place (`home_window_key`; a bay's by its storey, `home_bay_key`), so the shell's glazing and
+the kit's frame agree. Doors were already the owner's, one each.
+
+**Drips** (`sill_stains`, home_shell.c). Each bracketed condenser records its drain (`HsDrip`, home_retrofit.c `ac_at`),
+at the end away from its lines. The wall under it takes a stain face 0.16 m wide with a 0.14 m wedge each side, its weight
+negative: 1.0 m kept, 1.8 tired, 2.8 run-down (times 0.75-1.25), to just over the ground; the shader paints a dark wet
+wash and fine runs, green where it stays wet, rust at its head (`houseDrip`), a little glossy. Water stops where it would:
+a sill's streak ends on a condenser under it (the unit catches it), a drip on the head of a window or a condenser below.
+Where one would still overlap a streak or another drip (two stain faces on one plane) the drip goes. Tags keep clear.
+
+**Costs** (GPU ms a frame, `--shot`'s 64-frame average, the better of two runs; HEAD's figures are HM6d1's own runs of
+the same views):
+
+| View | HEAD | HM6d2 | Of which |
+|---|---|---|---|
+| noon 010m | 5.17 | 5.30 | city +0.04, clouds +0.02, grass +0.02 |
+| noon 030m | 4.95 | 5.36 | city +0.15, shadow rays +0.09, clouds +0.06, proxies +0.03 |
+| noon roofs | 7.03 | 7.58 | city +0.36, shadow rays +0.08, shadow filter +0.05, clouds +0.03, proxies +0.02 |
+| noon aerial | 9.27 | 9.91 | city +0.38, shadow filter +0.13, shadow rays +0.08, proxies +0.02 |
+| noon pole | 5.17 | 5.58 | city +0.18, clouds +0.07, proxies +0.06, shadow rays +0.06 |
+| noon 010m, victorian | 4.68 | 5.04 | city +0.09, shadow filter +0.06, clouds +0.06, shadow rays +0.05, proxies +0.04 |
+| noon roofs, victorian | 6.78 | 7.32 | city +0.23, shadow rays +0.14, shadow filter +0.11, proxies +0.02, clouds +0.02 |
+| noon 010m, rcc | 5.55 | 5.70 | clouds +0.03, kit +0.03, shadow filter +0.02, prepass +0.02 |
+| noon roofs, rcc | 8.09 | 8.49 | city +0.20, shadow rays +0.13, shadow filter +0.06 |
+| noon 010m, japan | 4.95 | 5.29 | city +0.10, shadow filter +0.05, clouds +0.05, proxies +0.04, shadow rays +0.04, prepass +0.02, sky +0.02 |
+| noon roofs, japan | 7.56 | 8.00 | city +0.25, shadow rays +0.11, shadow filter +0.05 |
+
+The step costs 0.13-0.64 ms, most in the city pass (+0.04 to +0.38: the roof branch's patch, rust and flat-roof work over every roof pixel, the stain faces drawn over their walls and slopes); the shadow passes' +0.05 to +0.14 are the tarps' weights in the ray-traced set and the drift between sessions HM6d1 saw.
+
+**Not here**: the deck's own sheds and the yards' (HM7b); moss in the gutters. The far shell has the roof's mean only (no
+patches, tarps beyond the kit's distance).
+
 ## Massing and parts
 
 | Part | Size | Notes |

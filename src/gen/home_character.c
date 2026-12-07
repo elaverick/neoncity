@@ -317,6 +317,30 @@ static void row_set(const HGraph *g, HCharSet *s) {
     /* back slopes: loft conversions are the owners' (home_char_set) */
 }
 
+/* replacement windows: plastic in Britain (most post-war, half the inter-war, a third of the Victorian), vinyl in North
+ * America; the rest of the world fits what it fits (a unit's share replaced whole) */
+static float rep_rate(int style) {
+    switch (style) {
+    case HS_VICTORIAN: return 0.15f;
+    case HS_GEORGIAN: return 0.06f;
+    case HS_TENEMENT: return 0.25f;   /* HM5d2: a close's flats replaced theirs one by one */
+    case HS_INTERWAR: return 0.25f;
+    case HS_POSTWAR: return 0.2f;
+    case HS_ROWHOUSE: case HS_TRIPLEDECKER: return 0.18f;
+    case HS_CRAFTSMAN: return 0.1f;
+    case HS_BUILDERCOLONIAL: case HS_MIDCENTURY: return 0.15f;
+    case HS_SEU_VILLA: case HS_TOWNHOUSE: case HS_COLONIAL: return 0.12f;
+    default: return 0.1f;
+    }
+}
+/* (HM5b2: where the region's own window stands, owners replace it in kind: no plastic casements in Japan; HM5b2b: South
+ * Asia's, the Middle East's and Africa's steel casements and louvres too, their owners' own in home_char_set) */
+static int rep_regional(const HGraph *g, const HCharSet *s) {
+    return s->frame >= HK_FRAME_SLIDING || s->frameBack >= HK_FRAME_SLIDING || g->region == PLAN_REGION_EAS ||
+           g->region == PLAN_REGION_SEA || g->region == PLAN_REGION_SAS || g->region == PLAN_REGION_MENA ||
+           g->region == PLAN_REGION_SSA;
+}
+
 /* upkeep: mostly kept, some tired, a few run-down (never derelict); affluence tips it */
 int home_upkeep(const HGraph *g, int unit) {
     const uint32_t o = hash_combine(unit >= 0 && unit < g->nunit ? g->unit[unit].seed : g->seed, 0xC4A3u);
@@ -331,26 +355,8 @@ void home_char_set(const HGraph *g, int unit, HCharSet *s) {
     const int uk = g->region == PLAN_REGION_UK, na = g->region == PLAN_REGION_NA;
     s->upkeep = (uint8_t)home_upkeep(g, unit);
     const float worn = s->upkeep == HK_KEPT ? 1.0f : s->upkeep == HK_TIRED ? 1.4f : 1.8f;
-    /* replacement windows: plastic in Britain (most post-war, half the inter-war, a third of the Victorian), vinyl in
-     * North America; the rest of the world fits what it fits */
-    float rep = 0.0f;
-    switch (g->style) {
-    case HS_VICTORIAN: rep = 0.15f; break;
-    case HS_GEORGIAN: rep = 0.06f; break;
-    case HS_TENEMENT: rep = 0.25f; break;   /* HM5d2: a close's flats replaced theirs one by one */
-    case HS_INTERWAR: rep = 0.25f; break;
-    case HS_POSTWAR: rep = 0.2f; break;
-    case HS_ROWHOUSE: case HS_TRIPLEDECKER: rep = 0.18f; break;
-    case HS_CRAFTSMAN: rep = 0.1f; break;
-    case HS_BUILDERCOLONIAL: case HS_MIDCENTURY: rep = 0.15f; break;
-    case HS_SEU_VILLA: case HS_TOWNHOUSE: case HS_COLONIAL: rep = 0.12f; break;
-    default: rep = 0.1f; break;
-    }
-    /* (HM5b2: where the region's own window stands, owners replace it in kind: no plastic casements in Japan; HM5b2b: South
-     * Asia's, the Middle East's and Africa's steel casements and louvres too, their owners' own below) */
-    const int regional = s->frame >= HK_FRAME_SLIDING || s->frameBack >= HK_FRAME_SLIDING || g->region == PLAN_REGION_EAS ||
-                         g->region == PLAN_REGION_SEA || g->region == PLAN_REGION_SAS || g->region == PLAN_REGION_MENA ||
-                         g->region == PLAN_REGION_SSA;
+    const float rep = rep_rate(g->style);
+    const int regional = rep_regional(g, s);
     /* (HM5b2c: Southern Europe's and Latin America's doors, canopies and posts are their sheets' kinds, kept) */
     const int seuLat = g->region == PLAN_REGION_SEU || g->region == PLAN_REGION_LAT;
     if (regional) { /* none */ }
@@ -448,6 +454,27 @@ int home_char_frame(const HCharSet *cs, int front, int storey, double w) {
     if (f == HK_FRAME_PICTURE && !(front && storey == 0 && w >= 1.2)) f = cs->frameBack == HK_FRAME_PICTURE ? HK_FRAME_UPVC : cs->frameBack;
     if (f == HK_FRAME_LOUVRE && storey == 0) f = HK_FRAME_CASEMENT;   /* the shophouse's louvred French windows are its upper storeys' */
     return f;
+}
+
+/* HM6d2: a window's own key (its first edge along its wall, its storey, its wall's facing); a bay's lights share their bay's
+ * storey's (a bay is replaced whole) */
+uint32_t home_window_key(double a0, int storey, double mx, double mz) {
+    return (uint32_t)(int)floor(a0 * 10.0 + 0.5) * 7919u + (uint32_t)storey * 97u + (uint32_t)(int)floor(mx * 3.0 + 3.5) * 13u +
+           (uint32_t)(int)floor(mz * 3.0 + 3.5);
+}
+uint32_t home_bay_key(int vol, int storey) { return 0xBA000000u + (uint32_t)vol * 97u + (uint32_t)storey; }
+
+/* HM6d2: the frame window `key` of unit u takes: its set's (home_char_frame), or, where the set's timber windows still stand,
+ * a replacement of its own window by window (a white plastic frame among the sashes): the back's more than the street's,
+ * more as the house tires. The shell's glazing and the kit's frame both ask here, so they agree. */
+int home_char_frame_at(const HGraph *g, int unit, const HCharSet *cs, int front, int storey, double w, uint32_t key) {
+    const int f = home_char_frame(cs, front, storey, w);
+    if (f != HK_FRAME_SASH && f != HK_FRAME_GEORGIAN && f != HK_FRAME_CASEMENT && f != HK_FRAME_GRID) return f;
+    if (rep_regional(g, cs) || (f == HK_FRAME_GRID && g->style == HS_JAPAN)) return f;
+    const float worn = cs->upkeep == HK_KEPT ? 1.0f : cs->upkeep == HK_TIRED ? 1.4f : 1.8f;
+    const float p = fminf(0.45f, rep_rate(g->style) * worn * (front ? 0.7f : 1.3f));
+    const uint32_t o = hash_combine(hash_combine(unit >= 0 && unit < g->nunit ? g->unit[unit].seed : g->seed, 0xB1E5u), key);
+    return hash_float(o) < p ? HK_FRAME_UPVC : f;
 }
 
 uint16_t home_kit_flags(const HGraph *g, int unit, uint8_t *part) {
@@ -702,7 +729,7 @@ static void dress_window(DC *d, const HsWin *w) {
     HkWindow k;
     memset(&k, 0, sizeof(k));
     const uint32_t ws = hash_combine(d->g->unit[u].seed, 0xB0u + (uint32_t)(w->a0 * 10.0) + w->storey * 97u + (uint32_t)(w->m[0] * 3.0 + 3.0) * 7u);
-    k.frame = (uint8_t)home_char_frame(cs, front, w->storey, w->w);
+    k.frame = (uint8_t)home_char_frame_at(d->g, u, cs, front, w->storey, w->w, home_window_key(w->a0, w->storey, w->m[0], w->m[1]));   /* HM6d2 */
     /* HM5b2a: Japan's frosted lights: the small openings, and at the back and sides (bathrooms, stairs) */
     if (k.frame == HK_FRAME_SLIDING && cs->frost && (w->w < 0.95 || (!front && ch(ws, 1u, 0.45f)))) k.frame = HK_FRAME_SLIDING_FROST;
     /* HM5b2b: Africa's glass louvres in most openings (the set's share), steel casements in the rest */
@@ -856,7 +883,7 @@ static void dress_bay(DC *d, int vi) {
             if (w->vol != vi || w->storey != k) continue;
             HkWindow hw;
             memset(&hw, 0, sizeof(hw));
-            hw.frame = (uint8_t)home_char_frame(cs, 1, k, w->w);
+            hw.frame = (uint8_t)home_char_frame_at(g, u, cs, 1, k, w->w, home_bay_key(vi, k));   /* HM6d2: the bay's own */
             hw.sill = cs->sill == HK_SILL_NONE ? HK_SILL_TIMBER : cs->sill;
             hw.w = (float)w->w; hw.h = (float)(w->y1 - w->y0); hw.reveal = (float)w->depth;
             const double c = w->a0 + 0.5 * w->w;
@@ -2212,6 +2239,7 @@ void hs_dress(Ctx *C, HDress *D) {
 }
 
 static void dress_pass(Ctx *C, HDress *D, int *count) {
+    C->ndrip = 0; C->npatch = 0;   /* HM6d2: the retrofit's drips and the roofs' patches, recorded again each pass */
     DC d;
     memset(&d, 0, sizeof(d));
     d.C = C; d.D = D; d.g = C->g; d.pm = D->pm; d.sx = D->sx < 0.0f ? -1.0 : 1.0;
@@ -2240,6 +2268,7 @@ static void dress_pass(Ctx *C, HDress *D, int *count) {
     dress_stacks(&d);
     /* HM5c1: the shared retrofit kit over it all, keeping clear of what the character layer set down */
     hs_retrofit(&d);
+    hs_roof_wear(&d);   /* HM6d2 */
     int total = 0;
     for (int u = 0; u < g->nunit && u < HG_MAX_UNITS; ++u) {
         total += d.count[u];

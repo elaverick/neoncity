@@ -131,6 +131,8 @@ enum {
     PMAT_HBIN,         /* bin plastic and sack film: the vertex's piece the part (0 body, 1 lid, 2 tyre, 3 dark steel), the
                           instance's part its colours (house.glsl: the body's low four bits, the lid's high four) */
     PMAT_HUTIL,        /* the poles' own: the vertex's piece 0 weathered creosoted timber, 1 porcelain, 2 a transformer's grey paint */
+    PMAT_HTARP,        /* HM6d2: a roof's weights and cover: the vertex's piece 0 a tarp's woven plastic (its colour the instance's),
+                          1 a tyre's rubber, 2 a sandbag's woven polypropylene */
     PMAT_COUNT
 };
 
@@ -427,6 +429,8 @@ enum {
     PMK_R_WHEELIE, PMK_R_DUSTBIN, PMK_R_SACK, PMK_R_BASKET,
     PMK_R_POLE_ROUND, PMK_R_POLE_SQUARE, PMK_R_POLE_TIMBER, PMK_R_POLE_SLEEVE,
     PMK_R_ARM_TIMBER, PMK_R_ARM_STEEL, PMK_R_TRANSFORMER, PMK_R_RACK, PMK_R_HOOK,
+    /* HM6d2: a roof's wear (pmodel_retrofit.c): a tarp, and what weighs it (and a sheet roof) down: a tyre, a sandbag, a block */
+    PMK_R_TARP, PMK_R_TYRE, PMK_R_SANDBAG, PMK_R_BLOCK,
     PMK_COUNT
 };
 typedef struct PmModuleDef {

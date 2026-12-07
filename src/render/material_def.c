@@ -93,6 +93,10 @@ bool material_def_load(const char *path, MaterialDef *def, char *err, size_t err
         else if (strcmp(m->key, "snow") == 0)         ok = numbers(m, def->snow, 2, 2, m->key, err, errSize);
         else if (strcmp(m->key, "params") == 0)       ok = m->type == JSON_ARRAY ? numbers(m, def->params, 1, 4, m->key, err, errSize)
                                                          : (snprintf(err, errSize, "line %d: \"params\" must be an array", m->line), false);
+        /* HM6d2: a tiled roof's courses and joints (tools/roof_courses.py), read by the houses' generator, not the renderer
+         * (src/gen/home_roof_wear.c) */
+        else if (strcmp(m->key, "courses") == 0)      ok = m->type == JSON_OBJECT ? true
+                                                         : (snprintf(err, errSize, "line %d: \"courses\" must be an object", m->line), false);
         else { snprintf(err, errSize, "line %d: unknown key \"%s\"", m->line, m->key); ok = false; }
     }
     for (int k = 0; k < PBR_MAPS_PER_MATERIAL && ok; ++k)

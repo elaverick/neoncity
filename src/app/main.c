@@ -24,6 +24,7 @@
 #include "kit_gpu.h"
 #include "city.h"
 #include "home.h"   /* home_style_find: --home-style */
+#include "home_shell.h"   /* home_roof_grids_load */
 #include "noodle_bar.h"
 
 static bool   g_resized;
@@ -733,6 +734,7 @@ int main(int argc, char **argv) {
                plan_settlement_count(), 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC, risen, city_settlement_deck(top) - city_settlement_ground(top), plan_settlement_name(top));
     }
     models_load(NULL);              /* the street furniture's and lobbies' models (assets/models), before any chunk */
+    home_roof_grids_load(NULL);     /* HM6d2: the tiled roofs' grids (assets/materials), before any house */
     Frames frames;
     frames_init(&frames, opt.city ? find_city(opt.city) : 0);   /* the frame the camera starts in, before anything is built */
     GLFWwindow *win = create_window(opt.shotPath != NULL);

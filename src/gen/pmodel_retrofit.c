@@ -1376,3 +1376,85 @@ void m_r_hook(Pm *pm) {
     if (L2) { bx(pm, -0.03f, -0.03f, 0.01f, 0.03f, 0.03f, HR_HOOK_Z + 0.03f, 0.0f); return; }
     spool(pm, 0.0f, 0.0f, 0.0f);
 }
+
+/* ---------------------------------------------------------------------------
+ * HM6d2: a roof's wear
+ * ------------------------------------------------------------------------- */
+
+/* A tarp's height off the covering at (x, z) of its unit square: pressed to the tiles at its weights, billowing between them
+ * in folds that run from them, its hem down at its edges. */
+static float tarp_h(float x, float z) {
+    float press = 1.0f;
+    for (int k = 0; k < HR_TARP_NW; ++k) {
+        const float dx = (x - HR_TARP_WT[k][0]) / 0.26f, dz = (z - HR_TARP_WT[k][1]) / 0.2f;
+        press = fminf(press, 1.0f - expf(-(dx * dx + dz * dz) * 1.6f));
+    }
+    float edge = fminf(fminf(x + 0.5f, 0.5f - x), fminf(z, 1.0f - z)) / 0.06f;
+    edge = edge >= 1.0f ? 1.0f : edge <= 0.0f ? 0.0f : edge * edge * (3.0f - 2.0f * edge);
+    /* folds: creases running down and across from the weights, a slack belly below the top row */
+    const float f1 = sinf(x * 21.0f + z * 6.0f + 1.3f * sinf(z * 7.0f)), f2 = sinf(x * 9.0f - z * 17.0f + 0.7f);
+    const float folds = 0.55f + 0.3f * f1 * f1 + 0.15f * f2;
+    const float belly = 0.7f + 0.3f * sinf(z * 3.14159f);
+    return 0.004f + edge * (0.006f + 0.04f * press * folds * belly);
+}
+
+void m_r_tarp(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HTARP);
+    pm->part = 0;
+    const int nx = L0 ? 18 : L1 ? 9 : 2, nz = L0 ? 16 : L1 ? 8 : 2;
+    uint32_t idx[19 * 17];
+    for (int j = 0; j <= nz; ++j)
+        for (int i = 0; i <= nx; ++i) {
+            const float x = -0.5f + (float)i / (float)nx, z = (float)j / (float)nz, e = 0.004f;
+            const float y = L2 ? 0.02f * (i > 0 && i < nx && j > 0 && j < nz) + 0.006f : tarp_h(x, z);
+            const float hx = L2 ? 0.0f : (tarp_h(x + e, z) - tarp_h(x - e, z)) / (2.0f * e);
+            const float hz = L2 ? 0.0f : (tarp_h(x, z + e) - tarp_h(x, z - e)) / (2.0f * e);
+            float n[3] = { -hx, 1.0f, -hz };
+            const float l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+            n[0] /= l; n[1] /= l; n[2] /= l;
+            const float p[3] = { x, y, z };
+            idx[j * (nx + 1) + i] = pm_vert(pm, p, n, x + 0.5f, z);
+        }
+    for (int j = 0; j < nz; ++j)
+        for (int i = 0; i < nx; ++i) {
+            const uint32_t a = idx[j * (nx + 1) + i], b = idx[j * (nx + 1) + i + 1], c = idx[(j + 1) * (nx + 1) + i + 1], d = idx[(j + 1) * (nx + 1) + i];
+            pm_quad(pm, a, d, c, b);
+        }
+}
+
+/* A car tyre lying flat: its tread round the outside, its sidewalls rounded into it, the bead round its hole. */
+void m_r_tyre(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HTARP);
+    pm->part = 1;
+    const float R = HR_TYRE_R, Ri = HR_TYRE_RI, W = HR_TYRE_W;
+    const PmProf p[11] = { { Ri + 0.01f, 0.015f, 1 }, { Ri + 0.05f, 0.0f, 0 }, { R - 0.02f, 0.006f, 0 }, { R - 0.003f, 0.04f, 0 },
+                           { R, 0.5f * W, 0 }, { R - 0.003f, W - 0.04f, 0 }, { R - 0.02f, W - 0.006f, 0 }, { Ri + 0.05f, W, 0 },
+                           { Ri + 0.01f, W - 0.015f, 1 }, { Ri, 0.5f * W, 0 }, { Ri + 0.01f, 0.015f, 1 } };
+    /* (further off its section a box with its corners cut, then a plain box) */
+    const PmProf p1[7] = { { Ri, 0.0f, 1 }, { R - 0.02f, 0.0f, 1 }, { R, 0.04f, 1 }, { R, W - 0.04f, 1 }, { R - 0.02f, W, 1 },
+                           { Ri, W, 1 }, { Ri, 0.0f, 1 } };
+    const PmProf p2[5] = { { Ri, 0.0f, 1 }, { R, 0.0f, 1 }, { R, W, 1 }, { Ri, W, 1 }, { Ri, 0.0f, 1 } };
+    if (L0) pm_lathe(pm, p, 11, 24, 0.0f, 0.0f);
+    else if (L1) pm_lathe(pm, p1, 7, 14, 0.0f, 0.0f);
+    else pm_lathe(pm, p2, 5, 7, 0.0f, 0.0f);
+    pm->part = 0;
+}
+
+/* A filled sandbag lying flat: a pillow of woven sacking, its tied end tucked under. */
+void m_r_sandbag(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HTARP);
+    pm->part = 2;
+    const float c[3] = { 0.0f, 0.5f * HR_SANDBAG_H, 0.0f }, h[3] = { 0.5f * HR_SANDBAG_W, 0.5f * HR_SANDBAG_H, 0.5f * HR_SANDBAG_D };
+    pm_bbox(pm, c, h, L2 ? 0.0f : 0.055f, L0 ? 3 : 1);
+    pm->part = 0;
+}
+
+/* A concrete block lying on its side. */
+void m_r_block(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HCEMENT);
+    bx(pm, -0.5f * HR_BLOCK_W, 0.0f, -0.5f * HR_BLOCK_D, 0.5f * HR_BLOCK_W, HR_BLOCK_H, 0.5f * HR_BLOCK_D, L0 ? 0.006f : 0.0f);
+}
