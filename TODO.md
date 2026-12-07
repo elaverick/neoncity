@@ -842,6 +842,15 @@ target is `docs/reference/office_night.png`.
 - **Corners:** corner modules would need a grid of three tiles to replace the side stop (doc, section 20), and not on
   interior-mapped floors or ground-floor shops.
 
+## Interior mapping rework (later)
+The interior-mapped rooms read cartoony beside the baked office impostors (the user, 2026-12-06): flat furniture cards in
+a shader box. To be revisited as one task, offices first, the houses with them.
+- **Offices:** the facades' interior-mapped rooms (`makeRoom`, shaders/city/facade.glsl) where the impostors don't reach.
+- **Houses' rooms behind the glass** (split out of HM6b, 2026-12-06): HM6b lights the houses' windows through their
+  curtains, blinds, nets and shutters, and keeps bare panes rare with nothing in the room. Rooms you can see into want
+  baking as the office impostors are (living rooms, bedrooms, kitchens, a small set by region, chosen a window), which
+  needs residential furniture models first; once they exist, the bare panes' share can rise.
+
 ## Office lobbies (next)
 Real lobbies stand behind office ground floors (`src/gen/interior.c`, `emit_interior` in `src/city/mesh_lobby.c`).
 - **Furniture** is rough boxes but for the sofas (a model: see Street furniture below); reception,
@@ -1152,7 +1161,7 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
   variant (signed off and pushed 2026-11-29, 9c85c15), **HM5b2c** Southern Europe and Latin America with the
   colonial's second storey (signed off and pushed 2026-11-29, 6ac006f). **HM5d** re-scoped 2026-11-29 (the brownstone to HM5n, the
   Glasgow tenement in): **HM5d1** inter-war gabled bays, leaded lights, the Georgian balustrade (signed off and pushed
-  2026-11-29, d54e017); **HM5d2** the Glasgow tenement, a new style, with the steps to the railings and the dormers' cheeks fix (signed off and pushed 2026-11-29, 42162c0). **HM5n1** North America's kit, 23 modules and two assemblies (signed off and pushed 2026-11-30, d3666d7). **HM5n2** split in three (2026-11-30): **HM5n2a** the craftsman and the mid-century, rubble and cedar finishes, duplexes (signed off and pushed 2026-11-30, e341ed9); **HM5n2b** split in two: **HM5n2b1** the builder's colonial (front gable as a pediment, portico, sidelights, dentil cornice, dormers, garage wings; wider lots) and the user's garage doors for every style (signed off and pushed 2026-11-30, ef86f4d); **HM5n2b2** the Spanish (bell gables, arcades projecting and carved as loggias, bell and round towers, azulejo, round-headed windows; signed off and pushed 2026-11-30, 3326847); **HM5n2c** the triple-decker (porch stack, full bay, pediment or bracketed cornice) and the brownstone (stone cornices, hoods, arched doors), with the user's snags on craftsman porches and first steps (every style), signed off and pushed 2026-12-01 (d047e7b): HM5n2 done. **HM5n3** split in two (2026-12-01): **HM5n3a** North America's retrofit kit, the Spanish balcony, boundaries (rubble retaining walls, slotted stucco walls and the arched gateway, breeze screens, planters) and raised beds, with the garage doors' panel art fitted to a whole door (signed off and pushed 2026-12-01, 7bd26cf); **HM5n3b** split in two (2026-12-01): **HM5n3b1** the five's insertion tables on, every kind HM5c2's machinery builds, arched frames round the door, portals over the colonial's portico and round the triple-decker's porch stack, one-storey houses' boxes and drums on the ground (signed off and pushed 2026-12-01, 448452f); **HM5n3b2** box dormers through a front gable's side slope (the craftsman's), solid towers (the colonial's breeze-block screen and rubble-with-a-glass-room towers, the triple-decker's screen tower) rising past a pitched roof to a deck for the tank, the triple-decker's concrete porch stack about one in five (signed off and pushed 2026-12-06, 9eeb63d; the draw raised to about one detached house in five at the board, the reworks to HM12). **HM6** split in four (2026-12-06): **HM6a** the houses' lamps (lanterns, bulkheads, downlights, strips as light records, a lamp by every door) and the houses in the ray-traced lit set (signed off and pushed 2026-12-06, ce48eae); next **HM6b** (shops' lights, lit windows by the hour). **HM5b2d** the wall
+  2026-11-29, d54e017); **HM5d2** the Glasgow tenement, a new style, with the steps to the railings and the dormers' cheeks fix (signed off and pushed 2026-11-29, 42162c0). **HM5n1** North America's kit, 23 modules and two assemblies (signed off and pushed 2026-11-30, d3666d7). **HM5n2** split in three (2026-11-30): **HM5n2a** the craftsman and the mid-century, rubble and cedar finishes, duplexes (signed off and pushed 2026-11-30, e341ed9); **HM5n2b** split in two: **HM5n2b1** the builder's colonial (front gable as a pediment, portico, sidelights, dentil cornice, dormers, garage wings; wider lots) and the user's garage doors for every style (signed off and pushed 2026-11-30, ef86f4d); **HM5n2b2** the Spanish (bell gables, arcades projecting and carved as loggias, bell and round towers, azulejo, round-headed windows; signed off and pushed 2026-11-30, 3326847); **HM5n2c** the triple-decker (porch stack, full bay, pediment or bracketed cornice) and the brownstone (stone cornices, hoods, arched doors), with the user's snags on craftsman porches and first steps (every style), signed off and pushed 2026-12-01 (d047e7b): HM5n2 done. **HM5n3** split in two (2026-12-01): **HM5n3a** North America's retrofit kit, the Spanish balcony, boundaries (rubble retaining walls, slotted stucco walls and the arched gateway, breeze screens, planters) and raised beds, with the garage doors' panel art fitted to a whole door (signed off and pushed 2026-12-01, 7bd26cf); **HM5n3b** split in two (2026-12-01): **HM5n3b1** the five's insertion tables on, every kind HM5c2's machinery builds, arched frames round the door, portals over the colonial's portico and round the triple-decker's porch stack, one-storey houses' boxes and drums on the ground (signed off and pushed 2026-12-01, 448452f); **HM5n3b2** box dormers through a front gable's side slope (the craftsman's), solid towers (the colonial's breeze-block screen and rubble-with-a-glass-room towers, the triple-decker's screen tower) rising past a pitched roof to a deck for the tank, the triple-decker's concrete porch stack about one in five (signed off and pushed 2026-12-06, 9eeb63d; the draw raised to about one detached house in five at the board, the reworks to HM12). **HM6** split in four (2026-12-06): **HM6a** the houses' lamps (lanterns, bulkheads, downlights, strips as light records, a lamp by every door) and the houses in the ray-traced lit set (signed off and pushed 2026-12-06, ce48eae); **HM6b** the windows at night (the sheets' evening share falling to a tenth by 03:00; curtains, nets, blinds, shutters, shoji by region lit from a room behind, no furniture; shops' hours by unit and their light on the five-foot ways; built 2026-12-06, awaiting sign-off); then **HM6c** (the lived-in kit, laundry taken out). **HM5b2d** the wall
   finishes signed off and pushed 2026-11-24 (465ceb7); the user's tiles pushed 2026-11-25 (21d14b3, tools/tile_pack.py). HM5b1 is done: HM5b1a (East and South-East Asia) pushed 2026-11-24 (0f306ff), HM5b1b (South Asia, the
   Middle East, Africa) (e78a847), HM5b1c (Southern Europe, Latin America) (7b1d519). HM5c2 is done:
   HM5c2a (6e73b64), HM5c2b (8bfedeb) pushed 2026-11-23, HM5c2c1 (stairs, stair towers) 2026-11-23, HM5c2c2 (unfinished
@@ -1321,8 +1330,17 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
   - The ornate rail's rosettes are dark iron on dark iron: they barely read past 10 m.
   - The far shell (past 220 m) carves nothing: loggias and verandas are flat walls with painted windows there (the slabs do
     show).
-  - Laundry on balconies (HM6), and trees under them (HM7's trees must keep clear of the slabs over a front yard).
+  - Laundry on balconies (taken out of HM6c, 2026-12-06: it needs too much to get right now; garments with weight and
+    sag, faded, few a line), and trees under them (HM7's trees must keep clear of the slabs over a front yard).
   - The upper veranda flattens the ground porch's roof under it; a double veranda sharing its columns would be truer.
+- **The windows' leftovers** (HM6b, `docs/residential-target.md` "Windows at night"):
+  - The rooms are empty boxes: furnished rooms seen through bare panes and parted curtains wait for the interior-mapping
+    rework (its own section); then the bare share (0.06) can rise.
+  - A far wall's painted windows draw from a world mix, not their region's (their aux has no room for it): past 220 m Britain's
+    nets and Japan's shoji are curtains and blinds. A few pixels a window there.
+  - Shops can open or shut in view: the vendors' clock holds a code while a vendor of it is in view, and shops aren't counted.
+  - Dressings hide their edges under the frame (the shader's painted 5.5 cm or the kit's): a roller blind's roll and edge
+    leaks are set inside it.
 - **The vines' leftovers** (HMv: the cards with steep parallax, `docs/residential-target.md` "The vines"):
   - The troughs' and trailing plants' leaves are still HM5c1's clumps, crude beside the vines. The atlas's
     columns could dress them too (a trough's plant as a short card; trailing plants as the columns hung upside down).
@@ -1334,9 +1352,6 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
 - **The bodies' leftovers** (HM5e1):
   - The far shell (past 220 m) carves nothing: a five-foot way's, pilotis' and a shop's ground storey are walls with
     painted windows there. A dark band in the far wall's rhythm would do if a rise shows it.
-  - Shops' lights are their own glow, not in the light table: the five-foot way's ceiling and the pavement get nothing
-    from them at night. HM6b: a shop's hours are keyed in the shader by its opening's corner (`houseShop`), which a light
-    record can't follow; key them by the unit, as HM6b does the rooms, then a strip under each open shop's head.
   - Arched doors have no kit: the shell's plank leaves, no surround, fanlight or carved frame. HM5b1's carved surrounds
     (the courtyard house's, the villa's) and the colonial's rejas.
   - Korea's mansard is a hip (the sheet's dormered mansard roof is a shape the roofs don't make). A mansard roof kind if
@@ -1385,8 +1400,6 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
   The shells' own (`home_top`) differ by a metre or so; switch the check to them if it matters.
 - **Steps, stoops and porch floors are not in the collision** (HM3a): the walker passes through them (they are
   0.2-1.5 m high). They want floors (`BlockLayout.floor`, as a lobby's entrance steps), at most `MAX_FLOORS` a chunk.
-- **Lit windows are an interim** (HM3a): a share of the houses' windows by the homes' hours (`cityHours`), a flat
-  warm glow behind a blind, also by day under the deck. HM6 gives them rooms and the doc's share.
 - **The gardens are still lawns** (HM2b decided none in a city): the yards' surfaces are in the graph (`HSite`) and
   HM7 draws them; the grass keeps clear of the houses meanwhile (`city_grass_collect`).
 - **Far walls cast no ray-traced shadows** (HM3a): they stand flush over the near shell's set-back windows, which

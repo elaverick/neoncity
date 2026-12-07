@@ -127,6 +127,27 @@
 #define HG_LEADED    8    /* HM5d1: casements, diamond leaded lights in the top lights (the inter-war's; their cames painted
                              near too, under the kit's frame) */
 
+/* HM6b: what hangs behind a window's glass (params z of HF_GLASS), by its house's region (PLAN_REGION_* order, checked
+ * in src/gen/home_shell.c) and Japan's own: each a table of dressings (curtains, nets, blinds, shutters, shoji) the
+ * shader draws from by the window's key (house.glsl houseDressing). */
+#define HWD_NA       0
+#define HWD_UK       1
+#define HWD_SEU      2
+#define HWD_EAS      3    /* China and Korea */
+#define HWD_SEA      4
+#define HWD_SAS      5
+#define HWD_MENA     6
+#define HWD_SSA      7
+#define HWD_LAT      8
+#define HWD_JAPAN    9
+#define HWD_COUNT    10
+
+/* HM6b: a shop front's (HF_GARAGE, pattern 1) hours: its vendor hours code (src/gen/noodle_bar.h nb_hours, the vendors'
+ * clock: common.glsl vendorOpen), from its unit's seed (src/gen/home_shell.c home_shop_hours); its light in the chunk's
+ * table keeps the same code. HOUSE_SHOP_VACANT: never up (no light). */
+#define HOUSE_AUX_HOURS     24            /* 7 bits */
+#define HOUSE_SHOP_VACANT   0x78u         /* NB_HOURS_ALWAYS with jitter 15, which "always" never needs */
+
 /* The character kit (HM4: src/gen/pmodel_house.c, materials PMAT_HTRIM on; shaders/city/house.glsl shadeHouseKit):
  * what a house kit instance carries of its unit's finishes, so its parts take the shell's colours. In the
  * instance's 16 flag bits (KitInst.flags, the fragment's params w): */

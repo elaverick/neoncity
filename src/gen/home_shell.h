@@ -148,6 +148,12 @@ enum { HK_POST_SQUARE = 0, HK_POST_TURNED, HK_POST_CRAFT, HK_POST_ROUND,
        HK_POST_BOXED };   /* HM5n2c: the triple-decker's boxed column, a deck of its porch stack high */
 /* Unit u's upkeep (HK_*; pure: its set's, and its finishes' spalling) */
 int  home_upkeep(const HGraph *g, int unit);
+/* HM6b: what hangs behind graph g's windows (house_surf.h HWD_*: its region's, Japan's own) */
+int  home_window_dress(const HGraph *g);
+/* HM6b: a shop front's hours code (house_surf.h HOUSE_AUX_HOURS: noodle_bar.h nb_hours' codes, or HOUSE_SHOP_VACANT) from its
+ * unit's seed; and its light's colour (noodle_bar.h NB_WHITE_*: 5000 or 3000 K), as house.glsl houseShop draws it */
+uint8_t home_shop_hours(uint32_t unitSeed);
+int  home_shop_white(uint32_t unitSeed);
 /* Unit u's set (pure: the shell and the city read the same). */
 void home_char_set(const HGraph *g, int unit, HCharSet *s);
 /* A unit's kit instances' budget (HM5: 230 a house; HM5d2: a tenement close its frontage's share) */

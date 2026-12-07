@@ -137,17 +137,317 @@ float houseCames(vec2 uv, vec2 s, float aa) {
     return (1.0 - smoothstep(w, w + aa, d)) * (1.0 - smoothstep(0.004, 0.02, aa));
 }
 
-// A window's glass seen from outside: the sky's reflection, and behind it a dark room or, by the homes' hours
-// (cityHours), a warm one behind its blind (HM6 gives the rooms their own look). key: the window's own.
-vec3 houseGlass(vec3 n, vec3 V, uint key, vec2 uv, vec2 s) {
+/* ======================================================================
+ * HM6b: the houses' windows. A lit window reads by what hangs behind its glass, lit from the room: curtains, a sheer and its
+ * drapes, Britain's nets, North America's blinds, South-East Asia's louvred shutters half shut, Japan's shoji and frosted
+ * panes, each region's own mix (house_surf.h HWD_*, a window's key drawing from it). Behind, the room is a box (its back
+ * wall 2.6-4.2 m in, its sides, floor and ceiling) and nothing in it: seen only where a pane is bare or the curtains part
+ * (furnished rooms wait for baked ones: TODO "Interior mapping rework"). Its lamp (a pendant, or a shaded lamp throwing its
+ * light up and down) lights the box and the curtains' backs with a soft fall-off; in a few a television flickers on them.
+ * By day the dressing is faintly there in the light through the glass, the room dark behind it.
+ * ==================================================================== */
+float gHouseH = 0.0;       // the pixel's height over its ground (shadeHouse, shadeHouseKit): the light on the wall
+float gHouseShare = 0.0;   // the share of windows lit now (houseWindowShare)
+const float HOUSE_LAMP_POWER = 10.0;   // a room's lamp: a lit room several times the street-lit wall beside it
+const float DRESS_DAY = 0.22;          // the share of the light on the wall outside that reaches a dressing through the glass
+// 1 on [a, b] (once, not periodic), box filtered over w
+float boxPulse(float x, float a, float b, float w) { w = max(w, 1e-4); return clamp((min(x + 0.5 * w, b) - max(x - 0.5 * w, a)) / w, 0.0, 1.0); }
+
+// The dressings (houseDressing)
+const uint HD_BARE = 0u, HD_CURTAIN = 1u, HD_SHEER = 2u, HD_NETS = 3u, HD_ROLLER = 4u, HD_VENETIAN = 5u, HD_SHUTTER = 6u,
+           HD_SHOJI = 7u, HD_FROST = 8u, HD_KINDS = 9u;
+// each region's share of each (HWD_* rows, then the mix for a far wall's painted windows), in HD_* order
+const float HD_TABLE[99] = float[](
+    // bare  curtain sheer nets  roller venet shutter shoji frost
+    0.06, 0.20, 0.04, 0.00, 0.38, 0.32, 0.00, 0.00, 0.00,   // North America: blinds
+    0.06, 0.20, 0.00, 0.56, 0.09, 0.09, 0.00, 0.00, 0.00,   // Britain: nets
+    0.06, 0.26, 0.44, 0.00, 0.12, 0.12, 0.00, 0.00, 0.00,   // southern Europe
+    0.06, 0.30, 0.47, 0.00, 0.10, 0.07, 0.00, 0.00, 0.00,   // China, Korea
+    0.06, 0.30, 0.10, 0.00, 0.00, 0.07, 0.47, 0.00, 0.00,   // South-East Asia: shutters half shut
+    0.06, 0.56, 0.20, 0.00, 0.00, 0.07, 0.11, 0.00, 0.00,   // South Asia
+    0.06, 0.22, 0.57, 0.00, 0.07, 0.00, 0.08, 0.00, 0.00,   // the Middle East and North Africa
+    0.06, 0.61, 0.20, 0.00, 0.07, 0.06, 0.00, 0.00, 0.00,   // Sub-Saharan Africa
+    0.06, 0.46, 0.20, 0.00, 0.08, 0.13, 0.07, 0.00, 0.00,   // Latin America
+    0.06, 0.00, 0.36, 0.00, 0.10, 0.00, 0.00, 0.36, 0.12,   // Japan: shoji, frosted panes, a sheer and drapes
+    0.06, 0.36, 0.24, 0.10, 0.10, 0.10, 0.04, 0.00, 0.00);  // a far wall's (its region unknown)
+uint houseDressKind(uint dress, uint key) {
+    uint row = min(dress, 10u) * HD_KINDS;
+    float u = hf(key, 30u), acc = 0.0;
+    for (uint k = 0u; k < HD_KINDS; ++k) {
+        acc += HD_TABLE[row + k];
+        if (u < acc) return k;
+    }
+    return HD_CURTAIN;
+}
+
+// Fabrics: muted (North America, Europe, East Asia, Japan) and brighter, often printed (South Asia, the Middle East,
+// Africa, Latin America); albedos, as they're seen by day, and as they tint the light through them by night
+const vec3 FAB_MUTED[8] = vec3[](vec3(0.62, 0.57, 0.47), vec3(0.50, 0.45, 0.36), vec3(0.38, 0.38, 0.37), vec3(0.34, 0.40, 0.31),
+                                 vec3(0.13, 0.17, 0.27), vec3(0.32, 0.10, 0.10), vec3(0.55, 0.44, 0.20), vec3(0.66, 0.64, 0.60));
+const vec3 FAB_BRIGHT[8] = vec3[](vec3(0.55, 0.12, 0.10), vec3(0.70, 0.45, 0.08), vec3(0.10, 0.38, 0.38), vec3(0.45, 0.10, 0.32),
+                                  vec3(0.18, 0.40, 0.15), vec3(0.62, 0.55, 0.38), vec3(0.20, 0.22, 0.48), vec3(0.65, 0.30, 0.12));
+// Walls' paint (the bright regions' more colour), floors
+const vec3 ROOM_WALL[8] = vec3[](vec3(0.64, 0.60, 0.52), vec3(0.66, 0.61, 0.49), vec3(0.52, 0.52, 0.50), vec3(0.45, 0.50, 0.41),
+                                 vec3(0.45, 0.52, 0.57), vec3(0.62, 0.44, 0.31), vec3(0.64, 0.56, 0.34), vec3(0.34, 0.53, 0.50));
+
+struct HRoom {
+    float D, xl, xr, yf, yc;   // the box: its back wall's depth, its sides, floor and ceiling (the pane's frame)
+    vec3 lamp, lampC;          // its lamp and its colour times strength (0: dark)
+    float shade;               // 1 a shaded lamp (its light up and down), 0 a bare or a pendant's
+    vec3 tvP, tvC;             // a television's screen and its light now (0: none)
+    vec3 wall, flr;
+};
+
+HRoom houseRoom(uint key, vec2 s, uint dress, float lit) {
+    HRoom r;
+    r.D = mix(2.6, 4.2, hf(key, 11u));
+    r.xl = -mix(0.5, 1.8, hf(key, 12u));
+    r.xr = s.x + mix(0.5, 1.8, hf(key, 13u));
+    r.yf = s.y > 1.9 ? -0.05 : -mix(0.75, 0.95, hf(key, 14u));       // a French window's floor at its foot
+    r.yc = max(s.y + mix(0.22, 0.5, hf(key, 15u)), r.yf + 2.35);
+    bool bright = dress == HWD_SAS || dress == HWD_MENA || dress == HWD_SSA || dress == HWD_LAT;
+    r.wall = ROOM_WALL[min(uint(hf(key, 16u) * (bright ? 8.0 : 5.0)), 7u)];
+    r.flr = mix(vec3(0.20, 0.13, 0.08), vec3(0.32, 0.30, 0.27), hf(key, 17u));
+    // the lamp: a pendant under the ceiling, else a shaded lamp low by a side wall
+    float cx = mix(r.xl, r.xr, mix(0.35, 0.65, hf(key, 18u)));
+    bool pendant = hf(key, 19u) < 0.5;
+    r.lamp = pendant ? vec3(cx, r.yc - 0.5, r.D * mix(0.35, 0.6, hf(key, 20u)))
+                     : vec3(hf(key, 21u) < 0.5 ? r.xl + 0.45 : r.xr - 0.45, r.yf + mix(0.8, 1.5, hf(key, 22u)), r.D - mix(0.4, 1.2, hf(key, 23u)));
+    r.shade = pendant ? 0.3 : 1.0;
+    // warm bulbs mostly; cool white tubes and LEDs common in South and East Asia
+    bool coolLands = dress == HWD_EAS || dress == HWD_SEA || dress == HWD_SAS || dress == HWD_JAPAN;
+    float kk = hf(key, 24u);
+    vec3 c = kk < (coolLands ? 0.45 : 0.08) ? vec3(0.88, 0.95, 1.0) : kk < (coolLands ? 0.6 : 0.3) ? vec3(1.0, 0.80, 0.60) : vec3(1.0, 0.66, 0.37);
+    r.lampC = c * lit * HOUSE_LAMP_POWER * mix(0.6, 1.4, hf(key, 25u));
+    // a television: in a few of the lit rooms, more of an evening; its picture's light changes with the cuts
+    r.tvC = vec3(0.0);
+    r.tvP = vec3(cx, r.yf + 0.6, r.D - 0.25);
+    float hr = mod(frame.clock.x, 24.0);
+    float tvHours = smoothstep(17.5, 19.0, hr) + 1.0 - smoothstep(0.0, 1.5, hr);   // evenings, on past midnight
+    if (lit > 0.0 && hf(key, 26u) < 0.16 * clamp(tvHours, 0.0, 1.0)) {
+        float t = frame.camPos.w + hf(key, 27u) * 50.0;
+        float cut = floor(t * 0.4 + 0.6 * vnoise(vec2(t * 0.3, float(key & 255u)), 0x7A11u));
+        uint ck = hash_combine(key, uint(cut));
+        vec3 pic = mix(vec3(0.55, 0.70, 1.0), vec3(1.0, 0.85, 0.7), hf(ck, 1u)) * mix(0.35, 1.0, hf(ck, 2u));
+        r.tvC = pic * (0.85 + 0.15 * vnoise(vec2(t * 6.0, float(ck & 255u)), 0x7A12u)) * 0.5 * HOUSE_LAMP_POWER;
+    }
+    return r;
+}
+
+// The room's light on a point q facing nq (the pane's frame): its lamp's, softly falling off, and its bounce; the TV's
+vec3 houseRoomLight(HRoom r, vec3 q, vec3 nq) {
+    vec3 L = r.lamp - q;
+    float d2 = dot(L, L);
+    L *= inversesqrt(d2);
+    float dirK = mix(1.0, 0.2 + 0.8 * smoothstep(0.25, 0.8, abs(L.y)), r.shade);
+    vec3 e = r.lampC * (max(dot(nq, L), 0.0) * dirK / (d2 + 0.35) + 0.05);
+    vec3 Tv = r.tvP - q;
+    float t2 = dot(Tv, Tv);
+    Tv *= inversesqrt(t2);
+    e += r.tvC * (max(dot(nq, Tv), 0.0) * max(Tv.z, 0.0) / (t2 + 0.25) + 0.03);   // the screen faces the window
+    return e;
+}
+
+// What the eye meets in the box along d from the pane's point o (z 0): walls, floor and ceiling, lit by the room, by day
+// by what comes through the glass (dayIn), dimmer further in
+vec3 houseRoomSee(HRoom r, vec2 o, vec3 d, vec3 dayIn, float aa) {
+    float tb = r.D / d.z;
+    float tx = d.x > 1e-4 ? (r.xr - o.x) / d.x : d.x < -1e-4 ? (r.xl - o.x) / d.x : 1e9;
+    float ty = d.y > 1e-4 ? (r.yc - o.y) / d.y : d.y < -1e-4 ? (r.yf - o.y) / d.y : 1e9;
+    float t = min(tb, min(tx, ty));
+    vec3 q = vec3(o, 0.0) + d * t;
+    vec3 nq, alb;
+    if (t == ty) { nq = vec3(0.0, d.y > 0.0 ? -1.0 : 1.0, 0.0); alb = d.y > 0.0 ? vec3(0.70, 0.69, 0.66) : r.flr; }
+    else if (t == tx) { nq = vec3(d.x > 0.0 ? -1.0 : 1.0, 0.0, 0.0); alb = r.wall; }
+    else { nq = vec3(0.0, 0.0, -1.0); alb = r.wall; }
+    if (nq.y == 0.0) alb *= mix(0.5, 1.0, smoothstep(r.yf + 0.1, r.yf + 0.12 + aa, q.y));   // the skirting
+    // the corners' shade
+    float ex = min(q.x - r.xl, r.xr - q.x), ey = min(q.y - r.yf, r.yc - q.y), ez = r.D - q.z;
+    float edge = nq.z != 0.0 ? min(ex, ey) : nq.x != 0.0 ? min(ey, ez) : min(ex, ez);
+    alb *= mix(0.55, 1.0, smoothstep(0.0, 0.45, edge));
+    float deep = clamp(q.z / r.D, 0.0, 1.0);
+    return alb * (houseRoomLight(r, q, nq) + dayIn * mix(0.12, 0.04, deep));
+}
+
+// Folds across a curtain's width (x metres along it, period p), faded where a pixel spans them: (light through, a front's shade)
+vec2 curtainFolds(float x, float p, float ph, float aa) {
+    float a = 1.0 - smoothstep(0.12 * p, 0.45 * p, aa);
+    float f = 6.2831853 * x / p + ph;
+    return vec2(1.0 + 0.4 * cos(f) * a, 1.0 + 0.22 * sin(f) * a);
+}
+
+// A pair of drapes on the plane z (its key k): closed, parted or drawn back by state (0 closed, 1 parted, 2 drawn), over
+// `behind`; the fabric's own key picks its weight, colour and print. Returns the colour and its cover.
+vec4 houseDrapes(HRoom r, uint k, vec2 q, vec2 s, uint state, bool bright, vec3 dayIn, float aa) {
+    float gap, mid = s.x * mix(0.4, 0.6, hf(k, 1u));
+    if (state == 0u) gap = mix(0.0, 0.04, hf(k, 2u));
+    else if (state == 1u) gap = s.x * mix(0.2, 0.55, hf(k, 2u));
+    else gap = s.x * mix(0.55, 0.78, hf(k, 2u));
+    if (state == 2u) mid = 0.5 * s.x;
+    float xa = mid - 0.5 * gap, xb = mid + 0.5 * gap;
+    float cover = 1.0 - boxPulse(q.x, xa, xb, aa);
+    if (cover <= 0.0) return vec4(0.0);
+    float w = hf(k, 3u);
+    float T = w < 0.25 ? 0.42 : w < 0.7 ? 0.2 : 0.05;                // a thin cotton, a curtain, a lined one
+    uint fi = min(uint(hf(k, 4u) * 8.0), 7u);
+    vec3 fab = bright ? FAB_BRIGHT[fi] : FAB_MUTED[fi];
+    if (hf(k, 5u) < (bright ? 0.55 : 0.2)) {                         // a print: stripes or a large pattern
+        float pr = hf(k, 6u) < 0.5 ? filteredPulse(q.x / 0.09, 0.0, 0.4, aa / 0.09)
+                                   : smoothstep(0.45, 0.6, vnoise(q * vec2(7.0, 5.0), 0x7A20u + (k & 15u)));
+        fab = mix(fab, fab.gbr * 0.8 + 0.08, pr * 0.6);
+    }
+    // gathered tighter the further it's drawn back
+    float x = q.x < mid ? xa - q.x : q.x - xb;
+    float p = state == 2u ? 0.07 : state == 1u ? 0.1 : 0.13;
+    vec2 fold = curtainFolds(x, p, hf(k, 7u) * 6.28, aa);
+    vec3 back = houseRoomLight(r, vec3(q, 0.12), vec3(0.0, 0.0, 1.0));
+    float edge = 1.0 + 0.8 * (1.0 - smoothstep(0.0, 0.03, x)) * step(0.002, gap);   // its leading edge one thickness
+    vec3 c = back * T * fab * fold.x * edge * 1.6 + dayIn * DRESS_DAY * fab * fold.y;
+    return vec4(c, cover);
+}
+
+// A sheer (or Britain's nets: lace, full or a cafe net over the lower sash) over what's behind it: a haze lit by the room
+vec3 houseSheer(HRoom r, uint k, vec2 q, vec2 s, vec3 behind, bool lace, vec3 dayIn, float aa) {
+    float top = s.y + 1.0;
+    if (lace && hf(k, 8u) < 0.35) top = s.y * mix(0.45, 0.6, hf(k, 9u));   // a cafe net to the meeting rail
+    float on = 1.0 - smoothstep(top - aa, top + aa, q.y);
+    if (on <= 0.0) return behind;
+    vec3 col = mix(vec3(0.80, 0.79, 0.75), vec3(0.78, 0.72, 0.58), hf(k, 10u));
+    float a = lace ? 0.72 : 0.6;
+    if (lace) {   // the lace's open work, where a pixel can see it
+        float l = 0.5 + 0.5 * sin(q.x * 125.0) * sin(q.y * 125.0 + 0.6 * sin(q.x * 40.0));
+        a *= mix(1.0, mix(0.7, 1.12, l), 1.0 - smoothstep(0.004, 0.012, aa));
+    }
+    vec2 fold = curtainFolds(q.x, 0.08, hf(k, 11u) * 6.28, aa);
+    vec3 back = houseRoomLight(r, vec3(q, 0.05), vec3(0.0, 0.0, 1.0));
+    vec3 glow = back * 0.5 * col * fold.x + dayIn * DRESS_DAY * col * fold.y;
+    float rod = lace && top < s.y ? 1.0 - smoothstep(0.008, 0.008 + aa, abs(q.y - top)) : 0.0;   // its rod
+    vec3 c = behind * (1.0 - a) + glow * a;
+    c = mix(behind, c, on);
+    return mix(c, dayIn * DRESS_DAY * vec3(0.5) + back * 0.02, rod);
+}
+
+// The window's inside as the eye meets it through pane uv (metres from its lower left; s its size) along d (the pane's frame)
+vec3 houseDressing(uint key, uint dress, vec2 uv, vec2 s, vec3 d, float lit, vec3 dayIn, float aa) {
+    HRoom r = houseRoom(key, s, dress, lit);
+    uint kind = houseDressKind(dress, key);
+    bool bright = dress == HWD_SAS || dress == HWD_MENA || dress == HWD_SSA || dress == HWD_LAT;
+    uint k = hash_combine(key, 0x7A30u);
+    vec2 slide = d.xy / d.z;                                    // the pane's uv shift a metre in
+    vec3 room = houseRoomSee(r, uv, d, dayIn, aa);
+    if (kind == HD_BARE) return room;
+    if (kind == HD_CURTAIN || kind == HD_SHEER || kind == HD_NETS) {
+        // drapes: closed, parted or drawn back; behind a sheer or nets more often drawn back
+        float u = hf(k, 12u);
+        uint state = kind == HD_CURTAIN ? (u < 0.52 ? 0u : u < 0.88 ? 1u : 2u) : (u < 0.15 ? 0u : u < 0.45 ? 1u : 2u);
+        vec3 c = room;
+        if (!(kind != HD_CURTAIN && hf(k, 13u) < 0.25)) {   // a sheer or nets alone in a quarter
+            vec4 dr = houseDrapes(r, k, uv + slide * 0.12, s, state, bright, dayIn, aa);
+            c = mix(room, dr.rgb, dr.a);
+        }
+        if (kind != HD_CURTAIN) c = houseSheer(r, k, uv + slide * 0.05, s, c, kind == HD_NETS, dayIn, aa);
+        return c;
+    }
+    if (kind == HD_ROLLER || kind == HD_VENETIAN) {
+        vec2 q = uv + slide * 0.06;
+        // let down to yb (all the way in half of them)
+        float yb = hf(k, 14u) < 0.5 ? -0.1 : s.y * mix(0.0, 0.8, hf(k, 15u));
+        float on = smoothstep(yb - aa, yb + aa, q.y);
+        vec3 col = hf(k, 16u) < 0.7 ? mix(vec3(0.74, 0.72, 0.66), vec3(0.62, 0.56, 0.44), hf(k, 17u)) : vec3(0.36, 0.25, 0.15);
+        vec3 back = houseRoomLight(r, vec3(q, 0.06), vec3(0.0, 0.0, 1.0));
+        vec3 c;
+        if (kind == HD_ROLLER) {
+            bool blackout = hf(k, 18u) < 0.25;
+            float T = blackout ? 0.015 : 0.14;
+            // its weave's faint streaks down it, the roll at its head (two layers and its tube: darker)
+            float weave = mix(0.93, 1.05, vnoise(vec2(q.x * 30.0, q.y * 2.0), 0x7A32u));
+            float roll = smoothstep(s.y - 0.16 - aa, s.y - 0.13 + aa, q.y);   // (below the kit frame's head)
+            c = back * T * col * 1.5 * weave * mix(1.0, 0.25, roll) + dayIn * DRESS_DAY * col * mix(1.0, 0.8, roll);
+            // light round its edges (12 mm at a blackout's, 6 mm at the rest)
+            float leak = (blackout ? 0.012 : 0.006) + 0.05;   // (inside the kit frame's 5 cm)
+            c = mix(room, c, smoothstep(leak, leak + aa, min(q.x, s.x - q.x)));
+        } else {
+            // slats 25 mm (aluminium) or 50 mm (timber), tilted open by g; their ladders' cords
+            float sp = col.b < 0.2 ? 0.045 : 0.023, g = mix(0.0, 0.55, hf(k, 19u));
+            float gap = filteredPulse(q.y / sp, 0.0, g, aa / sp);
+            float slatShade = mix(0.75, 1.05, fract(q.y / sp));
+            vec3 slat = back * 0.1 * col + dayIn * DRESS_DAY * col * slatShade;
+            float cord = (1.0 - smoothstep(0.002, 0.002 + aa, abs(q.x - 0.18 * s.x))) + (1.0 - smoothstep(0.002, 0.002 + aa, abs(q.x - 0.82 * s.x)));
+            c = mix(slat, room, gap * (1.0 - clamp(cord, 0.0, 1.0) * (1.0 - smoothstep(0.004, 0.01, aa))));
+        }
+        float rail = 1.0 - smoothstep(0.02, 0.02 + aa, abs(q.y - yb - 0.02));   // its bottom bar
+        c = mix(c, dayIn * DRESS_DAY * col * 0.6 + back * 0.02, rail * step(0.0, yb));
+        return mix(room, c, on);
+    }
+    if (kind == HD_SHUTTER) {
+        // two louvred leaves: both shut, one shut, or both open; light through their louvres' slits
+        vec2 q = uv + slide * 0.06;
+        float u = hf(k, 20u);
+        bool left = q.x < 0.5 * s.x;
+        bool shut = u < 0.35 || (u < 0.8 && (left == (hf(k, 21u) < 0.5)));
+        if (!shut) return room;
+        float lx = left ? q.x : q.x - 0.5 * s.x, lw = 0.5 * s.x;
+        vec3 wood = hf(k, 22u) < 0.5 ? vec3(0.24, 0.14, 0.07) : hf(k, 23u) < 0.5 ? vec3(0.62, 0.60, 0.55) : vec3(0.16, 0.30, 0.24);
+        vec3 back = houseRoomLight(r, vec3(q, 0.06), vec3(0.0, 0.0, 1.0));
+        float stile = 1.0 - (smoothstep(0.045, 0.045 + aa, lx) - smoothstep(lw - 0.045 - aa, lw - 0.045, lx))
+                          * (smoothstep(0.05, 0.05 + aa, q.y) - smoothstep(s.y - 0.05 - aa, s.y - 0.05, q.y));
+        float midRail = 1.0 - smoothstep(0.03, 0.03 + aa, abs(q.y - 0.5 * s.y));
+        float solid = clamp(stile + midRail, 0.0, 1.0);
+        float slit = filteredPulse(q.y / 0.06, 0.0, mix(0.12, 0.3, hf(k, 24u)), aa / 0.06) * (1.0 - solid);
+        vec3 louvre = back * 0.04 * wood + dayIn * DRESS_DAY * wood * mix(0.7, 1.05, fract(q.y / 0.06));
+        return mix(louvre, room, slit);
+    }
+    if (kind == HD_SHOJI) {
+        // two paper screens on a kumiko lattice; one slid over the other in a third of them
+        vec2 q = uv + slide * 0.1;
+        float open = hf(k, 25u) < 0.35 ? s.x * mix(0.3, 0.5, hf(k, 26u)) : 0.0;
+        if (q.x < open) return room;
+        float twice = open > 0.0 ? 1.0 - step(0.5 * s.x + open, q.x) : 0.0;   // the overlap: two papers
+        vec2 cell = vec2(mix(0.17, 0.24, hf(k, 27u)), mix(0.24, 0.32, hf(k, 28u)));
+        vec2 g = q / cell;
+        float bar = 1.0 - filteredPulse(g.x, 0.06, 0.94, aa / cell.x) * filteredPulse(g.y, 0.05, 0.95, aa / cell.y);
+        float px = q.x - (open > 0.0 ? open : 0.0);
+        float frm = 1.0 - smoothstep(0.03, 0.03 + aa, min(min(px, s.x - q.x), min(q.y, s.y - q.y)));
+        bar = max(bar, frm);
+        vec3 paper = vec3(0.80, 0.77, 0.68) * mix(0.92, 1.04, hf(hash2i(k, int(g.x), int(g.y)), 1u));   // each cell's sheet
+        vec3 wood = vec3(0.30, 0.21, 0.13);
+        vec3 back = houseRoomLight(r, vec3(q, 0.1), vec3(0.0, 0.0, 1.0));
+        vec3 p = back * 0.42 * paper * (twice > 0.5 ? 0.45 : 1.0) * 1.1 + dayIn * DRESS_DAY * paper;
+        return mix(p, back * 0.02 * wood + dayIn * DRESS_DAY * wood, bar);
+    }
+    // a frosted pane: the room's light through it, nothing to see
+    vec3 back = houseRoomLight(r, vec3(uv, 0.02), vec3(0.0, 0.0, 1.0));   // (at the glass: the lamp's fall-off across it)
+    float grain = mix(0.94, 1.04, vnoise(uv * 40.0, 0x7A31u));
+    // wired glass: a 25 mm square mesh in it, where a pixel can see it
+    float wire = max(1.0 - smoothstep(0.0015, 0.0015 + aa, abs(fract(uv.x / 0.025 + 0.5) - 0.5) * 0.025),
+                     1.0 - smoothstep(0.0015, 0.0015 + aa, abs(fract(uv.y / 0.025 + 0.5) - 0.5) * 0.025));
+    grain *= 1.0 - 0.35 * wire * (1.0 - smoothstep(0.003, 0.008, aa));
+    return (back * 0.2 * vec3(0.92, 0.95, 0.94) + dayIn * DRESS_DAY * vec3(0.62, 0.65, 0.64)) * grain;   // dimmer than a shoji's paper: no light box
+}
+
+// A window's glass seen from outside: the sky's reflection, and behind it its room as above. key: the window's own;
+// dress: its region's (HWD_*, 255 a far wall's: a mix); aa: a pixel's footprint in metres.
+vec3 houseGlass(vec3 n, vec3 V, uint key, vec2 uv, vec2 s, uint dress, float aa) {
     float F = glassFresnel(n, V);
-    float lit = hf(key, 3u) < 0.38 * cityHours(true) * (1.0 - smoothstep(0.1, 0.6, gLampDay)) ? 1.0 : 0.0;
-    float blind = hf(key, 4u);
-    vec3 warm = mix(vec3(1.0, 0.62, 0.30), vec3(1.0, 0.80, 0.55), hf(key, 5u)) * mix(0.6, 1.4, hf(key, 6u));
-    float drop = smoothstep(0.0, 0.25, uv.y / max(s.y, 0.1) - blind * 0.6);   // a blind part down
-    vec3 room = vec3(0.012, 0.012, 0.014) + lit * warm * mix(0.42, 0.14, drop);   // a lamp behind a curtain, not a light box
-    vec3 col = room * (1.0 - F) + envReflection(reflect(-V, n)) * F;
+    float lit = hf(key, 3u) < gHouseShare ? 1.0 : 0.0;
+    vec3 T = vec3(-n.z, 0.0, n.x);
+    vec3 d = normalize(vec3(-dot(V, T), -V.y, max(dot(V, n), 0.08)));   // into the room: across, up, in
+    vec3 dayIn = ambientLight(n, gHouseH);
+    vec3 inside = houseDressing(key, dress, uv, s, d, lit, dayIn, aa);
+    vec3 col = inside * (1.0 - F) + envReflection(reflect(-V, n)) * F;
     if (gHouseDist < 150.0) col += paneSheen(gLocalHouse, n, V);   // its lamps' blooms: near only (a far wall's painted panes)
+    glassRefl(n, F);
+    return col;
+}
+
+// A door's lights, a fanlight, a sidelight: the hall behind, its light on as the rooms' are, through reeded or frosted glass
+vec3 houseHall(vec3 n, vec3 V, uint key) {
+    float F = glassFresnel(n, V);
+    float lit = hf(key, 3u) < gHouseShare ? 1.0 : 0.0;
+    vec3 warm = mix(vec3(1.0, 0.66, 0.37), vec3(1.0, 0.80, 0.60), hf(key, 5u)) * mix(0.7, 1.2, hf(key, 6u));
+    vec3 inside = lit * warm * 0.07 * HOUSE_LAMP_POWER + ambientLight(n, gHouseH) * 0.06;
+    vec3 col = inside * (1.0 - F) + envReflection(reflect(-V, n)) * F;
+    if (gHouseDist < 150.0) col += paneSheen(gLocalHouse, n, V);
     glassRefl(n, F);
     return col;
 }
@@ -209,20 +509,19 @@ vec3 houseFarWindows(vec3 c, vec3 n, vec3 V, vec2 uv, vec2 fw, uint seed, uint a
     if (win <= 0.0 || head <= sill + 0.6) return c;
     int facing = int(round(atan(n.z, n.x) * 0.63661977)) & 3;
     uint key = hash3i(seed ^ 0x6A56u, int(floor(uv.x / bw)), int(k), facing);
-    vec3 g = houseGlass(n, V, key, vec2(bx + 0.5 * ww, fy - sill), vec2(ww, head - sill));
+    vec3 g = houseGlass(n, V, key, vec2(bx + 0.5 * ww, fy - sill), vec2(ww, head - sill), 255u, aa);
     gRefl.w *= win;
     return mix(c, g, win);
 }
 
 // A shop front under a house (HM5e1; house_surf.h: HF_GARAGE, pattern 1): its roller shutter down out of its hours, else
 // rolled up into its box over the shop behind, lit by its own strip light: shelves of goods in bays over a counter. Shops
-// keep their own hours (most 7-22, a few all night, a few never up); key: the shop's own, from its lower left corner.
-vec3 houseShop(vec3 p, vec3 n, vec3 V, vec2 uv, vec2 s, uint seed, uint col, float aa, float h, float wet) {
-    vec3 c0 = gWorld - uv.x * vec3(-n.z, 0.0, n.x) - vec3(0.0, uv.y, 0.0);
-    uint key = hash3i(seed ^ 0x5409u, int(round(c0.x * 4.0)), int(round(c0.y * 4.0)), int(round(c0.z * 4.0)));
-    float hr = mod(frame.clock.x, 24.0);
-    float hours = smoothstep(6.5, 8.0, hr) * (1.0 - smoothstep(21.0, 23.0, hr));
-    bool open = hf(key, 1u) < 0.08 + 0.74 * hours;
+// keep their own hours (HM6b: the unit's code, house_surf.h HOUSE_AUX_HOURS, on the vendors' clock as the light under its
+// head is; one in ten empty, its shutter never up); key: its unit's.
+vec3 houseShop(vec3 p, vec3 n, vec3 V, vec2 uv, vec2 s, uint seed, uint col, uint aux, float aa, float h, float wet) {
+    uint key = hash_combine(seed, 0x5409u);   // HM6b: the unit's (src/gen/home_shell.c home_shop_white keys its light's white so)
+    uint code = (aux >> HOUSE_AUX_HOURS) & 127u;
+    bool open = code != HOUSE_SHOP_VACANT && vendorOpen(code);
     const float boxH = 0.34;
     vec3 spec;
     if (open && uv.y < s.y - boxH) {
@@ -321,6 +620,8 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
     uint surf = prm.y, fin = prm.z, col = prm.w;
     float h = p.y - gBase;
     gHouseDist = length(rel);
+    gHouseH = h;
+    gHouseShare = houseWindowShare(gLampDay, gSkyCover);
     float wet = WETNESS > 0.0 ? WETNESS * (1.0 - shelterAt(rel)) : 0.0;
     vec2 uvx = dFdx(uv), uvy = dFdy(uv);
     vec2 fw = vec2(length(vec2(uvx.x, uvy.x)), length(vec2(uvx.y, uvy.y))) + 1e-4;
@@ -360,7 +661,7 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
         // HM5c2: an insertion's panes share their storey's key (a ribbon window lit as one room)
         if ((aux & HOUSE_AUX_SHARED) != 0u) key = hash3i(seed ^ 0x6A57u, int(round(c.y * 4.0)), int((aux >> HOUSE_AUX_INS) & 15u), 0);
         uint gpat = (aux >> HOUSE_AUX_PATTERN) & 15u;
-        vec3 glass = gpat == HG_STAIR || gpat == HG_STAIR_DOOR ? houseStairwell(n, V, key, uv, s) : houseGlass(n, V, key, uv, s);
+        vec3 glass = gpat == HG_STAIR || gpat == HG_STAIR_DOOR ? houseStairwell(n, V, key, uv, s) : houseGlass(n, V, key, uv, s, fin, aa);
         vec3 diff = wallLighting(p, n, V, 30.0, 0.15, h, spec);
         vec3 frame = H_TRIM[col & 7u] * 0.9 * diff + spec;
         gRefl.w *= 1.0 - bars;
@@ -424,7 +725,7 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
         alb = surf == HF_DOOR ? H_DOOR[col % 12u] : H_GARAGE[col % 6u];
         float shade = 1.0;
         uint dpat = (aux >> HOUSE_AUX_PATTERN) & 15u;
-        if (surf == HF_GARAGE && dpat == 1u) return houseShop(p, n, V, uv, s, seed, col, aa, h, wet);
+        if (surf == HF_GARAGE && dpat == 1u) return houseShop(p, n, V, uv, s, seed, col, aux, aa, h, wet);
         if (surf == HF_GARAGE && dpat >= uint(HGD_PATTERN) && dpat < uint(HGD_PATTERN + HGD_COUNT)) {   /* HM5n2b1: the user's doors */
             int gm = PBR_HOUSE_GARAGE_PANEL + int(dpat) - HGD_PATTERN;
             if (pbrLoaded(gm)) return houseGarageDoor(p, n, V, uv, uvx, uvy, s, col, gm, h, wet);
@@ -440,7 +741,7 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
             float panel = (1.0 - smoothstep(0.32, 0.32 + aa * 2.0 / s.x, px)) * (1.0 - smoothstep(0.36, 0.36 + aa * 2.0 / s.y, py));
             shade = mix(0.82, 1.0, panel);
             if (pat == 1u && c.y > 0.62 && c.y < 0.92 && c.x > 0.2 && c.x < 0.8) {
-                vec3 dg = houseGlass(n, V, hash_combine(seed, 0xD0u), uv, s);
+                vec3 dg = houseHall(n, V, hash_combine(seed, 0xD0u));
                 return dg;
             }
             float knob = 1.0 - smoothstep(0.025, 0.025 + aa, length(uv - vec2(s.x - 0.12, 1.0)));
@@ -797,11 +1098,13 @@ vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, floa
     gLocalHouse = p;
     gHouseDist = length(rel);
     float h = p.y - gBase;
+    gHouseH = h;
+    gHouseShare = houseWindowShare(gLampDay, gSkyCover);
     float wet = WETNESS > 0.0 ? WETNESS * (1.0 - shelterAt(rel)) : 0.0;
     uint key = hash_combine(seed, aux * 0x9E37u + m);
     float vary = mix(0.9, 1.1, hf(key, 0x4B01u));
     if (m == PMAT_HGLASS) {   // the kit's own glass (dormers, fanlights, a door's lights): the shells' glass
-        vec3 g = houseGlass(dot(n, V) < 0.0 ? -n : n, V, key, uv, vec2(1.0));
+        vec3 g = houseHall(dot(n, V) < 0.0 ? -n : n, V, key);
         return g;
     }
     if (m == PMAT_HLED || m == PMAT_HLAMP || m == PMAT_HLANTERN) {   // HM5c1: a strip's or a downlight's opal diffuser, a lantern's glass
@@ -816,11 +1119,15 @@ vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, floa
         return mix(dark, glow, on);
     }
     if (m == PMAT_HFROST && aux == 1u) {   // HM5b1a: a frosted pane or a lattice's paper: the room's light through it by night
-        float on = houseLightOn(seed);
+        // HM6b: lit as the windows are (their share, houseGlass), not by the outside lights' rule; dimmer than a light box,
+        // the room's lamp falling off across it
+        float on = hf(seed, 3u) < gHouseShare ? 1.0 : 0.0;
         vec3 nv = dot(n, V) < 0.0 ? -n : n, spec;
         vec3 day = vec3(0.50, 0.52, 0.51) * mix(0.9, 1.05, vnoise(gWorld.xz * 2.0 + gWorld.y * 3.0, 0x4D10u));
         vec3 lit = day * wallLighting(p, nv, V, 80.0, 0.12, h, spec) + spec;
-        return lit + vec3(1.0, 0.74, 0.46) * 1.4 * on;
+        float falloff = mix(0.6, 1.05, vnoise(gWorld.xz * 1.1 + gWorld.y * 1.4, 0x4D11u));
+        vec3 warm = mix(vec3(1.0, 0.74, 0.46), vec3(0.92, 0.95, 1.0), step(0.6, hf(seed, 24u)));   // Japan's cool tubes in some
+        return lit + warm * 0.75 * falloff * on;
     }
     vec3 T, B, nn = n, spec;
     vec2 q;

@@ -205,7 +205,25 @@ int city_home_prisms(const Block *bk, double x0, double z0, double x1, double z1
  * The shells into a mesh
  * ------------------------------------------------------------------------- */
 
-typedef struct HEmit { Mesh *m; const HomeRow *r; const HGraph *g; float sx; } HEmit;
+typedef struct HEmit { Mesh *m; const HomeRow *r; const HGraph *g; float sx; int near; uint8_t shop[HG_MAX_UNITS]; } HEmit;
+
+/* HM6b: an open shop front's light: a tube under its head, 0.3 m out over the pavement or the five-foot way, as long as the
+ * opening; once a unit. o: the opening's lower left corner, n its face's normal, t along it, in the mesh's frame. */
+static void shop_light(HEmit *E, const HShellFace *f, int u, vec3 o, vec3 n, vec3 t) {
+    if (!E->near || E->shop[u]) return;
+    E->shop[u] = 1;
+    const uint32_t seed = E->g->unit[u].seed;
+    const uint8_t hours = (uint8_t)((f->aux >> HOUSE_AUX_HOURS) & 127u);
+    if (hours == HOUSE_SHOP_VACANT) return;
+    const float w = (float)((f->aux >> HOUSE_AUX_W) & 1023u) * 0.01f, h = (float)((f->aux >> HOUSE_AUX_H) & 1023u) * 0.01f;
+    if (w < 0.6f) return;
+    const Mesh *m = E->m;
+    const vec3 c = v3_add(v3_add(o, v3_scale(t, 0.5f * w)), v3_add(v3(0.0f, h - 0.1f, 0.0f), v3_scale(n, 0.3f)));
+    /* the mesh's frame to the chunk's (push_kit's turn and move); y over the unit's ground (m->xy, as the vertices) */
+    const float x = m->xc * c.x - m->xs * c.z + m->xx, z = m->xs * c.x + m->xc * c.z + m->xz;
+    const float ux = m->xc * t.x - m->xs * t.z, uz = m->xs * t.x + m->xc * t.z;
+    city_shop_light(E->m, x, c.y + m->xy, z, ux, uz, w - 0.2f, home_shop_white(seed), hours, (uint8_t)(seed >> 24));
+}
 
 static void emit_face(void *ctx, const HShellFace *f) {
     HEmit *E = (HEmit *)ctx;
@@ -226,6 +244,11 @@ static void emit_face(void *ctx, const HShellFace *f) {
     if (E->sx < 0.0f && (f->surf == HF_GLASS || f->surf == HF_DOOR || f->surf == HF_GARAGE)) {
         const float w = (float)((f->aux >> HOUSE_AUX_W) & 1023u) * 0.01f;
         for (int q = 0; q < f->n; ++q) uv[q][0] = w - uv[q][0];
+    }
+    if (f->surf == HF_GARAGE && ((f->aux >> HOUSE_AUX_PATTERN) & 15u) == 1u && f->n >= 3) {
+        const vec3 t = v3(-n.z, 0.0f, n.x);
+        const vec3 o = v3_sub(p[0], v3_add(v3_scale(t, uv[0][0]), v3(0.0f, uv[0][1], 0.0f)));
+        shop_light(E, f, u, o, n, t);
     }
     for (int t = 1; t + 1 < f->n; ++t) {
         int k[3] = { 0, t, t + 1 };
@@ -384,7 +407,7 @@ static void emit_row(Mesh *m, ChunkGen *g, int ri, int lod) {
     m->xc = sx * G->tx; m->xs = sx * G->tz;
     m->xx = (float)(ox - g->ox); m->xz = (float)(oz - g->oz);
     m->footing = 1;
-    HEmit E = { m, r, G, sx };
+    HEmit E = { m, r, G, sx, lod == HSH_NEAR && g_homes == HOMES_NEAR, { 0 } };
     if (lod == HSH_NEAR && g_homes == HOMES_NEAR) {
         PmInstances inst = { 0 };
         Pm pm;

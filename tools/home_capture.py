@@ -2,7 +2,7 @@
 
 Runs `city_test --home [ARCHETYPE] [--style STYLE]` for the views (the slice
 block's frontage at 3, 10, 30 and 100 m, from the air, and over the roofs), then takes each
-view with NeonCity.exe --shot in three lights: noon, dusk, night in rain.
+view with NeonCity.exe --shot in three lights: noon, dusk, night in rain (--only late: 03:00 in rain).
 The shots land in build/home/<label>/<light>_<view>.png, then
 tools/home_board.py lays them out beside the references.
 
@@ -30,6 +30,7 @@ LIGHTS = {
     "noon": ["--utc", "2026-12-23T20:00", "--rain", "0"],
     "dusk": ["--utc", "2026-12-24T01:05", "--rain", "0"],
     "night": ["--utc", "2026-12-24T02:50", "--rain", "0.8"],
+    "late": ["--utc", "2026-12-24T11:00", "--rain", "0.8"],   # HM6b: 03:00, the small hours' few lit windows (--only late)
 }
 SHADER_TIME = "30"
 
@@ -101,7 +102,7 @@ def main():
     GAME_ARGS[:] = game_args(home_args)
     print(f"{len(v)} views: {', '.join(v)}")
     for light in LIGHTS:
-        if only and light != only:
+        if (only and light != only) or (not only and light == "late"):
             continue
         for name, cam in v.items():
             shoot(label, light, name, cam)

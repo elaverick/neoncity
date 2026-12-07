@@ -235,7 +235,7 @@ the materials (ambientCG sets per covering, "Materials" below) and the proxies' 
 | Windows | each wall facing out, each storey: a window in each bay of about 2.7 m (section 13.7), the style's size (a Georgian sash 0.95 x 1.6 m, an inter-war casement 1.5 x 1.2, a mid-century low house's picture window 1.5 x 1.1), sill 0.75-0.85 m over the floor, head at most 2.15 m and 0.25 m under the eaves; none where a porch, bay, wing, stack or post stands within 0.35 m of it or a door is; side walls (square to the street) wider bays and four in ten left blank |
 | Finishes | `home_finish`: the row's walls and roof by its style (brick, render, siding, stone, block; clay, slate, concrete tile, shingle, metal, barrel, glazed), owners repainting render and siding (three in ten), a brick front painted over (one in twelve), the trim their own (one in five), the door always; stacks brick in Britain and North America |
 | Near / far | the near shell (a layer of its own within 220 m, `HOME_NEAR_DISTANCE`), the far shell in the base layer (bodies with their roof planes, stacks; windows painted in the walls' rhythm), dropped while the near layer is drawn; the far walls cast no ray-traced shadows (they stand over the near shell's set-back windows), the far roofs and stacks do |
-| Shading | each finish's palette colour under an authored grain (brick, plaster, stone, concrete; roof tiles; gravel and concrete decks; the kit's paint on trim); slate, shingles, siding's boards and corrugated sheet drawn here until HM3b; past 170 m the palette colour and the lights alone; glass reflects the sky, and by the homes' hours (`cityHours`) a share is lit behind a blind (HM6 gives them rooms) |
+| Shading | each finish's palette colour under an authored grain (brick, plaster, stone, concrete; roof tiles; gravel and concrete decks; the kit's paint on trim); slate, shingles, siding's boards and corrugated sheet drawn here until HM3b; past 170 m the palette colour and the lights alone; glass reflects the sky, and by the homes' hours (`houseWindowShare`) a share is lit: what hangs behind the glass by region, lit from a room behind it (HM6b: "Windows at night") |
 | Collision | bodies, enclosed porches, porches' posts; steps and stoops not yet (TODO) |
 
 Measured (2026-11-17): `home_lab` builds both shells of 2,600 rows an archetype: **near 479 triangles a detached
@@ -1742,6 +1742,72 @@ to 0.07; its `--coverage` prints each style's share of units with a lamp by the 
 Most of it is the houses in the lit set (their pixels' shadow slots and the filter, by day the sky trace), not the lamps:
 without the lamps' shadows the night views were 0.1-0.2 ms cheaper. The light loops (city.frag `cityLights`, `shadow_trace`)
 test a light's reach before `vendorLightOff`, as a house's reads the clock: that took 0.5 ms off the night aerial.
+
+## Windows at night (HM6b)
+
+The second of HM6's steps. Every sheet's night panels show nearly every window lit, a room behind the glass. Until now a lit
+house window was a flat warm glow behind a blind, a share of 0.38 of the homes' hours.
+
+**What it is not.** A box behind each pane with furniture drawn in it (the facades' interior mapping) reads cartoony beside the
+office impostors, so the rooms here have nothing in them, and a window reads by what hangs behind its glass (the user, before
+starting). Rooms you can see into, baked as the office floors are, wait for the interior-mapping rework (TODO "Interior mapping
+rework").
+
+**How many.** `houseWindowShare` (common.glsl): 0.6 of the homes' hours (`cityHours`), so the sheets' evening (0.6 from 18:00 to
+21:00) falling to about a tenth by 03:00 (the user's call), a quarter more under the deck; by day few, past the deck's edge none.
+The far shells' painted windows draw the same, and the proxies' (past 1.9 km) light the same share at about a near window's mean.
+
+**What hangs behind the glass** (`houseDressing`, house.glsl), by the house's region (params z of the glass: house_surf.h `HWD_*`,
+`home_window_dress`), each window drawing from its region's table by its key:
+
+| Region | Dressings (share of windows) |
+|---|---|
+| North America | roller blinds 0.38 (a quarter blackout, light round their edges), Venetian blinds 0.32 (aluminium or timber, tilted open or shut, their ladders' cords), curtains 0.2, a sheer and drapes 0.04 |
+| Britain | nets 0.56 (lace, full or a cafe net to the meeting rail on its rod, with drapes drawn back or parted), curtains 0.2, roller and Venetian blinds 0.09 each |
+| Southern Europe; China, Korea; the Middle East | a sheer and drapes 0.44-0.57, curtains 0.22-0.3, blinds the rest |
+| South-East Asia | louvred shutters 0.47 (two leaves, both shut or one, light through their louvres' slits), curtains 0.3 |
+| South Asia, Sub-Saharan Africa, Latin America | curtains 0.46-0.61 in brighter colours, half of them printed (stripes, a large pattern), a sheer and drapes 0.2 |
+| Japan | shoji 0.36 (paper on a kumiko lattice, one screen slid over the other in a third: two papers where they overlap), a sheer and drapes 0.36, frosted wired glass 0.12, roller blinds 0.1 |
+
+Everywhere 0.06 bare. Curtains are shut, parted or drawn back; their weight (a thin cotton, a curtain, a lined one) sets how much
+light comes through, their folds (tighter the further back they're drawn) how it varies, and where two shut curtains meet a thin
+line of the room shows. Patterns fade to their mean where a pixel spans them.
+
+**The room behind** (`houseRoom`): a box 2.6-4.2 m deep, 0.5-1.8 m wider than the pane each side, its floor 0.75-0.95 m under the
+sill (a French window's at its foot), its ceiling 0.22-0.5 m over the head; painted walls (the bright regions' more colour) over a
+dark skirting, a pale ceiling, a timber or carpet floor, its corners shaded. Its lamp is a pendant under the ceiling or a shaded
+lamp low by a side wall (its light thrown up and down), warm bulbs mostly, cool white tubes and LEDs in nearly half of South and
+East Asia's; it lights the box and the backs of the curtains, blinds and paper with a soft fall-off, so a curtain is brightest
+nearest the lamp. In about one lit room in six of an evening a television's light flickers on them, changing with its cuts.
+
+**By day** the dressing is faintly there in the light through the glass (`DRESS_DAY`, 0.22 of the wall's), the room dark behind
+it; under the deck some lamps are on all day. A bay's lights are one room (house.glsl's shared key, as an insertion's ribbon
+window), so they are lit and dressed together. A door's lights, fanlights and sidelights show the hall's light (`houseHall`). The kit's frosted panes and lattice paper
+(HM5b1a's) are lit by the windows' share now, not the outside lights' rule, and dimmer, the lamp falling off across them.
+
+**The shops** (HM5e1's shop fronts under the shophouses, the RCC houses and the rest): their hours are now their unit's
+(`home_shop_hours`: a day's trading 0.34, the long day 0.28, mornings, evenings, late, a few never shut, one in ten empty with its
+shutter never up), as a vendor's hours code in the opening's aux (`HOUSE_AUX_HOURS`), so the shader's shutter and the light the
+streamer tables agree (`vendorOpen`). Each open shop's light is a tube under its head 0.3 m out (`city_shop_light`), 5000 or
+3000 K as its shelves are lit, lighting the five-foot way, its columns and the pavement. The vendors' clock holds a code's state
+while one of its vendors is in view; shops are not counted as in view, so a shop can open or shut in front of the camera.
+
+**Costs** (GPU ms a frame, `--shot`'s 64-frame average, HEAD feda37b against HM6b):
+
+| View | HEAD | HM6b | Of which |
+|---|---|---|---|
+| night 010m | 4.20 | 4.21 | city +0.02 |
+| night 030m | 4.27 | 4.31 | city +0.03 |
+| night aerial | 8.92 | 9.09 | city +0.17 |
+| noon 003m | 4.18 | 4.20 | city +0.02 |
+| noon roofs | 6.38 | 6.50 | city +0.14 |
+| noon aerial | 8.76 | 8.93 | city +0.16 |
+| night 010m, shophouse | 4.33 | 4.73 | city +0.18, shadow rays +0.15, kit +0.07 (the shops' lights) |
+| night 010m, Victorian | 4.14 | 4.16 | city +0.03 |
+
+The rooms cost little where houses fill the view; from the air (every far wall's painted windows through the same shading)
++0.17 ms. The shops' lights cost the most, on a shophouse street: +0.4 ms, about one vendor's batten each. (Measured before
+the last shading tweaks to roller blinds and frosted panes, which add no work.)
 
 ## Massing and parts
 

@@ -268,15 +268,15 @@ uint32_t *city_table_lights(const CityLight *src, int n, const CityLight *more, 
  * (HOME_WARM, HOME_RED: shaders/common.glsl isHomeLight), its unit's lamp byte in the seed's place (houseLampOn), always
  * open by the vendors' hours (code 0 in its height's low bits). kind NB_LIGHT_LAMP or NB_LIGHT_TUBE (a strip along
  * (ux, uz), len long; reaching VL_HALL_REACH as a food hall's batten does). */
-void city_home_light(Mesh *m, int kind, float x, float y, float z, float ux, float uz, float len, int colour, uint8_t lampByte) {
+static void house_light(Mesh *m, int kind, float x, float y, float z, float ux, float uz, float len, int colour, uint8_t seedByte,
+                        uint32_t flicker, uint8_t hours, float range) {
     uint32_t way = (uint32_t)(int)floorf(atan2f(uz, ux) / 6.2831853f * 256.0f + 256.5f) & 255u;
     uint32_t ln = (uint32_t)clampf(len * 8.0f + 0.5f, 0.0f, 31.0f);
-    const int tube = kind == NB_LIGHT_TUBE;
-    uint32_t w = 3u | (uint32_t)(kind & 3) << 2 | (uint32_t)(colour & 15) << 4 | (uint32_t)lampByte << 8 | way << 16 | ln << 24
-               | (tube ? 1u : 0u) << 29 | VENDOR_LIGHT;
+    uint32_t w = 3u | (uint32_t)(kind & 3) << 2 | (uint32_t)(colour & 15) << 4 | (uint32_t)seedByte << 8 | way << 16 | ln << 24
+               | (flicker & 3u) << 29 | VENDOR_LIGHT;
     uint32_t yb;
     memcpy(&yb, &y, 4);
-    yb &= ~127u;   /* NB_HOURS_ALWAYS */
+    yb = (yb & ~127u) | (hours & 127u);
     memcpy(&y, &yb, 4);
     if (m->nlsrc == m->caplsrc) {
         m->caplsrc = m->caplsrc ? m->caplsrc * 2 : 64;
@@ -285,6 +285,17 @@ void city_home_light(Mesh *m, int kind, float x, float y, float z, float ux, flo
     }
     CityLight *o = &m->lsrc[m->nlsrc++];
     o->x = x; o->y = y; o->z = z;
-    o->range = tube ? VL_HALL_REACH + 0.5f * len : VL_REACH[NB_LIGHT_LAMP];
+    o->range = range;
     o->w = w;
+}
+void city_home_light(Mesh *m, int kind, float x, float y, float z, float ux, float uz, float len, int colour, uint8_t lampByte) {
+    const int tube = kind == NB_LIGHT_TUBE;
+    house_light(m, kind, x, y, z, ux, uz, len, colour, lampByte, tube ? 1u : 0u, NB_HOURS_ALWAYS,
+                tube ? VL_HALL_REACH + 0.5f * len : VL_REACH[NB_LIGHT_LAMP]);
+}
+
+/* HM6b: a shop front's light under its head (src/city/homes.c): a vendor's tube (white NB_WHITE_*) with the shop's hours code
+ * (house_surf.h HOUSE_AUX_HOURS: on while its shutter is up, common.glsl vendorOpen), reaching as a food hall's batten does. */
+void city_shop_light(Mesh *m, float x, float y, float z, float ux, float uz, float len, int white, uint8_t hours, uint8_t seedByte) {
+    house_light(m, NB_LIGHT_TUBE, x, y, z, ux, uz, len, white, seedByte, 1u, hours, VL_HALL_REACH + 0.5f * len);
 }

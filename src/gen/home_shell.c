@@ -1,4 +1,5 @@
 #include "home_shell_internal.h"
+#include "noodle_bar.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -476,7 +477,7 @@ static void emit_piece(Ctx *C, const Solid *s, int surf, const SPoly *P, const d
     case HF_FLAT:    f.finish = C->fin[unit].flat; f.colour = C->fin[unit].flatCol; break;
     case HF_SOFFIT: case HF_FASCIA: case HF_TRIM: case HF_CEILING: f.colour = s->trimCol; break;
     case HF_DOOR:    f.colour = C->fin[unit].doorCol; break;
-    case HF_GLASS:   f.colour = s->trimCol; break;
+    case HF_GLASS:   f.colour = s->trimCol; f.finish = (uint8_t)home_window_dress(C->g); break;   /* HM6b: its dressing */
     case HF_GARAGE:  f.colour = C->fin[unit].garageCol; break;
     case HF_STEP:    f.finish = s->stepFin; break;
     default:         f.finish = s->wallFin; f.colour = s->wallCol; break;
@@ -1506,6 +1507,30 @@ static uint32_t opening_aux(double w, double h, int pattern) {
     return cw << HOUSE_AUX_W | ch << HOUSE_AUX_H | (uint32_t)(pattern & 15) << HOUSE_AUX_PATTERN;
 }
 
+/* HM6b: the windows' dressing by region (house_surf.h HWD_*, in PLAN_REGION_* order), Japan's its own */
+_Static_assert(HWD_NA == PLAN_REGION_NA && HWD_UK == PLAN_REGION_UK && HWD_SEU == PLAN_REGION_SEU && HWD_EAS == PLAN_REGION_EAS &&
+               HWD_SEA == PLAN_REGION_SEA && HWD_SAS == PLAN_REGION_SAS && HWD_MENA == PLAN_REGION_MENA &&
+               HWD_SSA == PLAN_REGION_SSA && HWD_LAT == PLAN_REGION_LAT && HWD_JAPAN == PLAN_REGION_COUNT, "HWD_* follow PLAN_REGION_*");
+int home_window_dress(const HGraph *g) {
+    if (g->style == HS_JAPAN) return HWD_JAPAN;
+    return g->region >= 0 && g->region < PLAN_REGION_COUNT ? g->region : HWD_NA;
+}
+
+/* HM6b: a shop's hours: most a day's trading (7-19) or the long day (10-23), some mornings, evenings or late, a few never shut,
+ * one in ten empty (its shutter never up) */
+uint8_t home_shop_hours(uint32_t unitSeed) {
+    const uint32_t h = hash_combine(unitSeed, 0x5408u);
+    const float u = hash_float(h);
+    const uint8_t jitter = (uint8_t)(hash_combine(h, 1u) & 15u);
+    if (u < 0.10f) return (uint8_t)HOUSE_SHOP_VACANT;
+    const int kind = u < 0.16f ? NB_HOURS_ALWAYS : u < 0.50f ? NB_HOURS_DAY : u < 0.78f ? NB_HOURS_ALLDAY : u < 0.86f ? NB_HOURS_MORNING
+                   : u < 0.94f ? NB_HOURS_EVENING : NB_HOURS_LATE;
+    return (uint8_t)(kind == NB_HOURS_ALWAYS ? 0 : kind | jitter << 3);
+}
+int home_shop_white(uint32_t unitSeed) {
+    return hash_float(hash_combine(hash_combine(unitSeed, 0x5409u), 2u)) >= 0.55f ? NB_WHITE_5000 : NB_WHITE_3000;
+}
+
 /* home_shell_internal.h's makings, for home_shell_ins.c */
 Solid   *hs_solid_new(Ctx *C, int unit, int vol, int neg) { return solid_new(C, unit, vol, neg); }
 void     hs_plane(Solid *s, double nx, double ny, double nz, double qx, double qy, double qz, int surf) { plane_at(s, nx, ny, nz, qx, qy, qz, surf); }
@@ -2248,6 +2273,8 @@ static void add_windows(Ctx *C, int vi, int unit) {
                 } else if (fb >= 0) aux = opening_aux(ww, head - sill, HG_CASEMENT);
                 /* HM5b2b: a villa's pointed ground-floor window (one unit in two, its street front): the point at the usual head,
                  * the kit's arch at its own proportions (rise 1.32 of half the width), the frame stood in it whole */
+                /* HM6b: a bay's lights are one room's: lit and dressed as one (house.glsl's shared key, insertion 15) */
+                if (bay) aux |= HOUSE_AUX_SHARED | 15u << HOUSE_AUX_INS;
                 double prise = 0.0;
                 if (k == 0 && !bay && fb < 0 && m[1] < -0.7 && home_pointed_windows(g, unit)) prise = fmin(0.6614 * ww, 0.45 * (head - sill));
                 const int opened = add_opening_arch(C, host, unit, m, e, ax, az, ww, sill, head - prise - rrise, depth, HF_GLASS, aux, prise + rrise, prise > 0.0);
@@ -2988,7 +3015,8 @@ static void add_front(Ctx *C, int u) {
         const double z = p && kind == HP_ARCADE ? p->z1 : m->z0;
         const double top = p && kind == HP_ARCADE ? p->eaves - 0.25 : P + fmin(2.7, g->storeyH - 0.45);
         const double w = un->shopX1 - un->shopX0, h = top - P;
-        if (h > 1.9) add_opening(C, host, u, mm, e, un->shopX0, z, w, P, top, 0.22, HF_GARAGE, opening_aux(w, h, 1));
+        if (h > 1.9) add_opening(C, host, u, mm, e, un->shopX0, z, w, P, top, 0.22, HF_GARAGE,
+                                 opening_aux(w, h, 1) | (uint32_t)home_shop_hours(g->unit[u].seed) << HOUSE_AUX_HOURS);
     }
 }
 

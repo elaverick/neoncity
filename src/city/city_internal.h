@@ -379,6 +379,8 @@ void build_lights(Mesh *m, ChunkGen *g);
 /* HM6a: a house's light into m's list (m->lsrc): NB_LIGHT_LAMP or NB_LIGHT_TUBE (along (ux, uz), len long), colour 6 warm or
  * 7 a red paper lantern (shaders/common.glsl isHomeLight), on by its unit's lamp byte (houseLampOn). */
 void city_home_light(Mesh *m, int kind, float x, float y, float z, float ux, float uz, float len, int colour, uint8_t lampByte);
+/* HM6b: an open shop front's light (a tube of white NB_WHITE_*, its hours code: house_surf.h HOUSE_AUX_HOURS) */
+void city_shop_light(Mesh *m, float x, float y, float z, float ux, float uz, float len, int white, uint8_t hours, uint8_t seedByte);
 
 /* cables.c */
 void build_cables(Mesh *m, ChunkGen *g);

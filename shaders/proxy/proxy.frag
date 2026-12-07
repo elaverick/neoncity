@@ -73,8 +73,8 @@ vec3 shadeHouseProxy(vec3 n, vec3 V) {
     if (n.y > 0.3) return houseRoofColour(rf, rc) * 0.85 * vary * mix(0.7, 1.05, vnoise(world.xz * 0.15, 0x4A12u)) * wdiff;
     vec3 wall = houseWallColour(wf, wc) * (wf == HW_SIDING ? 0.85 : 0.82) * vary * wdiff;
     float F = glassFresnel(n, V);
-    float lit = 0.38 * cityHours(true) * (1.0 - smoothstep(0.1, 0.6, lampDaylight(gSkyCover)));
-    vec3 room = kelvin(2900.0) * 0.42 * 0.3 * lit + wdiff * 0.012;
+    float lit = houseWindowShare(lampDaylight(gSkyCover), gSkyCover);   // HM6b: as the near windows' (house.glsl houseGlass)
+    vec3 room = kelvin(2900.0) * 0.4 * lit + wdiff * 0.05;   // HM6b: about a lit near window's mean (curtains, blinds, the few bare rooms)
     vec3 win = room * (1.0 - F) + envReflection(reflect(-V, n)) * F;
     return mix(wall, win, h > 0.6 && h < vSize.y - 0.6 ? 0.125 : 0.0);
 }

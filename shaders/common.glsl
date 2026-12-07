@@ -1016,6 +1016,13 @@ float houseLampOn(uint lampByte) {
     return (float(lampByte) + 0.5) * (1.0 / 256.0) < share ? day : 0.0;
 }
 
+/* HM6b: the share of a house's windows lit (house.glsl houseGlass, proxy.frag): the concept sheets' evening (about 0.6 from
+ * 18:00 to 21:00) falling to about a tenth by 03:00 (the user's call, 2026-12-06), a quarter more under the deck (its cover);
+ * by day few, past the deck's edge none (the lamps' photocells, lampDay). */
+float houseWindowShare(float lampDay, float cover) {
+    return min(0.6 * cityHours(true) * mix(1.0, 1.25, cover), 0.9) * (1.0 - smoothstep(0.1, 0.6, lampDay));
+}
+
 /* A building's share of lit rooms (litFrac, the facades' and proxies') at
  * this hour: homes where tintSel < 0.5 (makeRoom), offices otherwise. */
 float cityLitFrac(float litFrac, float tintSel) { return min(litFrac * cityHours(tintSel < 0.5), 0.9); }
