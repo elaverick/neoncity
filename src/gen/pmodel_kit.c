@@ -1535,7 +1535,7 @@ const char *const PM_MAT_NAME[PMAT_COUNT] = {
     [PMAT_HVINE] = "h_vine",
     [PMAT_HALU] = "h_alu", [PMAT_HPAPER] = "h_paper", [PMAT_HLANTERN] = "h_lantern", [PMAT_HHAZARD] = "h_hazard",
     [PMAT_HCANVAS] = "h_canvas", [PMAT_HFROST] = "h_frost",
-    [PMAT_HTIN] = "h_tin", [PMAT_HSOIL] = "h_soil",
+    [PMAT_HTIN] = "h_tin", [PMAT_HSOIL] = "h_soil", [PMAT_HNUMBER] = "h_number",
 };
 /* Mirrored by kitSet in shaders/city/kit.glsl. Sets may serve two materials in different colours (the
  * rubber's grain under black plastic, the white paint's under red): the share check counts them together. */
@@ -1880,6 +1880,16 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_H_BAY_CORNICE_STONE] = { "h_bay_cornice_stone", m_h_bay_cornice_stone, { 260, 40, 20 }, 1 },
     [PMK_H_BED_SOIL] = { "h_bed_soil", m_h_bed_soil, { 64, 16, 2 }, 0 },   /* (an open sheet: its rim meets the bed's walls) */
     [PMK_H_BALUSTRADE_STONE] = { "h_balustrade_stone", m_h_balustrade_stone, { 1100, 600, 120 }, 1 },
+    /* HM6c1: the houses' own (pmodel_retrofit.c) */
+    [PMK_R_AIRCON] = { "r_aircon", m_r_aircon, { 200, 120, 12 }, 1 },
+    [PMK_R_AC_BRACKET] = { "r_ac_bracket", m_r_ac_bracket, { 120, 120, 120 }, 1 },
+    [PMK_R_AC_PAD] = { "r_ac_pad", m_r_ac_pad, { 60, 60, 12 }, 1 },
+    [PMK_R_DUCT] = { "r_duct", m_r_duct, { 60, 12, 12 }, 1 },
+    [PMK_R_LINESET] = { "r_lineset", m_r_lineset, { 60, 40, 40 }, 1 },
+    [PMK_R_DISH] = { "r_dish", m_r_dish, { 700, 400, 120 }, 1 },
+    [PMK_R_DISH_ARM] = { "r_dish_arm", m_r_dish_arm, { 160, 110, 70 }, 1 },
+    [PMK_R_DISH_FOOT] = { "r_dish_foot", m_r_dish_foot, { 340, 320, 140 }, 1 },
+    [PMK_R_NUMBER] = { "r_number", m_r_number, { 12, 12, 12 }, 0 },   /* (its faces apart: the face carries its own uv) */
 };
 
 int pm_module_is_icon(int id) { return (id >= PMK_ICON_BOWL && id <= PMK_ICON_CUP) || (id >= PMK_ICON_SKEWER && id <= PMK_ICON_FLAME); }

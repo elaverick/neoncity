@@ -1531,6 +1531,47 @@ int home_shop_white(uint32_t unitSeed) {
     return hash_float(hash_combine(hash_combine(unitSeed, 0x5409u), 2u)) >= 0.55f ? NB_WHITE_5000 : NB_WHITE_3000;
 }
 
+/* HM6c1: the numbers along a street. The street's direction one way round (east, else south) and the position of the unit's
+ * middle along it, in steps of 3.5 m (narrower than any house, so neighbours differ), from a start of the street's own: the
+ * side walking that way odd, the other even. */
+int home_unit_number(const HGraph *g, int u) {
+    if (u < 0 || u >= g->nunit) return 1;
+    const HUnit *U = &g->unit[u];
+    const double um = 0.5 * (U->x0 + U->x1) + g->u0;
+    const double x = g->ox + um * g->tx, z = g->oz + um * g->tz;
+    const int fwd = g->tx > 1e-3f || (fabsf(g->tx) <= 1e-3f && g->tz > 0.0f);
+    const double cx = fwd ? g->tx : -g->tx, cz = fwd ? g->tz : -g->tz;
+    const long step = (long)floor((x * cx + z * cz) / 3.5);
+    const long base = (long)(hash_combine(g->road, 0x4E55u) % 97u);
+    const long k = ((step + base) % 300 + 300) % 300;
+    return (int)(2 * k + (fwd ? 1 : 2));
+}
+int home_number_kind(const HGraph *g, int u) {
+    const float r = hash_float(hash_combine(u >= 0 && u < g->nunit ? g->unit[u].seed : g->seed, 0x4E56u));
+    if (g->style == HS_JAPAN) return HN_JAPAN;
+    switch (home_style_region(g->style)) {
+    case PLAN_REGION_NA:   return r < 0.7f ? HN_PLAQUE : HN_CERAMIC;
+    case PLAN_REGION_UK:   return r < 0.7f ? HN_CERAMIC : HN_PLAQUE;
+    case PLAN_REGION_SEU:  return r < 0.5f ? HN_TILE : HN_ENAMEL;
+    case PLAN_REGION_EAS:  return HN_ENAMEL;
+    case PLAN_REGION_SEA:  return r < 0.6f ? HN_PAINTED : HN_ENAMEL;
+    case PLAN_REGION_MENA: return r < 0.6f ? HN_PAINTED : HN_TILE;
+    case PLAN_REGION_LAT:  return r < 0.6f ? HN_TILE : HN_PAINTED;
+    default:               return HN_PAINTED;
+    }
+}
+void home_number_plate(const HGraph *g, int u, float *w, float *h) {
+    const int digits = home_unit_number(g, u) >= 100 ? 3 : home_unit_number(g, u) >= 10 ? 2 : 1;
+    switch (home_number_kind(g, u)) {
+    case HN_CERAMIC: *w = 0.10f + 0.05f * (float)digits; *h = 0.11f; break;
+    case HN_PLAQUE:  *w = 0.12f + 0.07f * (float)digits; *h = 0.13f; break;
+    case HN_ENAMEL:  *w = 0.11f + 0.04f * (float)digits; *h = 0.12f; break;
+    case HN_TILE:    *w = 0.15f; *h = 0.15f; break;
+    case HN_JAPAN:   *w = 0.09f; *h = 0.26f; break;
+    default:         *w = 0.10f + 0.045f * (float)digits; *h = 0.12f; break;
+    }
+}
+
 /* home_shell_internal.h's makings, for home_shell_ins.c */
 Solid   *hs_solid_new(Ctx *C, int unit, int vol, int neg) { return solid_new(C, unit, vol, neg); }
 void     hs_plane(Solid *s, double nx, double ny, double nz, double qx, double qy, double qz, int surf) { plane_at(s, nx, ny, nz, qx, qy, qz, surf); }
@@ -3015,8 +3056,10 @@ static void add_front(Ctx *C, int u) {
         const double z = p && kind == HP_ARCADE ? p->z1 : m->z0;
         const double top = p && kind == HP_ARCADE ? p->eaves - 0.25 : P + fmin(2.7, g->storeyH - 0.45);
         const double w = un->shopX1 - un->shopX0, h = top - P;
-        if (h > 1.9) add_opening(C, host, u, mm, e, un->shopX0, z, w, P, top, 0.22, HF_GARAGE,
-                                 opening_aux(w, h, 1) | (uint32_t)home_shop_hours(g->unit[u].seed) << HOUSE_AUX_HOURS);
+        /* HM6c1: the RCC's and the self-built's lock-ups (a third: a store, a workshop shut, a car), their shutters always down */
+        const int lockup = (g->style == HS_RCC || g->style == HS_SELFBUILT) && hash_float(hash_combine(g->unit[u].seed, 0x10C7u)) < 0.33f;
+        const uint32_t hours = lockup ? HOUSE_SHOP_VACANT : (uint32_t)home_shop_hours(g->unit[u].seed);
+        if (h > 1.9) add_opening(C, host, u, mm, e, un->shopX0, z, w, P, top, 0.22, HF_GARAGE, opening_aux(w, h, 1) | hours << HOUSE_AUX_HOURS);
     }
 }
 
@@ -3046,6 +3089,13 @@ static void add_garage_door(Ctx *C, int vi) {
     case HS_CRAFTSMAN:       kind = r < 0.55f ? HGD_TIMBER : HGD_PANEL; break;
     case HS_MIDCENTURY:      kind = r < 0.5f ? HGD_RIBBED : r < 0.8f ? HGD_PANEL : HGD_TIMBER; break;
     default:                 kind = r < 0.55f ? HGD_RIBBED : r < 0.85f ? HGD_PANEL : HGD_TIMBER; break;
+    }
+    /* HM6c1: South and South-East Asia's, Latin America's, the Middle East's and Africa's garages are roller shutters (the
+     * shops', always down: their sheets') */
+    const int reg = home_style_region(g->style);
+    if (reg == PLAN_REGION_SAS || reg == PLAN_REGION_SEA || reg == PLAN_REGION_LAT || reg == PLAN_REGION_MENA || reg == PLAN_REGION_SSA) {
+        add_opening(C, host, u, mm, e, x0, w->z0, gw, 0.0, h, 0.15, HF_GARAGE, opening_aux(gw, h, 1) | HOUSE_SHOP_VACANT << HOUSE_AUX_HOURS);
+        return;
     }
     add_opening(C, host, u, mm, e, x0, w->z0, gw, 0.0, h, 0.15, HF_GARAGE, opening_aux(gw, h, HGD_PATTERN + kind));
 }

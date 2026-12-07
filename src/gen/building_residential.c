@@ -131,7 +131,7 @@ static const HStyleDef STYLES[HS_COUNT] = {
         .roof = { 0, 0, 0, 1.0f }, .pitch0 = 25, .pitch1 = 25, .minPitch = 25, .depth0 = 9.0f, .depth1 = 12.0f,
         .garage = 0.05f, .extension = 0.3f,
         .porch = { 0, 0, 0, 0.3f, 0.7f, 0 }, .chimney = 0.0f, .bound = { 0, 1.0f, 0, 0 }, .plinth0 = 0.1f, .plinth1 = 0.25f,
-        .shop = 0.3f, .uneven = 0.25f },
+        .shop = 0.55f, .uneven = 0.25f },   /* (HM6c1: its sheet's shutters on panels 1, 3, 5, 6; a third lock-ups) */
     [HS_BUNGALOW] = { .name = "bungalow", .region = PLAN_REGION_SAS, .arch = { 1.0f, 0.5f, 0.2f }, .storeys = { 0.8f, 0.2f, 0.0f },
         .roof = { 0, 0.75f, 0, 0.25f }, .pitch0 = 25, .pitch1 = 32, .minPitch = 25, .eave0 = 0.5f, .eave1 = 0.8f, .depth0 = 9.0f, .depth1 = 12.0f,
         .garage = 0.2f, .extension = 0.3f,
@@ -162,7 +162,7 @@ static const HStyleDef STYLES[HS_COUNT] = {
         .roof = { 0, 0, 0, 1.0f }, .pitch0 = 25, .pitch1 = 25, .minPitch = 25, .depth0 = 8.0f, .depth1 = 12.0f,
         .extension = 0.4f,
         .porch = { 0, 0, 0, 1.0f, 0, 0 }, .chimney = 0.0f, .bound = { 1.0f, 0, 0, 0 }, .plinth0 = 0.05f, .plinth1 = 0.15f,
-        .street = 1, .shop = 0.4f, .uneven = 0.4f },
+        .street = 1, .shop = 0.5f, .uneven = 0.4f },   /* (HM6c1: a third of them lock-ups) */
     /* (HM5b2c: two storeys on about four rows in ten, the timber balcony across the upper front: panels 2, 5) */
     [HS_COLONIAL] = { .name = "colonial", .region = PLAN_REGION_LAT, .arch = { 0.3f, 0.3f, 0.8f }, .storeys = { 0.6f, 0.4f, 0.0f },
         .roof = { 0.8f, 0.2f, 0, 0 }, .pitch0 = 25, .pitch1 = 30, .minPitch = 25, .eave0 = 0.6f, .eave1 = 0.9f, .depth0 = 9.0f, .depth1 = 12.0f,

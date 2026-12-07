@@ -895,3 +895,159 @@ void hr_trail(Pm *pm, float len, float drop, int species) {
 }
 
 void hr_led(Pm *pm, float len) { if (len > 0.2f) place_at(pm, PMK_R_LED_STRIP, 0.0f, 0.0f, 0.0f, len, 1.0f, 1.0f); }
+
+/* ------------------------------------------------------- HM6c1: the houses' own --- */
+/* A split air-con unit's condenser: what the tools draw. The city draws the street's aircon.glb in its place (src/city/
+ * homes.c), so this keeps to its size (HR_AC_*): a cased box, its fan's grille on the front, the valves on its right. */
+void m_r_aircon(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HUPVC);
+    const float hw = 0.5f * HR_AC_W, H = HR_AC_H, D = HR_AC_D;
+    bx(pm, -hw, 0.0f, 0.0f, hw, H, D, 0.015f);
+    if (L2) return;
+    pm_mat(pm, PMAT_HIRON);
+    cyl_z(pm, D - 0.004f, D + 0.008f, -0.09f, 0.5f * H, 0.2f, segs(pm, 20, 10));
+    pm_mat(pm, PMAT_HCOPPER);
+    for (int k = 0; k < 2; ++k) cyl_x(pm, hw - 0.01f, hw + 0.05f, 0.1f + 0.06f * (float)k, 0.6f * D, 0.008f + 0.004f * (float)k, segs(pm, 8, 4));
+}
+/* Its two angle brackets: arms out from the wall under it (their tops on y 0, out to HR_AC_D + 0.06), struts back up. */
+void m_r_ac_bracket(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HGALV);
+    const float depth = HR_AC_D + 0.06f;
+    for (int s = -1; s <= 1; s += 2) {
+        const float x = (float)s * (0.5f * HR_AC_W - 0.12f);
+        bx(pm, x - 0.02f, -0.035f, 0.0f, x + 0.02f, 0.0f, depth, 0.0f);
+        bx(pm, x - 0.035f, -0.32f, 0.0f, x + 0.035f, 0.0f, 0.008f, 0.0f);   /* the plate on the wall */
+        const float up[3] = { 1.0f, 0.0f, 0.0f };
+        beam(pm, x, -0.29f, 0.008f, x, -0.03f, depth * 0.85f, 0.025f, 0.025f, up);
+    }
+}
+/* A cast concrete pad on the ground (x -0.5..0.5, y 0..HR_AC_PAD_H, z 0..HR_AC_PAD_D: its back to the wall). */
+void m_r_ac_pad(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HCEMENT);
+    bx(pm, -0.5f, 0.0f, 0.0f, 0.5f, HR_AC_PAD_H, HR_AC_PAD_D, 0.01f);
+}
+/* Ivory plastic trunking for a line set: y 0..1 (stretched), its back on z 0. */
+void m_r_duct(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HUPVC);
+    bx(pm, -0.5f * HR_DUCT_W, 0.0f, 0.0f, 0.5f * HR_DUCT_W, 1.0f, HR_DUCT_D, L0 ? 0.006f : 0.0f);
+}
+/* A line set without trunking: the lagged pipe (black foam) and the thin copper beside it, y 0..1 (stretched), their
+ * axes HR_PIPE_Z off the wall. */
+void m_r_lineset(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HPOLY);
+    cyl_y(pm, 0.0f, 1.0f, -0.012f, HR_PIPE_Z, 0.022f, segs(pm, 8, 5));
+    pm_mat(pm, PMAT_HCOPPER);
+    cyl_y(pm, 0.0f, 1.0f, 0.03f, HR_PIPE_Z - 0.01f, 0.007f, segs(pm, 6, 4));
+}
+/* An offset satellite dish, HR_DISH_D across (scaled for the others): its clamp round the origin (the top of a mast along
+ * y), aimed along +z (its boresight: the placing turns it in azimuth and tilts it up to the satellite). The reflector
+ * looks below its boresight by the offset angle, so it stands near upright; the LNB on its arm out in front and below. */
+void m_r_dish(Pm *pm) {
+    quiet(pm);
+    const float R = 0.5f * HR_DISH_D, off = 0.40f;   /* the reflector's radius; its offset angle (radians, ~23 degrees) */
+    /* the reflector: a shallow paraboloid shell, a little taller than wide, opening along its normal */
+    pm_mat(pm, PMAT_HGALV);
+    pm_push(pm);
+    pm_translate(pm, 0.0f, 0.05f, 0.09f);
+    pm_rotate_x(pm, HALF_PI + off);
+    pm_scale(pm, 1.0f, 1.0f, 1.1f);
+    {
+        PmProf o[6], s[40];
+        const int n = L2 ? 3 : 6;
+        for (int i = 0; i < n; ++i) {
+            const float r = R * (float)i / (float)(n - 1);
+            o[i] = (PmProf){ r, 0.16f * r * r / R, 0 };
+        }
+        const int k = pm_prof_shell(o, n, 0.006f, 0.0f, L0 ? 3 : 1, s, 40);
+        if (k) pm_lathe(pm, s, k, segs(pm, 22, 10), 0.0f, 0.0f);
+    }
+    pm_pop(pm);
+    /* its back: the mount from the clamp to the reflector's back */
+    bx(pm, -0.035f, -0.06f, -0.03f, 0.035f, 0.06f, 0.07f, 0.004f);
+    if (!L2) {
+        const float up[3] = { 1.0f, 0.0f, 0.0f };
+        beam(pm, 0.0f, -0.04f, 0.04f, 0.0f, 0.05f - R * 0.75f, 0.09f + R * 0.3f, 0.02f, 0.02f, up);   /* to its lower rim */
+    }
+    /* the arm from the lower rim out to the LNB, and the LNB looking back into the reflector */
+    const float ly = 0.05f - 0.95f * R, lz = 0.09f + 1.25f * R + 0.15f, ry = 0.05f - R * 0.85f, rz = 0.09f + R * 0.3f;
+    {
+        const float up[3] = { 1.0f, 0.0f, 0.0f };
+        beam(pm, 0.0f, ry, rz, 0.0f, ly - 0.03f, lz - 0.05f, 0.022f, 0.018f, up);
+    }
+    pm_mat(pm, PMAT_HUPVC);
+    pm_push(pm);
+    {
+        const float a[3] = { 0.0f, ly - 0.03f, lz - 0.06f }, b[3] = { 0.0f, ly + 0.03f, lz - 0.17f };
+        pm_aim_y(pm, a, b, NULL);
+        pm_cyl(pm, 0.0f, 0.12f, 0.022f, segs(pm, 10, 6));
+        if (!L2) pm_cyl(pm, 0.12f, 0.15f, 0.03f, segs(pm, 10, 6));   /* the feedhorn's cap */
+    }
+    pm_pop(pm);
+}
+/* A dish's wall arm: a plate on the wall (its middle at the origin), a tube out to a short mast whose top is at
+ * (0, HR_DISH_ARM_Y, HR_DISH_ARM_Z), where the dish's clamp goes. */
+void m_r_dish_arm(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HGALV);
+    bx(pm, -0.06f, -0.12f, 0.0f, 0.06f, 0.12f, 0.012f, 0.003f);
+    cyl_z(pm, 0.01f, HR_DISH_ARM_Z, 0.0f, 0.0f, 0.02f, segs(pm, 8, 5));
+    cyl_y(pm, -0.1f, HR_DISH_ARM_Y + 0.04f, 0.0f, HR_DISH_ARM_Z, 0.022f, segs(pm, 8, 5));
+    if (!L2) {
+        const float up[3] = { 1.0f, 0.0f, 0.0f };
+        beam(pm, 0.0f, -0.1f, 0.01f, 0.0f, -0.02f, HR_DISH_ARM_Z * 0.8f, 0.016f, 0.016f, up);   /* its strut */
+    }
+}
+/* A dish's stand on a flat roof: a square frame of steel angles weighted by four concrete blocks, a mast up from its
+ * middle to HR_DISH_FOOT_H, standing on y 0. */
+void m_r_dish_foot(Pm *pm) {
+    quiet(pm);
+    const float h = 0.36f;
+    pm_mat(pm, PMAT_HCEMENT);
+    for (int k = 0; k < 4; ++k) {
+        const float x = (k & 1) ? h : -h, z = (k & 2) ? h : -h;
+        bx(pm, x - 0.11f, 0.0f, z - 0.11f, x + 0.11f, 0.06f, z + 0.11f, 0.004f);
+    }
+    pm_mat(pm, PMAT_HGALV);
+    for (int k = 0; k < 2; ++k) {
+        bx(pm, -h, 0.06f, (k ? h : -h) - 0.02f, h, 0.1f, (k ? h : -h) + 0.02f, 0.0f);
+        bx(pm, (k ? h : -h) - 0.02f, 0.06f, -h, (k ? h : -h) + 0.02f, 0.1f, h, 0.0f);
+    }
+    cyl_y(pm, 0.1f, HR_DISH_FOOT_H + 0.04f, 0.0f, 0.0f, 0.024f, segs(pm, 8, 5));
+    if (!L2) {
+        const float up[3] = { 0.0f, 1.0f, 0.0f };
+        for (int k = 0; k < 4; ++k) {   /* stays from the frame's corners to the mast */
+            const float x = (k & 1) ? h : -h, z = (k & 2) ? h : -h;
+            const float a[3] = { x, 0.1f, z }, b[3] = { 0.0f, 0.55f * HR_DISH_FOOT_H, 0.0f };
+            pm_beam(pm, a, b, 0.016f, 0.016f, 0.0f, up);
+        }
+    }
+}
+/* A house number's plate: x -0.5..0.5, y 0..1, z 0..1, all stretched to its size; its face (z 1) piece 1 with uv the
+ * plate's unit square (house.glsl draws the number), the rest piece 0. */
+void m_r_number(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HNUMBER);
+    const float x0 = -0.5f, x1 = 0.5f;
+    static const float N[6][3] = { { 0, 0, 1 }, { 0, 0, -1 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 } };
+    for (int f = 0; f < 6; ++f) {
+        float c[4][3];
+        switch (f) {
+        case 0: { const float q[4][3] = { { x0, 0, 1 }, { x1, 0, 1 }, { x1, 1, 1 }, { x0, 1, 1 } }; memcpy(c, q, sizeof(c)); } break;
+        case 1: { const float q[4][3] = { { x1, 0, 0 }, { x0, 0, 0 }, { x0, 1, 0 }, { x1, 1, 0 } }; memcpy(c, q, sizeof(c)); } break;
+        case 2: { const float q[4][3] = { { x1, 0, 1 }, { x1, 0, 0 }, { x1, 1, 0 }, { x1, 1, 1 } }; memcpy(c, q, sizeof(c)); } break;
+        case 3: { const float q[4][3] = { { x0, 0, 0 }, { x0, 0, 1 }, { x0, 1, 1 }, { x0, 1, 0 } }; memcpy(c, q, sizeof(c)); } break;
+        case 4: { const float q[4][3] = { { x0, 1, 1 }, { x1, 1, 1 }, { x1, 1, 0 }, { x0, 1, 0 } }; memcpy(c, q, sizeof(c)); } break;
+        default: { const float q[4][3] = { { x0, 0, 0 }, { x1, 0, 0 }, { x1, 0, 1 }, { x0, 0, 1 } }; memcpy(c, q, sizeof(c)); } break;
+        }
+        pm->part = f == 0 ? 1 : 0;
+        uint32_t v[4];
+        for (int k = 0; k < 4; ++k) v[k] = pm_vert(pm, c[k], N[f], f == 0 ? c[k][0] + 0.5f : 0.0f, f == 0 ? c[k][1] : 0.0f);
+        pm_quad(pm, v[0], v[1], v[2], v[3]);
+    }
+    pm->part = 0;
+}

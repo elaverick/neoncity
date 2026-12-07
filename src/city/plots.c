@@ -310,4 +310,10 @@ void city_home_row(const HomePlot *row, int n, HGraph *g) {
         z += u * row[0].tz + v * row[0].nz;
     }
     home_build(row, n, plan_affluence(x, z), g, NULL);
+    /* HM6c1: the city's place on the globe (its dishes' satellite) and the street (its numbers) */
+    const TerrainFrame *tf = terrain_frame();
+    double lat, lon;
+    plan_settlement_latlon(tf && tf->settlement > 0 ? tf->settlement : 0, &lat, &lon);
+    g->lat = (float)lat; g->lon = (float)lon;
+    g->road = n > 0 ? row[0].road : 0u;
 }

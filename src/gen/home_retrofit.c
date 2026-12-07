@@ -205,14 +205,47 @@ static int in_opening(const Ctx *C, const double p[3]) {
     return 0;
 }
 
+/* HM6c1: a solid standing at p (hs_inside), but not where a void is carved out of it: an arcade, a loggia, a recessed
+ * porch (an opening of a room's size: a window's or a door's is the wall's depth), whose air is the street's */
+static int solid_at(const Ctx *C, const double p[3]) {
+    if (hs_inside(C, p, -1, 0.003) < 0) return 0;
+    for (int i = 0; i < C->ns; ++i) {
+        const Solid *s = &C->s[i];
+        if (!s->neg || s->mx[1] - s->mn[1] < 1.8 || fmin(s->mx[0] - s->mn[0], s->mx[2] - s->mn[2]) < 0.8) continue;
+        if (hs_in_solid(s, p, 0.0)) return 0;
+    }
+    return 1;
+}
+
 /* Whether a box on a wall (s0..s1 along it, y0..y1, out to `out`) is clear: on the wall's own run, no window or door's
  * surround within margin, no solid standing in it (a bay, a porch, a wing, a step), the wall behind it all the way, and
  * nothing the kit has set down there. */
-static int wall_clear(const DC *d, const Wall *w, double s0, double s1, double y0, double y1, double out, double margin) {
+/* HM6c1: the windows near s on the wall (hc_window_near's) and the doors by their height: a door (its fanlight, its
+ * head) is in the way only up to its top, so a plate can go over it (hc_window_near's doors stand the wall's height) */
+static int near_by_height(const DC *d, const Wall *w, double s, double y0, double y1, double margin) {
+    const Ctx *C = d->C;
+    for (int i = 0; i < C->nwin; ++i) {
+        const HsWin *o = &C->win[i];
+        if (fabs(o->at - w->at) > 0.05 || o->m[0] * w->m[0] + o->m[1] * w->m[1] < 0.99) continue;
+        if (s < o->a0 - margin || s > o->a0 + o->w + margin || o->y1 < y0 || o->y0 > y1) continue;
+        return 1;
+    }
+    if (w->m[1] < -0.7)
+        for (int i = 0; i < C->ndoor; ++i) {
+            const HsDoor *o = &C->door[i];
+            if (fabs(-o->z - w->at) > 0.05) continue;
+            const double half = o->porch ? 0.5 * o->w + 0.15 : fmax(0.5 * o->w + 0.15, d->doorHalf[o->unit] + 0.1);
+            if (fabs(s - o->x) < half && y0 < fmax(o->y1, d->doorTop[o->unit]) + 0.03) return 1;
+        }
+    return 0;
+}
+
+static int wall_clear_at(const DC *d, const Wall *w, double s0, double s1, double y0, double y1, double out, double margin,
+                         int doorsByHeight) {
     if (s0 < w->s0 + 0.05 || s1 > w->s1 - 0.05 || y0 < w->y0 - 0.01 || y1 > w->y1 + 0.01) return 0;
     const double ds = fmax(0.05, fmin(0.2, 0.5 * (s1 - s0)));
     for (double s = s0; s <= s1 + 1e-6; s += ds)
-        if (hc_window_near(d, w->m, w->at, s, y0, y1, margin)) return 0;
+        if (doorsByHeight ? near_by_height(d, w, s, y0, y1, margin) : hc_window_near(d, w->m, w->at, s, y0, y1, margin)) return 0;
     const int ns = (int)fmax(2.0, ceil((s1 - s0) / 0.25) + 1.0), ny = (int)fmax(2.0, ceil((y1 - y0) / 0.3) + 1.0);
     double lo[3] = { 1e30, y0, 1e30 }, hi[3] = { -1e30, y1, -1e30 };
     for (int i = 0; i < ns; ++i) {
@@ -221,9 +254,9 @@ static int wall_clear(const DC *d, const Wall *w, double s0, double s1, double y
             const double y = y0 + (y1 - y0) * j / (ny - 1);
             double p[3];
             wall_pt(w, s, y, 0.5 * out, p);
-            if (hs_inside(d->C, p, -1, 0.003) >= 0) return 0;
+            if (solid_at(d->C, p)) return 0;
             wall_pt(w, s, y, out, p);
-            if (hs_inside(d->C, p, -1, 0.003) >= 0) return 0;
+            if (solid_at(d->C, p)) return 0;
             wall_pt(w, s, y, -0.06, p);
             if (hs_inside(d->C, p, -1, 0.0) < 0 || in_opening(d->C, p)) return 0;
         }
@@ -234,6 +267,10 @@ static int wall_clear(const DC *d, const Wall *w, double s0, double s1, double y
         }
     }
     return hc_free(d, lo, hi);
+}
+
+static int wall_clear(const DC *d, const Wall *w, double s0, double s1, double y0, double y1, double out, double margin) {
+    return wall_clear_at(d, w, s0, s1, y0, y1, out, margin, 0);
 }
 
 static void wall_occupy(DC *d, const Wall *w, double s0, double s1, double y0, double y1, double out) {
@@ -1392,6 +1429,286 @@ static void pitched_roof(RU *r) {
 }
 
 /* ---------------------------------------------------------------------------
+ * HM6c1: the houses' own: air-con, a dish, the number by the door
+ * ------------------------------------------------------------------------- */
+
+/* By region (PLAN_REGION_*), at middling affluence (~/.claude/plans/residential-buildings.md "HM6c1"): condensers a house
+ * (the whole part a chance of one more); the share of them on the street front; on a pad on the ground, not brackets;
+ * their line sets in trunking; a dish */
+static const float AC_N[PLAN_REGION_COUNT]     = { 0.6f, 0.06f, 0.6f, 1.5f, 2.5f, 1.5f, 2.5f, 0.3f, 0.4f };
+static const float AC_FRONT[PLAN_REGION_COUNT] = { 0.0f, 0.0f, 0.5f, 0.4f, 0.6f, 0.5f, 0.5f, 0.2f, 0.4f };
+static const float AC_PAD[PLAN_REGION_COUNT]   = { 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+static const float AC_DUCT[PLAN_REGION_COUNT]  = { 0.0f, 0.3f, 0.6f, 0.9f, 0.2f, 0.1f, 0.2f, 0.1f, 0.1f };
+static const float DISH[PLAN_REGION_COUNT]     = { 0.12f, 0.35f, 0.3f, 0.15f, 0.15f, 0.4f, 0.7f, 0.35f, 0.35f };
+
+/* The satellite a city's dishes look at, as a direction in the row's frame (x along its street, z in) and its elevation
+ * (radians): a geostationary one near the city's longitude (the city's choice, within 30 degrees); its azimuth and
+ * elevation from the city's latitude and longitude (world +x east, +z south). 0 if it is too low to see. */
+static int dish_aim(const HGraph *g, double aim[2], double *elev) {
+    const double D2R = PI_D / 180.0, phi = g->lat * D2R;
+    const uint32_t city = hash_combine((uint32_t)(int)floorf(g->lat * 4.0f) * 0x9E37u, (uint32_t)(int)floorf(g->lon * 4.0f));
+    double el = 0.0, az = 0.0;
+    for (int t = 0; t < 2; ++t) {
+        const double off = t ? 0.0 : (hash_float(hash_combine(city, 0xD15Bu)) * 2.0 - 1.0) * 30.0;
+        const double dl = off * D2R, c = cos(dl) * cos(phi);
+        el = atan2(c - 0.1513, sqrt(fmax(1e-9, 1.0 - c * c)));
+        az = atan2(sin(dl), -sin(phi) * cos(dl));
+        if (el > 10.0 * D2R) break;
+    }
+    if (el < 5.0 * D2R) return 0;
+    const double wx = sin(az), wz = -cos(az);   /* the world's (x east, z south) */
+    aim[0] = wx * g->tx + wz * g->tz;
+    aim[1] = wx * g->nx + wz * g->nz;
+    *elev = el;
+    return 1;
+}
+
+/* The storeys of the unit's main as it stands: its floors' heights over the ground (y in the row's frame). */
+static int unit_floors(const RU *r, double *f, int max) {
+    const HGraph *g = r->d->g;
+    const double y0 = r->hr->dy + g->plinth, top = r->v->eaves + r->hr->dy;
+    int n = 0;
+    for (double y = y0; n < max && y + 2.0 < top + 0.05; y += g->storeyH) f[n++] = y;
+    return n;
+}
+
+/* A line set from a condenser at (s, y) on wall w (its valves on its +s side) up the wall into it by the room's ceiling:
+ * trunking or lagged pipe, as far up as is clear; none where nothing is. */
+static void ac_lines(RU *r, const Wall *w, double s, double y, double top, int duct, int side, double reach) {
+    DC *d = r->d;
+    const double x = s + side * (reach + 0.07), y0 = y + 0.12;
+    double y1 = fmin(top, w->y1 - 0.12);
+    while (y1 - y0 > 0.3 && !wall_clear(d, w, x - 0.05, x + 0.05, y0, y1, 0.09, 0.02)) y1 -= 0.25;
+    if (y1 - y0 < 0.3) return;
+    hc_begin(d, r->u);
+    push_on(d, w, x, y0, 0.0);
+    pm_scale(d->pm, 1.0f, (float)(y1 - y0), 1.0f);
+    pm_place(d->pm, duct ? PMK_R_DUCT : PMK_R_LINESET);
+    hc_pop(d);
+    hc_done(d);
+    wall_occupy(d, w, x - 0.05, x + 0.05, y0, y1, 0.09);
+}
+
+/* One condenser on wall w at s: on brackets with its foot at y, or on a pad on the ground (pad). */
+static int ac_at(RU *r, const Wall *w, double s, double y, int pad, double room, int duct) {
+    DC *d = r->d;
+    const double hw = 0.5 * HR_AC_W + 0.05;
+    if (pad) {
+        /* the pad and the unit on it, out from the wall; nothing else in the way */
+        if (!wall_clear(d, w, s - 0.55, s + 0.55, w->y0, w->y0 + HR_AC_PAD_H + HR_AC_H + 0.1, HR_AC_PAD_D + 0.05, 0.05)) return 0;
+        hc_begin(d, r->u);
+        push_on(d, w, s, w->y0, 0.0);
+        pm_place(d->pm, PMK_R_AC_PAD);
+        pm_translate(d->pm, 0.0f, HR_AC_PAD_H, 0.15f);
+        pm_place(d->pm, PMK_R_AIRCON);
+        hc_pop(d);
+        hc_done(d);
+        wall_occupy(d, w, s - 0.55, s + 0.55, w->y0, w->y0 + HR_AC_PAD_H + HR_AC_H + 0.1, HR_AC_PAD_D + 0.05);
+        ac_lines(r, w, s, w->y0 + 0.1, w->y0 + 1.0, 0, fr(r->o, 0x6C0Au + (uint32_t)(s * 7.0)) < 0.5f ? -1 : 1, 0.55);
+        return 1;
+    }
+    /* brackets under it (their plates down the wall 0.32 m); clear of windows: it sits under or beside one */
+    if (!wall_clear(d, w, s - hw, s + hw, y - 0.34, y + HR_AC_H + 0.04, HR_AC_D + HR_AC_GAP + 0.08, 0.04)) return 0;
+    hc_begin(d, r->u);
+    push_on(d, w, s, y, 0.0);
+    pm_place(d->pm, PMK_R_AC_BRACKET);
+    pm_translate(d->pm, 0.0f, 0.0f, HR_AC_GAP);
+    pm_place(d->pm, PMK_R_AIRCON);
+    hc_pop(d);
+    hc_done(d);
+    wall_occupy(d, w, s - hw, s + hw, y - 0.34, y + HR_AC_H + 0.04, HR_AC_D + HR_AC_GAP + 0.08);
+    const int side = fr(r->o, 0x6C0Bu + (uint32_t)(s * 7.0 + y * 3.0)) < 0.5f ? -1 : 1;
+    ac_lines(r, w, s, y, room, duct, side, hw);
+    return 1;
+}
+
+static void aircons(RU *r) {
+    DC *d = r->d;
+    const HGraph *g = d->g;
+    const int reg = home_style_region(g->style);
+    if (reg < 0 || reg >= PLAN_REGION_COUNT) return;
+    const float a = (float)clampd(g->affluence, 0.0, 1.0);
+    float want = AC_N[reg] * (0.5f + 1.0f * a);
+    if (r->cs->upkeep == HK_RUNDOWN) want *= 0.6f;
+    int n = (int)want + (fr(r->o, 0x6C01u) < want - floorf(want) ? 1 : 0);
+    if (n > 4) n = 4;
+    if (n <= 0) return;
+    const int pad = fr(r->o, 0x6C02u) < AC_PAD[reg] || (g->style == HS_JAPAN && fr(r->o, 0x6C02u) < 0.4f);
+    const int duct = fr(r->o, 0x6C03u) < AC_DUCT[reg];
+    double f[6];
+    const int nf = unit_floors(r, f, 6);
+    if (!nf) return;
+    /* the walls in the owner's order: the back and sides first, the street front where the region hangs them there */
+    int order[6], no = 0;
+    const int front = fr(r->o, 0x6C04u) < AC_FRONT[reg];
+    for (int i = 0; i < r->nw; ++i) if (!r->w[i].front) order[no++] = i;
+    for (int i = no - 1; i > 0; --i) { const int j = (int)(fr(r->o, 0x6C05u + (uint32_t)i) * (float)(i + 1)); const int t = order[i]; order[i] = order[j]; order[j] = t; }
+    /* ...where it does, its street front first for two of them (the rooms on the street's), the rest round the back */
+    const int nback = no;
+    if (front) for (int i = 0; i < r->nw; ++i) if (r->w[i].front) order[no++] = i;
+    int placed = 0, onFront = 0;
+    for (int t = 0; t < n; ++t) {
+        int done = 0;
+        /* each one a room's: an upper storey's first (the ground's for a pad), under its window or beside it */
+        const int k0 = pad ? 0 : nf > 1 ? 1 + (int)(fr(r->o, 0x6C06u + (uint32_t)t) * (float)(nf - 1)) : 0;
+        const int fronts = onFront < 2 ? no - nback : 0;
+        for (int oi = 0; oi < fronts + nback && !done; ++oi) {
+            const Wall *w = &r->w[oi < fronts ? order[nback + oi] : order[nback ? (oi - fronts + t) % nback : 0]];
+            if (oi >= fronts && !nback) break;
+            if (w->front && (pad || k0 == 0)) continue;   /* nothing on the ground at the street */
+            for (int kk = 0; kk < nf && !done; ++kk) {
+                const int k = (k0 + kk) % nf;
+                if (pad && k) break;
+                if (!pad && k == 0 && nf > 1 && w->front) continue;
+                /* low under the windows first, then up beside them (the shophouse's and the RCC's, hung between the bays) */
+                static const double UP[7] = { 0.22, 0.45, 1.0, 1.45, 1.9, 2.2, 2.45 };
+                const double room = f[k] + 2.25;
+                const double len = w->s1 - w->s0;
+                if (len < HR_AC_W + 0.5) continue;
+                const int steps = (int)((len - HR_AC_W - 0.3) / 0.3) + 1;
+                const int start = (int)(fr(r->o, 0x6C07u + (uint32_t)(t * 7 + k)) * (float)steps);
+                for (int hi = 0; hi < (pad ? 1 : 7) && !done; ++hi)
+                    for (int j = 0; j < steps && !done; ++j) {
+                        const double s = w->s0 + 0.15 + 0.5 * HR_AC_W + 0.3 * ((start + j) % steps);
+                        done = ac_at(r, w, s, f[k] + UP[hi], pad, room, duct);
+                        if (done && w->front) onFront++;
+                    }
+            }
+        }
+        if (done) placed++;
+    }
+    if (placed < n) hc_repair(d, HDR_WALLKIT, "room for %.0f of its condensers", r->u, (double)placed);
+}
+
+/* A dish: on a wall bracket under the eaves (a wall that faces the satellite), lashed to a stack, or on a stand on a
+ * flat roof; aimed at the city's satellite. */
+static void dish_place(DC *d, int u, const double p[3], const double aim[2], double el, float size) {
+    const double ez[3] = { cos(el) * aim[0], sin(el), cos(el) * aim[1] }, ey[3] = { -sin(el) * aim[0], cos(el), -sin(el) * aim[1] };
+    hc_begin(d, u);
+    hc_push_yz(d, p, ey, ez);
+    pm_scale(d->pm, size / HR_DISH_D, size / HR_DISH_D, size / HR_DISH_D);
+    pm_place(d->pm, PMK_R_DISH);
+    hc_pop(d);
+    hc_done(d);
+}
+static void dishes(RU *r) {
+    DC *d = r->d;
+    const HGraph *g = d->g;
+    const int reg = home_style_region(g->style);
+    if (reg < 0 || reg >= PLAN_REGION_COUNT) return;
+    const float a = (float)clampd(g->affluence, 0.0, 1.0);
+    float p = DISH[reg] * (reg == PLAN_REGION_UK ? 1.3f - 0.6f * a : 1.0f);
+    if (r->cs->upkeep == HK_RUNDOWN) p *= 1.3f;
+    if (!ch(r->o, 0x6D01u, fminf(p, 0.9f))) return;
+    double aim[2], el;
+    if (!dish_aim(g, aim, &el)) return;
+    const float sizes[3] = { 0.45f, 0.6f, 0.8f };
+    const float size = g->style == HS_JAPAN ? 0.45f : sizes[(int)(fr(r->o, 0x6D02u) * 2.999f)];
+    const double reach = 0.5 * size + 0.15;
+    /* a flat roof: on a stand at a deck's corner */
+    Deck k;
+    if (r->hr->R.kind == HR_FLAT && deck_of(r->hr, r->v, &k)) {
+        for (int c = 0; c < 4; ++c) {
+            const double x = c & 1 ? k.x1 - 0.6 : k.x0 + 0.6, z = c & 2 ? k.z0 + 0.6 : k.z1 - 0.6;
+            if (!deck_clear(d, &k, x - 0.5, z - 0.5, x + 0.5, z + 0.5, HR_DISH_FOOT_H + reach)) continue;
+            const double q[3] = { x, k.y, z }, top[3] = { x, k.y + HR_DISH_FOOT_H, z };
+            hc_begin(d, r->u);
+            hc_push_wall(d, q, 0.0, -1.0);
+            pm_place(d->pm, PMK_R_DISH_FOOT);
+            hc_pop(d);
+            hc_done(d);
+            dish_place(d, r->u, top, aim, el, size);
+            const double lo[3] = { x - 0.6, k.y, z - 0.6 }, hi[3] = { x + 0.6, k.y + HR_DISH_FOOT_H + reach + 0.3, z + 0.6 };
+            hc_occupy(d, lo, hi);
+            return;
+        }
+    }
+    /* a stack facing the satellite: its arm on the stack's face near the top */
+    for (int i = 0; i < d->C->nstack; ++i) {
+        const HsStack *s = &d->C->stack[i];
+        if (s->unit != r->u || s->top - r->hr->dy < 3.0) continue;
+        static const double M[4][2] = { { 0, -1 }, { 0, 1 }, { 1, 0 }, { -1, 0 } };
+        for (int f = 0; f < 4; ++f) {
+            if (M[f][0] * aim[0] + M[f][1] * aim[1] < -0.1) continue;
+            const double out = M[f][0] ? 0.5 * s->w : 0.5 * s->d, wid = M[f][0] ? s->d : s->w;
+            if (wid < 0.35) continue;
+            const double y = s->top - 0.55;
+            const double p[3] = { s->x + M[f][0] * out, y, s->z + M[f][1] * out };
+            const double c[3] = { p[0] + M[f][0] * HR_DISH_ARM_Z, y + HR_DISH_ARM_Y - 0.06, p[2] + M[f][1] * HR_DISH_ARM_Z };
+            const double lo[3] = { fmin(p[0], c[0]) - reach, y - 0.2, fmin(p[2], c[2]) - reach }, hi[3] = { fmax(p[0], c[0]) + reach, c[1] + reach, fmax(p[2], c[2]) + reach };
+            if (!hc_free(d, lo, hi) || !clear_at(d, c[0] + aim[0] * 0.3, c[1], c[2] + aim[1] * 0.3)) continue;
+            hc_begin(d, r->u);
+            hc_push_wall(d, p, M[f][0], M[f][1]);
+            pm_place(d->pm, PMK_R_DISH_ARM);
+            hc_pop(d);
+            hc_done(d);
+            dish_place(d, r->u, c, aim, el, size);
+            hc_occupy(d, lo, hi);
+            return;
+        }
+    }
+    /* a wall facing the satellite, high under the eaves (the street front's or a side's) */
+    for (int pass = 0; pass < 2; ++pass)
+        for (int i = 0; i < r->nw; ++i) {
+            const Wall *w = &r->w[i];
+            const double facing = w->m[0] * aim[0] + w->m[1] * aim[1];
+            if (facing < (pass ? -0.17 : 0.3)) continue;
+            const double y = w->y1 - 0.25 - HR_DISH_ARM_Y - reach;
+            if (y < w->y0 + 2.4) continue;
+            const double len = w->s1 - w->s0;
+            for (int j = 0; j < 6; ++j) {
+                const double s = w->s0 + 0.4 + (len - 0.8) * fr(r->o, 0x6D10u + (uint32_t)(i * 8 + j));
+                if (!wall_clear(d, w, s - reach, s + reach, y - 0.15, y + HR_DISH_ARM_Y + reach, HR_DISH_ARM_Z + reach, 0.08)) continue;
+                hc_begin(d, r->u);
+                push_on(d, w, s, y, 0.0);
+                pm_place(d->pm, PMK_R_DISH_ARM);
+                hc_pop(d);
+                hc_done(d);
+                double c[3];
+                wall_pt(w, s, y + HR_DISH_ARM_Y - 0.06, HR_DISH_ARM_Z, c);
+                dish_place(d, r->u, c, aim, el, size);
+                wall_occupy(d, w, s - reach, s + reach, y - 0.15, y + HR_DISH_ARM_Y + reach, HR_DISH_ARM_Z + reach);
+                return;
+            }
+        }
+    hc_repair(d, HDR_WALLKIT, "no wall, stack or deck facing its satellite for a dish (%.1f)", r->u, (double)size);
+}
+
+/* The number by the door: beside it about 1.5 m up (the side away from its light), else over it. */
+static void house_number(RU *r) {
+    DC *d = r->d;
+    if (!r->dr) return;
+    Wall w;
+    if (!door_wall(r, &w)) return;
+    float pw, ph;
+    home_number_plate(d->g, r->u, &pw, &ph);
+    const HsDoor *dr = r->dr;
+    /* beside the door's surround (not a porch's: the number is on the house, by its door, under the porch's roof if it has
+     * one), the side away from its light first, a hand's width off and further, at about eye height; then over the door */
+    const double half = fmax(d->doorHalf[r->u], 0.5 * dr->w + 0.05), hw = 0.5 * pw + 0.03;
+    static const double OFF[5] = { 0.03, 0.1, 0.25, 0.5, 0.9 }, UP[3] = { 1.45, 1.25, 1.7 };
+    for (int t = 0; t < 36; ++t) {
+        double s, yy;
+        if (t < 30) {
+            const int k = t % 2, o = (t / 2) % 5, j = t / 10;
+            const int side = k == 0 ? (r->lightSide ? -r->lightSide : 1) : (r->lightSide ? r->lightSide : -1);
+            s = dr->x + side * (half + OFF[o] + hw);
+            yy = dr->y0 + UP[j] - 0.5 * ph;
+        } else { s = dr->x; yy = fmax(dr->y1 + 0.06, d->doorTop[r->u] + 0.04) + 0.1 * (t - 30); }   /* over it, over its fanlight */
+        if (!wall_clear_at(d, &w, s - hw, s + hw, yy - 0.03, yy + ph + 0.03, 0.04, 0.03, t >= 30)) continue;
+        hc_begin(d, r->u);
+        push_on(d, &w, s, yy, 0.0);
+        pm_scale(d->pm, pw, ph, 0.012f);
+        pm_place(d->pm, PMK_R_NUMBER);
+        hc_pop(d);
+        hc_done(d);
+        wall_occupy(d, &w, s - hw, s + hw, yy - 0.03, yy + ph + 0.03, 0.04);
+        return;
+    }
+    hc_repair(d, HDR_WALLKIT, "no room by its door for its number (%.0f)", r->u, 0.0);
+}
+
+/* ---------------------------------------------------------------------------
  * The driver
  * ------------------------------------------------------------------------- */
 
@@ -1429,8 +1746,11 @@ void hs_retrofit(DC *d) {
         door_light(&r);
         door_gate(&r);
         door_meter(&r);
+        house_number(&r);
         risers(&r);
         if (flat) flat_roof(&r, 1);
+        aircons(&r);
+        dishes(&r);
         vines(&r);
         eaves_led(&r);
         porch_breeze(&r);

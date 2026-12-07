@@ -1809,6 +1809,87 @@ The rooms cost little where houses fill the view; from the air (every far wall's
 +0.17 ms. The shops' lights cost the most, on a shophouse street: +0.4 ms, about one vendor's batten each. (Measured before
 the last shading tweaks to roller blinds and frosted panes, which add no work.)
 
+## The houses' own (HM6c1)
+
+The third of HM6's steps, the first half of the lived-in kit (HM6c2 has the street's: bins, poles and overhead lines). The
+sheets hang split air-con condensers on the shophouse's every panel, the RCC's and the self-built's, a Victorian side wall;
+dishes on walls and chimneys; roller shutters over the ground storeys of the RCC, the self-built and the shophouse; and every
+door in a street has its number.
+
+**Condensers** (`aircons`, home_retrofit.c). The street's `aircon.glb` (0.80 x 0.53 x 0.24 m), not a second model: the kit
+places `PMK_R_AIRCON`, a plain box of its size with a grille (what the lab and the tools draw), and the near homes layer draws
+the GLB in its place (homes.c `push_kit`, `emit_model` as the props layer's), on the kit's brackets (`PMK_R_AC_BRACKET`) or a
+concrete pad (`PMK_R_AC_PAD`). Each one has its line set from its end into the wall: ivory trunking (`PMK_R_DUCT`) or bare
+lagged copper (`PMK_R_LINESET`). By region, a house's count at middling affluence (more with affluence, 0.6 of it run-down, at
+most four):
+
+| Region | A house | Street front first | On | Trunking |
+|---|---|---|---|---|
+| North America | 0.6 | never | a pad by a side or rear wall | none |
+| Britain | 0.06 | never | brackets, side or back | 0.3 |
+| Southern Europe | 0.6 | 0.5 | brackets | 0.6 |
+| East Asia | 1.5 | 0.4 | brackets (Japan: a pad on the ground 0.4) | 0.9 |
+| South-East Asia | 2.5 | 0.6 | brackets | 0.2 |
+| South Asia | 1.5 | 0.5 | brackets | 0.1 |
+| Middle East and North Africa | 2.5 | 0.5 | brackets | 0.2 |
+| Sub-Saharan Africa | 0.3 | 0.2 | brackets | 0.1 |
+| Latin America | 0.4 | 0.4 | brackets | 0.1 |
+
+Each hangs on an upper storey (none on the ground at the street), low under a window, then higher beside it, then over the
+window heads (0.22 to 2.45 m over its floor); a house that hangs them on its street front puts its first two there and the rest
+round the back and sides. The shophouse gets about one in five on its front, the RCC one in three.
+
+**Dishes** (`dishes`). An offset dish (0.45, 0.6 or 0.8 m; Japan's 0.45 BS dishes) with its LNB arm, on a stand on a flat roof,
+lashed to a stack, or on a bracket high under the eaves. **Every dish in a city points one way**: at a geostationary satellite
+within 30 degrees of the city's longitude (its seed's choice), azimuth and elevation from the city's latitude and longitude
+(`HGraph.lat`, `.lon`, set by `city_home_row`); a wall faces within about 100 degrees of it or the dish goes elsewhere (none
+where the satellite is under 5 degrees up). Shares a house: Middle East 0.7, South Asia 0.4, Britain 0.35 (more where poorer),
+Latin America and Africa 0.35, Southern Europe 0.3, East and South-East Asia 0.15, North America 0.12.
+
+**Numbers** (`house_number`; `home_unit_number`, `home_number_kind`, home_shell.c). Every door has its plate, beside it at about
+eye height (the side away from its lamp first) or over its head and fanlight. The number is real: along the street (`HGraph.road`
+seeds where it starts), every 3.5 m a step, odd on one side and even on the other. The plate is a kit module (`PMK_R_NUMBER`)
+whose instance seed carries the number and its kind (house_surf.h `HOUSE_NUM_*`); the shader draws it (`houseNumber`,
+house.glsl): digits as strokes, no font. Kinds by region: Britain glazed ceramic (white or black, a border) or a brass-on-wood
+plaque; North America the plaque or ceramic; Southern Europe a painted tile (white, blue numerals, double border) or blue enamel;
+China and Korea enamel; South-East Asia painted (green, red or black, flaking to rust) or enamel; the Middle East painted or tile;
+Latin America tile or painted; Japan a timber name board, the family's name brushed down it. Numbers are on 0.8-1.0 of the units
+of most styles; the mid-century's window walls leave room on about half.
+
+Hanging things under a five-foot way or a loggia: the arcade is carved out of the body (a negative solid), and the wall test
+counted its air as the body's, so nothing hung on an arcade's back wall. A carve of a room's size (`solid_at`: 1.8 m high and
+0.8 m each way at least; a window's or a door's is the wall's depth) is air now, and the shophouse's meters and numbers are under
+its five-foot way. A door's own test now stops at its head (`near_by_height`), so a plate can go over a door; before, a front
+door blocked its whole wall's height, so the over-door spot never worked in any style.
+
+**Roller shutters.** Garages in South and South-East Asia, Latin America, the Middle East and Africa are shop shutters, always
+down (`add_garage_door`). The RCC's and the self-built's ground fronts carry more shuttered openings (shop share 0.3 to 0.55
+and 0.4 to 0.5), a third of them lock-ups (`HOUSE_SHOP_VACANT`: the shutter down at all hours, no light).
+
+**Not here.** Drip stains under the condensers wait for HM6d's wear (it owns the stains' runs). The condenser GLB overlaps a few
+of its own faces (city_test `--zfight` finds 42 pairs on one); the props layer's condensers have the same.
+
+**Costs** (GPU ms a frame, `--shot`'s 64-frame average, HEAD 24daf95 against HM6c1):
+
+| View | HEAD | HM6c1 | Of which |
+|---|---|---|---|
+| noon 003m | 4.21 | 4.24 |  |
+| noon 010m | 4.55 | 4.58 | prepass +0.03 |
+| noon 030m | 4.63 | 4.67 | prepass +0.03 |
+| noon roofs | 6.52 | 6.61 | city +0.05, prepass +0.03 |
+| noon aerial | 8.98 | 9.02 | city +0.04, prepass +0.03, terrain +0.02 |
+| noon 010m, shophouse | 4.77 | 5.09 | city +0.15, prepass +0.14 |
+| noon roofs, shophouse | 6.53 | 7.03 | city +0.34, prepass +0.15, shadow rays +0.02 |
+| noon 010m, rcc | 4.74 | 4.93 | city +0.09, prepass +0.09 |
+| noon roofs, rcc | 7.11 | 7.45 | city +0.23, prepass +0.09 |
+| noon 010m, courtyard | 3.89 | 4.14 | city +0.12, prepass +0.12 |
+| noon roofs, courtyard | 6.43 | 7.07 | city +0.45, prepass +0.13, proxies +0.03 |
+
+Where few houses hang condensers (Los Angeles: pads on 0.6 of them, out of sight at the back) the step costs 0.03-0.09 ms. On
+the streets that hang two or three a house it is +0.25 to +0.64 ms, nearly all the condensers' triangles: the GLB's 722 go into
+the near layer at full detail at any distance (the kit's modules have levels and fade; the props layer's few condensers never
+needed them). The other pieces are kit and cost little. A cheaper far condenser is filed in TODO (the houses' leftovers).
+
 ## Massing and parts
 
 | Part | Size | Notes |

@@ -927,12 +927,12 @@ static int body_check(void) {
         { "korea",      0.0f, 0.0f, 3.0f,   0.5f, 0.0f,  0.0f,  0.5f,   0.0f, 1.0f, 0.0f,  0.0f },
         { "shophouse",  0.0f, 0.0f, 2.3f,   0.0f, 0.95f, 0.85f, 0.0f,   0.75f,1.0f, 0.0f,  0.0f },
         { "linkhouse",  0.0f, 0.0f, 1.8f,   0.0f, 0.0f,  0.0f,  0.0f,   0.0f, 1.0f, 0.0f,  0.0f },
-        { "rcc",        0.0f, 0.0f, 2.6f,   0.95f,0.0f,  0.0f,  0.0f,   0.15f,0.45f,0.0f,  0.1f },
+        { "rcc",        0.0f, 0.0f, 2.6f,   0.95f,0.0f,  0.0f,  0.0f,   0.25f,0.7f, 0.0f,  0.1f },
         { "bungalow",   0.0f, 0.0f, 1.0f,   0.0f, 0.0f,  0.0f,  0.0f,   0.0f, 1.0f, 0.0f,  0.0f },
         { "courtyard",  0.0f, 0.0f, 1.4f,   0.95f,0.95f, 0.0f,  0.0f,   0.0f, 1.0f, 0.75f, 0.0f },
         { "block",      0.0f, 0.0f, 1.0f,   0.0f, 0.0f,  0.0f,  0.0f,   0.0f, 1.0f, 0.0f,  0.0f },
         { "walled",     0.0f, 0.0f, 1.5f,   0.0f, 0.0f,  0.0f,  0.0f,   0.0f, 1.0f, 0.0f,  0.0f },
-        { "selfbuilt",  0.0f, 0.0f, 2.1f,   0.95f,0.95f, 0.0f,  0.0f,   0.2f, 0.55f,0.0f,  0.15f },
+        { "selfbuilt",  0.0f, 0.0f, 2.1f,   0.95f,0.95f, 0.0f,  0.0f,   0.25f,0.65f,0.0f,  0.15f },
         { "colonial",   0.0f, 0.0f, 1.0f,   0.0f, 0.95f, 0.0f,  0.0f,   0.0f, 1.0f, 0.35f, 0.0f },
         /* HM5n2b1: two storeys on most, no bays (the sheet's panel 1) */
         { "buildercolonial", 0.0f, 0.0f, 1.8f, 0.0f, 0.0f,  0.0f,  0.0f,   0.0f, 1.0f, 0.0f,  0.0f },
@@ -1889,6 +1889,15 @@ int main(int argc, char **argv) {
             { "colonial", "h_corbel_carved", 0.8f }, { "colonial", "h_reja", 0.45f }, { "colonial", "h_win_crest", 0.3f },
             { "colonial", "h_door_studded_round", 0.4f }, { "colonial", "h_arch_stone", 0.35f }, { "colonial", "h_door_transom", 0.2f },
             { "colonial", "h_baluster_timber", 0.18f }, { "colonial", "h_bracket_timber", 0.17f },
+            /* HM6c1: the houses' own, at about four fifths of what they place: condensers where it is hot (North America's on
+             * pads, its share of the 0.6 a house), dishes where they are the television, a number by nearly every door */
+            { "japan", "r_aircon", 0.75f }, { "china", "r_aircon", 0.75f }, { "shophouse", "r_aircon", 0.75f },
+            { "rcc", "r_aircon", 0.75f }, { "courtyard", "r_aircon", 0.8f }, { "villa:mena", "r_aircon", 0.8f },
+            { "craftsman", "r_aircon", 0.4f }, { "townhouse", "r_aircon", 0.45f }, { "craftsman", "r_ac_pad", 0.4f },
+            { "courtyard", "r_dish", 0.55f }, { "villa:mena", "r_dish", 0.55f }, { "rcc", "r_dish", 0.28f }, { "georgian", "r_dish", 0.25f },
+            { "victorian", "r_number", 0.7f }, { "georgian", "r_number", 0.75f }, { "japan", "r_number", 0.75f },
+            { "korea", "r_number", 0.75f }, { "shophouse", "r_number", 0.65f }, { "rcc", "r_number", 0.7f },
+            { "craftsman", "r_number", 0.8f }, { "tenement", "r_number", 0.8f }, { "villa:mena", "r_number", 0.8f },
         };
         int short_ = 0;
         for (size_t k = 0; k < sizeof(WANT) / sizeof(WANT[0]); ++k) {

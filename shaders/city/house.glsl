@@ -908,8 +908,9 @@ const uint PMAT_HTRIM = 49u, PMAT_HDOOR = 50u, PMAT_HSTONE = 51u, PMAT_HBRICK = 
            // HM5b1a: the other regions' kit (src/gen/pmodel_region.c)
            PMAT_HALU = 73u, PMAT_HPAPER = 74u, PMAT_HLANTERN = 75u, PMAT_HHAZARD = 76u, PMAT_HCANVAS = 77u, PMAT_HFROST = 78u,
            PMAT_HTIN = 79u,   // HM5b1b: corrugated tin
-           PMAT_HSOIL = 80u;  // HM5n3a: a raised bed's soil
-bool kitIsHouse(uint m) { return m >= PMAT_HTRIM && m <= PMAT_HSOIL; }
+           PMAT_HSOIL = 80u,  // HM5n3a: a raised bed's soil
+           PMAT_HNUMBER = 81u;   // HM6c1: a house number's plate (houseNumber)
+bool kitIsHouse(uint m) { return m >= PMAT_HTRIM && m <= PMAT_HNUMBER; }
 
 /* HM5b1a: a character brushed on a couplet (c in 0..1 over its cell): four strokes, each across or down a span of the
  * character's box, from its own hash; blocky at a street's distance, which is all a couplet is seen from. */
@@ -926,6 +927,129 @@ float paperGlyph(vec2 c, uint h) {
         ink = max(ink, (1.0 - smoothstep(0.05, 0.075, abs(q.y - pos))) * step(a0, q.x) * step(q.x, a1));
     }
     return ink;
+}
+
+/* ======================================================================
+ * HM6c1: a house's number on its plate (src/gen/pmodel_retrofit.c m_r_number; house_surf.h HN_*). The instance's seed
+ * holds the number (its low HOUSE_NUM_BITS: src/gen/home_shell.c home_unit_number, along the street, odd one side) and
+ * the plate's kind; its face (piece 1) has uv the plate's unit square. The numerals are strokes (a distance to the
+ * nearest of a few lines and arcs a digit, no font), in a box 0..0.6 wide and 0..1 high.
+ * ==================================================================== */
+float hnSeg(vec2 p, vec2 a, vec2 b) {
+    vec2 pa = p - a, ba = b - a;
+    return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+}
+// an arc of radius r round c (x scaled by sx: an ellipse's, near enough) from angle a0 anticlockwise to a1 (radians)
+float hnArc(vec2 p, vec2 c, float r, float a0, float a1) {
+    vec2 d = p - c;
+    float a = atan(d.y, d.x), span = a1 - a0;
+    float t = mod(a - a0, 6.2831853);
+    if (t <= span) return abs(length(d) - r);
+    vec2 e0 = c + r * vec2(cos(a0), sin(a0)), e1 = c + r * vec2(cos(a1), sin(a1));
+    return min(length(p - e0), length(p - e1));
+}
+float hnDigit(int k, vec2 p) {
+    // p in the digit's box (x 0..0.6, y 0..1)
+    const float PI = 3.14159265;
+    float d = 1e3;
+    if (k == 0) d = abs(length((p - vec2(0.3, 0.5)) / vec2(0.27, 0.47)) - 1.0) * 0.3;
+    else if (k == 1) { d = min(hnSeg(p, vec2(0.34, 0.0), vec2(0.34, 1.0)), hnSeg(p, vec2(0.34, 1.0), vec2(0.12, 0.8))); }
+    else if (k == 2) { d = min(min(hnArc(p, vec2(0.3, 0.72), 0.25, -0.6, PI), hnSeg(p, vec2(0.5, 0.58), vec2(0.04, 0.02))), hnSeg(p, vec2(0.04, 0.02), vec2(0.58, 0.02))); }
+    else if (k == 3) { d = min(hnArc(p, vec2(0.29, 0.74), 0.23, -PI * 0.5, PI * 0.85), hnArc(p, vec2(0.29, 0.27), 0.26, -PI * 0.85, PI * 0.5)); }
+    else if (k == 4) { d = min(min(hnSeg(p, vec2(0.44, 0.0), vec2(0.44, 1.0)), hnSeg(p, vec2(0.44, 1.0), vec2(0.02, 0.3))), hnSeg(p, vec2(0.02, 0.3), vec2(0.6, 0.3))); }
+    else if (k == 5) { d = min(min(hnSeg(p, vec2(0.55, 0.98), vec2(0.1, 0.98)), hnSeg(p, vec2(0.1, 0.98), vec2(0.07, 0.56))), hnArc(p, vec2(0.29, 0.31), 0.29, -PI * 0.8, PI * 0.72)); }
+    else if (k == 6) { d = min(abs(length(p - vec2(0.3, 0.3)) - 0.28), hnSeg(p, vec2(0.5, 0.98), vec2(0.06, 0.36))); }
+    else if (k == 7) { d = min(hnSeg(p, vec2(0.02, 0.98), vec2(0.58, 0.98)), hnSeg(p, vec2(0.58, 0.98), vec2(0.18, 0.0))); }
+    else if (k == 8) { d = min(abs(length(p - vec2(0.3, 0.76)) - 0.21), abs(length(p - vec2(0.3, 0.28)) - 0.27)); }
+    else             { d = min(abs(length(p - vec2(0.3, 0.7)) - 0.28), hnSeg(p, vec2(0.54, 0.62), vec2(0.1, 0.0))); }
+    return d;
+}
+// The ink of number `num` on a plate W x H metres at point P (metres from its lower left): numerals dh high, centred.
+float hnInk(int num, vec2 P, float W, float H, float dh, float stroke, float px) {
+    int n = num >= 100 ? 3 : num >= 10 ? 2 : 1;
+    float cw = 0.6 * dh, gap = 0.16 * dh, tw = float(n) * cw + float(n - 1) * gap;
+    vec2 o = vec2(0.5 * (W - tw), 0.5 * (H - dh));
+    vec2 q = (P - o) / dh;                     // in digit heights
+    float slot = (cw + gap) / dh;
+    int i = int(floor(q.x / slot));
+    if (i < 0 || i >= n || q.y < -0.2 || q.y > 1.2) return 0.0;
+    int div = i == n - 1 ? 1 : i == n - 2 ? 10 : 100;
+    int dig = (num / div) % 10;
+    float d = hnDigit(dig, vec2(q.x - float(i) * slot, q.y)) * dh;   // metres
+    return 1.0 - smoothstep(stroke * 0.5 - px, stroke * 0.5 + px, d);
+}
+// A border line inset `in` from the plate's edge, `t` thick (metres), its corners rounded by r.
+float hnBorder(vec2 P, float W, float H, float in_, float t, float r, float px) {
+    vec2 c = vec2(W, H) * 0.5, hs = c - vec2(in_ + r);
+    vec2 q = abs(P - c) - hs;
+    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+    return 1.0 - smoothstep(0.5 * t - px, 0.5 * t + px, abs(d));
+}
+// The plate's albedo, shininess and specular at uv (its face; edge: one of its sides).
+vec3 houseNumber(vec2 uv, uint seed, bool face, out float shin, out float specK) {
+    int num = int(seed & ((1u << HOUSE_NUM_BITS) - 1u));
+    uint kind = (seed >> HOUSE_NUM_KIND) & 7u;
+    int n = num >= 100 ? 3 : num >= 10 ? 2 : 1;
+    // the plate's size (home_number_plate's)
+    float W = 0.1 + 0.045 * float(n), H = 0.12;
+    if (kind == HN_CERAMIC) { W = 0.10 + 0.05 * float(n); H = 0.11; }
+    else if (kind == HN_PLAQUE) { W = 0.12 + 0.07 * float(n); H = 0.13; }
+    else if (kind == HN_ENAMEL) { W = 0.11 + 0.04 * float(n); H = 0.12; }
+    else if (kind == HN_TILE) { W = 0.15; H = 0.15; }
+    else if (kind == HN_JAPAN) { W = 0.09; H = 0.26; }
+    vec2 P = uv * vec2(W, H);
+    float px = max(fwidth(P.x), fwidth(P.y)) * 0.75 + 1e-4;
+    float pick = hfloat(hash_combine(seed >> 13, 0x4E01u));
+    vec3 bg, ink;
+    float a = 0.0;
+    shin = 60.0; specK = 0.12;
+    if (kind == HN_CERAMIC) {
+        bool black = pick < 0.3;
+        bg = black ? vec3(0.02, 0.02, 0.022) : vec3(0.74, 0.73, 0.69);
+        ink = black ? vec3(0.70, 0.69, 0.64) : vec3(0.015);
+        if (face) a = max(hnInk(num, P, W, H, 0.07, 0.011, px), hnBorder(P, W, H, 0.008, 0.003, 0.006, px));
+        shin = 180.0; specK = 0.35;
+    } else if (kind == HN_PLAQUE) {
+        bool wood = pick < 0.5;
+        bg = wood ? vec3(0.09, 0.05, 0.025) * mix(0.8, 1.15, vnoise(vec2(P.x * 6.0, P.y * 90.0), 0x4E02u)) : vec3(0.018, 0.018, 0.02);
+        ink = vec3(0.50, 0.36, 0.13);
+        if (face) a = hnInk(num, P, W, H, 0.085, 0.012, px);
+        shin = mix(30.0, 120.0, a); specK = mix(0.05, 0.5, a);
+    } else if (kind == HN_ENAMEL) {
+        bg = vec3(0.015, 0.06, 0.24);
+        ink = vec3(0.72, 0.72, 0.70);
+        if (face) a = max(hnInk(num, P, W, H, 0.07, 0.011, px), hnBorder(P, W, H, 0.007, 0.004, 0.012, px));
+        shin = 150.0; specK = 0.3;
+        // chipped enamel showing black iron at the edges
+        float chip = smoothstep(0.78, 0.86, vnoise(P * 70.0, 0x4E03u)) * (1.0 - smoothstep(0.0, 0.012, min(min(P.x, W - P.x), min(P.y, H - P.y))) * 0.6);
+        bg = mix(bg, vec3(0.03, 0.025, 0.02), chip); ink = mix(ink, vec3(0.03, 0.025, 0.02), chip);
+    } else if (kind == HN_TILE) {
+        bg = vec3(0.70, 0.68, 0.60);
+        ink = vec3(0.03, 0.08, 0.32);
+        if (face) a = max(max(hnInk(num, P, W, H, 0.075, 0.012, px), hnBorder(P, W, H, 0.012, 0.006, 0.004, px)),
+                          hnBorder(P, W, H, 0.02, 0.002, 0.004, px));
+        shin = 200.0; specK = 0.4;
+    } else if (kind == HN_JAPAN) {
+        bg = vec3(0.46, 0.36, 0.23) * mix(0.85, 1.1, vnoise(vec2(P.x * 120.0, P.y * 8.0), 0x4E04u));
+        ink = vec3(0.02, 0.018, 0.015);
+        if (face) {   // the family's name brushed down it: two or three characters
+            int nc = pick < 0.6 ? 2 : 3;
+            float ch = (H - 0.04) / float(nc), cy = (P.y - 0.02) / ch;
+            int ci = int(floor(cy));
+            if (ci >= 0 && ci < nc) a = paperGlyph(vec2(P.x / W, fract(cy)), hash_combine(seed >> 13, uint(ci) * 0x2F1u + 0x4E05u));
+        }
+        shin = 20.0; specK = 0.04;
+    } else {
+        uint c = uint(pick * 3.0);
+        bg = c == 0u ? vec3(0.03, 0.12, 0.06) : c == 1u ? vec3(0.22, 0.03, 0.02) : vec3(0.025, 0.025, 0.028);
+        ink = vec3(0.62, 0.58, 0.46);
+        if (face) a = max(hnInk(num, P, W, H, 0.07, 0.012, px), hnBorder(P, W, H, 0.008, 0.003, 0.004, px));
+        float chip = smoothstep(0.7, 0.8, vnoise(P * 40.0, 0x4E06u));
+        bg = mix(bg, vec3(0.20, 0.13, 0.08), chip); ink = mix(ink, vec3(0.20, 0.13, 0.08), chip);   // rust where it has flaked
+        shin = 25.0; specK = 0.06;
+    }
+    if (!face) return bg * 0.8;
+    return mix(bg, ink, a);
 }
 
 /* ======================================================================
@@ -1260,6 +1384,7 @@ vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, floa
         alb *= mix(0.8, 1.1, vnoise(gWorld.xz * 22.0, 0x4D23u));
         set = PBR_LAND_SOIL; grainK = 0.8; shin = 8.0; specK = 0.03;
     }
+    else if (m == PMAT_HNUMBER) { alb = houseNumber(uv, seed, aux == 1u, shin, specK); }
     else                        { alb = H_DOOR[door % 12u]; set = PBR_KIT_PAINT; grainK = 0.5; shin = 30.0; specK = 0.1; }   // PMAT_HDOOR
     alb *= vary;
     if (set >= 0 && pbrLoaded(set)) {

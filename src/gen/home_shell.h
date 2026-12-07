@@ -154,6 +154,11 @@ int  home_window_dress(const HGraph *g);
  * unit's seed; and its light's colour (noodle_bar.h NB_WHITE_*: 5000 or 3000 K), as house.glsl houseShop draws it */
 uint8_t home_shop_hours(uint32_t unitSeed);
 int  home_shop_white(uint32_t unitSeed);
+/* HM6c1: unit u's house number (along its street, odd one side and even the other: house_surf.h HOUSE_NUM_BITS), its plate's
+ * kind (HN_*) and size (m): what the dressing hangs by the door and the city writes into its seed */
+int  home_unit_number(const HGraph *g, int unit);
+int  home_number_kind(const HGraph *g, int unit);
+void home_number_plate(const HGraph *g, int unit, float *w, float *h);
 /* Unit u's set (pure: the shell and the city read the same). */
 void home_char_set(const HGraph *g, int unit, HCharSet *s);
 /* A unit's kit instances' budget (HM5: 230 a house; HM5d2: a tenement close its frontage's share) */

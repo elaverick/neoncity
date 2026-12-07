@@ -46,6 +46,19 @@
 #define HR_POST        0.08f   /* a canopy's square post */
 #define HR_BEAM_H      0.14f   /* a canopy's beams */
 #define HR_VINE_DEPTH  0.10f   /* HMv: a vine's card off its wall: the depth of its leaves (vine.json's params[0] must match) */
+/* HM6c1: the houses' own */
+#define HR_AC_W        0.80f   /* a condenser: the street's aircon.glb, which the city draws in its place (src/city/homes.c checks) */
+#define HR_AC_H        0.533f
+#define HR_AC_D        0.239f
+#define HR_AC_GAP      0.03f   /* its back off its wall (the props layer's AIRCON_GAP) */
+#define HR_AC_PAD_H    0.08f   /* a ground pad */
+#define HR_AC_PAD_D    0.55f
+#define HR_DUCT_W      0.075f  /* line set trunking */
+#define HR_DUCT_D      0.06f
+#define HR_DISH_D      0.60f   /* a dish across (the module's; 0.45 and 0.8 scaled) */
+#define HR_DISH_ARM_Y  0.22f   /* a wall arm's mast top over its plate's middle... */
+#define HR_DISH_ARM_Z  0.30f   /* ...and out from the wall */
+#define HR_DISH_FOOT_H 0.90f   /* a roof stand's mast top */
 /* HMv: the vine atlas's plants, in its order (tools/vine_pack.py; house.glsl shadeVine) */
 enum { HR_VINE_CLEMATIS, HR_VINE_IVY, HR_VINE_WISTERIA, HR_VINE_PASSION, HR_VINE_BOUGAINVILLEA, HR_VINE_THUNBERGIA, HR_VINE_SPECIES };
 
@@ -63,6 +76,9 @@ void m_r_gate_bars(Pm *pm);    void m_r_gate_sheet(Pm *pm);  void m_r_razor(Pm *
 void m_r_trough(Pm *pm); void m_h_bed_soil(Pm *pm);
 void m_r_vine(Pm *pm);
 void m_r_aerial_yagi(Pm *pm);  void m_r_aerial_cross(Pm *pm);
+/* HM6c1 (frames below) */
+void m_r_aircon(Pm *pm);  void m_r_ac_bracket(Pm *pm);  void m_r_ac_pad(Pm *pm);  void m_r_duct(Pm *pm);  void m_r_lineset(Pm *pm);
+void m_r_dish(Pm *pm);  void m_r_dish_arm(Pm *pm);  void m_r_dish_foot(Pm *pm);  void m_r_number(Pm *pm);
 /* HM5e3: boundaries (x 0..1 and y 0..1 stretched, centred on z 0: a run's piece or a gate's leaf) */
 void m_r_fence_steel(Pm *pm);  void m_r_fence_mesh(Pm *pm);  void m_r_gate_pierced(Pm *pm);
 /* HM5c2c2: starter bars: four bars at the corners of a column's cage (0.2 m square, centred, standing on y 0), 1 m tall
@@ -98,7 +114,15 @@ void m_r_ladder(Pm *pm);
  *   trough        x 0..1 (stretched), standing on y 0, z -0.17..0.17
  *   vine          a climbing plant's card (HMv), x -0.5..0.5, y 0..1 (both stretched), at z HR_VINE_DEPTH, facing +z
  *   trail         plants hanging from an edge: x 0..1, from y 0 down to -1 (stretched), out z 0..0.25
- *   aerial        a mast standing on y 0 (its bracket's foot), HR_AERIAL_H tall */
+ *   aerial        a mast standing on y 0 (its bracket's foot), HR_AERIAL_H tall
+ *   aircon        a condenser x -HR_AC_W/2..HR_AC_W/2, y 0..HR_AC_H, z 0..HR_AC_D (its back on the wall's plane)
+ *   ac bracket    the pair under a condenser: their arms' tops on y 0, on a wall at z 0
+ *   ac pad        a ground pad x -0.5..0.5, y 0..HR_AC_PAD_H, z 0..HR_AC_PAD_D
+ *   duct, lineset y 0..1 (stretched), on a wall at z 0
+ *   dish          its clamp at the origin (a mast's top), its boresight +z; scaled by its size / HR_DISH_D
+ *   dish arm      its wall plate's middle at the origin; the dish's clamp at (0, HR_DISH_ARM_Y, HR_DISH_ARM_Z)
+ *   dish foot     standing on y 0 centred; the dish's clamp at (0, HR_DISH_FOOT_H, 0)
+ *   number        a plate x -0.5..0.5, y 0..1, z 0..1 (stretched to its size), its face at z 1 */
 
 /* ------------------------------------------------------------- assemblies --- */
 /* Each places modules (pm_place: instances, or built in) with the builder's current transform as its frame. */

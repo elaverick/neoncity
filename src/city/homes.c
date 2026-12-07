@@ -356,7 +356,8 @@ static void row_lamps(Mesh *m, const HGraph *G, uint32_t first, const uint8_t *u
 /* The kit's instances of a dressed row (HM5: home_shell_kit, in the mesh's frame: the row's with x scaled by sx)
  * into the chunk: turned and moved as the shell's faces are (mesh_push), each with its unit's flags, its ground
  * and a seed of its own. */
-static void push_kit(Mesh *m, const HGraph *G, const HomeRow *r, const PmInstances *L, const uint8_t *unitOf) {
+/* (HM6c1: a condenser goes into the triangles, not the kit: kept gets the unit of each record set down, in order) */
+static void push_kit(Mesh *m, const HGraph *G, const HomeRow *r, const PmInstances *L, const uint8_t *unitOf, uint8_t *kept) {
     if (!L->n) return;
     uint16_t flags[HG_MAX_UNITS];
     for (int u = 0; u < G->nunit && u < HG_MAX_UNITS; ++u) flags[u] = home_kit_flags(G, u, NULL);
@@ -367,9 +368,25 @@ static void push_kit(Mesh *m, const HGraph *G, const HomeRow *r, const PmInstanc
     }
     const float R[3][3] = { { m->xc, 0.0f, -m->xs }, { 0.0f, 1.0f, 0.0f }, { m->xs, 0.0f, m->xc } };
     const float t[3] = { m->xx, r->base + SIDEWALK_HEIGHT, m->xz };
+    const uint32_t first = m->nkit;
     for (uint32_t i = 0; i < L->n; ++i) {
         const PmInstance *pi = &L->v[i];
         const int u = unitOf[i] < G->nunit ? unitOf[i] : 0;
+        /* HM6c1: a condenser is the street's aircon.glb, its frame the stand-in's (x across, y up from its foot, z out from
+         * its back: pmodel_retrofit.h HR_AC_*), drawn into the layer's triangles in the mesh's frame */
+        if (pi->module == PMK_R_AIRCON && model_get(PM_AIRCON)) {
+            const float fl = sqrtf(pi->xf[2] * pi->xf[2] + pi->xf[10] * pi->xf[10]);
+            if (fl < 1e-4f) continue;
+            const float fx = pi->xf[2] / fl, fz = pi->xf[10] / fl, hd = 0.5f * HR_AC_D;
+            const uint32_t seed = hash_combine(G->unit[u].seed, i + 0x4A1Cu);
+            const float y0 = m->xy;
+            m->xy = r->base + r->dy[u];
+            emit_model(m, PM_AIRCON, v3(pi->xf[3] + fx * hd, pi->xf[7] - r->dy[u] + SIDEWALK_HEIGHT, pi->xf[11] + fz * hd), fx, fz,
+                       mat(MAT_PROP, seed, model_material(PM_AIRCON, 0), (uint8_t)PM_AIRCON, 0));
+            m->xy = y0;
+            continue;
+        }
+        kept[m->nkit - first] = (uint8_t)u;
         KitInst *k = &m->kit[m->nkit++];
         memset(k, 0, sizeof(*k));   /* its padding too: chunks compare and hash kit records byte for byte */
         for (int a = 0; a < 3; ++a) {
@@ -383,6 +400,9 @@ static void push_kit(Mesh *m, const HGraph *G, const HomeRow *r, const PmInstanc
         /* HM5c1: a house's lights (its LEDs, downlights, lantern) share their unit's seed, so they are on or off together
          * (house.glsl houseLightOn) */
         k->seed = home_kit_light(pi->module) ? hash_combine(G->unit[u].seed, 0x11D7u) : hash_combine(G->unit[u].seed, i + 0x484Bu);
+        /* HM6c1: a number's plate carries its number and its kind (house_surf.h HOUSE_NUM_*) */
+        if (pi->module == PMK_R_NUMBER)
+            k->seed = (uint32_t)home_unit_number(G, u) | (uint32_t)home_number_kind(G, u) << HOUSE_NUM_KIND | (k->seed & 0xFFFFE000u);
         k->base = r->base + r->dy[u];
         k->hours = NB_HOURS_ALWAYS;
         k->show = NB_SHOW_ALWAYS;
@@ -418,8 +438,11 @@ static void emit_row(Mesh *m, ChunkGen *g, int ri, int lod) {
         D.sx = sx;
         home_shell_kit(G, r->dy, emit_face, &E, NULL, &D);
         const uint32_t k0 = m->nkit;
-        push_kit(m, G, r, &inst, D.unit);
-        row_lamps(m, G, k0, D.unit, m->nkit - k0);
+        uint8_t *kept = (uint8_t *)malloc(inst.n ? inst.n : 1);
+        if (!kept) fatal("out of memory setting down the houses' kit");
+        push_kit(m, G, r, &inst, D.unit, kept);
+        row_lamps(m, G, k0, kept, m->nkit - k0);
+        free(kept);
         free(D.unit);
         pm_inst_free(&inst);
     } else home_shell(G, lod, r->dy, emit_face, &E, NULL);

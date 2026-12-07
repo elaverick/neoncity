@@ -126,6 +126,7 @@ enum {
     /* HM5b1b: South Asia, the Middle East and Africa */
     PMAT_HTIN,         /* corrugated tin: galvanised going to rust, some painted and faded (awnings) */
     PMAT_HSOIL,        /* HM5n3a: a raised bed's bare soil, damp, a little bark and grit (the terrain's land_soil grain) */
+    PMAT_HNUMBER,      /* HM6c1: a house number's plate (its face the vertex's piece 1: the number in the instance's seed) */
     PMAT_COUNT
 };
 
@@ -412,6 +413,10 @@ enum {
     PMK_H_CORNICE_BRACKET_STONE, PMK_H_BAY_CORNICE_STONE,
     /* HM5n3a: a raised bed's soil behind a front wall */
     PMK_H_BED_SOIL,
+    /* HM6c1: the houses' own (pmodel_retrofit.c): a condenser (the city draws aircon.glb in its place), its brackets, its
+     * pad, the line set's trunking and lagged pipe, a satellite dish, its wall arm and its roof stand, a house number */
+    PMK_R_AIRCON, PMK_R_AC_BRACKET, PMK_R_AC_PAD, PMK_R_DUCT, PMK_R_LINESET, PMK_R_DISH, PMK_R_DISH_ARM, PMK_R_DISH_FOOT,
+    PMK_R_NUMBER,
     PMK_COUNT
 };
 typedef struct PmModuleDef {

@@ -1341,6 +1341,14 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
   - Shops can open or shut in view: the vendors' clock holds a code while a vendor of it is in view, and shops aren't counted.
   - Dressings hide their edges under the frame (the shader's painted 5.5 cm or the kit's): a roller blind's roll and edge
     leaks are set inside it.
+- **The houses' own leftovers** (HM6c1, `docs/residential-target.md` "The houses' own"):
+  - The condensers are the street's GLB at full detail (722 triangles) at any distance in the near layer: +0.25 to +0.64 ms
+    on streets hanging two or three a house. A far condenser (the kit's box past ~40 m, or the GLB as a kit module with
+    levels) would take most of it back.
+  - Drip stains under the condensers: HM6d's wear.
+  - The mid-century's window walls leave room for a number by the door on about half its units; a number on the garage or a
+    post by the drive would do the rest.
+  - aircon.glb overlaps a few of its own faces (city_test --zfight: 42 pairs a condenser), here and in the props layer.
 - **The vines' leftovers** (HMv: the cards with steep parallax, `docs/residential-target.md` "The vines"):
   - The troughs' and trailing plants' leaves are still HM5c1's clumps, crude beside the vines. The atlas's
     columns could dress them too (a trough's plant as a short card; trailing plants as the columns hung upside down).

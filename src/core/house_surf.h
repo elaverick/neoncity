@@ -148,6 +148,18 @@
 #define HOUSE_AUX_HOURS     24            /* 7 bits */
 #define HOUSE_SHOP_VACANT   0x78u         /* NB_HOURS_ALWAYS with jitter 15, which "always" never needs */
 
+/* HM6c1: a house number's plate (src/gen/pmodel_retrofit.c m_r_number; house.glsl houseNumber): its kit instance's seed
+ * holds the number (HOUSE_NUM_BITS, along the street: src/gen/home_shell.c home_unit_number) and the plate's kind over it. */
+#define HOUSE_NUM_BITS   10
+#define HOUSE_NUM_KIND   10            /* 3 bits */
+#define HN_CERAMIC   0   /* Britain's: white glazed, black numerals (or black, white), a thin border */
+#define HN_PLAQUE    1   /* North America's: brass numerals on a dark stained or black plaque */
+#define HN_ENAMEL    2   /* blue enamel, white numerals and border (France, China, Korea) */
+#define HN_TILE      3   /* a painted glazed tile: blue numerals and a blue border on white (Iberia, Latin America, the Maghreb) */
+#define HN_JAPAN     4   /* Japan's name board: pale timber, the family's name brushed down it */
+#define HN_PAINTED   5   /* a painted metal plate: pale numerals on green, red or black, chipped */
+#define HN_COUNT     6
+
 /* The character kit (HM4: src/gen/pmodel_house.c, materials PMAT_HTRIM on; shaders/city/house.glsl shadeHouseKit):
  * what a house kit instance carries of its unit's finishes, so its parts take the shell's colours. In the
  * instance's 16 flag bits (KitInst.flags, the fragment's params w): */
