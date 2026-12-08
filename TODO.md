@@ -1319,7 +1319,7 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
   - (HM7b) A compound's side and rear walls are built plain (no piers, breeze band or razor wire): the street never sees them.
   - (HM7b) Gates are shut and the walker can't pass them: front yards behind a gate are out of reach.
   - Railings' spearheads squash on a dwarf wall's shorter railing (the module is stretched in height).
-  - Bottle glass on a wall's coping (the plan offered it beside razor wire) is not built.
+  - Bottle glass on a wall's coping (the plan offered it beside razor wire) is not built: the user chose steel plate spikes set in mortar instead (HM7b1, docs/reference/residential/walltop_spikes.jpg).
   - The far shell (past 220 m) keeps only walls 1.5 m and taller, without copings or piers.
 - **The balconies' leftovers** (HM5e2, `docs/residential-target.md` "Balconies"):
   - China's balconies stand only on its flat blocks; the capture's slice street is one-storey courtyard rows, so few show.

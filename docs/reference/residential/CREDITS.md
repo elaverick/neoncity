@@ -86,3 +86,47 @@ Rear yards, side passages and swept earth, which no concept sheet shows (the she
 | yard_lat_0.jpg | lat / yards: concrete yard | Michael Martin from Cypress, Texas | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Family_Life_-_Flickr_-_pinemikey.jpg |
 | yard_lat_1.jpg | lat / yards: swept earth | JOSE CICERO ALVES | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:GALINHA_E_PINTAINHOS.jpg |
 | yard_lat_2.jpg | lat / yards: packed earth back yard | Miranda Smith, Miranda Productions, Inc. | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:Chico_Mendes_at_home_1988.png |
+
+
+## Backs, fences, gates and sheds (HM7b, 2026-12-08)
+
+Rear and party boundaries, back lanes, side passages, sheds, yard things and lock-up garages, which the concept sheets barely show (they lead where they do). Board: https://claude.ai/artifact/JV7DRosd87RBQsaWNkvgAS. Commons thumbnails at 500 px.
+
+| File | Region / subject | Author | Licence | Source |
+|---|---|---|---|---|
+| back_uk_0.jpg | uk / backs: back lane, brick yard walls | David Pickersgill | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Smawthorne_street_scene_1_-_geograph.org.uk_-_669999.jpg |
+| back_uk_1.jpg | uk / backs: terrace backs, yard walls | Kevin Waterhouse | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:The_back_yards_to_terrace_housing_-_geograph.org.uk_-_7627448.jpg |
+| back_uk_2.jpg | uk / backs: gated entry to a back lane | Keith Williamson | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Gated_Entry._Langworthy,_Salford_-_geograph.org.uk_-_33215.jpg |
+| back_uk_3.jpg | uk / backs: yard wall gap, rotary line | Patrick Roper | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Camellia_and_rotary_clothes_line,_Coronation_Gardens,_Battle_-_geograph.org.uk_-_7170417.jpg |
+| back_uk_4.jpg | uk / backs: lap-panel fences on a back path | Gerald England | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Lock-up_garages_-_geograph.org.uk_-_8358686.jpg |
+| back_uk_5.jpg | uk / backs: rear lane, close-board and panel fences | Derek Harper | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Back_alley,_Ladysmith_Road,_Exeter_-_geograph.org.uk_-_695721.jpg |
+| back_uk_6.jpg | uk / backs: side passage gate | Graham Horn | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:What%27s_behind_the_gate%5E_-_geograph.org.uk_-_1137715.jpg |
+| back_uk_7.jpg | uk / backs: timber apex shed | Bob Harvey | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Elderly_shed_269720.jpg |
+| back_uk_8.jpg | uk / backs: brick store, gas cylinders | Patrick Roper | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Brick_boiler_house_and_gas_cylinders,_Churchland_Lane_-_geograph.org.uk_-_6851342.jpg |
+| back_uk_9.jpg | uk / backs: shared back green, washing lines | Stephen Craven | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Common_back_yard_with_washing_-_geograph.org.uk_-_1395449.jpg |
+| back_uk_10.jpg | uk / backs: corrugated sheet fence, rusted | ceridwen | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Corrugated_iron_fence_-_geograph.org.uk_-_1907531.jpg |
+| back_lockup_0.jpg | lockup / backs: garage court | Jaggery | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Lock-up_garages,_St_Cadocs,_Torfaen_-_geograph.org.uk_-_8049678.jpg |
+| back_lockup_1.jpg | lockup / backs: lock-up row, green doors | Roger Cornfoot | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Lock-up_garages,_Glen_View_Road,_Trevethin_-_geograph.org.uk_-_399116.jpg |
+| back_lockup_2.jpg | lockup / backs: brick garage block | Sebastian Ballard | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Garage_block_-_geograph.org.uk_-_728206.jpg |
+| back_lockup_3.jpg | lockup / backs: concrete garage block, blue doors | Mutney | CC BY 4.0 | https://commons.wikimedia.org/wiki/File:Garage_block,_Lower_Park,_Tresillian,_Cornwall_-_March_2024.jpg |
+| back_lockup_4.jpg | lockup / backs: long lock-up row | Jaggery | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Long_row_of_lock-up_garages,_Pontlottyn_-_geograph.org.uk_-_3423642.jpg |
+| back_na_0.jpg | na / backs: alley garages and fences | U.S. Environmental Protection Agency | Public domain | https://commons.wikimedia.org/wiki/File:Permeable_pavers_alley_Chicago.jpg |
+| back_na_1.jpg | na / backs: chain-link back yards | Infrogmation of New Orleans | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:BewareTchoupBackYardNOLA.JPG |
+| back_na_2.jpg | na / backs: board fence back yard | Infrogmation of New Orleans | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Carrollton_New_Orleans_Backyard_06.jpg |
+| back_na_3.jpg | na / backs: gambrel shed | Artaxerxes | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:Backyard_shed_Our_Community_Place_future_home_of_Everyday_Bikes_Harrisonburg_VA_March_2008.jpg |
+| back_na_4.jpg | na / backs: line between T-posts | Karen Apricot | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Deb%27s_Aprons_on_Clothesline_New_Orleans.jpg |
+| back_aus_0.jpg | aus / backs: close-board fence, rotary dryer | Nick carson at English Wikipedia | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:Hills_Hoist_Balwyn_Victoria.JPG |
+| back_aus_1.jpg | aus / backs: steel sheet fencing, rotary dryer | John Robert McPherson | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Hills_hoist_74_Sunbury_St_Geebung_L1010821.jpg |
+| back_eas_0.jpg | eas / backs: Japan block wall round a house | Kugel~commonswiki | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:House_and_concrete_block_wall_in_Noho_Island_202603.jpg |
+| back_eas_1.jpg | eas / backs: Japan pierced block wall | Ishikawa Ken from Kamakura, Japan | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Concrete_block_wall_02.jpg |
+| back_eas_2.jpg | eas / backs: Seoul alley brick walls | Basile Morin | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Flowery_alley_lined_with_hanok_houses_and_red_rosebush_in_Bukchon_Hanok_Village_Seoul.jpg |
+| back_eas_3.jpg | eas / backs: hutong grey brick walls | Gauthier DELECROIX - 郭天 from Qingdao, China | CC BY 2.0 | https://commons.wikimedia.org/wiki/File:Labyrinth_-_Flickr_-_Go-tea_%E9%83%AD%E5%A4%A9.jpg |
+| back_eas_4.jpg | eas / backs: Japan steel storage shed | Watson system | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:%E7%89%A9%E7%BD%AE%E5%B0%8F%E5%B1%8B2.jpg |
+| back_eas_5.jpg | eas / backs: Japan gas bottles on a back wall | hanonimas | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:Aso_city-operated_houses.jpg |
+| back_sea_0.jpg | sea / backs: Penang back lane, grilles | Visions of Domino | CC BY 2.0 | https://commons.wikimedia.org/wiki/File:Penang_-_Part_1_(25430702941).jpg |
+| back_sea_1.jpg | sea / backs: Penang back lane, laundry, lean-tos | Sheba_Also 43,000 photos | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Penang_Street_-25and_(2937088693).jpg |
+| back_sea_2.jpg | sea / backs: Penang rear passage, drain | Sheba_Also 43,000 photos | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Penang_Street_-44and_(2947281813).jpg |
+| back_af_0.jpg | af / backs: swept yard, drums, line | Deyonro23 | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Cour_d%27une_petite_maison.jpg |
+| back_af_1.jpg | af / backs: water tank on a stand | Kid Keen 47 | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:A_Tank.jpg |
+| back_lat_0.jpg | lat / backs: roof tinaco | Daniel Case | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:Tinaco_and_satellite_dish_in_Mexico_City.jpg |
+| walltop_spikes.jpg | all / wall tops: steel plate spikes set in mortar (in place of bottle glass) | supplied by the user (generated image) | - | - |
