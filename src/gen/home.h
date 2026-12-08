@@ -119,6 +119,9 @@ enum { HC_RIDGE = 0, HC_GABLE, HC_PARTY, HC_MASS };
  * stand (whether one does is HM7's call). */
 enum { HE_FRONT = 0, HE_REAR, HE_PATH, HE_DRIVE, HE_SHED, HE_CAR, HE_TREE, HE_KIOSK,
        HE_BED,   /* HM5n3a: a raised bed behind a front wall, soil to its top (walled on its free sides; planting HM7's) */
+       HE_BORDER,   /* HM7a: a bed at the yard's level, soil or mulch inside a concrete edging (its plants come with the greenery) */
+       HE_DRAIN,    /* HM7a: a channel drain across a drive's mouth, its grate flush with the drive */
+       HE_PASSAGE,  /* HM7a: the band beside the house from the front yard to the back, its paving (the house stands over the rest) */
        HE_COUNT };   /* HE_KIOSK: a walled
                                                     compound's gate kiosk (HM5e3), its front in the front wall's line */
 
@@ -224,7 +227,18 @@ typedef struct HBound { uint8_t kind, role, top; int8_t unit; float x0, z0, x1, 
  * gatehouse's roof (China's) */
 typedef struct HGate { int8_t unit; uint8_t drive, kind, leaves, house, arch; float x, w, h; } HGate;   /* arch (HM5n3a): the
                                                     Spanish's great arched gateway over it, in a high wall */
-typedef struct HSite { uint8_t kind, surface; int8_t unit, door; float x0, z0, x1, z1; } HSite;     /* a rectangle; a tree's is its canopy's square; a yard's surface HY_* */
+/* HM7a: a site that is only what the ground is laid in (the yards, the passage, a flat bed, a drain): it stands in nothing's way */
+static inline int home_site_cover(int kind) { return kind == HE_FRONT || kind == HE_REAR || kind == HE_PASSAGE || kind == HE_BORDER || kind == HE_DRAIN; }
+typedef struct HSite { uint8_t kind, surface; int8_t unit, door; uint8_t fin, yk; float x0, z0, x1, z1; } HSite;   /* a rectangle; a tree's
+                                                    is its canopy's square; a yard's surface HY_*; fin, yk: what it is laid in (YF_*,
+                                                    YK_*: home_yards, HM7a) */
+/* HM7a: what a yard, path, drive, bed or drain is laid in (shaders/city/ground.glsl, shadeYard: one authored material each, the
+ * last four the yard's own): poured concrete with saw-cut joints, concrete flags, block pavers, brick pavers, flagstones, gravel,
+ * terracotta tiles, swept earth, tarmac; a bed's soil or mulch; a lawn (grass, its blades); a drain's grate */
+enum { YF_CONCRETE = 0, YF_FLAGS, YF_BLOCK, YF_BRICK, YF_FLAGSTONE, YF_GRAVEL, YF_TERRACOTTA, YF_EARTH, YF_TARMAC,
+       YF_SOIL, YF_MULCH, YF_LAWN, YF_GRATE, YF_COUNT };
+enum { YK_OIL = 1,      /* a drive's or pad's: oil and tyre marks */
+       YK_WORN = 2 };   /* a path's or passage's: worn along its middle */
 
 /* Balconies (HM5e2, the sheets' panel 1; docs/residential-target.md "Balconies"): on a unit's slice of the main's front
  * wall (its face at z, facing the street), at a storey over the ground, across x0..x1 (whole bays of the front's window
@@ -402,6 +416,11 @@ typedef struct HomeYard {
 #define HOME_PAD1      6.0f
 #define HOME_HOUSE_MIN 7.0f   /* the plots leave a main this deep at least */
 const HomeYard *home_yard(int region);
+const char     *home_finish_name(int f);
+/* HM7a: what every yard, path and drive is laid in (HSite.fin, .yk), and the beds and drains laid with them (HE_BORDER,
+ * HE_DRAIN), from the row's own stream so nothing built before changes; after the inserts (their stairs stand in the yards) */
+struct HGraph;
+void            home_yards(struct HGraph *g);
 const char     *home_surface_name(int s);
 
 typedef struct HGraph {
@@ -563,6 +582,7 @@ int         home_tall_front(const HGraph *g, int k, float floorY, float eaves, f
 /* HM5b2: the row's main's index (-1); whether it is pitched; Korea's hanok rows (one storey, tiled: the sheet's panel 4);
  * the richer set of a row (the sheets' panel 1, by affluence: a shophouse's Peranakan front) */
 int         home_main(const HGraph *g);
+float       home_unit_rear(const HGraph *g, int ui);   /* where a unit's house ends at the back (its rear yard's front: HM7a's yards) */
 /* HM5b2a: unit u's car pad (a drive in its front yard, not a garage's): x0..x1 from the street to its main's front z1 */
 int         home_unit_pad(const HGraph *g, int u, float *x0, float *x1, float *z1);
 /* HM5b2a: unit u's five-foot way meets a neighbour's at its x0 (side 0) or x1 (side 1): the column's core there (its middle

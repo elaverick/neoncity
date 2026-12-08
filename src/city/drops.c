@@ -135,21 +135,26 @@ static int drop_outline(const Poly *c, const CurbFrame *F, const DropCand *cd, i
     return m;
 }
 
+static void curb_frame(const Poly *c, CurbFrame *F) {
+    int n = c->n;
+    F->n = n;
+    DVec2 cen = poly_centroid(c);
+    for (int i = 0; i < n; ++i) {
+        DVec2 d = dsub(c->v[(i + 1) % n], c->v[i]);
+        F->nin[i] = dlen(d) > 1e-6 ? dnorm(dv(-d.z, d.x)) : dv(0, 0);
+        if (ddot(F->nin[i], dsub(cen, c->v[i])) < 0) F->nin[i] = dv(-F->nin[i].x, -F->nin[i].z);
+        F->al[i] = dv(F->nin[i].z, -F->nin[i].x);
+        double ue = ddot(d, F->al[i]);
+        F->u0[i] = fmin(0.0, ue); F->u1[i] = fmax(0.0, ue);
+    }
+}
+
 int city_block_drops(const PlanArea *pa, const Block *bk, DropKerb *out, int max) {
     const Poly *c = &bk->curb;
     int n = c->n;
     if (n < 3) return 0;
     CurbFrame F;
-    F.n = n;
-    DVec2 cen = poly_centroid(c);
-    for (int i = 0; i < n; ++i) {
-        DVec2 d = dsub(c->v[(i + 1) % n], c->v[i]);
-        F.nin[i] = dlen(d) > 1e-6 ? dnorm(dv(-d.z, d.x)) : dv(0, 0);
-        if (ddot(F.nin[i], dsub(cen, c->v[i])) < 0) F.nin[i] = dv(-F.nin[i].x, -F.nin[i].z);
-        F.al[i] = dv(F.nin[i].z, -F.nin[i].x);
-        double ue = ddot(d, F.al[i]);
-        F.u0[i] = fmin(0.0, ue); F.u1[i] = fmax(0.0, ue);
-    }
+    curb_frame(c, &F);
 
     /* A crosswalk crosses each end of every carriageway long enough to have
      * them (build_roads), meeting the kerbs that run along its sides. */
@@ -235,6 +240,103 @@ int city_block_drops(const PlanArea *pa, const Block *bk, DropKerb *out, int max
             D->tu[r][1] = hi >= lo ? D->tc + (hi + 1) * DROP_TILE : 0.0;
         }
         ++no;
+    }
+    return no;
+}
+
+/* HM7a: a vehicle crossover at each house's drive (mouths: the drives' ends on the lot's edge, world): the kerb lowered
+ * across the drive's width and a little more (CROSS_FLARE each side, the transition stones), the footway sloping down to it
+ * over DROP_RAMP_RUN as a crossing's does, between kerb-stone sides, with no tactile paving. Drives side by side share one;
+ * one is kept DROP_CLEAR off the other kerbs and off the crossings' drops (have), or not cut, and stops short of a lamp
+ * post standing in it (post: the plan's lamps, which know nothing of the houses), narrower than its drive. */
+#define CROSS_FLARE  0.4
+#define CROSS_POST   0.45   /* m: a lamp post's clearance, its centre to the lowered kerb's end */
+#define CROSS_REACH  12.0   /* m: the farthest a drive's mouth may stand in from its kerb (the footway's width) */
+int city_block_crossovers(const Block *bk, const DVec2 (*mouth)[2], int nm, const DropKerb *have, int nhave, const DVec2 *post, int npost,
+                          DropKerb *out, int max) {
+    const Poly *c = &bk->curb;
+    const int n = c->n;
+    if (n < 3 || nm <= 0) return 0;
+    CurbFrame F;
+    curb_frame(c, &F);
+    DropCand cd[96];
+    int nc = 0;
+    for (int k = 0; k < nm && nc < 96; ++k) {
+        const DVec2 a = mouth[k][0], b = mouth[k][1], d = dsub(b, a), mid = dscale(dadd(a, b), 0.5);
+        if (dlen(d) < 1.0) continue;
+        const DVec2 dir = dnorm(d);
+        int best = -1;
+        double bd = CROSS_REACH;
+        for (int i = 0; i < n; ++i) {
+            if (!c->e[i].id || fabs(ddot(dir, F.al[i])) < 0.995) continue;
+            const double din = ddot(dsub(mid, c->v[i]), F.nin[i]), um = ddot(dsub(mid, c->v[i]), F.al[i]);
+            if (din <= 0.0 || din >= bd || um < F.u0[i] || um > F.u1[i]) continue;
+            bd = din; best = i;
+        }
+        if (best < 0) continue;
+        double u0 = ddot(dsub(a, c->v[best]), F.al[best]), u1 = ddot(dsub(b, c->v[best]), F.al[best]);
+        if (u0 > u1) { double t = u0; u0 = u1; u1 = t; }
+        cd[nc].edge = best; cd[nc].alive = 1; cd[nc].u0 = u0 - CROSS_FLARE; cd[nc].u1 = u1 + CROSS_FLARE;
+        nc++;
+    }
+    /* side by side: one */
+    for (int a = 0; a < nc; ++a)
+        for (int b = 0; b < nc; ++b) {
+            if (a == b || !cd[a].alive || !cd[b].alive || cd[a].edge != cd[b].edge) continue;
+            if (cd[b].u0 <= cd[a].u1 + DROP_MIN_W && cd[b].u1 >= cd[a].u0 - DROP_MIN_W) {
+                cd[a].u0 = fmin(cd[a].u0, cd[b].u0); cd[a].u1 = fmax(cd[a].u1, cd[b].u1); cd[b].alive = 0; b = -1;
+            }
+        }
+    int no = 0;
+    for (int a = 0; a < nc && no < max; ++a) {
+        if (!cd[a].alive) continue;
+        const int e = cd[a].edge;
+        const DVec2 o = c->v[e], t = F.al[e], nn = F.nin[e];
+        /* off the crossings' drops: none of theirs within DROP_CLEAR along this kerb, its depth in */
+        int clash = 0;
+        for (int h = 0; h < nhave && !clash; ++h) {
+            double hu0 = 1e300, hu1 = -1e300, hd0 = 1e300;
+            for (int j = 0; j < have[h].n; ++j) {
+                const DVec2 p = dv(have[h].v[j][0], have[h].v[j][1]);
+                const double u = ddot(dsub(p, o), t), dd = ddot(dsub(p, o), nn);
+                hu0 = fmin(hu0, u); hu1 = fmax(hu1, u); hd0 = fmin(hd0, dd);
+            }
+            clash = hd0 < DROP_DEPTH + DROP_CLEAR && hu1 > cd[a].u0 - DROP_CLEAR && hu0 < cd[a].u1 + DROP_CLEAR;
+        }
+        if (clash) continue;
+        for (int pi = 0; pi < npost; ++pi) {
+            const double up = ddot(dsub(post[pi], o), t), dp = ddot(dsub(post[pi], o), nn);
+            if (dp < 0.0 || dp > DROP_DEPTH + 0.5 || up < cd[a].u0 - CROSS_POST || up > cd[a].u1 + CROSS_POST) continue;
+            if (up - cd[a].u0 < cd[a].u1 - up) cd[a].u0 = up + CROSS_POST; else cd[a].u1 = up - CROSS_POST;
+        }
+        if (cd[a].u1 - cd[a].u0 < DROP_MIN_W + 2.0 * CROSS_FLARE) continue;
+        HPlane hp[4 + PLAN_MAX_PV];
+        DVec2 p[48], q[48];
+        uint8_t lp[48], lq[48];
+        drop_rect(c, &F, e, cd[a].u0, cd[a].u1, p, lp, hp);
+        int k = 4, m = 4;
+        for (int f = 0; f < n; ++f) {
+            if (f == e || F.u1[f] - F.u0[f] < 1e-6 || ddot(F.nin[f], nn) > 0.996) continue;
+            hp[k].nr = dv(-F.nin[f].x, -F.nin[f].z);
+            hp[k].c = -ddot(c->v[f], F.nin[f]) - DROP_CLEAR;
+            hp[k++].lab = DE_SIDE;
+        }
+        for (int j = 4; j < k && m; ++j) {
+            m = clip_hp(p, lp, m, hp[j].nr, hp[j].c, hp[j].lab, q, lq);
+            memcpy(p, q, sizeof(DVec2) * m);
+            memcpy(lp, lq, (size_t)m);
+        }
+        double w = 0.0;
+        for (int j = 0; j < m; ++j) if (lp[j] == DE_KERB) w += dlen(dsub(p[(j + 1) % m], p[j]));
+        if (m < 3 || m > MAX_DROP_PV || w < DROP_MIN_W) continue;
+        DropKerb *D = &out[no++];
+        memset(D, 0, sizeof(*D));
+        D->edge = e;
+        D->ox = o.x; D->oz = o.z; D->tx = t.x; D->tz = t.z; D->nx = nn.x; D->nz = nn.z;
+        D->n = m;
+        for (int j = 0; j < m; ++j) { D->v[j][0] = p[j].x; D->v[j][1] = p[j].z; D->lab[j] = lp[j]; }
+        D->tc = 0.5 * (cd[a].u0 + cd[a].u1);   /* (no tactile rows: tu all 0) */
+        D->vehicle = 1;
     }
     return no;
 }

@@ -16,7 +16,8 @@
  * far shell gives way to while it is drawn (CHUNK_HOMES_NEAR_BIT).
  * ========================================================================= */
 
-#define HOME_REACH   2.0    /* m: rows whose plots come this near the chunk are gathered (grass, collision) */
+#define HOME_REACH   12.0   /* m: rows whose plots come this near the chunk are gathered (grass, collision; HM7a: their drives' crossovers
+                                   out across the footway) */
 #define STEP_JOIN    0.25f  /* m: units whose ground differs by less stand at one height, the highest */
 
 /* The row's middle and bounds (world). */
@@ -61,6 +62,7 @@ void chunk_gen_homes_reach(ChunkGen *g, double reach) {
                 }
                 if (!g->hplot || !g->hrow) fatal("out of memory gathering houses");
                 r.first = g->nhplot;
+                r.block = bi;
                 r.n = j - i;
                 memcpy(&g->hplot[g->nhplot], &P[i], sizeof(HomePlot) * (size_t)(j - i));
                 g->nhplot += j - i;

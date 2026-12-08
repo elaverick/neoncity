@@ -21,7 +21,7 @@
 #define MAX_CURBS       48
 #define MAX_GROUND       8
 #define MAX_CURB_PV     PLAN_MAX_PV
-#define MAX_DROPS       64
+#define MAX_DROPS       160
 #define MAX_BLOCK_DROPS 24
 #define MAX_DROP_PV     16
 #define MAX_COLL        4096
@@ -97,6 +97,7 @@ typedef struct DropKerb {
     double  tc, tu[DROP_ROWS][2];
     int     nopen;                /* the corners it shares: keeps p.x * open[i][0] + p.z * open[i][1] <= open[i][2] */
     double  open[4][3];
+    uint8_t vehicle;              /* HM7a: a drive's crossover (city_block_crossovers): no tactile paving */
 } DropKerb;
 
 /* Solid ground-level outline (world coordinates in BlockLayout.collv), with an optional courtyard. */
@@ -425,6 +426,10 @@ static inline int city_space_contains(const CitySpace *s, double x, double z, do
 /* Drop kerbs cut into a block's sidewalks (all of them), one at each side of
  * every crosswalk. Uses the roads of the plan area along the block's edges. */
 int      city_block_drops(const PlanArea *pa, const Block *bk, DropKerb *out, int max);
+/* HM7a: the crossovers at the houses' drives (mouths: their ends on the lot's edge, world), clear of the crossings' drops */
+int      city_block_crossovers(const Block *bk, const DVec2 (*mouth)[2], int nm, const DropKerb *have, int nhave, const DVec2 *post, int npost,
+                               DropKerb *out, int max);
+#define  MAX_FRAME_DROPS 72   /* a block's drops with its crossovers (a chunk's part of a suburb block) */
 /* Whether (x, z) lies in a drop kerb's outline (grown by margin), and the
  * height of its ground there, above city_ground_y. */
 int      city_drop_contains(const DropKerb *d, double x, double z, double margin);

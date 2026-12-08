@@ -2172,6 +2172,90 @@ The step costs 0.13-0.64 ms, most in the city pass (+0.04 to +0.38: the roof bra
 **Not here**: the deck's own sheds and the yards' (HM7b); moss in the gutters. The far shell has the roof's mean only (no
 patches, tarps beyond the kit's distance).
 
+## Yards, paths and drives (HM7a)
+
+The ground of every plot, laid to the concept sheets' fronts and, for what they leave out (backs, side passages, swept
+earth), a short board of Wikimedia Commons photographs (docs/reference/residential/yard_*.jpg, credited in its
+CREDITS.md). Until now the plots were the block's green lot.
+
+**The finishes** (`home_yards`, src/gen/home_yard.c; `HSite.fin`). After the houses, the bounds and the insertions, from
+the row's own stream (seed and "yard"), so no house changes. Each unit's front and back yard take a finish from their HM2b
+surface: `HY_GRAVEL` gravel, `HY_SOIL` swept earth, `HY_PAVED` and `HY_PLANTED` the region's paving; the path the yard's
+paving where the region lays them alike, else its own; the drive its own; a passage beside the house (front yard to back,
+`HE_PASSAGE`) the side's paving or the back's earth or gravel. By region:
+
+| Region | Fronts | Paths | Drives | Backs and passages |
+|---|---|---|---|---|
+| North America | concrete, flagstones; lawn (below) | concrete, flagstones, brick pavers | concrete | concrete patios, flagstones, gravel, brick |
+| Britain | concrete flags, grey block | flags | grey block, red brick pavers, concrete | flags, concrete; tarmac passages |
+| Southern Europe | terracotta, flagstones, concrete | as the front | block, concrete | terracotta, concrete |
+| East Asia | concrete (China: grey block and flags) | as the front | concrete | concrete |
+| South-East Asia | concrete, terracotta tiles | as the front | concrete (the car porch) | concrete |
+| South Asia | concrete, terracotta tiles | as the front | concrete | concrete, swept earth the poorer the street |
+| The Middle East | flagstones, terracotta, concrete | as the front | concrete | concrete, terracotta |
+| Africa, Latin America | concrete | concrete | concrete | concrete, swept earth (Africa's more), the poorer the more |
+
+**Lawns** only in front of the builder's colonial and the mid-century, where the street is well off (affluence 0.65 and a
+front 2 m deep: 0.97 of such units), as their sheets show; nowhere else (the no-lawn rule). A lawn is the parks' grass,
+mown, its blades grown as the parks' are. **Beds** (`HE_BORDER`, soil, or mulch in North America above affluence 0.45):
+along a planted front inside its boundary (not where HM5e3's raised bed stands), at the house's foundation off the wall by
+a drip strip (every lawn, half the planted fronts), along a planted back's fence; each run 0.8 m at least, kept 0.15 m
+off the paths, drives, porches, bays, stairs and inserts; a concrete edging stands 6 cm proud round each. Their plants
+come with the greenery. **Drains** (`HE_DRAIN`) across a drive's mouth inside its gate: every South-East Asian car porch
+(the link house's sheet), half of Britain's and East Asia's drives, a quarter of North America's, a third elsewhere.
+
+home_lab surveys each style's finishes, lawns among the well-off, beds and drains a unit, and fails where a bed or drain
+lies under the house, a style without the lawn rule gets one, a lawn style's well-off units mostly lack one, or the link
+houses' drives mostly lack their drains.
+
+**Drawing** (src/city/yards.c). Each row's plots are cut out of the block's lot (`city_yard_cut`, emit_lot's
+`shards_minus`, as the vendors' spaces are), so nothing is laid twice on one draped grid. Each unit's plot is divided on
+its sites' and grounded volumes' lines, each piece taking the first of a drain, a bed, a path, a drive, the house over it,
+the front, the back or the passage; pieces of one site in a row join. A piece is `MAT_LOT` of the yards' kind (params y
+2, or 3 where the row runs against its grain), its finish and marks in params w, its wear in z, its uv metres from its
+site's corner, the site's size in aux: so the joints and edges fall where the site's are.
+
+**Shading** (`shadeYard`, shaders/city/ground.glsl). Eight ambientCG sets packed at 1K with their height in the normal's
+alpha (relief_pack), parallax-mapped and self-shadowed (assets/materials/yard_*.json): Concrete014 (poured concrete, with
+the shader's saw-cut joints every ~3 m in whole bays), PavingStones112 (flags), 109 (grey block), 114 (brick), 149
+(flagstones), 137 (terracotta), Gravel022, Ground067 (swept earth, with brush marks); tarmac, soil and mulch from the
+city's own sets. Over them: grit and moss in the joints and along the margins by wear, soot, and the site's marks, oil
+blots, tyre tracks and a fall to the drain on a drive, a worn middle on a path; the drain a slotted steel grate, sunk.
+The wet coat runs over every one (puddles in the joints and at the fall).
+
+**Crossovers** (`city_block_crossovers`, src/city/drops.c). Each drive's mouth on the lot's edge lowers its kerb: a
+drop kerb flagged `vehicle`, the drive's width and 0.4 m each side, the footway sloping down to it over the crossings'
+run, between kerb-stone sides, with no tactile paving. Drives side by side share one; one is kept off the crossings'
+drops and the other kerbs, and stops 0.45 m short of a street lamp in its way (the plan's lamps know nothing of the
+houses). `city_chunk_block_drops` gives a block's drops with its crossovers to the street mesh, collision, the props and
+the litter alike; the homes are gathered 12 m round a chunk (was 2 m) so a chunk sees the drives across its footway.
+
+**Costs** (GPU ms a frame, `--shot`'s 64-frame average, the better of two runs; HEAD is HM6d2's build on the same views):
+
+| View | HEAD | HM7a | Of which |
+|---|---|---|---|
+| noon 010m | 5.03 | 5.03 | city +0.10, grass -0.05, grass prepare -0.08 |
+| noon 030m | 5.06 | 5.12 | city +0.11, grass prepare -0.06 |
+| noon roofs | 7.23 | 7.61 | city +0.38 |
+| noon 010m, midcentury | 4.10 | 4.11 | city +0.07, grass prepare -0.06 |
+| noon 030m, midcentury | 4.59 | 4.59 | city +0.09, grass prepare -0.07 |
+| noon roofs, midcentury | 7.57 | 8.02 | city +0.45 |
+| noon 010m, victorian | 4.78 | 4.85 | city +0.07 |
+| noon 030m, victorian | 5.35 | 5.41 | city +0.12 |
+| noon roofs, victorian | 6.97 | 7.39 | city +0.39, shadow rays +0.04 |
+| noon 010m, linkhouse | 5.11 | 5.23 | city +0.11, shadow rays +0.04 |
+| noon 030m, linkhouse | 5.95 | 5.95 | city +0.08, shadow rays -0.04, grass prepare -0.07 |
+| noon roofs, linkhouse | 7.95 | 8.60 | city +0.57 |
+
+From the street the yards cost 0.07-0.12 ms in the city pass (less grass to grow, the lawns aside); over the roofs, where
+they fill the frame, 0.38-0.57 ms, of which the relief is about 0.15 (`--relief off`): the rest is the yards' own
+shading (joints, margins, moss, soot, marks) and their pieces, over ground that was the lot's cheaper asphalt and grass.
+
+**Not here** (HM7b and after): the backland of deep blocks and the gaps between rows (still the lot's green), fences
+and rear gates, sheds; the beds' and the lawns' plants (the greenery); a brick edging course along paths. A street lamp
+standing in a drive's mouth keeps it (the drive gets no crossover where too little is left beside the lamp): the lamps
+come from the plan alone, before the houses.
+
 ## Massing and parts
 
 | Part | Size | Notes |

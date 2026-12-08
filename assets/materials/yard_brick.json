@@ -1,0 +1,17 @@
+// Brick pavers in herringbone, worn: paths from the gate to the door, edging courses (shadeGround, the yards: residential roadmap HM7a).
+// PavingStones114 (ambientCG, CC0), packed at 1024 by tools/pbr_pack.c.
+{
+  "maps": {
+    "albedo": "../textures/paving_stones_114/albedo.png",
+    "normal": "../textures/paving_stones_114/normal.png",
+    "orm":    "../textures/paving_stones_114/orm.png"
+  },
+  "tile": 2.0,  // metres per image repeat
+  "albedo_scale": 0.45,       // mean 0.233 -> 0.105, near the sidewalks' paving
+  "albedo_mean": [0.383, 0.197, 0.145],   // per channel (pbr_pack): the tint divides by it
+  // how much of the albedo's variation shows (1 all); how strongly the normal map bends the surface (1 as authored)
+  "params": [1.0, 1.0],
+  // the height map's median and spread (its 5th to 95th percentile): where water stands
+  "relief": [0.620, 0.114],
+  "depth": 0.012   // metres from the relief's tops to its hollows (tools/relief_pack.py: the height in the normal's alpha)
+}

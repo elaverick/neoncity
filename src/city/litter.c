@@ -167,9 +167,9 @@ typedef struct Ground { int type, block; float y; } Ground;
 
 static int block_drops(LGen *g, int bi, const DropKerb **out) {
     if (g->nd[bi] < 0) {
-        g->drops[bi] = (DropKerb *)malloc(sizeof(DropKerb) * MAX_BLOCK_DROPS);
+        g->drops[bi] = (DropKerb *)malloc(sizeof(DropKerb) * MAX_FRAME_DROPS);
         if (!g->drops[bi]) fatal("out of memory generating litter");
-        g->nd[bi] = city_block_drops(g->c.pa, &g->c.pa->blocks[bi], g->drops[bi], MAX_BLOCK_DROPS);
+        g->nd[bi] = city_chunk_block_drops(&g->c, bi, g->drops[bi], MAX_FRAME_DROPS);   /* with the houses' crossovers */
     }
     *out = g->drops[bi];
     return g->nd[bi];

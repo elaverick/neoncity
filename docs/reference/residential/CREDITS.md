@@ -59,3 +59,30 @@ derivative work: NVO (talk) | CC BY-SA 2.5 | https://commons.wikimedia.org/wiki/
 | lat_h1_2.jpg | lat / Latin America | Felipe Restrepo Acosta | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:2017_Bogota_Carrera_16_B_con_Calle_17_barrio_La_Favorita.jpg |
 | lat_mx_3.jpg | lat / Latin America | Gerardo Emmanuel Ríos | CC BY 4.0 | https://commons.wikimedia.org/wiki/File:Casa_antigua_de_colonia_Portales.jpg |
 | lat_mx_2.jpg | lat / Latin America | Mario Yaír TS | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Casa_de_Fel%C3%ADcitas_S%C3%A1nchez_en_la_Colonia_Roma.jpg |
+
+## Yards (HM7a, 2026-12-07)
+
+Rear yards, side passages and swept earth, which no concept sheet shows (the sheets lead for front yards). Board: https://claude.ai/artifact/NpNHsc4gwr8uCdnuLR7FUa. Commons thumbnails at 500 px.
+
+| File | Region / subject | Author | Licence | Source |
+|---|---|---|---|---|
+| yard_na_0.jpg | na / yards: rear garage pad | Ildar Sagdejev (Specious) | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:2009-01-26_Durham_back_yard.jpg |
+| yard_na_1.jpg | na / yards: rear patio | Thomas Camargo | CC BY 3.0 | https://commons.wikimedia.org/wiki/File:Alisal_Road,_Solvang_CA_-_panoramio_(7).jpg |
+| yard_na_2.jpg | na / yards: flagstone patio | Thomas Camargo | CC BY 3.0 | https://commons.wikimedia.org/wiki/File:Alisal_Road,_Solvang_CA_-_panoramio_(8).jpg |
+| yard_na_3.jpg | na / yards: brick paver path | Burkhard Mücke | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:Hausgarten_in_Berkeley.JPG |
+| yard_uk_0.jpg | uk / yards: back lane | Stephen Craven | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Back_lane_between_Lancastre_Avenue_and_Lancastre_Grove_-_geograph.org.uk_-_6441699.jpg |
+| yard_uk_1.jpg | uk / yards: back lane, sheds | Mutney | CC BY 4.0 | https://commons.wikimedia.org/wiki/File:Back_lane_off_Crane_Road,_Camborne,_Cornwall_-_November_2026.jpg |
+| yard_uk_2.jpg | uk / yards: fence panels, rear path | Stephen Craven | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Dead-end_back_alley_off_Green_Hill_Croft_-_geograph.org.uk_-_6732680.jpg |
+| yard_uk_3.jpg | uk / yards: side passage | Stephen Craven | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Alley_cat,_Hawksworth_Wood_-_geograph.org.uk_-_6436120.jpg |
+| yard_uk_4.jpg | uk / yards: side passage | Ian S | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:A_cut_through_off_Rookwood_Avenue,_Leeds_-_geograph.org.uk_-_2118808.jpg |
+| yard_eas_0.jpg | eas / yards: Tokyo side passage | Dick Thomas Johnson from Tokyo, Japan | CC BY 2.0 | https://commons.wikimedia.org/wiki/File:DSC03000_(52492570821).jpg |
+| yard_eas_1.jpg | eas / yards: Tokyo lane | 運転太郎 | CC BY 3.0 | https://commons.wikimedia.org/wiki/File:1_Chome_Gotenyama,_Musashino-shi,_T%C5%8Dky%C5%8D-to_180-0005,_Japan_-_panoramio_(4).jpg |
+| yard_eas_2.jpg | eas / yards: concrete path | Doricono | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Iriya_River_Alley_in_Meguro,_Tokyo.jpg |
+| yard_eas_3.jpg | eas / yards: side passage steps | Jmschws | CC BY 3.0 | https://commons.wikimedia.org/wiki/File:Western_and_Oriental_buildings_blend.JPG |
+| yard_sas_0.jpg | sas / yards: lane between compound walls | Biswarup Ganguly | CC BY 3.0 | https://commons.wikimedia.org/wiki/File:Local_Gali_-_Tollygunge_Road_-_Kolkata_2014-12-14_1545.JPG |
+| yard_sas_1.jpg | sas / yards: lane, compound gates | Biswarup Ganguly | CC BY 3.0 | https://commons.wikimedia.org/wiki/File:Local_Gali_-_Tollygunge_Road_-_Kolkata_2014-12-14_1548.JPG |
+| yard_mena_0.jpg | mena / yards: lane with steps | Mohammad Maleki | CC BY 4.0 | https://commons.wikimedia.org/wiki/File:Gheytarieh_1399042815294981820793684.jpg |
+| yard_mena_1.jpg | mena / yards: lane, drains | kamshots | CC BY 2.0 | https://commons.wikimedia.org/wiki/File:2011_Alleyway_Tehran_6072405247_by_Kamyar_Adl.jpg |
+| yard_lat_0.jpg | lat / yards: concrete yard | Michael Martin from Cypress, Texas | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Family_Life_-_Flickr_-_pinemikey.jpg |
+| yard_lat_1.jpg | lat / yards: swept earth | JOSE CICERO ALVES | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:GALINHA_E_PINTAINHOS.jpg |
+| yard_lat_2.jpg | lat / yards: packed earth back yard | Miranda Smith, Miranda Productions, Inc. | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:Chico_Mendes_at_home_1988.png |

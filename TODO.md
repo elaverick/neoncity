@@ -1415,8 +1415,13 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
   The shells' own (`home_top`) differ by a metre or so; switch the check to them if it matters.
 - **Steps, stoops and porch floors are not in the collision** (HM3a): the walker passes through them (they are
   0.2-1.5 m high). They want floors (`BlockLayout.floor`, as a lobby's entrance steps), at most `MAX_FLOORS` a chunk.
-- **The gardens are still lawns** (HM2b decided none in a city): the yards' surfaces are in the graph (`HSite`) and
-  HM7 draws them; the grass keeps clear of the houses meanwhile (`city_grass_collect`).
+- **Yards drawn (HM7a, 2026-12-08).** Leftovers, kept as built at the board:
+  - A street lamp standing in a drive's mouth blocks its crossover: lamps are placed from the plan before the
+    houses exist (`lamps.c` uses `city_block_drops`). Moving lamps off drive mouths needs the houses' mouths in the
+    lamp pass.
+  - Lawns (well-off colonial and mid-century fronts only) read dark from above: short-mown blades over a dark lot.
+    Brighten if a greenery pass wants them greener.
+  - Gaps between rows and the middles of deep blocks stay green till HM7b (boundaries, backland).
 - **Far walls cast no ray-traced shadows** (HM3a): they stand flush over the near shell's set-back windows, which
   they would keep dark. Past the near layer (220 m) a house's walls cast nothing (its roof and stacks do). Fine for
   lamps' and the sky's shadows that far; revisit if a street 250-450 m off looks too open.
@@ -1457,7 +1462,5 @@ The roadmap is HM0-HM11 in `~/.claude/plans/residential-buildings.md`, the targe
 - **The suburbs' lanes are narrower than any street before** (`PLAN_LANE_*`: a 7-8 m carriageway, 2-2.5 m
   pavements). Nothing in the tests assumes a width, but look at the street furniture, parked cars, kerbs and lamps on
   them in HM3's captures.
-- **The yards' surfaces and the car pads are in the graph only** (`HSite.surface`, the pads' drives and cars):
-  HM7 draws them (paving, gravel, beds and pots, swept earth).
 - **The inner pockets' look** is the user's call at HM8: pockets of a few streets among the estates (54 within 5 km
   of LA's centre, the largest 6 blocks).

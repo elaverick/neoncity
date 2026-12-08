@@ -133,9 +133,9 @@ static int on_paved(PGen *P, int bi, double x, double z, double margin) {
 
 static int block_drops(PGen *P, int bi, const DropKerb **out) {
     if (P->nd[bi] < 0) {
-        P->drops[bi] = (DropKerb *)malloc(sizeof(DropKerb) * MAX_BLOCK_DROPS);
+        P->drops[bi] = (DropKerb *)malloc(sizeof(DropKerb) * MAX_FRAME_DROPS);
         if (!P->drops[bi]) fatal("out of memory placing street furniture");
-        P->nd[bi] = city_block_drops(P->g->pa, &P->g->pa->blocks[bi], P->drops[bi], MAX_BLOCK_DROPS);
+        P->nd[bi] = city_chunk_block_drops(P->g, bi, P->drops[bi], MAX_FRAME_DROPS);   /* with the houses' crossovers */
     }
     *out = P->drops[bi];
     return P->nd[bi];

@@ -53,7 +53,7 @@ static int clip_axis(const DVec2 *in, int n, int axis, double sign, double lim, 
 }
 
 /* Clip a convex polygon (chunk-local) to the chunk square. */
-static int clip_chunk(const DVec2 *in, int n, DVec2 *out) {
+int city_clip_chunk(const DVec2 *in, int n, DVec2 *out) {
     const double P = CHUNK_SIZE;
     DVec2 a[48], b[48];
     if (n > 40) n = 40;
@@ -90,7 +90,7 @@ static int clip_segment(DVec2 *a, DVec2 *b) {
  * distance to the outline. Under its foot a skirt hangs to SKIRT_BOTTOM: the
  * coarse terrain levels, drawn from far off, sink further than the land
  * (src/terrain: terrain_urban_sink). */
-#define MAX_SHARDS 96
+#define MAX_SHARDS 256
 typedef struct Shard { int n; DVec2 v[48]; } Shard;
 static void shards_minus(Shard *s, int *ns, Shard *tmp, const DVec2 *b, int nb);
 
@@ -203,7 +203,7 @@ static void build_city_edge(Mesh *m, const ChunkGen *g) {
         const Poly *gp = &pa->ground[t];
         DVec2 l[PLAN_MAX_PV], cl[48];
         for (int i = 0; i < gp->n; ++i) l[i] = dv(gp->v[i].x - g->ox, gp->v[i].z - g->oz);
-        int k = clip_chunk(l, gp->n, cl);
+        int k = city_clip_chunk(l, gp->n, cl);
         if (k) base_asphalt(m, g, cl, k);
     }
     const float W = CITY_VERGE_W, top = city_verge_height(0.0f) - 0.01f, foot = city_verge_height(W);
@@ -280,7 +280,7 @@ void build_roads(Mesh *m, const ChunkGen *g) {
         double h = r->at.half;
         DVec2 q[4] = { dadd(s0, dscale(nrm, h)), dadd(s1, dscale(nrm, h)), dsub(s1, dscale(nrm, h)), dsub(s0, dscale(nrm, h)) };
         DVec2 c[48];
-        int n = clip_chunk(q, 4, c);
+        int n = city_clip_chunk(q, 4, c);
         if (!n) continue;
         float uv[48][2];
         for (int i = 0; i < n; ++i) {
@@ -430,7 +430,7 @@ static void emit_drop(Mesh *m, const ChunkGen *g, const DropKerb *D, const DVec2
 
     /* the lowered kerb stones, laid as the kerb's own (uv along, and in from the kerb line) */
     k = clip_hp(v, NULL, D->n, nn, on + KS, 0, p, NULL);
-    k = k ? clip_chunk(p, k, cl) : 0;
+    k = k ? city_clip_chunk(p, k, cl) : 0;
     for (int i = 0; i < k; ++i) { DVec2 r = dsub(cl[i], o); uv[i][0] = (float)ddot(r, t); uv[i][1] = (float)ddot(r, nn); }
     if (k) emit_flat(m, cl, k, DROP_KERB_HEIGHT + 0.003f, (const float (*)[2])uv, mat(MAT_SIDEWALK, ebits, 1, sq, 1));
 
@@ -451,11 +451,11 @@ static void emit_drop(Mesh *m, const ChunkGen *g, const DropKerb *D, const DVec2
         shards_minus(sh, &ns, tmp, slab[r], 4);
     }
     for (int s = 0; s < ns; ++s) {
-        k = clip_chunk(sh[s].v, sh[s].n, cl);
+        k = city_clip_chunk(sh[s].v, sh[s].n, cl);
         if (k) emit_slope(m, cl, k, o, t, nn, 0.0, 0.0, mat(MAT_SIDEWALK, ebits, 2, sq, 1));
     }
     for (int r = 0; r < DROP_ROWS; ++r) {
-        k = rows[r] ? clip_chunk(slab[r], 4, cl) : 0;
+        k = rows[r] ? city_clip_chunk(slab[r], 4, cl) : 0;
         if (k) emit_slope(m, cl, k, o, t, nn, D->tc, KS, mat(MAT_SIDEWALK, ebits, 3, sq, 1));
     }
 
@@ -507,7 +507,7 @@ static void emit_drop(Mesh *m, const ChunkGen *g, const DropKerb *D, const DVec2
             k = clip_hp(q, NULL, k, nr, D->open[j][2] - (nr.x * g->ox + nr.z * g->oz), 0, p, NULL);
             memcpy(q, p, sizeof(DVec2) * k);
         }
-        k = k ? clip_chunk(q, k, cl) : 0;
+        k = k ? city_clip_chunk(q, k, cl) : 0;
         if (!k) continue;
         float sa = (float)atan2(al.z, al.x);
         uint32_t sbits;
@@ -529,11 +529,11 @@ typedef struct BlockFrame {
     uint32_t gbits;         /* the grain angle (float bits): the tangent frame for normal-mapped paving */
     uint8_t  sq;            /* squalor, 0..255 */
     int      nd;
-    DropKerb dk[MAX_BLOCK_DROPS];
-    DVec2    dl[MAX_BLOCK_DROPS][MAX_DROP_PV];
+    DropKerb dk[MAX_FRAME_DROPS];
+    DVec2    dl[MAX_FRAME_DROPS][MAX_DROP_PV];
 } BlockFrame;
 
-static void block_frame(const ChunkGen *g, const Block *bk, BlockFrame *F) {
+static void block_frame(ChunkGen *g, int bi, const Block *bk, BlockFrame *F) {
     const double P = CHUNK_SIZE;
     int n = bk->curb.n;
     DVec2 *c = F->c, *in = F->in, *nin = F->nin, cen = dv(0, 0);
@@ -562,7 +562,7 @@ static void block_frame(const ChunkGen *g, const Block *bk, BlockFrame *F) {
     F->sq = (uint8_t)(city_squalor(bk->zone, bc.x, bc.z) * 255.0f + 0.5f);
     float grain = (float)atan2(F->gs, F->gc);
     memcpy(&F->gbits, &grain, 4);
-    F->nd = city_block_drops(g->pa, bk, F->dk, MAX_BLOCK_DROPS);
+    F->nd = city_chunk_block_drops(g, bi, F->dk, MAX_FRAME_DROPS);   /* HM7a: with the houses' crossovers */
     for (int d = 0; d < F->nd; ++d)
         for (int i = 0; i < F->dk[d].n; ++i) F->dl[d][i] = dv(F->dk[d].v[i][0] - g->ox, F->dk[d].v[i][1] - g->oz);
 }
@@ -584,7 +584,7 @@ static void emit_sidewalk(Mesh *m, const BlockFrame *F, Shard *sh, Shard *tmp) {
     memcpy(sh[0].v, F->c, sizeof(DVec2) * F->n);
     for (int d = 0; d < F->nd; ++d) shards_minus(sh, &ns, tmp, F->dl[d], F->dk[d].n);
     for (int s = 0; s < ns; ++s) {
-        int k = clip_chunk(sh[s].v, sh[s].n, cl);
+        int k = city_clip_chunk(sh[s].v, sh[s].n, cl);
         pave_uv(F, cl, k, uv);
         if (k) emit_flat(m, cl, k, SIDEWALK_HEIGHT, (const float (*)[2])uv, mat(MAT_SIDEWALK, F->gbits, 0, F->sq, 0));
     }
@@ -609,7 +609,7 @@ static void emit_kerb_stones(Mesh *m, const BlockFrame *F, int i, Shard *sh, Sha
     sh[0].v[0] = c[i]; sh[0].v[1] = c[j]; sh[0].v[2] = in[j]; sh[0].v[3] = in[i];
     for (int d = 0; d < F->nd; ++d) shards_minus(sh, &ns, tmp, F->dl[d], F->dk[d].n);
     for (int s = 0; s < ns; ++s) {
-        int k = clip_chunk(sh[s].v, sh[s].n, cl);
+        int k = city_clip_chunk(sh[s].v, sh[s].n, cl);
         for (int t = 0; t < k; ++t) {
             DVec2 d = dsub(cl[t], c[i]);
             uv[t][0] = (float)ddot(d, along);
@@ -628,12 +628,12 @@ static void emit_kerb_faces(Mesh *m, const BlockFrame *F, int i) {
     if (el < 1e-9) return;
     DVec2 eh = dscale(e, 1.0 / el);
     vec3 nn = v3((float)-nin[i].x, 0, (float)-nin[i].z);
-    double cut[MAX_BLOCK_DROPS][2];
+    double cut[MAX_FRAME_DROPS * 2][2];   /* (HM7a: the crossovers too; a drop's kerb may run in two pieces) */
     int ncut = 0;
     for (int d = 0; d < F->nd; ++d) {
         const DropKerb *dk = &F->dk[d];
         if (dk->edge != i) continue;
-        for (int q = 0; q < dk->n; ++q) {
+        for (int q = 0; q < dk->n && ncut < MAX_FRAME_DROPS * 2; ++q) {
             if (dk->lab[q] != DE_KERB) continue;
             double t0 = ddot(dsub(F->dl[d][q], c[i]), eh), t1 = ddot(dsub(F->dl[d][(q + 1) % dk->n], c[i]), eh);
             int at = ncut++;
@@ -652,13 +652,13 @@ static void emit_kerb_faces(Mesh *m, const BlockFrame *F, int i) {
 }
 
 /* The lot inside the block (a park or a building plot). */
-static void emit_lot(Mesh *m, const ChunkGen *g, const BlockFrame *F) {
+static void emit_lot(Mesh *m, const ChunkGen *g, const BlockFrame *F, int bi) {
     const Block *bk = F->bk;
     if (!bk->lot.n) return;
     DVec2 l[PLAN_MAX_PV], cl[48];
     float uv[48][2];
     for (int i = 0; i < bk->lot.n; ++i) l[i] = dv(bk->lot.v[i].x - g->ox, bk->lot.v[i].z - g->oz);
-    int k = clip_chunk(l, bk->lot.n, cl);
+    int k = city_clip_chunk(l, bk->lot.n, cl);
     pave_uv(F, cl, k, uv);
     /* open land is grass, as a park is; so are the suburbs' gardens (HM7 divides them) */
     uint8_t green = bk->zone == ZONE_PARK || bk->zone == ZONE_RURAL || bk->zone == ZONE_SUBURB;
@@ -672,12 +672,16 @@ static void emit_lot(Mesh *m, const ChunkGen *g, const BlockFrame *F) {
     CitySpace sp[MAX_BLOCK_SPACES];
     int nsp = green ? 0 : city_block_spaces(bk, sp, MAX_BLOCK_SPACES), paved = 0;
     for (int i = 0; i < nsp; ++i) paved += city_space_paved(sp[i].kind);
-    if (!paved) { emit_flat(m, cl, k, SIDEWALK_HEIGHT + 0.006f, (const float (*)[2])uv, mat(MAT_LOT, 0, green, F->sq, blades)); return; }
+    /* HM7a: the houses' plots laid as yards (build_yards), cut out of the suburb's lot */
+    DVec2 cut[64][4];
+    const int ncut = bk->zone == ZONE_SUBURB ? city_yard_cut(g, bi, cut, 64) : 0;
+    if (!paved && !ncut) { emit_flat(m, cl, k, SIDEWALK_HEIGHT + 0.006f, (const float (*)[2])uv, mat(MAT_LOT, 0, green, F->sq, blades)); return; }
     Shard *sh = (Shard *)malloc(sizeof(Shard) * MAX_SHARDS * 2);
     if (!sh) fatal("out of memory paving a lot");
     int ns = 1;
     sh[0].n = k;
     memcpy(sh[0].v, cl, sizeof(DVec2) * (size_t)k);
+    for (int i = 0; i < ncut && ns; ++i) shards_minus(sh, &ns, sh + MAX_SHARDS, cut[i], 4);
     for (int i = 0; i < nsp; ++i) {
         const CitySpace *s = &sp[i];
         if (!city_space_paved(s->kind)) continue;
@@ -708,7 +712,7 @@ static void emit_lot(Mesh *m, const ChunkGen *g, const BlockFrame *F) {
 
 /* Raised blocks: sidewalk, kerb stones, kerb faces, drop kerbs and the lot
  * inside. The paving and lot carry the block's squalor (0..255) in params.z. */
-void build_blocks(Mesh *m, const ChunkGen *g) {
+void build_blocks(Mesh *m, ChunkGen *g) {
     const double P = CHUNK_SIZE;
     Shard *sh = (Shard *)malloc(sizeof(Shard) * MAX_SHARDS * 2);
     BlockFrame *F = (BlockFrame *)malloc(sizeof(BlockFrame));
@@ -717,14 +721,14 @@ void build_blocks(Mesh *m, const ChunkGen *g) {
     for (int bi = 0; bi < g->pa->nblocks; ++bi) {
         const Block *bk = &g->pa->blocks[bi];
         if (bk->x1 < g->ox || bk->x0 > g->ox + P || bk->z1 < g->oz || bk->z0 > g->oz + P) continue;
-        block_frame(g, bk, F);
+        block_frame(g, bi, bk, F);
         emit_sidewalk(m, F, sh, tmp);
         for (int i = 0; i < F->n; ++i) {
             emit_kerb_stones(m, F, i, sh, tmp);
             emit_kerb_faces(m, F, i);
         }
         for (int d = 0; d < F->nd; ++d) emit_drop(m, g, &F->dk[d], F->dl[d], F->sq, sh, tmp);
-        emit_lot(m, g, F);
+        emit_lot(m, g, F, bi);
     }
     free(F);
     free(sh);

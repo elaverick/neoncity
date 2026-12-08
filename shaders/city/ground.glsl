@@ -215,6 +215,123 @@ bool gullyAt(vec2 uv, float half_, float len, bool xing, out vec2 st) {
     return hfloat(hash3i(0x6011u ^ floatBitsToUint(len), int(k), uv.x > 0.0 ? 1 : 0, 7)) < 0.75;
 }
 
+// The houses' yards (src/city/yards.c, HM7a): a lot whose params y is YARD_P (+1: the plot's z runs against the
+// grain's normal), its finish (YF_*, src/gen/home.h) in params w's low four bits and its marks (YK_*) over them, its
+// wear in params z; uv metres from its site's corner along the row (x) and into the plot (y), the site's size in aux
+// (centimetres, x | y << 16), the row's direction (an angle's float bits) in the seed. The site's material is laid
+// from its corner with its relief at true depth (pbrGrainRelief), so joints and edges fall where the site's do; over
+// it the yard's own: a poured slab's saw-cut joints, moss in the joints, weeds and grit along its margins, a drive's
+// oil and its fall to the street, a path's worn middle, a channel drain's slotted grate.
+const uint YARD_P = 2u;
+const uint YF_CONCRETE = 0u, YF_FLAGS = 1u, YF_BLOCK = 2u, YF_BRICK = 3u, YF_FLAGSTONE = 4u, YF_GRAVEL = 5u, YF_TERRACOTTA = 6u,
+           YF_EARTH = 7u, YF_TARMAC = 8u, YF_SOIL = 9u, YF_MULCH = 10u, YF_GRATE = 12u;
+const uint YK_OIL = 1u, YK_WORN = 2u;
+int yardMaterial(uint f) {
+    return f == YF_FLAGS ? PBR_YARD_FLAGS : f == YF_BLOCK ? PBR_YARD_BLOCK : f == YF_BRICK ? PBR_YARD_BRICK :
+           f == YF_FLAGSTONE ? PBR_YARD_FLAGSTONE : f == YF_GRAVEL ? PBR_YARD_GRAVEL : f == YF_TERRACOTTA ? PBR_YARD_TERRACOTTA :
+           f == YF_EARTH ? PBR_YARD_EARTH : f == YF_TARMAC ? PBR_LOT_ASPHALT : f == YF_SOIL ? PBR_LAND_SOIL :
+           f == YF_MULCH ? PBR_MULCH : PBR_YARD_CONCRETE;
+}
+void shadeYard(vec3 w, vec3 V, vec2 uv, uint seed, uvec4 prm, float aa, out vec3 alb, inout vec3 n, inout float ao, inout float rough,
+               inout float specK, inout float relH, inout float relBroad, inout float sink, inout float jointLevel) {
+    uint fin = prm.w & 15u, marks = prm.w >> 4u;
+    float wear = float(prm.z) / 255.0;
+    vec2 size = vec2(float(vAux & 0xFFFFu), float(vAux >> 16u)) * 0.01;
+    vec3 nGeom = n, T, B;
+    grainFrame(seed, T, B);                       // T along the row; -B its grain's normal
+    vec3 into = prm.y == YARD_P ? -B : B;         // the way uv.y runs: into the plot
+    B = -into;                                    // the image's up: q.y runs down it, into the plot
+    vec2 gx = dFdx(uv), gy = dFdy(uv);
+    int m = yardMaterial(fin);
+    float h = 0.5;
+    if (fin == YF_SOIL) {
+        // the land's soil (its file's params are the land's): sampled as it is
+        Surface s = samplePBR(m, uv / pbrTile(m), T, B, nGeom);
+        alb = s.albedo * pbrAlbedoScale(m) * 0.9;
+        n = s.n; ao = s.ao; rough = s.rough; h = s.height;
+    } else {
+        Grain g = pbrGrainRelief(m, uv, gx, gy, T, B, nGeom, V);
+        vec2 st = materials[m].relief.z > 0.0 && !gReliefOff ? gRelSt : uv / pbrTile(m);
+        h = textureGrad(pbrMaps[m * PBR_MAPS_PER_MATERIAL + PBR_ORM], st, gx / pbrTile(m), gy / pbrTile(m)).b;
+        alb = g.tint * pbrAlbedoMean(m) * pbrAlbedoScale(m);
+        n = g.n; ao = g.ao; rough = g.rough;
+    }
+    specK = 0.04;
+    relH = pbrRelief(m, h);
+    relBroad = pbrRelief(m, pbrBroadHeight(m, uv / pbrTile(m), 4.0));
+    bool jointed = fin == YF_FLAGS || fin == YF_BLOCK || fin == YF_BRICK || fin == YF_FLAGSTONE || fin == YF_TERRACOTTA;
+    jointLevel = jointed ? -0.3 : fin == YF_EARTH || fin == YF_GRAVEL ? -0.15 : -1.0;
+    float low = 1.0 - smoothstep(-0.6, 0.0, relH);   // down in the relief: the joints, the hollows
+
+    // a poured slab's saw-cut joints: square across it about every 3 m, whole bays from its own edges
+    if (fin == YF_CONCRETE && size.x > 0.0) {
+        vec2 bays = max(floor(size / 3.0 + 0.5), 1.0), pitch = size / bays;
+        vec2 f = abs(fract(uv / pitch + 0.5) - 0.5) * pitch;   // metres to the nearest joint (or edge) each way
+        float d = min(f.x, f.y), fw = max(fwidth(d), 1e-4);
+        float cut = 1.0 - smoothstep(0.004, 0.004 + fw + aa * 0.5, d);
+        cut *= step(0.05, min(min(uv.x, size.x - uv.x), min(uv.y, size.y - uv.y)));   // not along its own edges
+        alb *= 1.0 - 0.6 * cut;
+        ao *= 1.0 - 0.4 * cut;
+        sink += 0.8 * cut;
+        low = max(low, cut);
+    }
+    // its margins: within a few hand-widths of its edges (a wall, the house, the next yard) grit and grime gather
+    float edge = size.x > 0.0 ? min(min(uv.x, size.x - uv.x), min(uv.y, size.y - uv.y)) : 10.0;
+    float margin = 1.0 - smoothstep(0.0, 0.3, edge);
+    float patchy = fbm(w.xz * 1.3, 0x7A41u);
+    // moss and weeds: green in the joints and along the margins, more the more worn the street and the damper the corner
+    if (fin != YF_GRATE && fin != YF_SOIL && fin != YF_MULCH) {
+        float moss = (jointed ? low * 0.8 : low * 0.25) + margin * 0.7;
+        moss *= smoothstep(0.35, 0.75, patchy + 0.35 * wear) * (0.35 + 0.65 * wear);
+        vec3 green = mix(vec3(0.016, 0.026, 0.010), vec3(0.030, 0.040, 0.016), fbm(w.xz * 9.0, 0x7A42u));
+        alb = mix(alb, green, clamp(moss, 0.0, 0.85));
+        rough = mix(rough, 0.9, moss);
+        // grit and soot in the angle along the margins
+        alb *= 1.0 - 0.35 * margin * (0.5 + 0.5 * wear);
+    }
+    // the city's soot and stains, as the paving's
+    alb *= 0.65 + 0.35 * smoothstep(0.2, 0.55, fbm(w.xz * 0.15, 0x7A43u));
+    alb *= mix(1.0, 0.8, wear * smoothstep(0.45, 0.8, fbm(w.xz * 0.5, 0x7A44u)));
+    // a drive's oil: blotches where cars stand and down its middle, glossy; its fall to the street, where water collects
+    if ((marks & YK_OIL) != 0u) {
+        vec2 c = uv - vec2(0.5 * size.x, 0.0);
+        float lane = exp(-c.x * c.x / 0.18);
+        float blot = smoothstep(0.55, 0.8, fbm(uv * vec2(1.6, 0.8), 0x7A45u)) * lane * smoothstep(1.0, 3.0, uv.y);
+        alb *= 1.0 - 0.55 * blot;
+        rough = mix(rough, 0.25, 0.7 * blot);
+        float tyres = exp(-pow(abs(c.x) - 0.78, 2.0) / 0.02) * (0.3 + 0.7 * wear);
+        alb *= 1.0 - 0.2 * tyres;
+        sink += 0.45 * (1.0 - smoothstep(0.0, 1.8, uv.y));
+    }
+    // a path's middle worn smooth and paler by feet
+    if ((marks & YK_WORN) != 0u && size.x > 0.0) {
+        float mid = 1.0 - smoothstep(0.15, 0.5, abs(uv.x - 0.5 * size.x) / max(size.x, 0.3) * 2.0);
+        alb *= 1.0 + 0.12 * mid * (1.0 - low);
+        rough = mix(rough, rough * 0.8, mid);
+    }
+    // earth: swept smooth in arcs, darker where trodden; soil and mulch dark and damp at the bed's edging
+    if (fin == YF_EARTH) alb *= 0.85 + 0.25 * fbm(vec2(length(uv - size * 0.5) * 2.0, 0.0), 0x7A46u);
+    if (fin == YF_SOIL || fin == YF_MULCH) { alb *= 1.0 - 0.3 * margin; sink += 0.2 * margin; }
+
+    // a channel drain: a galvanised frame either side and slots across, the dark of the channel under them, seen down
+    // into as the eye moves (its depth 0.1 m)
+    if (fin == YF_GRATE) {
+        float across = uv.y / max(size.y, 0.05);   // 0 .. 1 over its width
+        float frame = 1.0 - smoothstep(0.12, 0.18, min(across, 1.0 - across));
+        vec2 lift = vec2(dot(-V, T), dot(-V, into)) / max(dot(V, nGeom), 0.15) * 0.1;
+        float slotTop = step(0.42, fract(uv.x / 0.028)), slotLow = step(0.42, fract((uv.x + lift.x) / 0.028));
+        float slot = (1.0 - frame) * slotTop;
+        vec3 steel = vec3(0.10, 0.10, 0.095) * (0.8 + 0.4 * fbm(uv * 30.0, 0x7A47u));
+        alb = mix(steel, mix(vec3(0.03), vec3(0.004), slotLow), slot);   // its floor dark, a bar's wall where the eye sees past it
+        alb *= 1.0 - 0.4 * wear * smoothstep(0.4, 0.8, fbm(uv * 4.0, 0x7A48u));   // rust and grime
+        n = normalize(mix(nGeom, normalize(vec3(V.x, 0.0, V.z) + 1e-4), 0.6 * slot));
+        ao = mix(1.0, 0.2, slot);
+        rough = mix(0.45, 1.0, slot);
+        specK = 0.04;
+        relH = 1.0; sink = -3.0; jointLevel = -1.0;   // the water runs away through it
+    }
+}
+
 // Ground. Carriageway quads carry uv = (offset from the centre line, distance
 // along), their length in the seed and half-width (quarter metres) in params;
 // the plain asphalt underneath (half-width 0) fills junctions and verges.
@@ -424,6 +541,9 @@ vec3 shadeGround(uint mat, vec3 p, vec3 n, vec3 V, vec2 uv, uint seed, uvec4 prm
         shin = 24.0; specK = 0.1;
     } else if (mat == MAT_CURB) {
         alb = vec3(0.11, 0.105, 0.10) * (0.7 + 0.5 * fbm(w.xz * 2.0 + w.y, 0x7115u));
+    } else if (mat == MAT_LOT && prm.y >= YARD_P) {
+        shadeYard(w, V, uv, seed, prm, aa, alb, n, ao, rough, specK, relH, relBroad, sink, jointLevel);
+        wettable = true;
     } else {
         // Lots, yards and verges (asphalt), and the parks' grass (prm.y 1): the broad patches procedural,
         // the grain authored (pbrGrain) where it loaded, in the world on each face (a bridge's soffit too).
@@ -542,7 +662,9 @@ vec3 shadeGround(uint mat, vec3 p, vec3 n, vec3 V, vec2 uv, uint seed, uvec4 prm
     if (int(frame.grass.z + 0.5) == GRASS_DEBUG_ALBEDO) return alb * float(GRASS_DEBUG_ALBEDO_GAIN);
     vec3 diff = ambientLight(n, p.y - gBase) * ao;
     vec3 spec = vec3(0.0);
+    reliefLightsOn();   // a yard's relief shadows itself (pbrGrainRelief; none set elsewhere on the ground)
     cityLights(p, n, V, shin, specK, rough, diff, spec);
+    reliefLightsOff();
     diff += neonBounce(w, p.y - gBase) * ao + lampPool * ao;
     if (rough >= 0.0) {
         // sky / haze reflection: rougher surfaces reflect closer to the normal

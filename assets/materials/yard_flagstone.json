@@ -1,0 +1,17 @@
+// Pale flagstones with cobble and moss joints: patios, Southern Europe's and the Middle East's courts (a 2:1 image) (shadeGround, the yards: residential roadmap HM7a).
+// PavingStones149 (ambientCG, CC0), packed at 1024 by tools/pbr_pack.c.
+{
+  "maps": {
+    "albedo": "../textures/paving_stones_149/albedo.png",
+    "normal": "../textures/paving_stones_149/normal.png",
+    "orm":    "../textures/paving_stones_149/orm.png"
+  },
+  "tile": [2.4, 1.2],  // metres per image repeat
+  "albedo_scale": 0.38,       // mean 0.295 -> 0.112, near the sidewalks' paving
+  "albedo_mean": [0.332, 0.292, 0.217],   // per channel (pbr_pack): the tint divides by it
+  // how much of the albedo's variation shows (1 all); how strongly the normal map bends the surface (1 as authored)
+  "params": [1.0, 1.0],
+  // the height map's median and spread (its 5th to 95th percentile): where water stands
+  "relief": [0.675, 0.310],
+  "depth": 0.025   // metres from the relief's tops to its hollows (tools/relief_pack.py: the height in the normal's alpha)
+}

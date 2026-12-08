@@ -624,6 +624,73 @@ typedef struct Ins { long units, planned, kind[HI_COUNT], wantA, gotA, want[HI_C
                      /* HM5n3b2: roof rooms through a side slope (glass); towers by make, with a deck; porch stacks, rebuilt in concrete */
                      long rmSide, rmSideGlass, twFace[HIF_COUNT], twDeck, stacks, stackConc; } Ins;
 static Ins g_ins[HS_COUNT];
+/* HM7a: what the yards are laid in, by style: the fronts', backs', paths', drives' and passages' finishes, lawns (and among the
+ * well-off colonials and mid-centuries), beds and drains a unit, and the yards' sites checked inside their plots and clear of
+ * the house (home_yards) */
+typedef struct Yd { long units, front[YF_COUNT], rear[YF_COUNT], path[YF_COUNT], drive[YF_COUNT], pass[YF_COUNT], lawnRich, rich,
+                    borders, drains, drives, bad; } Yd;
+static Yd g_yd[HS_COUNT];
+static void survey_yard(const HGraph *g) {
+    if (g->empty) return;
+    Yd *y = &g_yd[g->style];
+    y->units += g->nunit;
+    const int rich = g->affluence >= 0.65f;
+    y->rich += rich ? g->nunit : 0;
+    for (int i = 0; i < g->nsite; ++i) {
+        const HSite *s = &g->site[i];
+        const int f = s->fin < YF_COUNT ? s->fin : 0;
+        switch (s->kind) {
+        case HE_FRONT:   y->front[f]++; if (rich && f == YF_LAWN) y->lawnRich++; break;
+        case HE_REAR:    y->rear[f]++; break;
+        case HE_PATH:    y->path[f]++; break;
+        case HE_DRIVE:   y->drive[f]++; y->drives++; break;
+        case HE_PASSAGE: y->pass[f]++; break;
+        case HE_BORDER:  y->borders++; break;
+        case HE_DRAIN:   y->drains++; break;
+        default: break;
+        }
+        if (s->kind == HE_BORDER || s->kind == HE_DRAIN) {
+            for (int v = 0; v < g->nvol; ++v) {
+                const HVol *w = &g->vol[v];
+                if (w->y0 > 0.01f || (w->role == HV_PORCH && w->kind == HP_CANOPY)) continue;
+                if (s->x1 > w->x0 + 0.01f && s->x0 < w->x1 - 0.01f && s->z1 > w->z0 + 0.01f && s->z0 < w->z1 - 0.01f) { y->bad++; break; }
+            }
+        }
+    }
+}
+static void yard_row(const char *what, const long *c) {
+    long t = 0;
+    for (int f = 0; f < YF_COUNT; ++f) t += c[f];
+    printf(" %s", what);
+    if (!t) { printf(" -"); return; }
+    for (int f = 0; f < YF_COUNT; ++f) if (c[f]) printf(" %s %.2f", home_finish_name(f), (double)c[f] / t);
+}
+static int yard_check(void) {
+    int failures = 0;
+    printf("\nthe yards by style (HM7a): what the fronts, backs, paths, drives and passages are laid in; lawns among the well-off;"
+           " beds and drains a unit\n");
+    for (int st = 0; st < HS_COUNT; ++st) {
+        const Yd *y = &g_yd[st];
+        if (!y->units) continue;
+        printf("  %-11s", home_style_name(st));
+        yard_row("| front", y->front); yard_row("| back", y->rear); yard_row("| path", y->path); yard_row("| drive", y->drive);
+        yard_row("| passage", y->pass);
+        printf(" | lawns %.2f of the well-off | beds %.2f drains %.2f a unit\n", y->rich ? (double)y->lawnRich / y->rich : 0.0,
+               (double)y->borders / y->units, (double)y->drains / y->units);
+        if (y->bad) { printf("FAIL: %s: %ld beds or drains under the house\n", home_style_name(st), y->bad); failures++; }
+        const int lawnStyle = st == HS_BUILDERCOLONIAL || st == HS_MIDCENTURY;
+        long lawns = y->front[YF_LAWN];
+        if (!lawnStyle && lawns) { printf("FAIL: %s has lawns (the colonial's and the mid-century's only)\n", home_style_name(st)); failures++; }
+        if (lawnStyle && y->rich >= 200 && y->lawnRich < 0.5 * y->rich) { printf("FAIL: %s: lawns on %ld of %ld well-off units\n", home_style_name(st), y->lawnRich, y->rich); failures++; }
+        if (y->units >= 200 && y->front[YF_CONCRETE] + y->front[YF_FLAGS] + y->front[YF_BLOCK] + y->front[YF_FLAGSTONE] + y->front[YF_TERRACOTTA] +
+                               y->front[YF_GRAVEL] + y->front[YF_EARTH] + y->front[YF_LAWN] == 0) { printf("FAIL: %s: no front yard laid\n", home_style_name(st)); failures++; }
+    }
+    /* the drains at the link house's car porch (its sheet's): on most of its drives */
+    const Yd *lh = &g_yd[HS_LINKHOUSE];
+    if (lh->drives >= 100 && lh->drains < 0.6 * lh->drives) { printf("FAIL: linkhouse: drains on %ld of %ld drives\n", lh->drains, lh->drives); failures++; }
+    return failures;
+}
+
 static void survey_ins(const HGraph *g) {
     if (g->empty) return;
     Ins *b = &g_ins[g->style];
@@ -1698,6 +1765,7 @@ int main(int argc, char **argv) {
                 survey_balc(g);
                 survey_bound(g);
                 survey_ins(g);
+                survey_yard(g);
                 survey_fin(g);
             }
             if (s == verbose) printf("--- %s seed %d ---\n%s", ARCH[a], s, buf);
@@ -2022,6 +2090,7 @@ int main(int argc, char **argv) {
     failures += balc_check();
     failures += bound_check();
     failures += ins_check();
+    failures += yard_check();
     failures += fin_check();
     if (g_coverage) {
         printf("\nthe kit's coverage by style: the share of a style's units with at least one of each module (over every archetype)\n");

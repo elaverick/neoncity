@@ -1,0 +1,17 @@
+// Swept earth, brown with pebbles: Sub-Saharan Africa's yards, poorer yards in South Asia and Latin America (shadeGround, the yards: residential roadmap HM7a).
+// Ground067 (ambientCG, CC0), packed at 1024 by tools/pbr_pack.c.
+{
+  "maps": {
+    "albedo": "../textures/ground_067/albedo.png",
+    "normal": "../textures/ground_067/normal.png",
+    "orm":    "../textures/ground_067/orm.png"
+  },
+  "tile": 2.0,  // metres per image repeat
+  "albedo_scale": 0.60,       // mean 0.137 -> 0.082, near the sidewalks' paving
+  "albedo_mean": [0.203, 0.125, 0.061],   // per channel (pbr_pack): the tint divides by it
+  // how much of the albedo's variation shows (1 all); how strongly the normal map bends the surface (1 as authored)
+  "params": [1.0, 1.0],
+  // the height map's median and spread (its 5th to 95th percentile): where water stands
+  "relief": [0.490, 0.349],
+  "depth": 0.01   // metres from the relief's tops to its hollows (tools/relief_pack.py: the height in the normal's alpha)
+}

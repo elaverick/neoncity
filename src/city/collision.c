@@ -161,8 +161,8 @@ void city_layout(int cx, int cz, BlockLayout *L) {
         CurbPoly *c = &L->curb[L->ncurbs++];
         c->n = bk->curb.n;
         for (int k = 0; k < c->n; ++k) { c->v[k][0] = bk->curb.v[k].x; c->v[k][1] = bk->curb.v[k].z; }
-        DropKerb dk[MAX_BLOCK_DROPS];
-        int nd = city_block_drops(g.pa, bk, dk, MAX_BLOCK_DROPS);
+        DropKerb dk[MAX_FRAME_DROPS];
+        int nd = city_chunk_block_drops(&g, i, dk, MAX_FRAME_DROPS);   /* HM7a: with the houses' crossovers, as streets.c cuts them */
         for (int d = 0; d < nd && L->ndrops < MAX_DROPS; ++d) {
             double x0 = 1e300, z0 = 1e300, x1 = -1e300, z1 = -1e300;
             for (int k = 0; k < dk[d].n; ++k) {

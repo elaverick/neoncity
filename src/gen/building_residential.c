@@ -1543,7 +1543,7 @@ static int rect_clear(const HGraph *g, float x0, float z0, float x1, float z1, f
     }
     for (int i = 0; i < g->nsite; ++i) {
         const HSite *s = &g->site[i];
-        if (s->kind == HE_FRONT || s->kind == HE_REAR) continue;
+        if (home_site_cover(s->kind)) continue;
         if (x1 > s->x0 && x0 < s->x1 && z1 > s->z0 && z0 < s->z1) return 0;
     }
     /* (HM5n2a: a chimney mass stands out into the yard) */
@@ -1893,6 +1893,7 @@ void home_build_at(const HomePlot *row, int n, float affluence, int first, HGrap
         lay_site(&c);
         home_bounds(g, level, log);   /* HM5e3 */
         home_inserts(g, level, log);  /* HM5c2 */
+        home_yards(g);                /* HM7a */
         if (home_validate(g, log)) {
             g->level = (uint8_t)level;
             g->attempts = level + 1;
@@ -1907,6 +1908,7 @@ void home_build_at(const HomePlot *row, int n, float affluence, int first, HGrap
     lay_site(&c);
     home_bounds(g, 3, log);
     home_inserts(g, 3, log);
+    home_yards(g);
     g->attempts = 4;
     g->level = 3;
     if (home_validate(g, log)) { blog_printf(log, " accepted the simplest: %d volumes\n", g->nvol); return; }

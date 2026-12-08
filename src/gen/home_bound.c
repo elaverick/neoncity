@@ -290,7 +290,7 @@ static int rect_clear(const HGraph *g, float x0, float z0, float x1, float z1, f
     }
     for (int i = 0; i < g->nsite; ++i) {
         const HSite *s = &g->site[i];
-        if (s->kind == HE_FRONT || s->kind == HE_REAR) continue;
+        if (home_site_cover(s->kind)) continue;
         if (x1 > s->x0 - 0.1f && x0 < s->x1 + 0.1f && z1 > s->z0 - 0.1f && z0 < s->z1 + 0.1f) return 0;
     }
     return 1;
@@ -322,7 +322,7 @@ static float bed_depth(const HGraph *g, float x0, float x1, float z0, float d) {
     }
     for (int i = 0; i < g->nsite; ++i) {
         const HSite *t = &g->site[i];
-        if (t->kind == HE_FRONT || t->kind == HE_REAR || t->kind == HE_TREE) continue;
+        if (home_site_cover(t->kind) || t->kind == HE_TREE) continue;
         const float px = t->kind == HE_PATH ? 0.8f : 0.1f;
         if (!overlap(x0, x1, t->x0, t->x1, px)) continue;
         d = fminf(d, t->z0 - 0.1f - z0);
@@ -613,7 +613,7 @@ int home_check_bounds(const HGraph *g, BLog *log) {
         }
         for (int j = 0; j < g->nsite; ++j) {
             const HSite *s = &g->site[j];
-            if (j == i || s->kind == HE_FRONT || s->kind == HE_REAR) continue;
+            if (j == i || home_site_cover(s->kind)) continue;
             if (k->x1 > s->x0 + HEPS && k->x0 < s->x1 - HEPS && k->z1 > s->z0 + HEPS && k->z0 < s->z1 - HEPS) { REJECT("kiosk", "kiosk %d stands on element %d", i, j); break; }
         }
         for (int j = 0; j < g->nbound; ++j) {

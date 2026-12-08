@@ -87,6 +87,7 @@ typedef struct HomeRow {
     double        x0, z0, x1, z1;    /* its plots' bounds (world) */
     struct HGraph *graph;
     float         base, dy[12];      /* HG_MAX_UNITS */
+    int           block;             /* HM7a: its block (PlanArea.blocks) */
 } HomeRow;
 void                 chunk_gen_homes(ChunkGen *g);
 const struct HGraph *chunk_gen_home(ChunkGen *g, int ri);
@@ -233,6 +234,16 @@ Mat mat(uint8_t id, uint32_t seed, uint8_t a, uint8_t b, uint8_t c);
 void emit_quad(Mesh *m, vec3 a, vec3 b, vec3 c, vec3 d, vec3 n, const float uv[4][2], Mat mt);
 void emit_tri(Mesh *m, vec3 a, vec3 b, vec3 c, vec3 n, const float uv[3][2], Mat mt);
 void emit_flat(Mesh *m, const DVec2 *p, int n, float y, const float (*uv)[2], Mat mt);
+/* Clip a convex polygon (chunk-local) to the chunk square (src/city/streets.c). */
+int  city_clip_chunk(const DVec2 *in, int n, DVec2 *out);
+/* HM7a (src/city/yards.c): the houses' yards, paths, drives, beds and drains, draped, each chunk its own part of every row
+ * over it (the beds' edging the row's owner's); a row's whole plot (chunk-local), cut out of its block's lot (emit_lot) */
+void build_yards(Mesh *m, ChunkGen *g);
+int  city_yard_cut(const ChunkGen *g, int block, DVec2 (*q)[4], int max);
+/* ...and the ends of its rows' drives on the lot's edge (world), the crossovers' (city_block_crossovers) */
+int  city_drive_mouths(ChunkGen *g, int block, DVec2 (*out)[2], int max);
+/* a block's drop kerbs with its houses' crossovers (out: MAX_FRAME_DROPS): what the street mesh cuts, collision, props and litter keep to */
+int  city_chunk_block_drops(ChunkGen *g, int bi, DropKerb *out, int max);
 Xf xf_save(const Mesh *m);
 void xf_restore(Mesh *m, Xf t);
 void xf_enter(Mesh *m, float ox, float oz, float c, float s);
@@ -325,7 +336,7 @@ void emit_industry(Mesh *m, const Building *b, const BGraph *g);
 uint32_t lamp_fault(const Lamp *L);
 void build_lamp(Mesh *m, const ChunkGen *g, const Lamp *L, uint32_t idx);
 void build_roads(Mesh *m, const ChunkGen *g);
-void build_blocks(Mesh *m, const ChunkGen *g);
+void build_blocks(Mesh *m, ChunkGen *g);
 void build_vents(Mesh *m, const ChunkGen *g);
 
 /* channels.c: the rivers' channels through the city (plan.h, PlanChannel,

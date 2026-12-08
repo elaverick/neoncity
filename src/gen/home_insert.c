@@ -1339,7 +1339,7 @@ static const char *member_fault(const HGraph *g, const HInsert *in, const HVol *
             if (overlap(win[w][0], win[w][1], x0, x1, 0.0f) && ya < win[w][3]) return "window";
         for (int k = 0; k < g->nsite; ++k) {
             const HSite *s = &g->site[k];
-            if (s->kind == HE_FRONT || s->kind == HE_REAR) continue;
+            if (home_site_cover(s->kind)) continue;
             if (overlap(s->x0, s->x1, x0, x1, -HEPS) && overlap(s->z0, s->z1, z0, z1, -HEPS)) return "garden clear";
         }
         for (int k = 0; k < g->nbound; ++k) {
@@ -1434,7 +1434,7 @@ static const char *stair_fault(const HGraph *g, const HInsert *in) {
         ins_box(in, la0, la1, fmaxf(d0, 0.0f), d1, &lx0, &lx1, &lz0, &lz1);
         for (int k = 0; k < g->nsite; ++k) {
             const HSite *st = &g->site[k];
-            if (st->kind == HE_FRONT || st->kind == HE_REAR) continue;
+            if (home_site_cover(st->kind)) continue;
             if (overlap(st->x0, st->x1, lx0, lx1, -HEPS) && overlap(st->z0, st->z1, lz0, lz1, -HEPS)) return "garden clear";
         }
         for (int k = 0; k < g->nbound; ++k) {
@@ -1554,7 +1554,7 @@ static const char *ins_fault(const HGraph *g, const HInsert *in, int n) {
         }
         for (int i = 0; i < g->nsite; ++i) {
             const HSite *s = &g->site[i];
-            if (s->kind == HE_FRONT || s->kind == HE_REAR) continue;
+            if (home_site_cover(s->kind)) continue;
             if (overlap(s->x0, s->x1, in->x0, in->x1, -HEPS) && overlap(s->z0, s->z1, zf, in->z, -HEPS)) return "garden clear";
         }
         for (int i = 0; i < g->nbound; ++i) {

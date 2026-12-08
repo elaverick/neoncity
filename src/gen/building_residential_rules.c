@@ -653,7 +653,7 @@ static int check_garden(const HGraph *g, BLog *log) {
         if (s->unit < 0 || s->unit >= g->nunit) { REJECT("site", "element %d belongs to no unit", i); continue; }
         const HUnit *u = &g->unit[s->unit];
         if (s->x0 < u->x0 - HEPS || s->x1 > u->x1 + HEPS || s->z0 < -HEPS || s->z1 > u->depth + HEPS) REJECT("site", "element %d leaves its plot", i);
-        if (s->kind == HE_FRONT || s->kind == HE_REAR || s->kind == HE_PATH) continue;
+        if (s->kind == HE_FRONT || s->kind == HE_REAR || s->kind == HE_PATH || s->kind == HE_PASSAGE) continue;
         for (int v = 0; v < g->nvol; ++v) {
             const HVol *w = &g->vol[v];
             if (!grounded(w)) continue;
@@ -663,7 +663,7 @@ static int check_garden(const HGraph *g, BLog *log) {
         if (s->kind == HE_SHED || s->kind == HE_TREE || s->kind == HE_KIOSK || s->kind == HE_BED)
             for (int j = 0; j < g->nsite; ++j) {
                 const HSite *t = &g->site[j];
-                if (j == i || t->kind == HE_FRONT || t->kind == HE_REAR) continue;
+                if (j == i || home_site_cover(t->kind)) continue;
                 if (s->x1 > t->x0 + HEPS && s->x0 < t->x1 - HEPS && s->z1 > t->z0 + HEPS && s->z0 < t->z1 - HEPS)
                     REJECT("garden clear", "element %d (kind %d) stands on element %d (kind %d)", i, s->kind, j, t->kind);
             }

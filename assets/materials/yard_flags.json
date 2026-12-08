@@ -1,0 +1,17 @@
+// Concrete flags, 600 mm, moss in the joints: Britain's front and back yards, a paved-over front garden (shadeGround, the yards: residential roadmap HM7a).
+// PavingStones112 (ambientCG, CC0), packed at 1024 by tools/pbr_pack.c.
+{
+  "maps": {
+    "albedo": "../textures/paving_stones_112/albedo.png",
+    "normal": "../textures/paving_stones_112/normal.png",
+    "orm":    "../textures/paving_stones_112/orm.png"
+  },
+  "tile": 3.0,  // metres per image repeat
+  "albedo_scale": 0.50,       // mean 0.216 -> 0.108, near the sidewalks' paving
+  "albedo_mean": [0.215, 0.218, 0.199],   // per channel (pbr_pack): the tint divides by it
+  // how much of the albedo's variation shows (1 all); how strongly the normal map bends the surface (1 as authored)
+  "params": [1.0, 1.0],
+  // the height map's median and spread (its 5th to 95th percentile): where water stands
+  "relief": [0.482, 0.251],
+  "depth": 0.012   // metres from the relief's tops to its hollows (tools/relief_pack.py: the height in the normal's alpha)
+}

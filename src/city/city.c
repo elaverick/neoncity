@@ -169,6 +169,7 @@ void city_build_mesh(int cx, int cz, Mesh *m) {
     m->drape = 1;   /* the streets' surfaces lie on the ground, vertex by vertex */
     build_roads(m, &g);
     build_channels(m, &g);
+    build_yards(m, &g);   /* HM7a: before the blocks, whose lots they are cut out of */
     build_blocks(m, &g);
     m->drape = 0;
     city_grass_collect(m, &g, streets, m->count);   /* the grass the blades grow on, from the streets' own triangles */

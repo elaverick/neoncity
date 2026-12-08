@@ -1,0 +1,270 @@
+#include "city_internal.h"
+#include "home_shell.h"
+
+/* ===========================================================================
+ * The houses' yards (residential roadmap HM7a, ~/.claude/plans/residential-buildings.md)
+ *
+ * Each row's plots are cut out of its block's lot (emit_lot: city_yard_cut) and laid as the graph says (home_yards,
+ * src/gen/home_yard.c): every unit's plot is divided on the lines of its sites and the volumes standing on it, and each
+ * piece takes what lies there, first of a drain, a bed, a path, a drive, the house over it, the front or back yard or
+ * the passage between. Pieces in a row of the same site join, and each is draped on the ground at the lot's height,
+ * clipped to the chunk (every chunk lays its own part of each row over it, as the lot is).
+ *
+ * A piece is a lot (MAT_LOT) of the yards' kind (params y YARD_P, +1 where the row's z runs against the grain's normal),
+ * its finish and marks (HSite.fin | yk << 4) in params w, its wear in params z; its uv metres from its site's corner along
+ * the row and into the plot, the site's size (centimetres, x | z << 16) in aux, the row's direction (the angle, float
+ * bits) in its seed: shaders/city/ground.glsl lays the site's material on it with its joints and edges where the site's
+ * are. A lawn is the parks' grass, mown, its blades grown (city_grass_collect). A bed's concrete edging stands 6 cm
+ * proud round it, the row's owner's to build.
+ * ========================================================================= */
+
+#define YARD_P       2u      /* MAT_LOT params y: a yard (shaders/city/ground.glsl) */
+#define YARD_Y       (SIDEWALK_HEIGHT + 0.006f)   /* as the lot */
+#define EDGE_W       0.05f   /* a bed's edging: its thickness, how proud it stands, how deep it is set */
+#define EDGE_H       0.06f
+#define EDGE_SET     0.04f
+#define YMAX_CUTS    48
+
+/* The piece's site: a site of the graph (its index), or the unit's plot under a building (-1 - unit) */
+typedef struct YPiece { float x0, z0, x1, z1; int site; } YPiece;
+
+static void to_local(const ChunkGen *g, const HGraph *G, float x, float z, DVec2 *p) {
+    double wx, wz;
+    home_to_world(G, x, z, &wx, &wz);
+    *p = dv(wx - g->ox, wz - g->oz);
+}
+
+static int grounded_vol(const HVol *v) { return v->y0 < 0.01f && !(v->role == HV_PORCH && v->kind == HP_CANOPY); }
+
+/* The graph's units' whole extent along the row (the plots it built: a unit dropped as too long a row is left lot) */
+static int row_extent(const HGraph *G, float *x0, float *x1, float *depth) {
+    if (G->empty || G->nunit <= 0) return 0;
+    *x0 = G->unit[0].x0; *x1 = G->unit[G->nunit - 1].x1; *depth = G->unit[0].depth;
+    return *x1 - *x0 > 0.1f && *depth > 0.1f;
+}
+
+int city_yard_cut(const ChunkGen *g, int block, DVec2 (*q)[4], int max) {
+    int n = 0;
+    for (int ri = 0; ri < g->nhrow && n < max; ++ri) {
+        const HomeRow *r = &g->hrow[ri];
+        if (r->block != block || !r->graph) continue;
+        float x0, x1, d;
+        if (!row_extent(r->graph, &x0, &x1, &d)) continue;
+        to_local(g, r->graph, x0, 0.0f, &q[n][0]);
+        to_local(g, r->graph, x1, 0.0f, &q[n][1]);
+        to_local(g, r->graph, x1, d, &q[n][2]);
+        to_local(g, r->graph, x0, d, &q[n][3]);
+        n++;
+    }
+    return n;
+}
+
+/* What lies at (x, z) of unit u: the site (its index), or -1 - u under a building, or -1 - u where nothing does */
+static int piece_site(const HGraph *G, int u, float x, float z) {
+    static const uint8_t order[] = { HE_DRAIN, HE_BORDER, HE_BED, HE_PATH, HE_DRIVE };
+    for (size_t o = 0; o < sizeof(order); ++o)
+        for (int i = 0; i < G->nsite; ++i) {
+            const HSite *s = &G->site[i];
+            if (s->kind == order[o] && x > s->x0 && x < s->x1 && z > s->z0 && z < s->z1) return i;
+        }
+    for (int i = 0; i < G->nvol; ++i) {
+        const HVol *v = &G->vol[i];
+        if (grounded_vol(v) && x > v->x0 && x < v->x1 && z > v->z0 && z < v->z1) return -1 - u;
+    }
+    static const uint8_t yards[] = { HE_FRONT, HE_REAR, HE_PASSAGE };
+    for (size_t o = 0; o < sizeof(yards); ++o)
+        for (int i = 0; i < G->nsite; ++i) {
+            const HSite *s = &G->site[i];
+            if (s->kind == yards[o] && s->unit == u && x > s->x0 && x < s->x1 && z > s->z0 && z < s->z1) return i;
+        }
+    return -1 - u;
+}
+
+static void add_cut(float *c, int *n, float v, float lo, float hi) {
+    if (v <= lo + 1e-3f || v >= hi - 1e-3f || *n >= YMAX_CUTS) return;
+    for (int i = 0; i < *n; ++i) if (fabsf(c[i] - v) < 1e-3f) return;
+    c[(*n)++] = v;
+}
+static int cmpf(const void *a, const void *b) { float x = *(const float *)a, y = *(const float *)b; return (x > y) - (x < y); }
+
+/* Lays piece P of unit u (draped, clipped to the chunk). */
+static void lay_piece(Mesh *m, const ChunkGen *g, const HGraph *G, int u, const YPiece *P, uint32_t ang, int flip) {
+    const HUnit *un = &G->unit[u];
+    const HSite *s = P->site >= 0 ? &G->site[P->site] : NULL;
+    int fin = s ? s->fin : YF_CONCRETE, yk = s ? s->yk : 0;
+    /* the frame its uv count from: its site's corner, or the plot's under a building */
+    const float ox = s ? s->x0 : un->x0, oz = s ? s->z0 : 0.0f, sw = s ? s->x1 - s->x0 : un->x1 - un->x0, sd = s ? s->z1 - s->z0 : un->depth;
+    if (s && s->kind == HE_BED) fin = YF_SOIL;
+    /* nothing grows under a building or a raised bed's walls: a lawn there is the front's concrete */
+    if (fin == YF_LAWN && (!s || s->kind != HE_FRONT)) fin = YF_CONCRETE;
+    DVec2 q[4], cl[48];
+    to_local(g, G, P->x0, P->z0, &q[0]);
+    to_local(g, G, P->x1, P->z0, &q[1]);
+    to_local(g, G, P->x1, P->z1, &q[2]);
+    to_local(g, G, P->x0, P->z1, &q[3]);
+    const int k = city_clip_chunk(q, 4, cl);
+    if (!k) return;
+    float uv[48][2];
+    /* uv back from the clipped corners: along the row and into the plot from the site's corner */
+    for (int i = 0; i < k; ++i) {
+        const double wx = cl[i].x + g->ox - G->ox, wz = cl[i].z + g->oz - G->oz;
+        uv[i][0] = (float)(wx * G->tx + wz * G->tz - G->u0) - ox;
+        uv[i][1] = (float)(wx * G->nx + wz * G->nz) - oz;
+    }
+    const uint8_t wear = (uint8_t)(clampf(1.0f - G->affluence, 0.0f, 1.0f) * 255.0f + 0.5f);
+    Mat mt;
+    if (fin == YF_LAWN) mt = mat(MAT_LOT, 0, 1, wear, city_grass_param(1.0f));
+    else {
+        mt = mat(MAT_LOT, ang, (uint8_t)(YARD_P + (flip ? 1u : 0u)), wear, (uint8_t)(fin | yk << 4));
+        const uint32_t cw = (uint32_t)fminf(65535.0f, sw * 100.0f + 0.5f), cd = (uint32_t)fminf(65535.0f, sd * 100.0f + 0.5f);
+        mt.aux = cw | cd << 16;
+    }
+    emit_flat(m, cl, k, YARD_Y, (const float (*)[2])uv, mt);
+}
+
+/* A bed's concrete edging round its four sides (the row's owner's): each side a strip EDGE_W thick standing EDGE_H over
+ * the yard and set EDGE_SET into it, draped; its uv as the kerbs' (metres along, height). */
+static void edge_side(Mesh *m, const ChunkGen *g, const HGraph *G, float ax, float az, float bx, float bz, float ox, float oz) {
+    DVec2 a, b, c, d;
+    to_local(g, G, ax, az, &a);
+    to_local(g, G, bx, bz, &b);
+    to_local(g, G, bx + ox, bz + oz, &c);
+    to_local(g, G, ax + ox, az + oz, &d);
+    const Mat mt = mat(MAT_CURB, 0, 0, 0, 0);
+    const float y0 = YARD_Y - EDGE_SET, y1 = YARD_Y + EDGE_H, L = (float)dlen(dsub(b, a));
+    const DVec2 top[4] = { a, b, c, d };
+    const float tuv[4][2] = { { 0, 0 }, { L, 0 }, { L, EDGE_W }, { 0, EDGE_W } };
+    emit_flat(m, top, 4, y1, tuv, mt);
+    /* its two long faces, in pieces no longer than a metre so they follow the ground as the top does */
+    const DVec2 sideA[2][2] = { { a, b }, { d, c } };
+    for (int f = 0; f < 2; ++f) {
+        DVec2 p = sideA[f][0], e = sideA[f][1];
+        DVec2 nn = dnorm(dsub(f ? a : d, f ? d : a));   /* out of the strip */
+        const int ns = (int)ceil(L / 1.0f);
+        for (int i = 0; i < ns; ++i) {
+            const DVec2 s0 = dadd(p, dscale(dsub(e, p), (double)i / ns)), s1 = dadd(p, dscale(dsub(e, p), (double)(i + 1) / ns));
+            const float u0 = L * (float)i / ns, u1 = L * (float)(i + 1) / ns;
+            const float quv[4][2] = { { u0, y0 }, { u1, y0 }, { u1, y1 }, { u0, y1 } };
+            emit_quad(m, v3((float)s0.x, y0, (float)s0.z), v3((float)s1.x, y0, (float)s1.z), v3((float)s1.x, y1, (float)s1.z),
+                      v3((float)s0.x, y1, (float)s0.z), v3((float)nn.x, 0.0f, (float)nn.z), quv, mt);
+        }
+    }
+}
+
+static void bed_edging(Mesh *m, const ChunkGen *g, const HGraph *G, const HSite *s) {
+    const float e = EDGE_W;
+    edge_side(m, g, G, s->x0, s->z0, s->x1, s->z0, 0.0f, e);              /* along its front */
+    edge_side(m, g, G, s->x0, s->z1 - e, s->x1, s->z1 - e, 0.0f, e);      /* its back */
+    edge_side(m, g, G, s->x0, s->z0 + e, s->x0, s->z1 - e, e, 0.0f);      /* its ends, between */
+    edge_side(m, g, G, s->x1 - e, s->z0 + e, s->x1 - e, s->z1 - e, e, 0.0f);
+}
+
+static void lay_row(Mesh *m, ChunkGen *g, int ri) {
+    const HGraph *G = chunk_gen_home(g, ri);
+    float rx0, rx1, rd;
+    if (!row_extent(G, &rx0, &rx1, &rd)) return;
+    float ang = (float)atan2(G->tz, G->tx);
+    uint32_t ab;
+    memcpy(&ab, &ang, 4);
+    /* the plot's z runs along (-sin, cos) of the row's direction, or against it */
+    const int flip = (-sin(ang) * G->nx + cos(ang) * G->nz) < 0.0;
+    for (int u = 0; u < G->nunit; ++u) {
+        const HUnit *un = &G->unit[u];
+        float xc[YMAX_CUTS + 2], zc[YMAX_CUTS + 2];
+        int nx = 0, nz = 0;
+        add_cut(zc, &nz, G->vol[home_main(G) >= 0 ? home_main(G) : 0].z0, 0.0f, un->depth);
+        add_cut(zc, &nz, home_unit_rear(G, u), 0.0f, un->depth);
+        for (int i = 0; i < G->nsite; ++i) {
+            const HSite *s = &G->site[i];
+            if (s->unit != u || s->kind == HE_TREE || s->kind == HE_SHED || s->kind == HE_CAR || s->kind == HE_KIOSK) continue;
+            add_cut(xc, &nx, s->x0, un->x0, un->x1); add_cut(xc, &nx, s->x1, un->x0, un->x1);
+            add_cut(zc, &nz, s->z0, 0.0f, un->depth); add_cut(zc, &nz, s->z1, 0.0f, un->depth);
+        }
+        for (int i = 0; i < G->nvol; ++i) {
+            const HVol *v = &G->vol[i];
+            if (!grounded_vol(v) || v->x1 <= un->x0 || v->x0 >= un->x1) continue;
+            add_cut(xc, &nx, v->x0, un->x0, un->x1); add_cut(xc, &nx, v->x1, un->x0, un->x1);
+            add_cut(zc, &nz, v->z0, 0.0f, un->depth); add_cut(zc, &nz, v->z1, 0.0f, un->depth);
+        }
+        xc[nx++] = un->x0; xc[nx++] = un->x1;
+        zc[nz++] = 0.0f; zc[nz++] = un->depth;
+        qsort(xc, (size_t)nx, sizeof(float), cmpf);
+        qsort(zc, (size_t)nz, sizeof(float), cmpf);
+        for (int j = 0; j + 1 < nz; ++j) {
+            const float z0 = zc[j], z1 = zc[j + 1], zm = 0.5f * (z0 + z1);
+            YPiece P = { xc[0], z0, xc[0], z1, -1000 };
+            for (int i = 0; i + 1 < nx; ++i) {
+                const int site = piece_site(G, u, 0.5f * (xc[i] + xc[i + 1]), zm);
+                if (site != P.site && P.x1 > P.x0) lay_piece(m, g, G, u, &P, ab, flip);
+                if (site != P.site) { P.x0 = xc[i]; P.site = site; }
+                P.x1 = xc[i + 1];
+            }
+            if (P.x1 > P.x0) lay_piece(m, g, G, u, &P, ab, flip);
+        }
+    }
+    if (chunk_gen_owns_home(g, ri))
+        for (int i = 0; i < G->nsite; ++i)
+            if (G->site[i].kind == HE_BORDER) bed_edging(m, g, G, &G->site[i]);
+}
+
+void build_yards(Mesh *m, ChunkGen *g) {
+    if (city_homes_mode() == HOMES_OFF) return;
+    chunk_gen_homes(g);
+    const double P = CHUNK_SIZE;
+    for (int ri = 0; ri < g->nhrow; ++ri) {
+        const HomeRow *r = &g->hrow[ri];
+        if (r->x1 < g->ox || r->x0 > g->ox + P || r->z1 < g->oz || r->z0 > g->oz + P) continue;
+        lay_row(m, g, ri);
+    }
+}
+
+int city_drive_mouths(ChunkGen *g, int block, DVec2 (*out)[2], int max);
+
+int city_chunk_block_drops(ChunkGen *g, int bi, DropKerb *out, int max) {
+    const Block *bk = &g->pa->blocks[bi];
+    int nd = city_block_drops(g->pa, bk, out, max < MAX_BLOCK_DROPS ? max : MAX_BLOCK_DROPS);
+    if (bk->zone == ZONE_SUBURB && nd < max) {
+        DVec2 mouth[96][2];
+        const int nm = city_drive_mouths(g, bi, mouth, 96);
+        /* the lamps along its roads: a crossover stops short of one */
+        DVec2 post[64];
+        int np = 0;
+        for (int i = 0; i < bk->curb.n && np < 64; ++i) {
+            const uint32_t id = bk->curb.e[i].id;
+            if (!id) continue;
+            int dup = 0;
+            for (int j = 0; j < i && !dup; ++j) dup = bk->curb.e[j].id == id;
+            if (dup) continue;
+            for (int ri = 0; ri < g->pa->nroads; ++ri) {
+                if (g->pa->roads[ri].at.id != id) continue;
+                Lamp L[32];
+                const int nl = city_road_lamps(g->pa, ri, bk->x0 - 1.0, bk->z0 - 1.0, bk->x1 + 1.0, bk->z1 + 1.0, L, 32);
+                for (int k = 0; k < nl && np < 64; ++k) post[np++] = dv(L[k].x, L[k].z);
+                break;
+            }
+        }
+        nd += city_block_crossovers(bk, (const DVec2 (*)[2])mouth, nm, out, nd, post, np, out + nd, max - nd);
+    }
+    return nd;
+}
+
+int city_drive_mouths(ChunkGen *g, int block, DVec2 (*out)[2], int max) {
+    if (city_homes_mode() == HOMES_OFF) return 0;
+    chunk_gen_homes(g);
+    int n = 0;
+    for (int ri = 0; ri < g->nhrow && n < max; ++ri) {
+        if (g->hrow[ri].block != block) continue;
+        const HGraph *G = chunk_gen_home(g, ri);
+        if (G->empty) continue;
+        for (int i = 0; i < G->nsite && n < max; ++i) {
+            const HSite *s = &G->site[i];
+            if (s->kind != HE_DRIVE || s->z0 > 0.05f) continue;
+            double ax, az, bx, bz;
+            home_to_world(G, s->x0, 0.0f, &ax, &az);
+            home_to_world(G, s->x1, 0.0f, &bx, &bz);
+            out[n][0] = dv(ax, az); out[n][1] = dv(bx, bz);
+            n++;
+        }
+    }
+    return n;
+}

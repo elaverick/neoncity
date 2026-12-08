@@ -1,0 +1,16 @@
+// Poured concrete: drives, car pads and porches, yards under carports; its saw-cut joints drawn by the shader in the yard's frame (shadeGround, the yards: residential roadmap HM7a).
+// Concrete014 (ambientCG, CC0), packed at 1024 by tools/pbr_pack.c.
+{
+  "maps": {
+    "albedo": "../textures/concrete_014/albedo.png",
+    "normal": "../textures/concrete_014/normal.png",
+    "orm":    "../textures/concrete_014/orm.png"
+  },
+  "tile": 2.5,  // metres per image repeat
+  "albedo_scale": 0.70,       // mean 0.152 -> 0.106, near the sidewalks' paving
+  "albedo_mean": [0.140, 0.154, 0.159],   // per channel (pbr_pack): the tint divides by it
+  // how much of the albedo's variation shows (1 all); how strongly the normal map bends the surface (1 as authored)
+  "params": [1.0, 1.0],
+  // the height map's median and spread (its 5th to 95th percentile): where water stands
+  "relief": [0.694, 0.251]
+}
