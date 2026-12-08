@@ -692,6 +692,7 @@ int home_validate(const HGraph *g, BLog *log) {
     ok &= check_garden(g, log);
     ok &= home_check_balconies(g, log);
     ok &= home_check_bounds(g, log);
+    ok &= home_check_backs(g, log);   /* HM7b1b */
     ok &= home_check_inserts(g, log);
     return ok;
 }

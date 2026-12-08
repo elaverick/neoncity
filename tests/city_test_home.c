@@ -345,9 +345,192 @@ static int home_lanes(int rays) {
     return g_failures ? 1 : 0;
 }
 
+/* HM7b1b: what the suburbs' plots' backs face, by region (each forced over the home city's ring in turn): a lane, a row back
+ * to back that this row draws the line with (shared) or that draws it (other), open ground; rows hard against the one before.
+ * Checked: one line, one boundary: behind a plot that leaves its rear line to the row at its back, that row's rear line runs
+ * (sampled along the plot's back, within 0.6 m of a shared plot's back in the block). And rows hard against each other close
+ * the gap between them behind the nearer front (holes no more than one pair in fifty; BACKS_DEBUG in the environment prints
+ * the first few holed pairs' lines). */
+static int home_backs(int rays) {
+    PlanArea *pa = (PlanArea *)malloc(sizeof(PlanArea));
+    HomePlot *hp = (HomePlot *)malloc(sizeof(HomePlot) * HOME_MAX_PLOTS);
+    uint32_t *seen = (uint32_t *)malloc(sizeof(uint32_t) * 8192);
+    HGraph *ga = (HGraph *)malloc(sizeof(HGraph)), *gb = (HGraph *)malloc(sizeof(HGraph));
+    if (!pa || !hp || !seen || !ga || !gb) fatal("out of memory surveying the backs");
+    const DVec2 home = plan_town_centre(0, 0);
+    printf("the plots' backs by region (%d rays through the home city's ring, each region forced), shares of plots:\n", rays);
+    printf("  reg    plots   lane shared  other   open  touching  other's backs covered\n");
+    for (int reg = 0; reg < PLAN_REGION_COUNT; ++reg) {
+        city_home_force_region(reg);
+        int nseen = 0;
+        long plots = 0, by[4] = { 0 }, touch = 0, samples = 0, covered = 0, pairs = 0, holed = 0;
+        double holeM = 0.0;
+        for (int ray = 0; ray < rays; ++ray) {
+            const double th = (ray + 0.5) * 2.0 * 3.14159265358979 / rays, dx = cos(th), dz = sin(th);
+            const double end = ray_end(pa, home, dx, dz, 1);
+            for (double r = end - 300.0; r > end - 3300.0 && r > 0.0; r -= 500.0) {
+                const double px = home.x + r * dx, pz = home.z + r * dz;
+                plan_area(px - 150.0, pz - 150.0, px + 150.0, pz + 150.0, pa);
+                for (int i = 0; i < pa->nblocks; ++i) {
+                    const Block *b = &pa->blocks[i];
+                    if (b->zone != ZONE_SUBURB || b->lot.n < 3) continue;
+                    int dup = 0;
+                    for (int k = 0; k < nseen && !dup; ++k) dup = seen[k] == b->seed;
+                    if (dup || nseen >= 8192) continue;
+                    seen[nseen++] = b->seed;
+                    const int n = city_block_plots(b, hp, HOME_MAX_PLOTS);
+                    /* two rows hard against each other: the side line between them, built from both, closed from the street to
+                     * the back (their lines drawn, either house's walls standing on it) */
+                    for (int k = 0; k < n && pairs < 400; ++k) {
+                        const HomePlot *p = &hp[k];
+                        if (p->unit != 0 || !(p->nb & 1) || k == 0) continue;
+                        const int a0 = k - hp[k - 1].units, b0 = k;
+                        if (a0 < 0 || hp[a0].unit != 0 || k + p->units > n) continue;
+                        city_home_row(&hp[a0], hp[k - 1].units, ga);
+                        city_home_row(&hp[b0], p->units, gb);
+                        if (ga->empty || gb->empty) continue;
+                        const float la = ga->unit[ga->nunit - 1].x1, depth = fminf(ga->unit[0].depth, gb->unit[0].depth);
+                        enum { NB = 200 };
+                        uint8_t cov[NB] = { 0 };
+                        for (int pass = 0; pass < 2; ++pass) {
+                            const HGraph *g = pass ? gb : ga;
+                            const float lx = pass ? 0.0f : la;
+                            for (int i = 0; i < g->nbound; ++i) {
+                                const HBound *bd = &g->bound[i];
+                                if (!home_bound_drawn(g, bd) || fabsf(bd->x0 - lx) > 0.02f || fabsf(bd->x1 - lx) > 0.02f) continue;
+                                for (int q = 0; q < NB; ++q) { const float z = depth * (q + 0.5f) / NB; if (z >= fminf(bd->z0, bd->z1) - 0.05f && z <= fmaxf(bd->z0, bd->z1) + 0.05f) cov[q] = 1; }
+                            }
+                            for (int i = 0; i < g->nvol; ++i) {
+                                const HVol *v = &g->vol[i];
+                                if (v->y0 > 0.01f || lx < v->x0 - 0.3f || lx > v->x1 + 0.3f) continue;
+                                for (int q = 0; q < NB; ++q) { const float z = depth * (q + 0.5f) / NB; if (z >= v->z0 - 0.05f && z <= v->z1 + 0.05f) cov[q] = 1; }
+                            }
+                        }
+                        /* (from the nearer house's front back: in front of it an open front or a hedge is the sheets') */
+                        float zf = 1e9f;
+                        for (int i = 0; i < ga->nvol; ++i) if (ga->vol[i].role <= HV_ROW) zf = fminf(zf, ga->vol[i].z0);
+                        for (int i = 0; i < gb->nvol; ++i) if (gb->vol[i].role <= HV_ROW) zf = fminf(zf, gb->vol[i].z0);
+                        int open = 0;
+                        for (int q = 0; q < NB; ++q) open += !cov[q] && depth * (q + 0.5f) / NB > zf;
+                        pairs++;
+                        if (getenv("BACKS_DEBUG") && open * depth / NB > 0.3f && holed < 4) {
+                            printf("    holed pair: %s %s | %s %s, depth %.1f, open from z", HM_ARCH[hp[a0].arch], home_style_name(hp[a0].style), HM_ARCH[p->arch], home_style_name(p->style), depth);
+                            for (int q = 0; q < NB; ++q) if (!cov[q] && depth * (q + 0.5f) / NB > zf && (q == 0 || cov[q - 1])) printf(" %.1f", depth * (q + 0.5f) / NB);
+                            printf("; nbFront %.2f, fronts %.2f %.2f\n", gb->nbFront, ga->unit[0].front, gb->unit[0].front);
+                            for (int pass = 0; pass < 2; ++pass) {
+                                const HGraph *g = pass ? gb : ga;
+                                const float lx = pass ? 0.0f : la;
+                                for (int i = 0; i < g->nbound; ++i) {
+                                    const HBound *bd = &g->bound[i];
+                                    if (fabsf(bd->x0 - lx) > 0.02f || fabsf(bd->x1 - lx) > 0.02f) continue;
+                                    printf("      row %c line kind %d role %d z %.2f..%.2f drawn %d\n", pass ? 'b' : 'a', bd->kind, bd->role, bd->z0, bd->z1, home_bound_drawn(g, bd));
+                                }
+                                for (int i = 0; i < g->nvol; ++i) if (g->vol[i].y0 < 0.01f) printf("      row %c vol role %d x %.2f..%.2f z %.2f..%.2f\n", pass ? 'b' : 'a', g->vol[i].role, g->vol[i].x0, g->vol[i].x1, g->vol[i].z0, g->vol[i].z1);
+                            }
+                        }
+                        holed += open * depth / NB > 0.3f;
+                        holeM += open * depth / NB;
+                    }
+                    for (int k = 0; k < n; ++k) {
+                        const HomePlot *p = &hp[k];
+                        plots++;
+                        by[p->back < 4 ? p->back : 0]++;
+                        touch += (p->nb & 1) != 0;
+                        if (p->back != HPB_OTHER) continue;
+                        for (int s = 0; s < 3; ++s) {
+                            const double u = p->u0 + (p->u1 - p->u0) * (0.2 + 0.3 * s);
+                            const DVec2 q = dv(p->ox + p->tx * u + p->nx * p->depth, p->oz + p->tz * u + p->nz * p->depth);
+                            samples++;
+                            int hit = 0;
+                            for (int j = 0; j < n && !hit; ++j) {
+                                const HomePlot *o = &hp[j];
+                                if (o->back != HPB_SHARED) continue;
+                                const DVec2 o0 = dv(o->ox + o->tx * o->u0 + o->nx * o->depth, o->oz + o->tz * o->u0 + o->nz * o->depth);
+                                const DVec2 t = dv(o->tx, o->tz), d = dsub(q, o0);
+                                const double a = ddot(d, t);
+                                hit = a > -0.3 && a < o->u1 - o->u0 + 0.3 && fabs(ddot(d, dv(o->nx, o->nz))) < 0.6;
+                            }
+                            covered += hit;
+                        }
+                    }
+                }
+            }
+        }
+        printf("  %-5s %6ld %6.2f %6.2f %6.2f %6.2f %9.2f %10.2f\n", plan_region_code(reg), plots, plots ? (double)by[HPB_LANE] / plots : 0.0,
+               plots ? (double)by[HPB_SHARED] / plots : 0.0, plots ? (double)by[HPB_OTHER] / plots : 0.0, plots ? (double)by[HPB_OPEN] / plots : 0.0,
+               plots ? (double)touch / plots : 0.0, samples ? (double)covered / samples : 1.0);
+        printf("        touching rows' side lines holed: %.3f of %ld pairs, %.2f m a pair\n", pairs ? (double)holed / pairs : 0.0, pairs, pairs ? holeM / pairs : 0.0);
+        CHECK(holed <= pairs / 50, "%s: %ld of %ld touching rows' shared side lines open behind the houses", plan_region_code(reg), holed, pairs);
+        CHECK(samples == 0 || covered >= 0.9 * samples, "%s: the rear line behind a row that leaves it to the row at its back is there at %ld of %ld places",
+              plan_region_code(reg), covered, samples);
+    }
+    city_home_force_region(-1);
+    free(ga); free(gb);
+    free(seen); free(hp); free(pa);
+    printf("%d failure(s)\n", g_failures);
+    return g_failures ? 1 : 0;
+}
+
+/* HM7b1b: the row standing at a world point (city_test --home at X Z [ARCH] [--style S]): its plots, and its boundaries and
+ * back gates in the row's frame (x along the street from its first plot, z in from it), the point among them */
+static int home_at(double x, double z) {
+    PlanArea *pa = (PlanArea *)malloc(sizeof(PlanArea));
+    HomePlot *hp = (HomePlot *)malloc(sizeof(HomePlot) * HOME_MAX_PLOTS);
+    HGraph *g = (HGraph *)malloc(sizeof(HGraph));
+    if (!pa || !hp || !g) fatal("out of memory");
+    plan_area(x - 100.0, z - 100.0, x + 100.0, z + 100.0, pa);
+    for (int i = 0; i < pa->nblocks; ++i) {
+        const Block *b = &pa->blocks[i];
+        if (b->zone != ZONE_SUBURB) continue;
+        const int n = city_block_plots(b, hp, HOME_MAX_PLOTS);
+        for (int k = 0; k < n; ++k) {
+            const HomePlot *p = &hp[k];
+            const double ex = x - p->ox, ez = z - p->oz, u = ex * p->tx + ez * p->tz, v = ex * p->nx + ez * p->nz;
+            if (u < p->u0 - 0.3 || u > p->u1 + 0.3 || v < -0.3 || v > p->depth + 0.3) continue;
+            const int r0 = k - p->unit;
+            city_home_row(&hp[r0], p->units, g);
+            printf("block %08x plot %d (row %d, unit %d of %d): %s %s, back %d nb %d nbFront %.2f; the point at row x %.2f z %.2f\n", b->seed, k, p->row,
+                   p->unit, p->units, HM_ARCH[p->arch], home_style_name(p->style), p->back, p->nb, p->nbFront, u - hp[r0].u0, v);
+            for (int j = 0; j < g->nbound; ++j) {
+                const HBound *bd = &g->bound[j];
+                float a0, c0, a1, c1;
+                home_bound_rect(g, bd, &a0, &c0, &a1, &c1);
+                printf("  bound %2d unit %d kind %d role %d fence %d crown %d h %.2f th %.2f drawn %d: x %.2f..%.2f z %.2f..%.2f\n", j, bd->unit, bd->kind,
+                       bd->role, bd->fence, bd->crown, bd->h, bd->th, home_bound_drawn(g, bd), a0, a1, c0, c1);
+            }
+            {
+                HPier P[160];
+                const int np = home_piers(g, P, 160);
+                for (int j = 0; j < np; ++j) printf("  pier %d unit %d at x %.2f z %.2f top %.2f (%.2f wide)\n", j, P[j].unit, P[j].x, P[j].z, P[j].top, g->bset.pierW);
+            }
+            for (int j = 0; j < g->nbgate; ++j)
+                printf("  bgate %d unit %d line %d kind %d: x %.2f..%.2f z %.2f h %.2f\n", j, g->bgate[j].unit, g->bgate[j].line, g->bgate[j].kind,
+                       g->bgate[j].x0, g->bgate[j].x1, g->bgate[j].z, g->bgate[j].h);
+            for (int j = 0; j < g->nsite; ++j)
+                if (g->site[j].kind == HE_BED || g->site[j].kind == HE_KIOSK)
+                    printf("  site %d kind %d unit %d: x %.2f..%.2f z %.2f..%.2f\n", j, g->site[j].kind, g->site[j].unit, g->site[j].x0, g->site[j].x1, g->site[j].z0, g->site[j].z1);
+            free(g); free(hp); free(pa);
+            return 0;
+        }
+    }
+    printf("no plot at %.1f %.1f\n", x, z);
+    free(g); free(hp); free(pa);
+    return 1;
+}
+
 static int home_slice_plots(const Block *b);
 
 static int home_cams(int argc, char **argv) {
+    if (argc > 4 && strcmp(argv[2], "at") == 0) {   /* HM7b1b */
+        int fa = -1, fs = -1;
+        for (int i = 5; i < argc; ++i) {
+            if (strcmp(argv[i], "--style") == 0 && i + 1 < argc) fs = home_style_find(-1, argv[++i]);
+            else for (int k = 0; k < 3; ++k) if (strcmp(argv[i], HM_ARCH[k]) == 0) fa = k;
+        }
+        if (fa >= 0 || fs >= 0) city_home_force(fa, fs);
+        return home_at(atof(argv[3]), atof(argv[4]));
+    }
+    if (argc > 2 && strcmp(argv[2], "backs") == 0) return home_backs(argc > 3 ? atoi(argv[3]) : 12);   /* HM7b1b */
     if (argc > 2 && strcmp(argv[2], "ring") == 0) return home_ring(argc > 3 ? atoi(argv[3]) : 24);
     if (argc > 2 && strcmp(argv[2], "rays") == 0) return home_rays(argc > 3 ? atoi(argv[3]) : 8);
     if (argc > 2 && strcmp(argv[2], "find") == 0) return home_find(argc > 4 ? atof(argv[3]) : 0.0, argc > 4 ? atof(argv[4]) : 0.0, argc > 4);
@@ -572,6 +755,49 @@ static int home_cams(int argc, char **argv) {
             printf("view home_tarp --cam %.2f %.2f %.1f %.1f %.2f   (%.0f m from the slice)\n", ex, ez, atan2(m[0] - ex, -(m[2] - ez)) * 57.2958,
                    atan2(m[1] - ey, hypot(m[0] - ex, m[2] - ez)) * 57.2958, ey, best);
         } else printf("view home_tarp: no tarp near the slice\n");
+    }
+    {   /* HM7b1b: the boundaries behind, by the kit instance nearest the slice of each kind (not counted): home_spikes (the
+         * spikes on a wall's top from 1.6 m off it, 0.6 m above them), home_backdoor (a ledged door or a braced gate from
+         * 2 m off it, at eye height: within a lane), home_fence (a fence's run from 5 m off it along a third of a bay, at eye height) */
+        static const struct { const char *name; int mods[4]; double off, up, along, lookUp; } KINDS[] = {
+            { "home_spikes", { PMK_R_SPIKES, PMK_R_SPIKES_8, -1, -1 }, 1.6, 0.6, 0.5, -0.15 },
+            { "home_backdoor", { PMK_R_DOOR_LEDGED, PMK_R_GATE_BRACE, -1, -1 }, 2.0, 1.7, 0.5, 1.0 },   /* (in a lane: 2 m out) */
+            { "home_fence", { PMK_R_FENCE_LAP, PMK_R_FENCE_CLOSE, PMK_R_FENCE_BOARD, PMK_R_FENCE_CHAIN }, 5.0, 1.7, 0.3, 0.9 },
+        };
+        const int kx0 = (int)floor(tx / CHUNK_SIZE), kz0 = (int)floor(tz / CHUNK_SIZE);
+        for (int kind = 0; kind < 3; ++kind) {
+            double best = 1e30, o[3] = { 0 }, ax[3] = { 0 }, az[3] = { 0 };
+            for (int j = -1; j <= 1; ++j)
+                for (int i = -1; i <= 1; ++i) {
+                    Mesh hm;
+                    memset(&hm, 0, sizeof(hm));
+                    city_build_homes(kx0 + i, kz0 + j, &hm);
+                    for (uint32_t q = 0; q < hm.nkit; ++q) {
+                        const KitInst *k = &hm.kit[q];
+                        int want = 0;
+                        for (int m = 0; m < 4; ++m) want |= KINDS[kind].mods[m] == (int)k->module;
+                        if (!want) continue;
+                        const float *x = k->xf;   /* rows: the module's x (along the run, scaled to it), y, z (its face out) */
+                        const double wx = x[3] + (kx0 + i) * (double)CHUNK_SIZE, wz = x[11] + (kz0 + j) * (double)CHUNK_SIZE;
+                        const double d = hypot(wx - tx, wz - tz);
+                        if (d >= best) continue;
+                        best = d;
+                        o[0] = wx; o[1] = x[7]; o[2] = wz;
+                        ax[0] = x[0]; ax[1] = x[4]; ax[2] = x[8];
+                        const double zl = sqrt(x[2] * x[2] + x[10] * x[10]);
+                        az[0] = zl > 1e-6 ? x[2] / zl : 0.0; az[2] = zl > 1e-6 ? x[10] / zl : 1.0;
+                    }
+                    mesh_free(&hm);
+                }
+            if (best > 300.0) { printf("view %s: none near the slice\n", KINDS[kind].name); continue; }
+            /* the point looked at: along the run, at its foot (spikes: on the wall's top) */
+            const double mx = o[0] + ax[0] * KINDS[kind].along, mz = o[2] + ax[2] * KINDS[kind].along, my = o[1] + KINDS[kind].lookUp;
+            /* from its face out (the module's +z), turned a little along the run to see its depth */
+            const double ex = mx + (az[0] * 0.9 + ax[0] * 0.25) * KINDS[kind].off, ez = mz + (az[2] * 0.9 + ax[2] * 0.25) * KINDS[kind].off;
+            const double ey = kind == 0 ? my + KINDS[kind].up : city_ground_y(ex, ez) + KINDS[kind].up;
+            printf("view %s --cam %.2f %.2f %.1f %.1f %.2f   (%.0f m from the slice)\n", KINDS[kind].name, ex, ez, atan2(mx - ex, -(mz - ez)) * 57.2958,
+                   atan2(my - ey, hypot(mx - ex, mz - ez)) * 57.2958, ey, best);
+        }
     }
     {   /* HM6d2: the condenser's drip nearest the slice (its stain face's head: weight -1), from 4 m off its wall, a little below
          * the condenser (home_drip: not counted) */

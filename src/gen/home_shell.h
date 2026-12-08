@@ -196,6 +196,8 @@ typedef struct HDressStats {
     int inserts;                   /* HM5c2: insertions dressed */
     int patches, slips, laid;      /* HM6d2: the roofs' patches and slipped tiles recorded, and those laid on their slopes */
     int drips;                     /* HM6d2: the condensers' drips recorded */
+    int backs;                     /* HM7b1b: the boundaries behind (fence bays, posts, spikes, the doors and gates): yard
+                                    * furniture growing with the plot, counted apart from the house's budget */
 } HDressStats;
 /* Where a dressing goes: a modelling builder (its instance list, or its mesh with the modules built in), the
  * row's frame to the mesh's (x scaled by sx: -1 for a mirrored row; the kit itself is never mirrored), each

@@ -2326,6 +2326,109 @@ frame (the channel, drains and gullies' shading, and the yards' pieces over what
 no lane, and for a forced style a different street too (the forced region now sets the cut's depth), so the forced views'
 differences are the street's as much as the lane's; shadow and cloud moves of under 0.15 ms are between runs.
 
+## Boundaries behind (HM7b1b)
+
+HM5e3 walled the fronts; behind the house the yards stood open to the lanes HM7b1a laid and to each other. HM7b1b closes
+them: every line behind the front (the side and party lines from the house back, the rear line) takes its style's
+boundary, with a door or gate to the lane, a gate across the side passage, the steel plate spikes on the walls that face a
+lane or a street, the compounds' fronts carried round, and China's gatehouse piers on a plinth. The user's calls
+(2026-12-08): one milestone; spikes in every walled region, fewer in Britain and East Asia.
+
+**The graph** (src/gen/home_back.c `home_back_lines`, the end of `home_bounds`; `home_back_gates` after the insertions;
+`home_check_backs` in the rules). A table by style (`back_def`):
+
+| Styles | Behind | Height | Door to the lane | Passage gate |
+|---|---|---|---|---|
+| Victorian, Georgian, tenement | brick yard walls, brick-on-edge or slab coping (0.6) | 1.7-2.0 m | ledged and braced, 0.95 | |
+| Inter-war, post-war, modern | lap panels 0.55, close-board on concrete posts 0.3, on timber 0.15; gravel boards | 1.65-1.85 m | close-board, 0.8 | close-board, 0.7 |
+| Craftsman, mid-century, builder's colonial, triple-decker | board fences; chain-link where poor (0.75 at affluence 0) | 1.75-1.85 m | board, 0.85 | board, 0.6 |
+| Spanish | its stucco wall round the yard on half, else board | 1.7-2.0 m | ledged or board | board, 0.5 |
+| Brownstone | brick yard walls on 0.4, else board | 1.7-2.0 m | ledged or board | |
+| Southern Europe's villa, townhouse | the front's render (the villa) or the house's, higher behind | 1.8-2.4 m | steel sheet | |
+| Japan | concrete block, pierced blocks or mesh on some | 1.2-1.6 m | mesh | |
+| China, the hanok | the courtyard's grey brick under its tile cap, the front's height all round | the front's | plank leaves (the shell's) | |
+| Korea's others, shophouse, link house, courtyard, colonial | rendered or brick walls, slab coping | 1.6-2.8 m | steel sheet or bars | |
+| RCC, bungalow | the front's render carried round, the RCC's band on its share | 1.6-2.0 m | steel sheet | |
+| The Middle East's villa | the front's high wall and its piers all round | the front's | pierced steel | |
+| Block | bare grey block, razor wire on half | 1.8-2.2 m | steel sheet | |
+| The compound (walled) | its front all round: height, band, piers, razor wire | the front's | steel sheet | |
+| Self-built | block bare with starter bars (0.6 of the bare) or rendered; corrugated sheet on the poorest | 1.8-2.4 m | steel sheet | |
+
+**The spikes**: the user's walltop_spikes.jpg. Steel kite plates 19-26 cm long (their feet in the bed), 14-19 cm wide and
+widest about halfway up, 6 mm thick with ground bevels. They stand in two loose staggered rows, leaning and turned, in a
+lumpy brown mortar mound 8-11 cm high. They keep one pitch however short the span (the user, 2026-12-08: a short span gets
+two or three plates, not a run squeezed in): 2/13 m a row (`HR_SPIKE_PITCH`). A span between piers (`home_bound_runs`) takes
+the nearest whole number of plates a row, as many 13-plate runs (2 m, `PMK_R_SPIKES`, 1,150 / 380 / 60 triangles) as fit,
+then the rest in runs of 8, 4, 2 and 1 (`PMK_R_SPIKES_8` to `_1`, 700 to 100 triangles near), all stretched alike to the
+span, by half a pitch at most. Runs alternate end for end; the rows' lattice is the same either way round, so they meet at
+the pitch. They go on walls 1.5 m or more with no crown, no tile coping and no
+top but a band, on the front and on rear lines whose back is a lane or open ground. A row's chance is its region's (South
+Asia, Africa, Latin America 0.6; South-East Asia 0.5; the Middle East 0.4; Southern Europe 0.35; Britain, East Asia 0.12;
+North America 0.1) times 1.2 less its affluence, and none on a row above level 1. The plates are bare grey steel with rust
+in spots (the user, 2026-12-08: ambientCG's Metal024, not rusted through; `kit_spike_steel`, 2 m a tile so a plate shows a
+tenth of it), their sheen from its roughness: the steel bright, the rust dull (`PMAT_HSPIKE`, piece 0). Near, each face
+has the photo's flat frame 8 mm wide round its edge, a 5 mm bevel 1.5 mm down from it, and a recess with fine grooves
+running up it about 4.5 mm apart (the user, 2026-12-08). These are faked, with no texture: the face is a fan of four
+triangles from the kite's incentre (its corners' bisectors), each carrying in its uv the distance in from its own edge,
+which is the nearest (piece 2). The shader bumps the normal by that height's slope, with the world directions from the
+screen derivatives. The grooves fade out where they would go under a pixel. There is occlusion at the bevel's foot and in
+the troughs, and the frame is worn brighter. That adds 4 triangles a plate near (the 2 m run 1,104 of 1,150). The mortar (piece 1) is brown and gritty, and when wet it darkens with a
+broad sheen, not a mirror.
+
+**One line, one boundary**. Of two rows back to back, the one plots.c marks draws the line between them (`HomePlot.back`:
+`HPB_LANE`, `HPB_SHARED`, `HPB_OTHER`, `HPB_OPEN`). An `HPB_OTHER` plot whose back is not covered by a shared plot's
+(sampled every 0.5 m, within 0.6 m) becomes `HPB_OPEN` and draws its own. A row hard against the one before it on its street
+(`nb`, both rows retrofit styles) leaves the side line they share to that row, which draws it from its own house back to the
+other's front (`nbFront`). The copings of back-to-back side walls lose their overhang on that side. A side or party wall
+running into a rear wall stops at its inner face. A pier at a line's end that runs on into another wall straddles the joint.
+
+**Doors and gates** (`HBGate`). The lane yards' doors split the rear line round them, a lintel and cap over the door where the
+wall stands 0.15 m over it. The passage gates go across the gap between the house and the side line, at the house's front.
+All are shut, with collision across them (`city/homes.c`). HM7b1c opens them. Britain's ledged and braced doors are fence
+timber painted on two in three, in the lanes' muted colours (dark green, oxblood, black, slate blue, chocolate, grey, faded
+teal, cream), fading and flaking by upkeep, else the row's stain. A door in a wall closes against its stops: its edges
+1 cm into the wall's ends and the lintel on its top, so no light shows round it.
+
+**The fences** (`hs_backs`, the dressing). Posts are shared at the corners. Bays run between them, with gravel boards under
+the panels. By upkeep a bay leans, a panel is newer, one has a gap or a sheet patch. Timber is stained from an eight-stain
+palette by the row's region, silvering with age, with algae at its foot. Chain-link is a cut material (discarded in the
+prepass, drawn last). The back boundaries' instances are counted apart from the house's 230-instance budget
+(`HDressStats.backs`, 15 a house in home_lab).
+
+**The shell** (`add_bounds`). The walls behind are in their own finish and coping. Far off, the walls behind are drawn only
+where the front's wall (1.8 m or more) hides the garden too (the compounds', China's, the Middle East's villa's), and
+fences never are. China's gatehouse piers stand on stone plinths 0.45 m high and 5 cm wider, the darker brick above.
+
+**Checks**. home_lab's back survey fails a row with fewer lines behind than units, lane doors on under half of its lane
+units, or spikes in a region with none. `city_test --home backs [RAYS]` forces each region over the home city's ring and
+reports the plots' backs, touching rows and the OTHER coverage (at least 0.9). It builds the touching pairs and fails holes
+between them behind the nearer front on more than one pair in fifty. `city_test --home at X Z [ARCH] [--style S]` prints
+the row at a world point: its plots, its boundaries and back gates in the row's frame. `city_test --zfight` with `ZF_TRIS`
+set prints each new group's first pair of triangles. Views: `home_spikes`, `home_backdoor` (a ledged door or a braced
+gate from the lane), `home_fence` (a post behind, from over the yard).
+
+**Z-fighting** (`--zfight 8230 7460 90`, groups, against HM7b1a). Victorian 106 (the same), self-built 107, shophouse 102 and
+link house 129 are unchanged. Inter-war is 113 (151), Spanish 112 (149), Japan 109 (111), RCC 157 (224), the villa 138 (256),
+China 193 (256) and the compound 161 (198). Three fixes gave those: side walls stop at a rear wall's inner face, a pier at a
+height step straddles the joint, and back-to-back side walls of touching rows lose the coping overhang on the shared side.
+The last also removed many of HM7b1a's own. A few new groups of one to three pairs remain where two touching compounds'
+rear corners meet (TODO).
+
+**Costs** (GPU ms a frame, `--shot`'s 64-frame average, the better of two runs; HEAD is HM7b1a's build on the same cameras):
+
+| View | HEAD | HM7b1b | Of which |
+|---|---|---|---|
+| noon lane down, victorian | 5.46 | 4.62 | city -0.80, shadow filter +0.13, clouds -0.09 |
+| noon lane air, victorian | 10.26 | 10.28 | no pass moved by 0.04 ms or more |
+| noon lane down, interwar | 5.13 | 4.77 | city -0.72, kit +0.24, shadow filter +0.13, clouds -0.07 |
+| noon lane air, walled | 11.44 | 11.43 | no pass moved by 0.04 ms or more |
+| noon spikes, rcc | 6.63 | 6.71 | kit +0.13, city -0.10 |
+
+In the lanes the walls and fences hide the yards behind them, so the city pass is 0.7-0.8 ms cheaper there; the fences'
+kit instances cost 0.24 ms in the inter-war lane. From the air, and for the compound (whose walls stood before), nothing
+moves. Shadow and cloud moves of under 0.15 ms are between runs. In the spikes view, which is mostly plates at 1.6 m, the
+plates' kit pass costs 0.13 ms with their framed faces.
+
 ## Massing and parts
 
 | Part | Size | Notes |
@@ -2406,7 +2509,7 @@ view is proxies.
 
 | What | Budget | Why |
 |---|---|---|
-| Near shell (walls, roofs, reveals, merged; a near layer within ~150 m) | **1,000 triangles a detached house, 780 a semi half or terrace unit** (shared walls, narrower fronts); 770 before HM5n3b1's North American insertions; 735 before HM5n3a's North American boundaries; 1,200 before HM2b; 700 before HM5b2b drew the boundary copings' and pier caps' undersides; 725 before HM5d1's inter-war bay gables and Georgian balustrade piers (the semis' average 720.9 to 725.2) | 60 houses a chunk at ~850 = 51k triangles, 6.1 MB; ~12 chunks near = ~75 MB of the 504 MB pool |
+| Near shell (walls, roofs, reveals, merged; a near layer within ~150 m) | **1,090 triangles a detached house, 880 a semi half, 780 a terrace unit** (shared walls, narrower fronts); 1,000 and 780 before HM7b1b's walls behind (home_lab: detached 967.7 to 1,071, semis 775.7 to 859, terraces 687.2 to 752); 770 before HM5n3b1's North American insertions; 735 before HM5n3a's North American boundaries; 1,200 before HM2b; 700 before HM5b2b drew the boundary copings' and pier caps' undersides; 725 before HM5d1's inter-war bay gables and Georgian balustrade piers (the semis' average 720.9 to 725.2) | 60 houses a chunk at ~850 = 51k triangles, 6.1 MB; ~12 chunks near = ~75 MB of the 504 MB pool |
 | A tenement close (HM5d2) | **1,700 triangles near, 115 far, a close** (10.5-13.5 m of frontage, four storeys, two capped bays); its kit instances 230 x its frontage over 5 m | a close is two or three houses' frontage at the terraces' 120 triangles a metre near |
 | Character kit (eaves parts, porches, bays, chimney pots, gutters, frames: instances of shared modules) | **150 instances a house** within 60 m; the module library under 20 MB over its levels, indexed | NB2's instancing; detail without the pool |
 | Far shell (base layer, to the 1.9 km view distance) | **60 triangles a house** (walls, a roof prism, chimney boxes); home_lab holds a detached house's average to 63 (62.5 before HM5n3b1's North American insertions) | ~900 chunks in view: 60 x 60 x 3 x 40 B = 0.43 MB a chunk |

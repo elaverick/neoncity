@@ -30,6 +30,7 @@
 typedef struct Strip {
     DVec2 o, t, n;          /* origin on the lot's edge, along it, into the block */
     double u0, u1, depth;   /* the part its plots take */
+    int back;               /* HM7b1b: what its plots' rear line faces (HPB_*) */
 } Strip;
 
 /* The u-extent of the convex polygon along v = const in the frame (o, t, n). */
@@ -156,6 +157,7 @@ static void add_plot(PlotCtx *P, const Strip *s, uint32_t road, double u0, doubl
     p->arch = (uint8_t)arch;
     p->unit = (uint8_t)unit; p->units = (uint8_t)units;
     p->region = (uint8_t)P->region;
+    p->back = (uint8_t)s->back;
     uint32_t built;
     p->style = (uint8_t)row_style(P, road, arch, rowSeed, &built);
     p->storeys = (uint8_t)(g_forceStoreys ? g_forceStoreys : home_style_storeys(p->style, arch, hash_combine(built, 0x5701u)));
@@ -168,6 +170,14 @@ static void add_plot(PlotCtx *P, const Strip *s, uint32_t road, double u0, doubl
     /* (HM5n2c: and a triple-decker's porch stack and its stair up the basement's height, 2.2 m: its basement the taller) */
     if ((p->style == HS_CRAFTSMAN || p->style == HS_TRIPLEDECKER) && !p->pad)
         p->front = fminf(p->front + (p->style == HS_TRIPLEDECKER ? 2.2f : 1.5f), fmaxf(p->front, p->depth - HOME_HOUSE_MIN - home_yard(P->region)->rearMin));
+    /* HM7b1b: a row laid hard against the row before it on the strip (semis and detached houses end to end), both drawing
+     * their boundaries (a style without a sheet draws none: home_bounds): the two share a side line, the row before draws
+     * it from its house front back (nbFront) */
+    if (unit == 0 && P->n > 0) {
+        HomePlot *q = &P->out[P->n - 1];
+        if (q->row != (uint16_t)P->rows && q->ox == s->o.x && q->oz == s->o.z && fabsf(q->u1 - (float)u0) < 0.01f &&
+            home_retrofit_style(p->style) && home_retrofit_style(q->style)) { p->nb |= 1; q->nb |= 2; p->nbFront = q->front; }
+    }
     P->n++;
 }
 
@@ -427,7 +437,11 @@ int city_block_plots(const Block *bk, HomePlot *out, int max) {
             }
             s.depth = dl - 0.05;
         }
-        if (s.depth < minDepth && !onLane) s.depth = fmin(want, vmax - 0.5);
+        int b2b = vmax < 2.0 * want;
+        if (s.depth < minDepth && !onLane) { s.depth = fmin(want, vmax - 0.5); b2b = 0; }
+        /* HM7b1b: what lies behind: the lane, the far side's plots back to back (of the two, the strip whose normal leans to a
+         * fixed oblique draws the line between them), or nothing (the block's middle, its far edge) */
+        s.back = onLane ? HPB_LANE : b2b ? (s.n.x * 0.6 + s.n.z * 0.8 > 0.0 ? HPB_SHARED : HPB_OTHER) : HPB_OPEN;
         if (s.depth < minDepth) continue;
         double l0, h0, l1, h1;
         if (!slice(lot, s.o, s.t, s.n, 0.02, &l0, &h0) || !slice(lot, s.o, s.t, s.n, s.depth, &l1, &h1)) continue;
@@ -459,6 +473,30 @@ int city_block_plots(const Block *bk, HomePlot *out, int max) {
             if (done) break;
         }
         if (last > first && nused < MAX_STRIPS) used[nused++] = strip_rect(s.o, s.t, s.n, first, last, 0.0, s.depth);
+    }
+    /* HM7b1b: one line, one boundary: a plot leaving its rear line to the row at its back draws its own where that row's
+     * rear line doesn't run all along behind it (the strips back to back needn't line up: corners, a shorter strip, a
+     * stretch too short for a house); the two walls then stand back to back, each in its own plot, as yard walls do */
+    for (int k = 0; k < P.n; ++k) {
+        HomePlot *p = &out[k];
+        if (p->back != HPB_OTHER) continue;
+        const double len = p->u1 - p->u0;
+        const int ns = (int)ceil(len / 0.5) + 1;
+        int all = 1;
+        for (int q = 0; q < ns && all; ++q) {
+            const double u = p->u0 + 0.05 + (len - 0.1) * q / (ns - 1);
+            const double qx = p->ox + p->tx * u + p->nx * p->depth, qz = p->oz + p->tz * u + p->nz * p->depth;
+            int hit = 0;
+            for (int j = 0; j < P.n && !hit; ++j) {
+                const HomePlot *o = &out[j];
+                if (o->back != HPB_SHARED) continue;
+                const double dx = qx - (o->ox + o->tx * o->u0 + o->nx * o->depth), dz = qz - (o->oz + o->tz * o->u0 + o->nz * o->depth);
+                const double a = dx * o->tx + dz * o->tz;
+                hit = a > -0.05 && a < o->u1 - o->u0 + 0.05 && fabs(dx * o->nx + dz * o->nz) < 0.6;
+            }
+            all = hit;
+        }
+        if (!all) p->back = HPB_OPEN;
     }
     return P.n;
 }

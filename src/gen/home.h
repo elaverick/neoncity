@@ -30,7 +30,8 @@
 #define HG_MAX_DOOR  HG_MAX_UNITS
 #define HG_MAX_PARTY (HG_MAX_UNITS - 1)
 #define HG_MAX_CHIM  32
-#define HG_MAX_BOUND 96
+#define HG_MAX_BOUND 160
+#define HG_MAX_BGATE (2 * HG_MAX_UNITS)
 #define HG_MAX_GATE  (2 * HG_MAX_UNITS)
 #define HG_MAX_SITE  128
 #define HG_ROW_WIDE  0xFF   /* HVol.unit of a pair's or a row's main: every unit's */
@@ -154,6 +155,7 @@ typedef struct HUnit {
     uint32_t seed;
     uint8_t  mirrored;           /* handed: its door towards +x */
     int8_t   door;               /* its front door */
+    uint8_t  back;               /* HM7b1b: what its rear line faces (HPB_*: its plot's, src/city/plots.c) */
     /* a shop front (HM5e1: the RCC, self-built and shophouse sheets' shop under the house): a roller-shuttered
      * opening shopX0..shopX1 in the ground storey of the wall its door is in (shopX1 > shopX0) */
     float    shopX0, shopX1;
@@ -222,7 +224,31 @@ typedef struct HParty { int8_t a, b, vol; float x, z0, z1, top; } HParty;       
 typedef struct HChimney { int8_t vol, unit; uint8_t on, pots; float x, z, w, d, top; } HChimney;
 /* A boundary along a line of its unit's plot: its solid part h high (a wall, a railing's kerb or dwarf wall, a fence's
  * plinth), and `top` (HBT_*) th high over that (HM5e3) */
-typedef struct HBound { uint8_t kind, role, top; int8_t unit; float x0, z0, x1, z1, h, th; } HBound;
+typedef struct HBound {
+    uint8_t kind, role, top;
+    int8_t  unit;
+    float   x0, z0, x1, z1, h, th;
+    /* HM7b1b: its own finish and colour (HW_*; the front's the row's set's), coping (HBC_*), what stands on its top besides
+     * `top` (HBK_*), a fence's kind (HFK_*: its panels the dressing's), and whether the row's piers run along it (a compound's
+     * sides and back, the Middle East's villa's) */
+    uint8_t fin, col, cope, crown, fence, piers;
+} HBound;
+/* HM7b1b: what a row's rear line faces (HomePlot.back, HGraph.back): nothing (the block's middle or its far edge), a back lane,
+ * the far side's plots back to back with the row drawing the line between them, or with the row behind drawing it */
+enum { HPB_OPEN = 0, HPB_LANE, HPB_SHARED, HPB_OTHER };
+/* HM7b1b: a fence's kind (HBound.fence, its h the gravel board's or 0, th the panels' height over it): Britain's lap panels on
+ * slotted concrete posts and gravel boards, close-board on concrete posts, close-board on timber posts; North America's
+ * dog-ear boards on rails; chain-link on galvanised posts; corrugated sheet on timber posts */
+enum { HFK_NONE = 0, HFK_LAP, HFK_CLOSE, HFK_CLOSE_TIMBER, HFK_BOARD, HFK_CHAIN, HFK_SHEET, HFK_COUNT };
+/* HM7b1b: on a wall's top besides HBT_* (HBound.crown): razor wire, steel plate spikes in a mortar bed (the user's
+ * walltop_spikes.jpg), starter bars out of a bare block wall's piers (the self-built's) */
+enum { HCR_NONE = 0, HCR_RAZOR, HCR_SPIKES, HCR_REBAR, HCR_COUNT };
+/* HM7b1b: a door or gate in a line behind the front: a rear line's onto a lane (HBGate.line HBR_REAR; in boundary `bound`), or
+ * across a side passage at the house's front face (HBR_SIDE); both run along x at z, x0..x1 its opening, h high; shut (HM7b1c
+ * opens them). Kinds: a ledged timber door, a board gate, a close-board gate, a chain-link gate, a steel sheet door, a steel
+ * grille, a mesh door, plank leaves, a pierced steel door */
+enum { HBG_LEDGED = 0, HBG_BOARD, HBG_CLOSE, HBG_CHAIN, HBG_SHEET, HBG_BARS, HBG_MESH, HBG_PLANK, HBG_PIERCED, HBG_COUNT };
+typedef struct HBGate { int8_t unit, bound; uint8_t line, kind, leaves, pad; float x0, x1, z, h; } HBGate;
 /* a gap in the front boundary (z = 0), x its middle, w wide; its gate (HM5e3): HGK_*, HGL_* leaves, h high, under a
  * gatehouse's roof (China's) */
 typedef struct HGate { int8_t unit; uint8_t drive, kind, leaves, house, arch; float x, w, h; } HGate;   /* arch (HM5n3a): the
@@ -450,6 +476,10 @@ typedef struct HGraph {
     HSite    site[HG_MAX_SITE];
     HBalcony balc[HG_MAX_BALC];
     HBoundSet bset;                    /* HM5e3: the row's boundaries' set */
+    uint8_t  back, nb;                 /* HM7b1b: what its rear line faces (HPB_*), its ends against other rows (HomePlot.nb) */
+    float    nbFront;                  /* (nb bit 0) the row before's house front: its shared side line runs from there back */
+    int      nbgate;
+    HBGate   bgate[HG_MAX_BGATE];      /* HM7b1b: the doors and gates behind the front */
     HInsert  ins[HG_MAX_INS];          /* HM5c2: the insertions built */
     uint16_t insPlan[HG_MAX_UNITS];    /* ...and every unit's owner's draw, built or not (bits of HI_*) */
 } HGraph;
@@ -548,7 +578,7 @@ const char *home_bound_name(int kind);
 const char *home_top_name(int top);
 const char *home_gate_name(int kind);
 static inline int home_bound_drawn(const HGraph *g, const HBound *b) {
-    return g->bset.drawn && (b->kind == HB_WALL || b->kind == HB_RAILING || (b->kind == HB_FENCE && b->top != HBT_NONE));
+    return g->bset.drawn && (b->kind == HB_WALL || b->kind == HB_RAILING || (b->kind == HB_FENCE && (b->top != HBT_NONE || b->fence)));   /* (HM7b1b: fences) */
 }
 /* A drawn boundary's thickness, and the piers' centres along it: where it starts and ends, at its gates, every bset.pier
  * metres (home_bound.c; the shell, the dressing and the walker's outlines read the same) */
@@ -593,6 +623,9 @@ int         home_unit_pad(const HGraph *g, int u, float *x0, float *x1, float *z
 int         home_arcade_core(const HGraph *g, int u, int side, double *cx, double *cz0, double *cz1, double *half);
 int         home_main_pitched(const HGraph *g);
 int         home_hanok(const HGraph *g);
+/* Whether a style takes the retrofit kit (the styles with a concept sheet: the user, 2026-11-20); one without draws no
+ * boundaries either (home_bounds) */
+int         home_retrofit_style(int style);
 int         home_ornate(const HGraph *g);
 /* HM5b2b: the Middle East's pointed (two-centred) arches: the courtyard house's and the villa's doors, their reveals and the
  * villa's loggias; and whether unit u's street windows on the ground floor are pointed too (the villa's, one unit in two).

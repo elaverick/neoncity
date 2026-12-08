@@ -656,6 +656,11 @@ int city_home_outlines(ChunkGen *g, int ri, double (*v)[4][2], int max, int walk
                 n = outline_rect(G, b, -0.12f, b + 0.5f, BOUND_T + 0.3f, v, n, max);
             }
         }
+        /* HM7b1b: the doors and gates behind the front (shut till HM7b1c opens them) */
+        for (int i = 0; i < G->nbgate; ++i) {
+            const HBGate *gt = &G->bgate[i];
+            n = outline_rect(G, gt->x0, gt->z - 0.05f, gt->x1, gt->z + 0.05f, v, n, max);
+        }
         /* HM5n3a: an arched gateway's jambs (an open one's too) */
         for (int i = 0; i < G->ngate; ++i) {
             const HGate *gt = &G->gate[i];

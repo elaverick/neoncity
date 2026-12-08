@@ -2133,13 +2133,20 @@ static void add_kiosk(Ctx *C, const HSite *k) {
     add_opening(C, host, u, mb, eb, k->x1 - 0.3, k->z1, 0.85, 0.0, 2.05, 0.1, HF_DOOR, opening_aux(0.85, 2.05, 1));
 }
 
-/* China's gatehouse over its gate: deep brick piers, a lintel wall over the red plank doors, a tile roof along the wall. */
+/* China's gatehouse over its gate: deep brick piers on stone plinths (HM7b1b: its sheet's; the piers a darker brick than the
+ * wall's, to read as piers), a lintel wall over the red plank doors, a tile roof along the wall. */
 static void add_gatehouse(Ctx *C, const HGate *gt, double t, int fin, int col) {
     const int u = gt->unit;
     const double dy = C->dy ? C->dy[u] : 0.0, gx0 = gt->x - 0.5 * gt->w, gx1 = gt->x + 0.5 * gt->w, pw = 0.5;
-    const double hp = gt->h + 0.55, zf = -0.12, zb = t + 0.3;
-    bound_box(C, u, dy, gx0 - pw, 0.0, zf, gx0, hp, zb, HF_WALL, NOFACE, NOFACE, fin, col);
-    bound_box(C, u, dy, gx1, 0.0, zf, gx1 + pw, hp, zb, HF_WALL, NOFACE, NOFACE, fin, col);
+    const double hp = gt->h + 0.55, zf = -0.12, zb = t + 0.3, ph = 0.45, po = 0.05;
+    const int pc = fin == HW_BRICK ? (col & ~7) | 5 : col;
+    if (C->lod != HSH_FAR) {
+        bound_box(C, u, dy, gx0 - pw - po, 0.0, zf - po, gx0, ph, zb + po, HF_WALL, HF_WALL, NOFACE, HW_STONE, 0);
+        bound_box(C, u, dy, gx1, 0.0, zf - po, gx1 + pw + po, ph, zb + po, HF_WALL, HF_WALL, NOFACE, HW_STONE, 0);
+    }
+    const double py = C->lod != HSH_FAR ? ph : 0.0;
+    bound_box(C, u, dy, gx0 - pw, py, zf, gx0, hp, zb, HF_WALL, NOFACE, NOFACE, fin, pc);
+    bound_box(C, u, dy, gx1, py, zf, gx1 + pw, hp, zb, HF_WALL, NOFACE, NOFACE, fin, pc);
     bound_box(C, u, dy, gx0 - 0.01, gt->h, zf + 0.06, gx1 + 0.01, hp, zb - 0.06, HF_WALL, NOFACE, C->lod == HSH_FAR ? NOFACE : HF_WALL, fin, col);   /* (its underside over the gateway, near) */
     roof_prism(C, u, dy, 1, gx0 - pw - 0.4, gx1 + pw + 0.4, zf - 0.5, zb + 0.5, hp - 0.02, 0.62, 0.16, HF_WALL);
     /* the doors: a pair of plank leaves (house.glsl's door pattern 4) in the wall's middle, both faces */
@@ -2202,14 +2209,41 @@ static void add_bed(Ctx *C, const HSite *b) {
     if (ends & 2) bound_box(C, u, dy, b->x1 - w, 0.0, b->z0, b->x1, H, b->z1 - w, HF_WALL, HF_COPING, NOFACE, fin, col);
 }
 
+/* a wall's coping along x0..x1 (z0..z1) at y: a tile cap, or a slab with its underside drawn (the overhang seen from below;
+ * else the sky shows through it) */
+/* (out0, out1: no overhang past x0, x1: a side line back to back with a touching row's, whose wall its coping would run into) */
+static void bound_cap(Ctx *C, int u, double dy, int alongX, double x0, double z0, double x1, double z1, double y, int cope, int fin, int col,
+                      int out0, int out1) {
+    if (cope == HBC_TILE) {
+        if (alongX) roof_prism(C, u, dy, 1, x0, x1, z0 - 0.12, z1 + 0.12, y, 0.16, 0.05, HF_COPING);
+        else roof_prism(C, u, dy, 0, z0, z1, x0 - 0.12, x1 + 0.12, y, 0.16, 0.05, HF_COPING);
+        return;
+    }
+    const double c = BOUND_COPE;
+    if (alongX) bound_box(C, u, dy, x0, y, z0 - c, x1, y + 0.07, z1 + c, HF_COPING, HF_COPING, HF_COPING, fin, col);
+    else bound_box(C, u, dy, x0 - (out0 ? 0.0 : c), y, z0, x1 + (out1 ? 0.0 : c), y + 0.07, z1, HF_COPING, HF_COPING, HF_COPING, fin, col);
+}
+
 static void add_bounds(Ctx *C) {
     const HGraph *g = C->g;
     const HBoundSet *S = &g->bset;
     if (!S->drawn) return;
     const int far = C->lod == HSH_FAR;
+    /* HM7b1b: far off, the walls behind only where the front's (1.8 m or more) hides the garden too (a compound's, China's, the
+     * Middle East's villa's): the yard walls
+     * behind every other house are seen from the lanes and the backs, near */
+    float frontH = 0.0f;
+    for (int i = 0; i < g->nbound; ++i)
+        if (g->bound[i].role == HBR_FRONT && g->bound[i].kind == HB_WALL) {
+            const HBound *b = &g->bound[i];
+            const int bd = b->top == HBT_BREEZE || b->top == HBT_RINGS;
+            frontH = fmaxf(frontH, b->h + (bd ? b->th : 0.0f));
+        }
     for (int i = 0; i < g->nbound; ++i) {
         const HBound *b = &g->bound[i];
         if (!home_bound_drawn(g, b)) continue;
+        if (b->kind == HB_FENCE && b->fence) continue;
+        if (far && b->role != HBR_FRONT && frontH < 1.8f) continue;   /* HM7b1b: a fence's posts, panels and gravel boards are the dressing's */
         const int u = b->unit >= 0 && b->unit < g->nunit ? b->unit : 0;
         const double dy = C->dy ? C->dy[u] : 0.0;
         const double total = b->h + b->th;
@@ -2218,15 +2252,26 @@ static void add_bounds(Ctx *C) {
         if (far && b->h + (band ? b->th : 0.0f) < 1.5f) continue;
         float x0, z0, x1, z1;
         home_bound_rect(g, b, &x0, &z0, &x1, &z1);
-        /* a railing's kerb is stone; the rest the row's finish */
-        const int fin = b->kind == HB_RAILING ? HW_STONE : S->fin, col = b->kind == HB_RAILING && S->fin != HW_STONE ? 0 : S->col;
+        /* HM7b1b: a side or party wall running into a rear wall stops at its inner face (its end flush with the rear wall's
+         * outer face would share its plane) */
+        if (b->role == HBR_SIDE || b->role == HBR_PARTY)
+            for (int j = 0; j < g->nbound; ++j) {
+                const HBound *r = &g->bound[j];
+                if (r->role != HBR_REAR || r->kind != HB_WALL || !home_bound_drawn(g, r)) continue;
+                float rx0, rz0, rx1, rz1;
+                home_bound_rect(g, r, &rx0, &rz0, &rx1, &rz1);
+                if (rx0 < x1 - 0.01f && rx1 > x0 + 0.01f && z1 > rz0 + 0.01f && z1 <= rz1 + 0.01f) { z1 = rz0; break; }
+            }
+        if (z1 - z0 < 0.02f) continue;
+        /* a railing's kerb is stone; the rest the line's finish (HM7b1b: the front's set's, or its style's behind) */
+        const int fin = b->kind == HB_RAILING ? HW_STONE : b->fin, col = b->kind == HB_RAILING && b->fin != HW_STONE ? 0 : b->col;
         const int capped = b->kind == HB_WALL && (b->top == HBT_NONE || band || slots || b->top == HBT_IRON || b->top == HBT_SPEAR);
         if (far && S->farStreet && b->role != HBR_FRONT) continue;
         if (far) { bound_box(C, u, dy, x0, 0.0, z0, x1, band || slots ? total : b->h, z1, HF_WALL, HF_COPING, NOFACE, fin, col); continue; }
         const double y = band || slots ? total : b->h;
         const int alongX = fabsf(b->z1 - b->z0) < 0.01f;
         /* (a slab coping straight on the wall covers its top: the coping's underside stands in for it, below) */
-        const int slab = capped && !band && S->coping != HBC_TILE;
+        const int slab = capped && !band && b->cope != HBC_TILE;
         Solid *ws = bound_box(C, u, dy, x0, 0.0, z0, x1, slots ? total : b->h, z1, HF_WALL, slab ? NOFACE : HF_COPING, NOFACE, fin, col);
         /* HM5n3a: the Spanish's slots through its band, along a street wall, between its piers */
         if (slots && alongX) {
@@ -2241,15 +2286,28 @@ static void add_bounds(Ctx *C) {
             }
         }
         if (!capped) continue;
-        if (S->coping == HBC_TILE) {
-            if (alongX) roof_prism(C, u, dy, 1, x0, x1, z0 - 0.12, z1 + 0.12, y, 0.16, 0.05, HF_COPING);
-            else roof_prism(C, u, dy, 0, z0, z1, x0 - 0.12, x1 + 0.12, y, 0.16, 0.05, HF_COPING);
-        } else {
-            const double c = BOUND_COPE;
-            /* its underside drawn (the overhang seen from below; else the sky shows through the coping) */
-            if (alongX) bound_box(C, u, dy, x0, y, z0 - c, x1, y + 0.07, z1 + c, HF_COPING, HF_COPING, HF_COPING, fin, col);
-            else bound_box(C, u, dy, x0 - c, y, z0, x1 + c, y + 0.07, z1, HF_COPING, HF_COPING, HF_COPING, fin, col);
+        /* HM7b1b: a row touching another (HomePlot.nb) has its side wall back to back with that row's */
+        const int t0 = b->role == HBR_SIDE && (g->nb & 1) && fabsf(x0 - g->unit[0].x0) < 0.01f;
+        const int t1 = b->role == HBR_SIDE && (g->nb & 2) && fabsf(x1 - g->unit[g->nunit - 1].x1) < 0.01f;
+        bound_cap(C, u, dy, alongX, x0, z0, x1, z1, y, b->cope, fin, col, t0, t1);
+    }
+    /* HM7b1b: the wall carried over a door in it on a lintel, where it stands 0.15 m or more over the door */
+    for (int i = 0; i < g->nbgate && !far; ++i) {
+        const HBGate *gt = &g->bgate[i];
+        if (gt->line != HBR_REAR) continue;
+        const HBound *w = NULL;
+        for (int j = 0; j < g->nbound && !w; ++j) {
+            const HBound *b = &g->bound[j];
+            if (b->unit == gt->unit && b->role == HBR_REAR && b->kind == HB_WALL && home_bound_drawn(g, b) &&
+                (fabsf(fmaxf(b->x0, b->x1) - gt->x0) < 0.01f || fabsf(fminf(b->x0, b->x1) - gt->x1) < 0.01f)) w = b;
         }
+        if (!w || w->top != HBT_NONE || w->h - gt->h < 0.15f) continue;
+        float x0, z0, x1, z1;
+        home_bound_rect(g, w, &x0, &z0, &x1, &z1);
+        const double dy = C->dy ? C->dy[gt->unit] : 0.0;
+        const int slab = w->cope != HBC_TILE;
+        bound_box(C, gt->unit, dy, gt->x0, gt->h + 0.04, z0, gt->x1, w->h, z1, HF_WALL, slab ? NOFACE : HF_COPING, HF_WALL, w->fin, w->col);
+        bound_cap(C, gt->unit, dy, 1, gt->x0, z0, gt->x1, z1, w->h, w->cope, w->fin, w->col, 0, 0);
     }
     /* the piers: a party line's stands on the lower of its two units' grounds, reaching up to the higher's */
     HPier P[160];

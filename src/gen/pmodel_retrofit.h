@@ -138,6 +138,18 @@ void m_r_fence_steel(Pm *pm);  void m_r_fence_mesh(Pm *pm);  void m_r_gate_pierc
 void m_r_rebar(Pm *pm);
 /* HM5c2c2: a builder's ladder, its stiles' feet on y 0 at x -0.22 and 0.22 (stretched in y to its length), its back on z 0 */
 void m_r_ladder(Pm *pm);
+/* HM7b1b: boundaries round the back (pmodel_fence.c). Bays x 0..1 and y 0..1 stretched (between two posts' middles, their
+ * heights), centred on z 0, the good face +z (out from the yard that owns it), their rails at the back (-z); posts standing on
+ * y 0 centred, y 0..1 stretched; a gravel board as a bay; the ledged door as a bay (its face +z, its hinges at x 0); a gate's
+ * brace on a bay's back; the spikes a run x 0..1 (built n pitches long) on a wall's top at y 0, their bed 0.2 m across z (scaled
+ * to the wall). */
+void m_r_fence_lap(Pm *pm);  void m_r_fence_close(Pm *pm);  void m_r_fence_close_gap(Pm *pm);
+void m_r_fence_board(Pm *pm);  void m_r_fence_board_gap(Pm *pm);  void m_r_fence_sheet(Pm *pm);  void m_r_fence_chain(Pm *pm);
+void m_r_post_conc(Pm *pm);  void m_r_post_timber(Pm *pm);  void m_r_post_pipe(Pm *pm);  void m_r_gravel_board(Pm *pm);
+void m_r_door_ledged(Pm *pm);  void m_r_gate_brace(Pm *pm);
+void m_r_spikes(Pm *pm);  void m_r_spikes_8(Pm *pm);  void m_r_spikes_4(Pm *pm);  void m_r_spikes_2(Pm *pm);  void m_r_spikes_1(Pm *pm);
+#define HR_SPIKE_PITCH (2.0f / 13.0f)   /* the spikes' pitch along a row (m): 13 plates a row the 2 m run, 8, 4, 2, 1 the short ones */
+#define HR_SPIKE_BED 0.20f  /* their bed's width across */
 
 /* Module frames:
  *   solar panel   HR_PANEL_W (x) by HR_PANEL_L (z), centred; its feet on y 0, its glass HR_PANEL_H up, facing +y

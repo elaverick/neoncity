@@ -352,6 +352,9 @@ typedef struct HomePlot {
     uint8_t  region;       /* PLAN_REGION_* of the city */
     uint8_t  style;        /* HS_* (src/gen/home.h): the row's, from its region's palette */
     uint8_t  pad;          /* the row parks in its front yard (front is a car's depth): HM2b */
+    uint8_t  back;         /* HM7b1b: what its rear line faces (HPB_*, src/gen/home.h), and so who draws it */
+    uint8_t  nb;           /* HM7b1b: bit 0 its row's first plot touches the row before it on the strip, bit 1 its last the next */
+    float    nbFront;      /* HM7b1b: (bit 0) the row before's front (where its house, and so its line behind, begins) */
 } HomePlot;
 int      city_block_plots(const Block *bk, HomePlot *out, int max);
 /* HM7b1a: a suburb block's back lane (Block.back): a band down the block's middle between its rows' backs, square to the

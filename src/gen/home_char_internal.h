@@ -67,8 +67,6 @@ void   hs_roof_wear(DC *d);
 
 /* home_retrofit.c: the shared retrofit kit set down on a unit's house (after the character layer) */
 void   hs_retrofit(DC *d);
-/* Whether a style takes the retrofit kit (the styles with a concept sheet: the user, 2026-11-20). */
-int    home_retrofit_style(int style);
 
 /* home_balcony.c (HM5e2): the balconies' rails, glazing, consoles and what owners put on them (before the retrofit layer,
  * which keeps out of them) */
@@ -76,6 +74,11 @@ void   hs_balconies(DC *d);
 /* home_bound.c (HM5e3): the boundaries' tops, the gates' leaves, gate lanterns, razor wire, stoop rails (after the
  * balconies, before the retrofit layer, which keeps off them) */
 void   hs_bounds(DC *d);
+/* home_bound.c: a drawn boundary's stretches between its piers (its centreline from s0 to s1 along (dx, dz) from (ox, oz)) */
+typedef struct HBRun { double s0, s1; } HBRun;
+int    home_bound_runs(const HGraph *g, const HBound *b, const HPier *P, int np, double *ox, double *oz, double *dx, double *dz, HBRun *out, int max);
+/* home_back.c (HM7b1b): the fences, the spikes, starter bars, the doors and gates behind the front (called by hs_bounds) */
+void   hs_backs(DC *d);
 /* home_insert.c (HM5c2): the insertions' lights, screens, cages and plants (after the boundaries, before the retrofit layer,
  * which keeps clear of them) */
 void   hs_inserts(DC *d);

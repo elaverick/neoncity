@@ -1537,6 +1537,7 @@ const char *const PM_MAT_NAME[PMAT_COUNT] = {
     [PMAT_HCANVAS] = "h_canvas", [PMAT_HFROST] = "h_frost",
     [PMAT_HTIN] = "h_tin", [PMAT_HSOIL] = "h_soil", [PMAT_HNUMBER] = "h_number",
     [PMAT_HBIN] = "h_bin", [PMAT_HUTIL] = "h_util", [PMAT_HTARP] = "h_tarp",
+    [PMAT_HFENCE] = "h_fence", [PMAT_HSPIKE] = "h_spike", [PMAT_HCHAIN] = "h_chain",
 };
 /* Mirrored by kitSet in shaders/city/kit.glsl. Sets may serve two materials in different colours (the
  * rubber's grain under black plastic, the white paint's under red): the share check counts them together. */
@@ -1558,6 +1559,8 @@ const char *const PM_MAT_SET[PMAT_COUNT] = {
     [PMAT_HTIN] = "kit_rust_sheet", [PMAT_HSOIL] = "land_soil",   /* (HM5n3a: the terrain's soil under a bed's) */
     /* HM6c2: bin plastic the rubber's grain, the poles' timber the planks' */
     [PMAT_HBIN] = "kit_rubber", [PMAT_HUTIL] = "vendor_planks", [PMAT_HTARP] = "kit_rubber",
+    /* HM7b1b: fence timber the planks', the spikes' steel Metal024's (rust in spots), chain-link the galvanised */
+    [PMAT_HFENCE] = "vendor_planks", [PMAT_HSPIKE] = "kit_spike_steel", [PMAT_HCHAIN] = "kit_galv",
 };
 
 /* --------------------------------------------------------------- table --- */
@@ -1912,6 +1915,25 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_R_TYRE] = { "r_tyre", m_r_tyre, { 480, 170, 60 }, 1 },
     [PMK_R_SANDBAG] = { "r_sandbag", m_r_sandbag, { 260, 120, 12 }, 1 },
     [PMK_R_BLOCK] = { "r_block", m_r_block, { 48, 12, 12 }, 1 },
+    /* HM7b1b: boundaries round the back */
+    [PMK_R_FENCE_LAP] = { "r_fence_lap", m_r_fence_lap, { 270, 200, 120 }, 1 },
+    [PMK_R_FENCE_CLOSE] = { "r_fence_close", m_r_fence_close, { 270, 160, 60 }, 1 },
+    [PMK_R_FENCE_CLOSE_GAP] = { "r_fence_close_gap", m_r_fence_close_gap, { 260, 150, 60 }, 1 },
+    [PMK_R_FENCE_BOARD] = { "r_fence_board", m_r_fence_board, { 340, 120, 40 }, 1 },
+    [PMK_R_FENCE_BOARD_GAP] = { "r_fence_board_gap", m_r_fence_board_gap, { 320, 110, 40 }, 1 },
+    [PMK_R_FENCE_SHEET] = { "r_fence_sheet", m_r_fence_sheet, { 480, 40, 40 }, 0 },   /* (a sheet: its edges open) */
+    [PMK_R_FENCE_CHAIN] = { "r_fence_chain", m_r_fence_chain, { 60, 50, 20 }, 0 },     /* (the mesh's cards) */
+    [PMK_R_POST_CONC] = { "r_post_conc", m_r_post_conc, { 130, 60, 12 }, 0 },          /* (its flanges and web meet) */
+    [PMK_R_POST_TIMBER] = { "r_post_timber", m_r_post_timber, { 100, 30, 12 }, 1 },
+    [PMK_R_POST_PIPE] = { "r_post_pipe", m_r_post_pipe, { 80, 50, 20 }, 1 },
+    [PMK_R_GRAVEL_BOARD] = { "r_gravel_board", m_r_gravel_board, { 52, 52, 12 }, 1 },
+    [PMK_R_DOOR_LEDGED] = { "r_door_ledged", m_r_door_ledged, { 320, 170, 12 }, 1 },
+    [PMK_R_GATE_BRACE] = { "r_gate_brace", m_r_gate_brace, { 60, 60, 24 }, 1 },
+    [PMK_R_SPIKES] = { "r_spikes", m_r_spikes, { 1150, 380, 60 }, 0 },   /* (the bed's open skirt; the faces' fans) */
+    [PMK_R_SPIKES_8] = { "r_spikes_8", m_r_spikes_8, { 700, 250, 40 }, 0 },
+    [PMK_R_SPIKES_4] = { "r_spikes_4", m_r_spikes_4, { 360, 130, 24 }, 0 },
+    [PMK_R_SPIKES_2] = { "r_spikes_2", m_r_spikes_2, { 190, 70, 16 }, 0 },
+    [PMK_R_SPIKES_1] = { "r_spikes_1", m_r_spikes_1, { 100, 50, 16 }, 0 },
 };
 
 int pm_module_is_icon(int id) { return (id >= PMK_ICON_BOWL && id <= PMK_ICON_CUP) || (id >= PMK_ICON_SKEWER && id <= PMK_ICON_FLAME); }

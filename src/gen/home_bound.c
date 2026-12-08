@@ -144,7 +144,7 @@ static const BDef BDEFS[HS_COUNT] = {
                         .lamps = 0.7f, .razor = 0.8f, .kiosk = 0.6f },
 };
 
-float home_bound_thick(const HBound *b) { return b->kind == HB_RAILING ? BOUND_KERB : b->kind == HB_FENCE ? 0.2f : BOUND_T; }
+float home_bound_thick(const HBound *b) { return b->kind == HB_RAILING ? BOUND_KERB : b->kind == HB_FENCE ? (b->fence ? 0.1f : 0.2f) : BOUND_T; }   /* (HM7b1b: a fence's posts 0.1 m) */
 
 static const HUnit *unit_of(const HGraph *g, const HBound *b) { return &g->unit[b->unit >= 0 && b->unit < g->nunit ? b->unit : 0]; }
 
@@ -243,6 +243,47 @@ int home_piers(const HGraph *g, HPier *out, int max) {
             const float L = e[1] - e[0];
             const int m = (int)ceilf(L / S->pier - 0.1f);
             for (int j = 1; j < m; ++j) n = add_pier(out, n, max, e[0] + L * (float)j / (float)m, zc, top, k, 0);
+        }
+    }
+    /* HM7b1b: piers carried round the sides and back (a compound's, the Middle East's villa's): at each line's ends and every
+     * bset.pier metres along it, set in from the plot's edge as the wall is (a party line's straddling it) */
+    for (int i = 0; i < g->nbound; ++i) {
+        const HBound *b = &g->bound[i];
+        if (b->role == HBR_FRONT || !b->piers || b->kind != HB_WALL || !home_bound_drawn(g, b)) continue;
+        const int k = b->unit >= 0 && b->unit < g->nunit ? b->unit : 0;
+        float x0, z0, x1, z1;
+        home_bound_rect(g, b, &x0, &z0, &x1, &z1);
+        const float top = b->h + b->th + (b->th > 0.0f ? 0.12f : 0.15f);
+        const int alongX = fabsf(b->z1 - b->z0) < 0.01f;
+        const float c = alongX ? (b->z0 > 0.5f ? z1 - 0.5f * pw : z0 + 0.5f * pw)
+                               : (b->role == HBR_PARTY ? 0.5f * (x0 + x1) : fabsf(x0 - g->unit[k].x0) < 0.01f ? x0 + 0.5f * pw : x1 - 0.5f * pw);
+        /* an end running on into another wall on the line (where its height steps) has its pier across the joint, the
+         * taller's top: set in from it, the pier's face would share the taller wall's end's plane */
+        int joint[2] = { 0, 0 };
+        for (int j = 0; j < g->nbound; ++j) {
+            const HBound *o = &g->bound[j];
+            if (j == i || o->kind != HB_WALL || !home_bound_drawn(g, o) || (fabsf(o->z1 - o->z0) < 0.01f) != alongX) continue;
+            float ox0, oz0, ox1, oz1;
+            home_bound_rect(g, o, &ox0, &oz0, &ox1, &oz1);
+            if (alongX ? fabsf(oz0 - z0) > 0.01f || fabsf(oz1 - z1) > 0.01f : fabsf(ox0 - x0) > 0.01f || fabsf(ox1 - x1) > 0.01f) continue;
+            const float lo = alongX ? ox0 : oz0, hi = alongX ? ox1 : oz1, e0 = alongX ? x0 : z0, e1 = alongX ? x1 : z1;
+            if (fabsf(hi - e0) < 0.01f) joint[0] = 1;
+            if (fabsf(lo - e1) < 0.01f) joint[1] = 1;
+        }
+        const float a0 = (alongX ? x0 : z0) + (joint[0] ? 0.0f : 0.5f * pw), a1 = (alongX ? x1 : z1) - (joint[1] ? 0.0f : 0.5f * pw);
+        if (a1 - a0 < 0.05f) continue;
+        const int m = S->pier > 0.0f ? (int)ceilf((a1 - a0) / (2.0f * S->pier) - 0.1f) : 1;   /* (twice the front's spacing: the backs plainer) */
+        for (int j = 0; j <= m; ++j) {
+            const float s = a0 + (a1 - a0) * (float)j / (float)(m < 1 ? 1 : m), px = alongX ? s : c, pz = alongX ? c : s;
+            /* (none overlapping one already set, at a corner or a party line's end: their faces would share planes; one at a
+             * joint already set takes the taller top) */
+            int clash = 0;
+            for (int q = 0; q < n && !clash; ++q)
+                if (fabsf(out[q].x - px) < pw - 0.01f && fabsf(out[q].z - pz) < pw - 0.01f) {
+                    clash = 1;
+                    if ((j == 0 && joint[0]) || (j == m && joint[1])) out[q].top = fmaxf(out[q].top, top);
+                }
+            if (!clash) n = add_pier(out, n, max, px, pz, top, k, 0);
         }
     }
     return n;
@@ -565,6 +606,7 @@ void home_bounds(HGraph *g, int level, BLog *log) {
                 }
             }
     }
+    home_back_lines(g, level);   /* HM7b1b: the lines behind the front, the spikes */
     lay_beds(g, D, level, log);
     int kiosks = 0, houses = 0;
     for (int i = 0; i < g->nsite; ++i) kiosks += g->site[i].kind == HE_KIOSK;
@@ -636,8 +678,7 @@ static void push_at(DC *d, double x, double y, double z, double dx, double dz) {
 }
 
 /* The stretches of a drawn boundary's line between its piers: its centreline from s0 to s1 along its direction. */
-typedef struct BRun { double s0, s1; } BRun;
-static int bound_runs(const HGraph *g, const HBound *b, const HPier *P, int np, double *ox, double *oz, double *dx, double *dz, BRun *out, int max) {
+int home_bound_runs(const HGraph *g, const HBound *b, const HPier *P, int np, double *ox, double *oz, double *dx, double *dz, HBRun *out, int max) {
     float x0, z0, x1, z1;
     home_bound_rect(g, b, &x0, &z0, &x1, &z1);
     const int alongX = z1 - z0 < x1 - x0 + 1e-3f && fabsf(b->z1 - b->z0) < 0.01f;
@@ -678,8 +719,8 @@ static void dress_top(DC *d, const HBound *b, const HPier *P, int np) {
     const HGraph *g = d->g;
     const double dy = d->C->dy ? d->C->dy[b->unit] : 0.0;
     double ox, oz, dx, dz;
-    BRun runs[24];
-    const int nr = bound_runs(g, b, P, np, &ox, &oz, &dx, &dz, runs, 24);
+    HBRun runs[24];
+    const int nr = home_bound_runs(g, b, P, np, &ox, &oz, &dx, &dz, runs, 24);
     const double y = b->h + dy;
     for (int i = 0; i < nr; ++i) {
         const double s0 = runs[i].s0 + 0.01, len = runs[i].s1 - runs[i].s0 - 0.02;
@@ -819,10 +860,10 @@ void hs_bounds(DC *d) {
         if (!home_bound_drawn(g, b)) continue;
         hc_begin(d, b->unit);
         if (b->top != HBT_NONE) dress_top(d, b, P, np);
-        if (S->razor && b->kind == HB_WALL && b->role != HBR_REAR) {
+        if (b->crown == HCR_RAZOR && b->kind == HB_WALL) {   /* (HM7b1b: where home_back_lines put it) */
             double ox, oz, dx, dz;
-            BRun runs[24];
-            const int nr = bound_runs(g, b, P, np, &ox, &oz, &dx, &dz, runs, 24);
+            HBRun runs[24];
+            const int nr = home_bound_runs(g, b, P, np, &ox, &oz, &dx, &dz, runs, 24);
             const double dy = C->dy ? C->dy[b->unit] : 0.0, y = b->h + b->th + (S->coping == HBC_TILE ? 0.2 : 0.07) + dy;
             for (int k = 0; k < nr; ++k) {
                 if (runs[k].s1 - runs[k].s0 < 0.4) continue;
@@ -939,4 +980,5 @@ void hs_bounds(DC *d) {
         const double lo[3] = { x0, dy, z0 - 0.3 }, hi[3] = { x1, dy + b->h + b->th + 0.4, z1 + 0.3 };
         hc_occupy(d, lo, hi);
     }
+    hs_backs(d);   /* HM7b1b: the fences, spikes, starter bars, the doors and gates behind */
 }

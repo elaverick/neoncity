@@ -1139,8 +1139,9 @@ const uint PMAT_HTRIM = 49u, PMAT_HDOOR = 50u, PMAT_HSTONE = 51u, PMAT_HBRICK = 
            PMAT_HSOIL = 80u,  // HM5n3a: a raised bed's soil
            PMAT_HNUMBER = 81u,   // HM6c1: a house number's plate (houseNumber)
            PMAT_HBIN = 82u, PMAT_HUTIL = 83u,   // HM6c2: bins and sacks; the poles' timber, porcelain and paint
-           PMAT_HTARP = 84u;   // HM6d2: a roof's tarp, tyres, sandbags
-bool kitIsHouse(uint m) { return m >= PMAT_HTRIM && m <= PMAT_HTARP; }
+           PMAT_HTARP = 84u,   // HM6d2: a roof's tarp, tyres, sandbags
+           PMAT_HFENCE = 85u, PMAT_HSPIKE = 86u, PMAT_HCHAIN = 87u;   // HM7b1b: fence timber, wall-top spikes, chain-link
+bool kitIsHouse(uint m) { return m >= PMAT_HTRIM && m <= PMAT_HCHAIN; }
 
 /* HM5b1a: a character brushed on a couplet (c in 0..1 over its cell): four strokes, each across or down a span of the
  * character's box, from its own hash; blocky at a street's distance, which is all a couplet is seen from. */
@@ -1494,6 +1495,8 @@ vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, floa
     vec3 alb;
     int set = -1;
     float shin = 14.0, specK = 0.04, grainK = 1.0;
+    bool upright = false;   // HM7b1b: the grain's planks turned to run up (a fence's upright boards)
+    bool steelPlate = false;   // HM7b1b: the spikes' plates, their sheen from the steel's roughness
     if (m == PMAT_HSTONE)       { alb = H_STONE[stone] * 1.04; set = PBR_FACADE_STONE; }
     else if (m == PMAT_HBRICK)  { alb = houseWallColour(HW_BRICK, brick) * (old ? 0.85 : 1.0) * mix(0.85, 1.15, hf(key, 0x4B02u)); set = PBR_HOUSE_ROUGHCAST; grainK = 0.6; }
     else if (m == PMAT_HCEMENT) { alb = vec3(0.34, 0.33, 0.31); set = PBR_CONCRETE; }
@@ -1698,6 +1701,96 @@ vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, floa
             set = -1; grainK = 0.0; shin = 45.0; specK = 0.1;
         }
     }
+    else if (m == PMAT_HFENCE) {
+        // HM7b1b: fence timber. Its stain the instance's (part: low 3 bits; bit 3 a newer panel): Britain's golden and
+        // red-brown treated panels, dark brown, green-tanalised, silvered, new pine, North America's cedar and a few painted;
+        // board by board a little different, going silver grey with the weather the less kept it is, green algae and splash
+        // up from its foot; posts and rails (aux 1) a shade darker
+        const vec3 FS[8] = vec3[8](vec3(0.30, 0.17, 0.08), vec3(0.22, 0.09, 0.05), vec3(0.10, 0.06, 0.035), vec3(0.20, 0.20, 0.12),
+                                   vec3(0.30, 0.29, 0.26), vec3(0.45, 0.33, 0.20), vec3(0.33, 0.24, 0.16), vec3(0.55, 0.54, 0.50));
+        bool newer = (part & 8u) != 0u;
+        alb = FS[part & 7u];
+        // (board by board: a board's whole length one shade, a joint every 1.8 m; bit 5, unpainted, its boards run across)
+        bool across = (part & 48u) == 32u;
+        alb *= mix(0.82, 1.12, hf(hash2i(0x4E31u, int(floor(across ? q.x / 1.8 : q.x / 0.11)), int(floor(across ? q.y / 0.15 : q.y / 1.8))), 7u));
+        if (aux == 1u) alb *= 0.82;
+        float age = newer ? 0.05 : 0.2 + 0.35 * wear;
+        alb = mix(alb, vec3(0.27, 0.26, 0.24) * mix(0.8, 1.1, vnoise(vec2(q.x * 0.7, q.y * 4.0), 0x4E32u)), age * mix(0.6, 1.0, vnoise(q * 1.3, 0x4E33u)));
+        if ((part & 16u) != 0u) {
+            // a yard door's paint (bit 4; bits 5-7 which): Britain's lanes' muted ones (back_uk_*.jpg): dark green, oxblood,
+            // black, slate blue, chocolate, mid grey, faded teal, cream; faded and flaking off to the timber by upkeep
+            const vec3 DP[8] = vec3[8](vec3(0.035, 0.075, 0.045), vec3(0.17, 0.035, 0.03), vec3(0.025, 0.025, 0.027), vec3(0.09, 0.12, 0.16),
+                                       vec3(0.09, 0.05, 0.03), vec3(0.24, 0.24, 0.23), vec3(0.10, 0.20, 0.19), vec3(0.52, 0.48, 0.38));
+            vec3 paint = houseFade(DP[(part >> 5) & 7u], up, 1.0), bare;
+            float fl = housePaintFlake(q, h, up, seed, paint, bare);
+            alb = mix(paint, alb, fl * 0.8);
+        }
+        float foot = 1.0 - smoothstep(0.0, 0.45, h);
+        alb = mix(alb, vec3(0.09, 0.11, 0.05), foot * (0.2 + 0.3 * wear) * vnoise(q * 3.0, 0x4E34u));
+        set = PBR_VENDOR_PLANKS; grainK = 0.7; shin = 10.0; specK = 0.03; upright = !across;
+    }
+    else if (m == PMAT_HSPIKE) {
+        if (aux == 1u) {
+            // HM7b1b: the spikes' mortar bed: brown, sandy and lumpy as the user's photo (walltop_spikes.jpg), grit in it,
+            // darker in its hollows
+            float lump = vnoise(gWorld.xz * 9.0 + gWorld.y * 7.0, 0x4E41u);
+            alb = mix(vec3(0.085, 0.058, 0.036), vec3(0.17, 0.12, 0.075), lump);
+            alb *= mix(0.75, 1.1, vnoise(gWorld.xz * 60.0 + gWorld.y * 50.0, 0x4E42u));
+            nn = normalize(n + 0.45 * vec3(vnoise(gWorld.zy * 14.0, 0x4E43u) - 0.5, 0.0, vnoise(gWorld.xy * 14.0, 0x4E44u) - 0.5));
+            set = PBR_LAND_SOIL; grainK = 0.8; shin = 8.0; specK = 0.03;
+        } else {
+            // the plates: bare grey steel with rust in spots and flecks (the user, 2026-12-08: Metal024, not the photo's
+            // light read as rust right through): the photograph's own colour, a little darker or lighter a run; its
+            // sheen by its roughness after the grain (the steel bright, the rust dull); their bevelled rims catch the light
+            alb = vec3(0.203, 0.197, 0.194) * mix(0.8, 1.1, hf(seed, 0x4E45u));
+            set = PBR_KIT_SPIKE_STEEL; grainK = 1.0; shin = 40.0; specK = 0.2; steelPlate = true;
+            if (aux == 2u) {
+                // a face near (the user, 2026-12-08, after the photo): a flat frame round its edge, a small bevel down from it
+                // into a recess with fine grooves running up it. uv: x across the plate, y in from its nearest edge (metres;
+                // the model's fan from the incentre). A bump on the normal from the height's slope, no texture: the slope's
+                // world directions from the screen derivatives (the surface gradient), the grooves fading where they would go
+                // under a pixel; occlusion at the bevel's foot and in the troughs, the frame's top worn brighter
+                const float FR = 0.008, BV = 0.005, DEP = 0.0015, PG = 0.0045, DG = 0.0004;
+                vec3 dp1 = dFdx(gWorld), dp2 = dFdy(gWorld);
+                vec3 r1 = cross(dp2, n), r2 = cross(n, dp1);
+                float det = dot(dp1, r1), inv = abs(det) > 1e-16 ? 1.0 / det : 0.0;
+                vec3 gU = (r1 * dFdx(uv.x) + r2 * dFdy(uv.x)) * inv;
+                vec3 gD = (r1 * dFdx(uv.y) + r2 * dFdy(uv.y)) * inv;
+                float d = uv.y, aaD = max(fwidth(d), 1e-5);
+                float bev = smoothstep(FR - aaD, FR + aaD, d) - smoothstep(FR + BV - aaD, FR + BV + aaD, d);
+                float dhdd = -DEP / BV * bev * (1.0 - smoothstep(0.004, 0.012, aaD));   // (the bevel itself under a pixel far off)
+                float rec = smoothstep(FR + BV, FR + BV + 0.002, d);
+                float ph = uv.x / PG, amp = mix(0.4, 1.0, hf(seed ^ uint(int(floor(ph)) + 4096), 0x4E47u));
+                float fade = 1.0 - smoothstep(0.3, 0.7, fwidth(uv.x) / PG);
+                float sn = sin(6.2831853 * ph);
+                float dhdu = DG * amp * rec * fade * 6.2831853 / PG * cos(6.2831853 * ph);
+                n = normalize(n - (dhdd * gD + dhdu * gU));
+                nn = n;
+                float foot = smoothstep(FR + BV - 0.001, FR + BV + 0.0005, d) * (1.0 - smoothstep(FR + BV, FR + BV + 0.004, d));
+                alb *= (1.0 - 0.3 * foot) * (1.0 - 0.35 * rec * fade * amp * (0.5 - 0.5 * sn));
+                alb *= mix(1.12, 1.0, smoothstep(FR - aaD, FR + aaD, d));
+            }
+        }
+    }
+    else if (m == PMAT_HCHAIN) {
+        // HM7b1b: chain-link's card: 50 mm diamonds of wire in the world's metres on its plane, the holes cut (blended to the
+        // mesh's average density, dithered, where a diamond is under a pixel); galvanised, rusting or green-coated (part)
+        const float P = 0.0707, r = 0.0016;
+        vec2 d2 = vec2(q.x + q.y, q.x - q.y) / P;
+        vec2 f = abs(fract(d2) - 0.5) * P;           // the distance to the nearest wire each way is P/2 - f
+        vec2 dist = 0.5 * P - f;
+        vec2 fw = max(fwidth(d2) * P, vec2(1e-4));
+        float c = max(1.0 - smoothstep(r - 0.5 * fw.x, r + 0.5 * fw.x, dist.x), 1.0 - smoothstep(r - 0.5 * fw.y, r + 0.5 * fw.y, dist.y));
+        float avg = 1.0 - (1.0 - 2.0 * r / P) * (1.0 - 2.0 * r / P);
+        float a = mix(c, avg * 1.6, smoothstep(0.25 * P, 0.7 * P, max(fw.x, fw.y)));
+        float ign = fract(52.9829189 * fract(0.06711056 * gl_FragCoord.x + 0.00583715 * gl_FragCoord.y));
+        if (a <= ign) discard;
+        uint k = part & 3u;
+        alb = k == 2u ? vec3(0.04, 0.10, 0.05) : vec3(0.30, 0.31, 0.30);
+        float rust = (k == 1u ? 0.55 : 0.15 * wear) + 0.4 * smoothstep(0.5, 0.85, vnoise(vec2(q.x * 2.0, q.y * 3.0), 0x4E51u));
+        if (k != 2u) alb = mix(alb, vec3(0.18, 0.08, 0.03), clamp(rust, 0.0, 1.0));
+        set = k == 2u ? -1 : PBR_KIT_GALV; grainK = 0.3; shin = 40.0; specK = 0.12;
+    }
     else                        { alb = H_DOOR[door % 12u]; set = PBR_KIT_PAINT; grainK = 0.5; shin = 30.0; specK = 0.1; }   // PMAT_HDOOR
     alb *= vary;
     float flake = 0.0;
@@ -1709,14 +1802,20 @@ vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, floa
         shin = mix(shin, 8.0, flake); specK = mix(specK, 0.03, flake);
     }
     if (set >= 0 && pbrLoaded(set)) {
-        Grain g = pbrGrain(set, q, dFdx(q), dFdy(q), T, B, n);
+        vec2 gq = q;
+        vec3 gT = T, gB = B;
+        if (upright) { gq = vec2(q.y, -q.x); gT = B; gB = -T; }
+        Grain g = pbrGrain(set, gq, dFdx(gq), dFdy(gq), gT, gB, n);
         alb *= mix(vec3(1.0), g.tint * g.ao, grainK);
         nn = normalize(mix(n, g.n, grainK));
+        if (steelPlate) { shin = mix(90.0, 10.0, g.rough); specK = mix(0.45, 0.04, g.rough); }   // (HM7b1b: the spikes' steel and rust)
     }
     // the city's grime: in the module's corners and down what faces up, more on the stone and brick; more the less kept
     alb *= mix(0.75 - 0.1 * wear, 1.0, occ) * mix(0.85 - 0.1 * wear, 1.0, smoothstep(0.0, 1.2, h));
     alb *= mix(1.0, 0.75, wet);
-    shin = mix(shin, 60.0, wet); specK = mix(specK, 0.3, wet);
+    // (HM7b1b: the spikes' mortar soaks it up: darker, its sheen soft, never the glazed one)
+    if (m == PMAT_HSPIKE && aux == 1u) { alb *= mix(1.0, 0.8, wet); shin = mix(shin, 18.0, wet); specK = mix(specK, 0.08, wet); }
+    else { shin = mix(shin, 60.0, wet); specK = mix(specK, 0.3, wet); }
     vec3 diff = wallLighting(p, nn, V, shin, specK, h, spec);
     return alb * diff * ao + spec;
 }

@@ -1662,9 +1662,13 @@ static void lay_site(HCtx *c) {
             const int role = (e == 0 && k > 0) ? HBR_PARTY : HBR_SIDE;
             const float zs = back_on_line(g, lx, m->z0);
             add_bound(g, kind, role, k, lx, 0.0f, lx, fminf(m->z0, zs), h);
-            if (zs < u->depth - 0.5f) add_bound(g, sideKind, role, k, lx, zs, lx, u->depth, sideH);
+            /* (HM7b1b: the row before draws a side line the two rows share behind their houses) */
+            if (zs < u->depth - 0.5f && !(e == 0 && k == 0 && (g->nb & 1))) add_bound(g, sideKind, role, k, lx, zs, lx, u->depth, sideH);
+            /* (...from its house front back: in front of that, beside this row's side yard, this row draws it) */
+            else if (e == 0 && k == 0 && (g->nb & 1) && fminf(g->nbFront, u->depth) > zs + 0.3f) add_bound(g, sideKind, role, k, lx, zs, lx, fminf(g->nbFront, u->depth), sideH);
         }
-        add_bound(g, sideKind, HBR_REAR, k, u->x0, u->depth, u->x1, u->depth, sideH);
+        /* (HM7b1b: of two rows back to back, one draws the line between them) */
+        if (u->back != HPB_OTHER) add_bound(g, sideKind, HBR_REAR, k, u->x0, u->depth, u->x1, u->depth, sideH);
         /* a shed at the back of a long garden, trees where they stand clear */
         const float rd = u->depth - rear;
         if (c->level < 2 && rd >= 9.0f && chance(&c->r, 0.3f + 0.3f * c->aff)) {
@@ -1713,8 +1717,12 @@ static void init_graph(HCtx *c, const HomePlot *row, int n) {
         HUnit *u = &g->unit[k];
         u->x0 = row[k].u0 - g->u0; u->x1 = row[k].u1 - g->u0;
         u->depth = row[0].depth; u->front = row[0].front;
-        u->seed = row[k].seed; u->door = -1;
+        u->seed = row[k].seed; u->door = -1; u->back = row[k].back;
     }
+    /* HM7b1b: what lies behind the row, and whether its ends stand against other rows (who draws the lines they share) */
+    g->back = row[0].back;
+    g->nb = (uint8_t)((row[0].nb & 1) | (row[g->nunit - 1].nb & 2));
+    g->nbFront = row[0].nbFront;
 }
 
 /* HM5e1's choices for the row, each style's body to its sheet's panel 1, from their own stream: tall rooms, the
@@ -1895,6 +1903,7 @@ void home_build_at(const HomePlot *row, int n, float affluence, int first, HGrap
         lay_site(&c);
         home_bounds(g, level, log);   /* HM5e3 */
         home_inserts(g, level, log);  /* HM5c2 */
+        home_back_gates(g, level, log);   /* HM7b1b */
         home_yards(g);                /* HM7a */
         if (home_validate(g, log)) {
             g->level = (uint8_t)level;
@@ -1910,6 +1919,7 @@ void home_build_at(const HomePlot *row, int n, float affluence, int first, HGrap
     lay_site(&c);
     home_bounds(g, 3, log);
     home_inserts(g, 3, log);
+    home_back_gates(g, 3, log);
     home_yards(g);
     g->attempts = 4;
     g->level = 3;

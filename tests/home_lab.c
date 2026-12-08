@@ -88,6 +88,10 @@ static int make_row(int arch, int style, uint32_t seed, HomePlot *P) {
     float front = street ? 0.0f : fmaxf(Y->frontMin, fminf(fg, room));
     if ((style == HS_CRAFTSMAN || style == HS_TRIPLEDECKER) && !pad) front = fminf(front + (style == HS_TRIPLEDECKER ? 2.2f : 1.5f), fmaxf(front, room));   /* (HM5n2a: src/city/plots.c's deeper yard) */
     const int storeys = home_style_storeys(style, arch, hash_combine(seed, 0x5701u));
+    /* HM7b1b: what the row's back faces, as the city's strips give it (src/city/plots.c): a lane, a row back to back it draws
+     * the line with or the other does, or open ground */
+    const float bk = hash_float(hash_combine(seed, 0xBAC8u));
+    const uint8_t back = (uint8_t)(bk < 0.4f ? HPB_LANE : bk < 0.7f ? HPB_SHARED : bk < 0.85f ? HPB_OTHER : HPB_OPEN);
     for (int k = 0; k < n; ++k) {
         HomePlot *p = &P[k];
         memset(p, 0, sizeof(*p));
@@ -98,6 +102,7 @@ static int make_row(int arch, int style, uint32_t seed, HomePlot *P) {
         p->arch = (uint8_t)arch; p->unit = (uint8_t)k; p->units = (uint8_t)n;
         p->storeys = (uint8_t)storeys; p->region = (uint8_t)region; p->style = (uint8_t)style;
         p->pad = (uint8_t)(pad && !street);
+        p->back = back;
     }
     return n;
 }
@@ -657,6 +662,64 @@ static void survey_yard(const HGraph *g) {
             }
         }
     }
+}
+/* HM7b1b: the boundaries behind by style (the plan's table): the lines drawn behind the front as walls or by fence kind,
+ * their tops (spikes, razor wire, starter bars), units with a door to their lane among those on one, passage gates; and the
+ * rows with spikes by region */
+typedef struct Bk { long units, laneUnits, lines, wall, fence[HFK_COUNT], crown[HCR_COUNT], doors, pgates, door[HBG_COUNT], rows, spikeRows; } Bk;
+static Bk g_bk[HS_COUNT];
+static long g_spReg[PLAN_REGION_COUNT][2];
+static void survey_back(const HGraph *g) {
+    if (g->empty || !g->bset.drawn) return;
+    Bk *k = &g_bk[g->style];
+    k->units += g->nunit;
+    k->rows++;
+    if (g->back == HPB_LANE) k->laneUnits += g->nunit;
+    int spiked = 0;
+    for (int i = 0; i < g->nbound; ++i) {
+        const HBound *b = &g->bound[i];
+        if (!home_bound_drawn(g, b)) continue;
+        if (b->crown < HCR_COUNT) k->crown[b->crown]++;
+        spiked |= b->crown == HCR_SPIKES;
+        if (b->role == HBR_FRONT) continue;
+        k->lines++;
+        if (b->kind == HB_WALL) k->wall++;
+        else if (b->kind == HB_FENCE && b->fence < HFK_COUNT) k->fence[b->fence]++;
+    }
+    for (int i = 0; i < g->nbgate; ++i) {
+        if (g->bgate[i].line == HBR_REAR) k->doors++; else k->pgates++;
+        if (g->bgate[i].kind < HBG_COUNT) k->door[g->bgate[i].kind]++;
+    }
+    k->spikeRows += spiked;
+    if (g->region < PLAN_REGION_COUNT) { g_spReg[g->region][0]++; g_spReg[g->region][1] += spiked; }
+}
+static int back_check(void) {
+    static const char *FK[HFK_COUNT] = { "-", "lap", "close", "close-timber", "board", "chain", "sheet" };
+    static const char *GK[HBG_COUNT] = { "ledged", "board", "close", "chain", "sheet", "bars", "mesh", "plank", "pierced" };
+    int failures = 0;
+    printf("\nthe boundaries behind by style (HM7b1b, the plan's table): lines behind drawn, as walls or fences by kind; tops; doors a lane"
+           " unit; passage gates a unit; the doors' kinds; rows with spikes\n");
+    for (int st = 0; st < HS_COUNT; ++st) {
+        const Bk *k = &g_bk[st];
+        if (!k->units) continue;
+        printf("  %-11s lines %.2f a unit: wall %.2f", home_style_name(st), (double)k->lines / k->units, k->lines ? (double)k->wall / k->lines : 0.0);
+        for (int f = 1; f < HFK_COUNT; ++f) if (k->fence[f]) printf(" %s %.2f", FK[f], (double)k->fence[f] / k->lines);
+        printf(" | razor %ld spikes %ld rebar %ld | doors %.2f a lane unit, passage gates %.2f |", k->crown[HCR_RAZOR], k->crown[HCR_SPIKES], k->crown[HCR_REBAR],
+               k->laneUnits ? (double)k->doors / k->laneUnits : 0.0, (double)k->pgates / k->units);
+        for (int d = 0; d < HBG_COUNT; ++d) if (k->door[d]) printf(" %s %ld", GK[d], k->door[d]);
+        printf(" | spikes on %.2f of rows\n", (double)k->spikeRows / k->rows);
+        /* every style draws its lines behind (but where only the front is the row's: none drawn) */
+        if (k->units >= 200 && k->lines < k->units) { printf("FAIL: %s: %ld lines behind for %ld units\n", home_style_name(st), k->lines, k->units); failures++; }
+        /* a lane door on most lane units */
+        if (k->laneUnits >= 100 && k->doors < 0.5 * k->laneUnits) { printf("FAIL: %s: doors on %ld of %ld lane units\n", home_style_name(st), k->doors, k->laneUnits); failures++; }
+    }
+    printf("  spikes by region (rows with any):");
+    for (int r = 0; r < PLAN_REGION_COUNT; ++r) if (g_spReg[r][0]) printf(" %s %.3f", plan_region_code(r), (double)g_spReg[r][1] / g_spReg[r][0]);
+    printf("\n");
+    /* the user (2026-12-08): spikes in every walled region */
+    for (int r = 0; r < PLAN_REGION_COUNT; ++r)
+        if (g_spReg[r][0] >= 300 && g_spReg[r][1] == 0) { printf("FAIL: no spikes in %s\n", plan_region_code(r)); failures++; }
+    return failures;
 }
 static void yard_row(const char *what, const long *c) {
     long t = 0;
@@ -1372,7 +1435,10 @@ static int shell_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
      * the Spanish's slots, which its sheets draw on every front, took the average from 733.7 to 765.5, their piers at the path's
      * gap alone already) */
     /* (HM5n3b1: 780: North America's five retrofitted as every other sheet's, their pairs' units from 765.5 to 775.9) */
-    const float nearBudget = a == HOME_DETACHED ? 1000.0f : 780.0f;
+    /* (HM7b1b: 1090 a detached house, 880 a semi's unit: the walls round the backs, their copings, the doors' lintels and the
+     * compounds' piers carried round took HEAD's 967.7 to 1081.7 and 775.7 to 873.6, the lab's rows given the city's backs;
+     * the terraces' 687.2 to 766.9 within 780; the fences behind are kit, apart from the shells) */
+    const float nearBudget = a == HOME_DETACHED ? 1090.0f : a == HOME_SEMI ? 880.0f : 780.0f;
     if (S.nearTris / (per ? per : 1) > nearBudget) { printf("FAIL: %s: near shells over budget\n", ARCH[a]); failures++; }
     /* (HM5n2c: 62.5 a detached house, its average taken over the rows the city builds alone (city_row): the lab's brownstone houses,
      * which no city builds, had held it at 60.8; on the city's own rows HEAD's was 61.95, the triple-decker's full bay and stack 62.2) */
@@ -1502,7 +1568,7 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
     int nwhy = 0;
     static long modCount[PMK_COUNT];
     memset(modCount, 0, sizeof(modCount));
-    long windows = 0, doors = 0, gutters = 0, pipes = 0, dormers = 0, stacks = 0, retro = 0;
+    long windows = 0, doors = 0, gutters = 0, pipes = 0, dormers = 0, stacks = 0, retro = 0, backs = 0;
     long patches = 0, slips = 0, laid = 0, drips = 0;   /* HM6d2 */
     double ms = 0.0;
     PmInstances I1 = { 0 }, I2 = { 0 };
@@ -1532,6 +1598,7 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
         if (D1.st.maxUnit > maxUnit) maxUnit = D1.st.maxUnit;
         for (int r = 0; r < HDR_COUNT; ++r) repairs[r] += D1.st.repairs[r];
         patches += D1.st.patches; slips += D1.st.slips; laid += D1.st.laid; drips += D1.st.drips;
+        backs += D1.st.backs;
         retro += D1.st.retrofit; windows += D1.st.windows; doors += D1.st.doors; gutters += D1.st.gutters; pipes += D1.st.pipes; dormers += D1.st.dormers; stacks += D1.st.stacks;
         if (D1.st.repairs[HDR_BUDGET] && over++ < 6) printf("  over budget: %s seed %d (%s), %d on a unit\n", ARCH[a], s, home_style_name(style), D1.st.maxUnit);
         for (uint32_t i = 0; i < I1.n; ++i) if (I1.v[i].module < PMK_COUNT) modCount[I1.v[i].module]++;
@@ -1610,6 +1677,7 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
         printf("\n");
     }
     printf("  the retrofit kit (HM5c1): %.1f instances a %s\n", (double)retro / (per ? per : 1), a == HOME_DETACHED ? "house" : "unit");
+    printf("  the boundaries behind (HM7b1b, apart from the budget): %.1f instances a %s\n", (double)backs / (per ? per : 1), a == HOME_DETACHED ? "house" : "unit");
     printf("  the roofs' wear (HM6d2): patches %.3f a unit, slipped tiles %.3f, %ld of %ld laid on their slopes; drips %.3f\n",
            (double)patches / (units ? units : 1), (double)slips / (units ? units : 1), laid, patches + slips, (double)drips / (units ? units : 1));
     if (laid < patches + slips) { printf("FAIL: %s: %ld of the roofs' patches found no slope to lie on\n", ARCH[a], patches + slips - laid); failures++; }
@@ -1766,6 +1834,7 @@ int main(int argc, char **argv) {
                 survey_bound(g);
                 survey_ins(g);
                 survey_yard(g);
+                survey_back(g);   /* HM7b1b */
                 survey_fin(g);
             }
             if (s == verbose) printf("--- %s seed %d ---\n%s", ARCH[a], s, buf);
@@ -2091,6 +2160,7 @@ int main(int argc, char **argv) {
     failures += bound_check();
     failures += ins_check();
     failures += yard_check();
+    failures += back_check();   /* HM7b1b */
     failures += fin_check();
     if (g_coverage) {
         printf("\nthe kit's coverage by style: the share of a style's units with at least one of each module (over every archetype)\n");

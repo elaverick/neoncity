@@ -133,6 +133,11 @@ enum {
     PMAT_HUTIL,        /* the poles' own: the vertex's piece 0 weathered creosoted timber, 1 porcelain, 2 a transformer's grey paint */
     PMAT_HTARP,        /* HM6d2: a roof's weights and cover: the vertex's piece 0 a tarp's woven plastic (its colour the instance's),
                           1 a tyre's rubber, 2 a sandbag's woven polypropylene */
+    PMAT_HFENCE,       /* HM7b1b: fence timber: the vertex's piece 0 boards, 1 posts, rails and frames; the instance's part its stain
+                          (HFENCE_STAIN bits), a newer panel's (HFENCE_NEW) */
+    PMAT_HSPIKE,       /* HM7b1b: wall-top spikes: piece 0 the steel plates (rust in spots), 1 their mortar bed, 2 the plates' framed faces */
+    PMAT_HCHAIN,       /* HM7b1b: chain-link's card: its wire's diamonds drawn and the holes cut in the shader (a cut material, as the
+                          vines'); the instance's part: HCHAIN_* (galvanised, rusting, green plastic-coated) */
     PMAT_COUNT
 };
 
@@ -431,6 +436,12 @@ enum {
     PMK_R_ARM_TIMBER, PMK_R_ARM_STEEL, PMK_R_TRANSFORMER, PMK_R_RACK, PMK_R_HOOK,
     /* HM6d2: a roof's wear (pmodel_retrofit.c): a tarp, and what weighs it (and a sheet roof) down: a tyre, a sandbag, a block */
     PMK_R_TARP, PMK_R_TYRE, PMK_R_SANDBAG, PMK_R_BLOCK,
+    /* HM7b1b: boundaries round the back (pmodel_fence.c): fence bays (Britain's lap panel and close-board, the same with a board
+     * gone, North America's board fence and with a board gone, corrugated sheet on rails, chain-link), posts (slotted concrete,
+     * timber, round galvanised), a gravel board, a ledged yard door, a gate's brace, the steel plate spikes in their mortar (runs of 13, 8, 4, 2 and 1 plates a row) */
+    PMK_R_FENCE_LAP, PMK_R_FENCE_CLOSE, PMK_R_FENCE_CLOSE_GAP, PMK_R_FENCE_BOARD, PMK_R_FENCE_BOARD_GAP, PMK_R_FENCE_SHEET,
+    PMK_R_FENCE_CHAIN, PMK_R_POST_CONC, PMK_R_POST_TIMBER, PMK_R_POST_PIPE, PMK_R_GRAVEL_BOARD, PMK_R_DOOR_LEDGED,
+    PMK_R_GATE_BRACE, PMK_R_SPIKES, PMK_R_SPIKES_8, PMK_R_SPIKES_4, PMK_R_SPIKES_2, PMK_R_SPIKES_1,
     PMK_COUNT
 };
 typedef struct PmModuleDef {
@@ -449,7 +460,7 @@ int  pm_module_casts(int id);
 static inline int pm_mat_glows(int mat) { return (mat >= PMAT_TUBE && mat <= PMAT_SIGN_FAR) || mat == PMAT_EMBER || mat == PMAT_RADIANT || mat == PMAT_WINDOW_FAR || mat == PMAT_HLED || mat == PMAT_HLAMP || mat == PMAT_HLANTERN; }
 /* Whether a module's material is cut by its texture's alpha (HMv: the vines' cards): drawn after the rest of the kit,
  * since a cut pixel still writes its depth (kit.frag's early depth tests), and left out of the depth prepass. */
-static inline int pm_module_cut(int id) { return id == PMK_R_VINE; }
+static inline int pm_module_cut(int id) { return id == PMK_R_VINE || id == PMK_R_FENCE_CHAIN; }   /* (HM7b1b: chain-link's wire) */
 /* Whether a module is a neon icon (its instance carries its icon's colour and flicker). */
 int  pm_module_is_icon(int id);
 /* Whether a module is the houses' (HM4: its materials PMAT_HTRIM on, its instance's flags house_surf.h HOUSE_KIT_*). */

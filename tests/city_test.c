@@ -842,7 +842,9 @@ static int props_cams(void) {
  * each pair of triangles that face the same way, lie within ZF_GAP of one plane
  * and overlap is a fight. They are grouped by the two surfaces' materials
  * (vertex params: material / y / z / w), each group with a --cam view of one.
- * Back-to-back faces are left out: culling keeps them apart. */
+ * Back-to-back faces are left out: culling keeps them apart. With ZF_TRIS set
+ * in the environment each new group prints its first pair's triangles in world
+ * metres, to tell which pieces they are (HM7b1b). */
 #define ZF_GAP 0.002f
 typedef struct ZfTri { float p[3][3], n[3], d, mn[3], mx[3]; uint8_t prm[4]; } ZfTri;
 typedef struct ZfGroup { uint8_t a[4], b[4]; int count; float at[3], n[3]; } ZfGroup;
@@ -950,6 +952,13 @@ static int zfight_scan(double X, double Z, double R) {
                 memcpy(g[k].a, pa, 4); memcpy(g[k].b, pb, 4); g[k].count = 0;
                 for (int d = 0; d < 3; ++d) { g[k].at[d] = (a->p[0][d] + a->p[1][d] + a->p[2][d]) / 3.0f; g[k].n[d] = a->n[d]; }
                 ng++;
+                if (getenv("ZF_TRIS"))
+                    for (int t = 0; t < 2; ++t) {
+                        const ZfTri *z = t ? b : a;
+                        printf("    tri %u/%u/%u/%u:", z->prm[0], z->prm[1], z->prm[2], z->prm[3]);
+                        for (int v = 0; v < 3; ++v) printf(" (%.2f %.2f %.2f)", X + z->p[v][0], z->p[v][1], Z + z->p[v][2]);
+                        printf("\n");
+                    }
             }
             g[k].count++;
         }
