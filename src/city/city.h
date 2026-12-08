@@ -354,6 +354,30 @@ typedef struct HomePlot {
     uint8_t  pad;          /* the row parks in its front yard (front is a car's depth): HM2b */
 } HomePlot;
 int      city_block_plots(const Block *bk, HomePlot *out, int max);
+/* HM7b1a: a suburb block's back lane (Block.back): a band down the block's middle between its rows' backs, square to the
+ * plan's axis, from lot edge to lot edge; the long strips' plots run back to it, the end strips leave its mouths open. Its
+ * surface by region and affluence; Britain's gated entries (a third of lanes) at its open mouths. 0 where the block has
+ * none, or where its sides would be shallower than the region's least plot or deeper than its deepest. */
+#define LANE_MAX_V (PLAN_MAX_PV + 4)
+typedef struct CityLane {
+    DVec2    o, d, a;        /* a point on its centreline (world); along it, across it (units) */
+    double   u0, u1;         /* its centreline's extent along d from o, lot edge to lot edge */
+    float    w;              /* its width */
+    int      n;              /* its outline: the lot within the band (world, convex) */
+    DVec2    v[LANE_MAX_V];
+    uint8_t  open[2];        /* a mouth on a street at each end (u0, u1) */
+    DVec2    m[2][2];        /* each end's corners on the lot's edge (its sides, -a then +a) */
+    uint8_t  gated;          /* Britain's gated entries, at its open mouths */
+    uint8_t  fin, marks;     /* YF_*, YK_* (src/gen/home.h): its surface, its channel */
+    uint8_t  drain;          /* a grated drain along a side: 0 none, 1 the -a side, 2 the +a side */
+    uint8_t  region;         /* PLAN_REGION_* */
+    float    affluence;
+    uint32_t seed;
+} CityLane;
+#define LANE_DRAIN_W 0.45f   /* the grated drain's width */
+int      city_block_lane(const Block *bk, CityLane *L);
+void     city_home_force_region(int region);
+int      city_lane_lamps(const Block *bk, const CityLane *L, Lamp *out, int max);   /* the harness's: every plot and lane laid as a region's (-1: the city's) */
 /* A plot's house's planned height to its ridge (m): a rough figure (the houses' own: home_top). */
 float    city_home_height(const HomePlot *p);
 /* A row's house graph (src/gen/home.h): home_build over its n plots, at the affluence of the row's middle. The

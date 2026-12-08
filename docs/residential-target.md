@@ -2256,6 +2256,76 @@ and rear gates, sheds; the beds' and the lawns' plants (the greenery); a brick e
 standing in a drive's mouth keeps it (the drive gets no crossover where too little is left beside the lamp): the lamps
 come from the plan alone, before the houses.
 
+## Back lanes (HM7b1a)
+
+HM2b's lanes are narrow streets the houses front; behind its rows a block's plots met back to back, 0.1 m apart, so a
+rear gate had nowhere to open. The user's call at HM7b1's start (2026-12-08): back lanes between the backs where the
+region has them, the plots keeping their depth.
+
+**Where** (src/plan/plan.c `split_suburb`). A suburb leaf's blocks take a lane on its region's share, drawn once for the
+leaf so its cuts are alike; the cut's spacing grows by the lane's width, and a lane's leaf is cut into more blocks the
+sooner (its count rounded at half past a whole, not 0.65) so fewer stand too deep. About a fifth of a lane leaf's blocks
+still stand too deep or too shallow (below), so the leaves' shares are set above the blocks' the user asked for: 0.65, 0.8, 1.0 and 0.38 give the
+blocks' half, 0.6, 0.8 and a third (`city_test --home lanes`). `Block.back` is its width, `bax, baz` the axis across it
+(the cut's: the block's depth). The harness's forced region (a style of another region, `plan_force_back_region`) sets
+the cut's depth as well as the lanes, so a forced style's suburb is laid as in a city of its own.
+
+| Region | Blocks with a lane | Width | Surface | Also |
+|---|---|---|---|---|
+| North America | 0.51 | 4-6 m | poured concrete with a centre channel (the inverted crown) 0.7, tarmac | |
+| Britain | 0.62 | 2.5-3.5 m | granite setts 0.6 (PavingStones119, new: `yard_setts`), tarmac; a dished centre channel with gully grates | the lane's rows pre-war terraces (Victorian, Georgian, tenement); gated entries on a third |
+| Southern Europe | 0.32 | 2.5-4 m | block pavers, concrete, tarmac | |
+| East Asia | 0.31 | 2.5-4 m | tarmac, concrete | a grated drain along a side on half |
+| South-East Asia | 0.78 | 3-5 m | concrete | a grated drain along a side (the shophouses' and link houses' back lanes) |
+| South Asia | 0.34 | 2.5-4 m | concrete with a side drain; swept earth where poor | |
+| The Middle East | 0.32 | 2.5-4 m | concrete, tarmac | |
+| Africa | 0.32 | 3-4 m | swept earth; concrete where well off | |
+| Latin America | 0.33 | 2.5-4 m | concrete; swept earth where poor | |
+
+**The lane** (src/city/plots.c `city_block_lane`): a band of its width down the middle of the block's lot, square to the
+axis, from lot edge to lot edge; dropped (the block back to back as before) where its sides would be shallower than the
+region's least plot or deeper than its deepest (HM2b's tight plots; a deeper block keeps its backland for HM7b3's
+lock-ups). Its outline is the lot within the band. A mouth is open where the
+lot edge it meets is a street (not a river's bank or the city's edge). `city_block_plots` lays the band as used before
+any strip: the long strips' plots run back to it (their depth the distance to it, less 5 cm) and the end strips leave its
+mouths open between their plots. In Britain the long strips are terraces of the pre-war styles (`home_style_pick_in`).
+
+**Drawing.** The lot is cut round it (`emit_lot`) and `build_yards` lays it as a yard piece in its own frame (uv along it
+and across it, its length and width in aux), so `shadeYard` lays its set, moss and grit in the joints and margins by the
+street's wear, and its channel (`YK_CHANNEL`): a shallow dish down the middle, darker and wet first, a concrete lane's cast
+as a strip of its own, and cast-iron gully grates every 18 m. A side drain is a `YF_GRATE` strip 0.45 m wide. Each open
+mouth lowers its kerb as a drive's crossover (`city_block_crossovers`), and the streets' lamps keep out of it
+(`lamp_site_ok`). **Lamps**: the streets' own, down the lane every 30 m or so on alternate sides, 0.3 m in from its
+side with the arm across it, none within 6 m of an end (`city_lane_lamps`, added to the chunk's lamps so they draw, light,
+collide and keep the props off as the streets' do).
+
+**Gated entries** (Britain, a third of its lanes, both mouths: the Salford photo, back_uk_2.jpg): 0.15 m in from the lot's
+edge, two 100 mm steel posts with caps at the lane's sides and a pair of leaves between, each a frame of three flat rails
+and stiles with 18 mm bars every 12 cm or so, spikes over the top rail, about 2 m, dark painted steel; shut, and a strip of
+collision across the mouth (`city_lane_gates`). HM7b1c opens them.
+
+`city_test --home lanes [RAYS]` forces each region over the home city's ring in turn and reports the share of suburb blocks
+planned a lane and given one, widths, open mouths and gated ones, surfaces and drains; it fails a plot standing in a lane, a
+plot across an open mouth, a gated lane outside Britain, or Britain's lane rows short of 0.9 pre-war terraces.
+`city_test --home` prints the nearest lane's views (`home_lane_mouth`, `home_lane_down`, `home_lane_air`, `home_lane_gate`).
+
+**Costs** (GPU ms a frame, `--shot`'s 64-frame average, the better of two runs; HEAD is HM7a's build on the same cameras):
+
+| View | HEAD | HM7b1a | Of which |
+|---|---|---|---|
+| noon down, LA | 4.85 | 5.19 | city +0.14, clouds +0.11, shadow rays +0.07, shadow filter +0.04, grass -0.04 |
+| noon air, LA | 7.60 | 8.04 | city +0.23, shadow filter +0.09, shadow rays +0.05 |
+| noon mouth, victorian | 5.56 | 5.94 | city +0.16, shadow rays +0.09, shadow filter +0.09 |
+| noon down, victorian | 5.14 | 5.44 | city +0.30, shadow rays +0.07, shadow filter -0.07, grass -0.07, clouds +0.06 |
+| noon air, victorian | 9.74 | 10.25 | city +0.28, shadow rays +0.07, shadow filter +0.06, clouds +0.05, kit +0.05 |
+| noon down, shophouse | 4.75 | 5.11 | city +0.25, clouds +0.14, grass -0.12, shadow rays +0.11, prepass +0.07, grass prepare -0.05, shadow filter -0.04 |
+| noon air, shophouse | 9.95 | 10.86 | city +0.57, shadow rays +0.11, clouds +0.10, shadow filter +0.06, kit +0.05 |
+
+The city pass pays 0.14-0.30 ms from the street and 0.23-0.57 over a lane from the air, where it and its yards fill the
+frame (the channel, drains and gullies' shading, and the yards' pieces over what was the lot's grass). HEAD's cameras see
+no lane, and for a forced style a different street too (the forced region now sets the cut's depth), so the forced views'
+differences are the street's as much as the lane's; shadow and cloud moves of under 0.15 ms are between runs.
+
 ## Massing and parts
 
 | Part | Size | Notes |

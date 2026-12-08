@@ -271,7 +271,8 @@ const char *home_porch_name(int k) { return k >= 0 && k < HP_COUNT ? PORCH_NAMES
 /* A row's style: its region's, by archetype. North America's rowhouses and triple-deckers stand in
  * the north-east's old cities only, its Spanish revival mostly in the south-west; East Asia splits
  * by country (Korea, Japan, else China). */
-int home_style_pick(int region, int arch, double lat, double lon, uint32_t h) {
+int home_style_pick(int region, int arch, double lat, double lon, uint32_t h) { return home_style_pick_in(region, arch, lat, lon, h, ~0ull); }
+int home_style_pick_in(int region, int arch, double lat, double lon, uint32_t h, uint64_t only) {
     float w[HS_COUNT], sum = 0.0f;
     const int ne = lon > -82.0 && lat > 37.0, sw = lat < 37.0 && lon < -95.0;
     const int korea = lon > 124.0 && lon < 129.6 && lat > 33.0 && lat < 38.7, japan = !korea && lon > 129.0;
@@ -283,6 +284,7 @@ int home_style_pick(int region, int arch, double lat, double lon, uint32_t h) {
         }
         if (region == PLAN_REGION_EAS)
             w[s] *= s == HS_KOREA ? (korea ? 1.0f : 0.0f) : s == HS_JAPAN ? (japan ? 1.0f : 0.0f) : (korea || japan ? 0.0f : 1.0f);
+        if (!(only >> s & 1ull)) w[s] = 0.0f;   /* (HM7b1a: Britain's back lanes keep to the pre-war terraces) */
         sum += w[s];
     }
     if (sum <= 0.0f) {   /* an archetype the region doesn't build (forced): its first style that builds houses at all */

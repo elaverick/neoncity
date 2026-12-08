@@ -23,6 +23,12 @@ static int lamp_site_ok(const PlanArea *pa, int ri, DVec2 q) {
             int nd = city_block_drops(pa, bk, dk, MAX_BLOCK_DROPS);
             for (int i = 0; i < nd; ++i)
                 if (city_drop_contains(&dk[i], q.x, q.z, 0.6)) return 0;
+            /* HM7b1a: nor in a back lane's mouth, across the footway from it */
+            CityLane L;
+            if (bk->back > 0.0f && city_block_lane(bk, &L)) {
+                const double u = ddot(dsub(q, L.o), L.d), off = ddot(dsub(q, L.o), L.a);
+                if (fabs(off) < 0.5 * L.w + 1.0 && ((L.open[0] && u < L.u0 + 0.5) || (L.open[1] && u > L.u1 - 0.5))) return 0;
+            }
             return 1;
         }
     }

@@ -224,13 +224,13 @@ bool gullyAt(vec2 uv, float half_, float len, bool xing, out vec2 st) {
 // oil and its fall to the street, a path's worn middle, a channel drain's slotted grate.
 const uint YARD_P = 2u;
 const uint YF_CONCRETE = 0u, YF_FLAGS = 1u, YF_BLOCK = 2u, YF_BRICK = 3u, YF_FLAGSTONE = 4u, YF_GRAVEL = 5u, YF_TERRACOTTA = 6u,
-           YF_EARTH = 7u, YF_TARMAC = 8u, YF_SOIL = 9u, YF_MULCH = 10u, YF_GRATE = 12u;
-const uint YK_OIL = 1u, YK_WORN = 2u;
+           YF_EARTH = 7u, YF_TARMAC = 8u, YF_SOIL = 9u, YF_MULCH = 10u, YF_GRATE = 12u, YF_SETTS = 13u;
+const uint YK_OIL = 1u, YK_WORN = 2u, YK_CHANNEL = 4u;
 int yardMaterial(uint f) {
     return f == YF_FLAGS ? PBR_YARD_FLAGS : f == YF_BLOCK ? PBR_YARD_BLOCK : f == YF_BRICK ? PBR_YARD_BRICK :
            f == YF_FLAGSTONE ? PBR_YARD_FLAGSTONE : f == YF_GRAVEL ? PBR_YARD_GRAVEL : f == YF_TERRACOTTA ? PBR_YARD_TERRACOTTA :
            f == YF_EARTH ? PBR_YARD_EARTH : f == YF_TARMAC ? PBR_LOT_ASPHALT : f == YF_SOIL ? PBR_LAND_SOIL :
-           f == YF_MULCH ? PBR_MULCH : PBR_YARD_CONCRETE;
+           f == YF_MULCH ? PBR_MULCH : f == YF_SETTS ? PBR_YARD_SETTS : PBR_YARD_CONCRETE;
 }
 void shadeYard(vec3 w, vec3 V, vec2 uv, uint seed, uvec4 prm, float aa, out vec3 alb, inout vec3 n, inout float ao, inout float rough,
                inout float specK, inout float relH, inout float relBroad, inout float sink, inout float jointLevel) {
@@ -259,7 +259,7 @@ void shadeYard(vec3 w, vec3 V, vec2 uv, uint seed, uvec4 prm, float aa, out vec3
     specK = 0.04;
     relH = pbrRelief(m, h);
     relBroad = pbrRelief(m, pbrBroadHeight(m, uv / pbrTile(m), 4.0));
-    bool jointed = fin == YF_FLAGS || fin == YF_BLOCK || fin == YF_BRICK || fin == YF_FLAGSTONE || fin == YF_TERRACOTTA;
+    bool jointed = fin == YF_FLAGS || fin == YF_BLOCK || fin == YF_BRICK || fin == YF_FLAGSTONE || fin == YF_TERRACOTTA || fin == YF_SETTS;
     jointLevel = jointed ? -0.3 : fin == YF_EARTH || fin == YF_GRAVEL ? -0.15 : -1.0;
     float low = 1.0 - smoothstep(-0.6, 0.0, relH);   // down in the relief: the joints, the hollows
 
@@ -308,6 +308,33 @@ void shadeYard(vec3 w, vec3 V, vec2 uv, uint seed, uvec4 prm, float aa, out vec3
         float mid = 1.0 - smoothstep(0.15, 0.5, abs(uv.x - 0.5 * size.x) / max(size.x, 0.3) * 2.0);
         alb *= 1.0 + 0.12 * mid * (1.0 - low);
         rough = mix(rough, rough * 0.8, mid);
+    }
+    // a back lane's channel (HM7b1a): a shallow dish down its middle where the rain runs, darker and wet first; a concrete
+    // lane's cast as a strip of its own between the slabs either side; cast-iron gully grates in it every 18 m
+    if ((marks & YK_CHANNEL) != 0u && size.y > 0.0) {
+        float c = abs(uv.y - 0.5 * size.y);
+        float dish = 1.0 - smoothstep(0.1, 0.4, c);
+        alb *= 1.0 - 0.3 * dish * (0.6 + 0.4 * wear);
+        rough = mix(rough, rough * 0.8, dish);
+        sink += 0.9 * dish;
+        low = max(low, 0.5 * dish);
+        if (fin == YF_CONCRETE) {
+            float fw = max(fwidth(c), 1e-4), jt = 1.0 - smoothstep(0.004, 0.004 + fw + aa * 0.5, abs(c - 0.3));
+            alb *= 1.0 - 0.55 * jt; ao *= 1.0 - 0.4 * jt; sink += 0.6 * jt;
+        }
+        vec2 gq = vec2(mod(uv.x + 9.0, 18.0) - 9.0, uv.y - 0.5 * size.y);
+        if (abs(gq.x) < 0.25 && abs(gq.y) < 0.2 && uv.x > 3.0 && uv.x < size.x - 3.0) {
+            float frame = 1.0 - smoothstep(0.03, 0.045, min(0.25 - abs(gq.x), 0.2 - abs(gq.y)));
+            vec2 lift = vec2(dot(-V, T), dot(-V, into)) / max(dot(V, nGeom), 0.15) * 0.12;
+            float slotTop = step(0.45, fract(gq.y / 0.035)), slotLow = step(0.45, fract((gq.y + lift.y) / 0.035));
+            float slot = (1.0 - frame) * slotTop;
+            vec3 iron = vec3(0.045, 0.043, 0.042) * (0.8 + 0.4 * fbm(uv * 30.0, 0x7A49u));
+            alb = mix(iron, mix(vec3(0.02), vec3(0.003), slotLow), slot);
+            n = normalize(mix(nGeom, normalize(vec3(V.x, 0.0, V.z) + 1e-4), 0.6 * slot));
+            ao = mix(1.0, 0.25, slot); rough = mix(0.5, 1.0, slot); specK = 0.04;
+            relH = 1.0; sink = -3.0; jointLevel = -1.0;
+            return;
+        }
     }
     // earth: swept smooth in arcs, darker where trodden; soil and mulch dark and damp at the bed's edging
     if (fin == YF_EARTH) alb *= 0.85 + 0.25 * fbm(vec2(length(uv - size * 0.5) * 2.0, 0.0), 0x7A46u);

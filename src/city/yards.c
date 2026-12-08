@@ -207,10 +207,141 @@ static void lay_row(Mesh *m, ChunkGen *g, int ri) {
             if (G->site[i].kind == HE_BORDER) bed_edging(m, g, G, &G->site[i]);
 }
 
+/* ---------------------------------------------------------------------------
+ * Back lanes (HM7b1a): the lane's surface over its outline, a piece across its width (from its -a side), uv metres along it
+ * from its start and across it, its length and width in aux, its direction in the seed: the yards' shading (shadeYard), its
+ * channel (YK_CHANNEL) down its middle; a grated drain along one side where it has one, a piece of its own.
+ * ------------------------------------------------------------------------- */
+
+static void lane_piece(Mesh *m, const ChunkGen *g, const CityLane *L, double a0, double a1, int fin, int marks, uint8_t wear) {
+    /* its outline within a0..a1 across (from the -a side) */
+    DVec2 t[LANE_MAX_V + 4], q[LANE_MAX_V + 4], cl[48];
+    int n = 0;
+    for (int i = 0; i < L->n; ++i) t[i] = dv(L->v[i].x - g->ox, L->v[i].z - g->oz);
+    n = L->n;
+    const DVec2 ol = dv(L->o.x - g->ox, L->o.z - g->oz);
+    const double c0 = ddot(ol, L->a) - 0.5 * L->w;   /* the -a side's offset along a */
+    if (a0 > 1e-3) n = clip_hp(t, NULL, n, dv(-L->a.x, -L->a.z), -(c0 + a0), 0, q, NULL); else { memcpy(q, t, sizeof(DVec2) * (size_t)n); }
+    if (n && a1 < L->w - 1e-3) n = clip_hp(q, NULL, n, L->a, c0 + a1, 0, t, NULL); else memcpy(t, q, sizeof(DVec2) * (size_t)n);
+    if (n < 3) return;
+    const int k = city_clip_chunk(t, n, cl);
+    if (!k) return;
+    float uv[48][2];
+    const double s0 = ddot(ol, L->d) + L->u0;
+    for (int i = 0; i < k; ++i) {
+        uv[i][0] = (float)(ddot(cl[i], L->d) - s0);
+        uv[i][1] = (float)(ddot(cl[i], L->a) - c0 - a0);
+    }
+    const float ang = (float)atan2(L->d.z, L->d.x);
+    uint32_t ab;
+    memcpy(&ab, &ang, 4);
+    const int flip = (-sin(ang) * L->a.x + cos(ang) * L->a.z) < 0.0;
+    Mat mt = mat(MAT_LOT, ab, (uint8_t)(YARD_P + (flip ? 1u : 0u)), wear, (uint8_t)(fin | marks << 4));
+    const uint32_t cw = (uint32_t)fmin(65535.0, (L->u1 - L->u0) * 100.0 + 0.5), cd = (uint32_t)fmin(65535.0, (a1 - a0) * 100.0 + 0.5);
+    mt.aux = cw | cd << 16;
+    emit_flat(m, cl, k, YARD_Y, (const float (*)[2])uv, mt);
+}
+
+static void lay_lane(Mesh *m, const ChunkGen *g, const Block *bk) {
+    CityLane L;
+    if (!city_block_lane(bk, &L)) return;
+    const uint8_t wear = (uint8_t)(clampf(1.0f - L.affluence, 0.0f, 1.0f) * 255.0f + 0.5f);
+    const double w = L.w, dw = LANE_DRAIN_W;
+    if (L.drain == 1) { lane_piece(m, g, &L, 0.0, dw, YF_GRATE, 0, wear); lane_piece(m, g, &L, dw, w, L.fin, L.marks, wear); }
+    else if (L.drain == 2) { lane_piece(m, g, &L, 0.0, w - dw, L.fin, L.marks, wear); lane_piece(m, g, &L, w - dw, w, YF_GRATE, 0, wear); }
+    else lane_piece(m, g, &L, 0.0, w, L.fin, L.marks, wear);
+}
+
+/* Britain's gated entries (HM7b1a; the HM7b board's Salford photo, docs/reference/residential/back_uk_2.jpg): across an open
+ * mouth, GATE_IN into the lane from the lot's edge, two square steel posts at its sides and a pair of leaves between, each a
+ * frame of flat rails with round-topped bars, spikes over the top rail, painted dark (shut till HM7b1c). The gate's frame:
+ * its middle, the way across the lane (a) and into it. */
+#define GATE_IN    0.15
+#define GATE_H     2.0f
+#define GATE_POST  0.10f
+static int lane_gate(const CityLane *L, int e, DVec2 *c, DVec2 *into) {
+    if (!L->gated || !L->open[e]) return 0;
+    *into = dscale(L->d, e ? -1.0 : 1.0);
+    *c = dadd(dscale(dadd(L->m[e][0], L->m[e][1]), 0.5), dscale(*into, GATE_IN));
+    return 1;
+}
+
+/* in the gate's frame: x across the lane (a), z its thickness, y up from the ground at its middle */
+static void lay_gate(Mesh *m, const ChunkGen *g, const CityLane *L, DVec2 c) {
+    /* the streets' mesh is draped (each vertex raised by the ground): the frame's xy raises the gate whole instead, once */
+    const int drape = m->drape;
+    m->drape = 0;
+    m->xf = 1;
+    m->xc = (float)L->a.x; m->xs = (float)L->a.z;
+    m->xx = (float)(c.x - g->ox); m->xz = (float)(c.z - g->oz);
+    m->xy = city_ground_y(c.x, c.z);
+    const Mat steel = mat(MAT_METAL, L->seed, 4, 0, 0);
+    const float hw = 0.5f * L->w - 0.03f, pw = 0.5f * GATE_POST, y0 = YARD_Y;
+    /* the posts, a cap on each */
+    for (int s = -1; s <= 1; s += 2) {
+        const float x = (float)s * (hw - pw);
+        emit_box(m, v3(x - pw, y0, -pw), v3(x + pw, y0 + GATE_H + 0.12f, pw), F_NOBOT, steel, UV_FACADE);
+        emit_box(m, v3(x - pw - 0.015f, y0 + GATE_H + 0.12f, -pw - 0.015f), v3(x + pw + 0.015f, y0 + GATE_H + 0.15f, pw + 0.015f), F_NOBOT, steel, UV_FACADE);
+    }
+    /* the two leaves, a hand's gap at the middle */
+    const float in = hw - GATE_POST - 0.02f;
+    for (int s = -1; s <= 1; s += 2) {
+        const float xa = s < 0 ? -in : 0.012f, xb = s < 0 ? -0.012f : in;
+        static const float RAIL[3][2] = { { 0.08f, 0.13f }, { 0.95f, 1.0f }, { 1.80f, 1.85f } };
+        for (int r = 0; r < 3; ++r) emit_box(m, v3(xa, y0 + RAIL[r][0], -0.025f), v3(xb, y0 + RAIL[r][1], 0.025f), F_NOBOT | F_BOT, steel, UV_FACADE);
+        emit_box(m, v3(xa, y0 + 0.08f, -0.025f), v3(xa + 0.04f, y0 + 1.85f, 0.025f), F_SIDES, steel, UV_FACADE);   /* the stiles */
+        emit_box(m, v3(xb - 0.04f, y0 + 0.08f, -0.025f), v3(xb, y0 + 1.85f, 0.025f), F_SIDES, steel, UV_FACADE);
+        const float span = xb - xa - 0.08f;
+        const int nb = (int)floorf(span / 0.12f);
+        for (int k = 1; k <= nb; ++k) {
+            const float x = xa + 0.04f + span * (float)k / (float)(nb + 1);
+            emit_box(m, v3(x - 0.009f, y0 + 0.13f, -0.009f), v3(x + 0.009f, y0 + GATE_H, 0.009f), F_NOBOT, steel, UV_FACADE);
+            /* its spike: a tapering tip over the top rail */
+            emit_box(m, v3(x - 0.005f, y0 + GATE_H, -0.005f), v3(x + 0.005f, y0 + GATE_H + 0.07f, 0.005f), F_NOBOT, steel, UV_FACADE);
+        }
+    }
+    m->xf = 0;
+    m->xy = 0.0f;
+    m->drape = drape;
+}
+
+int city_lane_gates(ChunkGen *g, double (*v)[4][2], int max) {
+    int n = 0;
+    for (int bi = 0; bi < g->pa->nblocks && n < max; ++bi) {
+        const Block *bk = &g->pa->blocks[bi];
+        if (bk->back <= 0.0f) continue;
+        CityLane L;
+        if (!city_block_lane(bk, &L) || !L.gated) continue;
+        for (int e = 0; e < 2 && n < max; ++e) {
+            DVec2 c, in;
+            if (!lane_gate(&L, e, &c, &in) || !chunk_gen_owns(g, c.x, c.z)) continue;
+            const double h = 0.5 * L.w, t = 0.06;
+            static const double C[4][2] = { { -1, -1 }, { -1, 1 }, { 1, 1 }, { 1, -1 } };
+            for (int k = 0; k < 4; ++k) {
+                const DVec2 p = dadd(c, dadd(dscale(L.a, C[k][0] * h), dscale(in, C[k][1] * t)));
+                v[n][k][0] = p.x; v[n][k][1] = p.z;
+            }
+            n++;
+        }
+    }
+    return n;
+}
+
 void build_yards(Mesh *m, ChunkGen *g) {
     if (city_homes_mode() == HOMES_OFF) return;
     chunk_gen_homes(g);
     const double P = CHUNK_SIZE;
+    for (int bi = 0; bi < g->pa->nblocks; ++bi) {   /* HM7b1a */
+        const Block *bk = &g->pa->blocks[bi];
+        if (bk->back <= 0.0f || bk->x1 < g->ox - 1.0 || bk->x0 > g->ox + P + 1.0 || bk->z1 < g->oz - 1.0 || bk->z0 > g->oz + P + 1.0) continue;
+        lay_lane(m, g, bk);
+        CityLane L;
+        if (!city_block_lane(bk, &L) || !L.gated) continue;
+        for (int e = 0; e < 2; ++e) {
+            DVec2 c, in;
+            if (lane_gate(&L, e, &c, &in) && chunk_gen_owns(g, c.x, c.z)) lay_gate(m, g, &L, c);
+        }
+    }
     for (int ri = 0; ri < g->nhrow; ++ri) {
         const HomeRow *r = &g->hrow[ri];
         if (r->x1 < g->ox || r->x0 > g->ox + P || r->z1 < g->oz || r->z0 > g->oz + P) continue;
@@ -225,7 +356,12 @@ int city_chunk_block_drops(ChunkGen *g, int bi, DropKerb *out, int max) {
     int nd = city_block_drops(g->pa, bk, out, max < MAX_BLOCK_DROPS ? max : MAX_BLOCK_DROPS);
     if (bk->zone == ZONE_SUBURB && nd < max) {
         DVec2 mouth[96][2];
-        const int nm = city_drive_mouths(g, bi, mouth, 96);
+        int nm = city_drive_mouths(g, bi, mouth, 94);
+        /* HM7b1a: the back lane's mouths */
+        CityLane L;
+        if (city_block_lane(bk, &L))
+            for (int e = 0; e < 2; ++e)
+                if (L.open[e]) { mouth[nm][0] = L.m[e][0]; mouth[nm][1] = L.m[e][1]; nm++; }
         /* the lamps along its roads: a crossover stops short of one */
         DVec2 post[64];
         int np = 0;

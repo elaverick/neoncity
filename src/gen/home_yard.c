@@ -37,7 +37,7 @@
 
 const char *home_finish_name(int f) {
     static const char *const N[YF_COUNT] = { "concrete", "flags", "block", "brick", "flagstone", "gravel", "terracotta", "earth",
-                                             "tarmac", "soil", "mulch", "lawn", "grate" };
+                                             "tarmac", "soil", "mulch", "lawn", "grate", "setts" };
     return f >= 0 && f < YF_COUNT ? N[f] : "?";
 }
 

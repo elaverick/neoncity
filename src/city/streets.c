@@ -675,13 +675,19 @@ static void emit_lot(Mesh *m, const ChunkGen *g, const BlockFrame *F, int bi) {
     /* HM7a: the houses' plots laid as yards (build_yards), cut out of the suburb's lot */
     DVec2 cut[64][4];
     const int ncut = bk->zone == ZONE_SUBURB ? city_yard_cut(g, bi, cut, 64) : 0;
-    if (!paved && !ncut) { emit_flat(m, cl, k, SIDEWALK_HEIGHT + 0.006f, (const float (*)[2])uv, mat(MAT_LOT, 0, green, F->sq, blades)); return; }
+    /* HM7b1a: the back lane, laid by build_yards */
+    CityLane BL;
+    DVec2 lane[LANE_MAX_V];
+    const int nlane = bk->zone == ZONE_SUBURB && city_block_lane(bk, &BL) ? BL.n : 0;
+    for (int i = 0; i < nlane; ++i) lane[i] = dv(BL.v[i].x - g->ox, BL.v[i].z - g->oz);
+    if (!paved && !ncut && !nlane) { emit_flat(m, cl, k, SIDEWALK_HEIGHT + 0.006f, (const float (*)[2])uv, mat(MAT_LOT, 0, green, F->sq, blades)); return; }
     Shard *sh = (Shard *)malloc(sizeof(Shard) * MAX_SHARDS * 2);
     if (!sh) fatal("out of memory paving a lot");
     int ns = 1;
     sh[0].n = k;
     memcpy(sh[0].v, cl, sizeof(DVec2) * (size_t)k);
     for (int i = 0; i < ncut && ns; ++i) shards_minus(sh, &ns, sh + MAX_SHARDS, cut[i], 4);
+    if (nlane && ns) shards_minus(sh, &ns, sh + MAX_SHARDS, lane, nlane);
     for (int i = 0; i < nsp; ++i) {
         const CitySpace *s = &sp[i];
         if (!city_space_paved(s->kind)) continue;

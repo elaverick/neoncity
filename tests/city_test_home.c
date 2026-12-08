@@ -235,6 +235,116 @@ static int home_ring(int rays) {
     return 0;
 }
 
+/* HM7b1a: the back lanes, by region (each forced over the home city's ring in turn: city_home_force_region). For each,
+ * the suburb blocks found along rays through the ring: the share with a lane (the plan draws the region's share of leaves,
+ * plots.c drops a lane too shallow or deep), widths, surfaces, open mouths and gated ones. Checked on every lane: no plot
+ * stands in its band, each open mouth is clear of plots a metre into the lane, Britain's lane rows are pre-war terraces. */
+static int lane_rect_overlap(const DVec2 c0, DVec2 a0, double ha0, double hb0, const DVec2 c1, DVec2 a1, double ha1, double hb1) {
+    const DVec2 b0 = dv(-a0.z, a0.x), b1 = dv(-a1.z, a1.x), ax[4] = { a0, b0, a1, b1 };
+    const DVec2 d = dsub(c1, c0);
+    for (int k = 0; k < 4; ++k) {
+        const double r0 = ha0 * fabs(ddot(a0, ax[k])) + hb0 * fabs(ddot(b0, ax[k])), r1 = ha1 * fabs(ddot(a1, ax[k])) + hb1 * fabs(ddot(b1, ax[k]));
+        if (fabs(ddot(d, ax[k])) >= r0 + r1 - 0.02) return 0;
+    }
+    return 1;
+}
+static int home_lanes(int rays) {
+    PlanArea *pa = (PlanArea *)malloc(sizeof(PlanArea));
+    HomePlot *hp = (HomePlot *)malloc(sizeof(HomePlot) * HOME_MAX_PLOTS);
+    uint32_t *seen = (uint32_t *)malloc(sizeof(uint32_t) * 8192);
+    if (!pa || !hp || !seen) fatal("out of memory surveying the lanes");
+    const DVec2 home = plan_town_centre(0, 0);
+    printf("back lanes by region (%d rays through the home city's ring, each region forced):\n", rays);
+    printf("  reg   blocks planned  lanes  width     open/lane gated  surfaces\n");
+    int gchecked = 0;
+    for (int reg = 0; reg < PLAN_REGION_COUNT; ++reg) {
+        city_home_force_region(reg);
+        int nseen = 0, blocks = 0, planned = 0, lanes = 0, mouths = 0, gated = 0, rows = 0, prewar = 0, fins[YF_COUNT] = { 0 }, drains = 0;
+        double wsum = 0.0, wlo = 1e9, whi = 0.0;
+        for (int ray = 0; ray < rays; ++ray) {
+            const double th = (ray + 0.5) * 2.0 * 3.14159265358979 / rays, dx = cos(th), dz = sin(th);
+            const double end = ray_end(pa, home, dx, dz, 1);
+            for (double r = end - 300.0; r > end - 3300.0 && r > 0.0; r -= 500.0) {
+                const double px = home.x + r * dx, pz = home.z + r * dz;
+                plan_area(px - 150.0, pz - 150.0, px + 150.0, pz + 150.0, pa);
+                for (int i = 0; i < pa->nblocks; ++i) {
+                    const Block *b = &pa->blocks[i];
+                    if (b->zone != ZONE_SUBURB || b->lot.n < 3) continue;
+                    int dup = 0;
+                    for (int k = 0; k < nseen && !dup; ++k) dup = seen[k] == b->seed;
+                    if (dup || nseen >= 8192) continue;
+                    seen[nseen++] = b->seed;
+                    blocks++;
+                    planned += b->back > 0.0f;
+                    CityLane L;
+                    if (!city_block_lane(b, &L)) continue;
+                    lanes++;
+                    wsum += L.w; wlo = fmin(wlo, L.w); whi = fmax(whi, L.w);
+                    mouths += L.open[0] + L.open[1];
+                    gated += L.gated;
+                    fins[L.fin < YF_COUNT ? L.fin : 0]++;
+                    drains += L.drain != 0;
+                    CHECK(L.gated == 0 || reg == PLAN_REGION_UK, "a %s lane is gated", plan_region_code(reg));
+                    /* the first few gated lanes' gates stand in their chunk's mesh, on the ground across the mouth (a draped
+                     * mesh once raised them twice: buried 100 m down) */
+                    for (int e = 0; e < 2 && L.gated && gchecked < 6; ++e) {
+                        if (!L.open[e]) continue;
+                        gchecked++;
+                        const DVec2 c = dadd(dscale(dadd(L.m[e][0], L.m[e][1]), 0.5), dscale(L.d, e ? -0.15 : 0.15));
+                        const int cx = (int)floor(c.x / CHUNK_SIZE), cz = (int)floor(c.z / CHUNK_SIZE);
+                        const double gy = city_ground_y(c.x, c.z);
+                        Mesh gm = { 0 };
+                        city_build_mesh(cx, cz, &gm);
+                        int steel = 0;
+                        for (uint32_t q = 0; q < gm.count; ++q) {
+                            const Vertex *v = &gm.v[q];
+                            if (v->params[0] != MAT_METAL) continue;
+                            const double vx = v->pos[0] + cx * (double)CHUNK_SIZE - c.x, vz = v->pos[2] + cz * (double)CHUNK_SIZE - c.z;
+                            steel += fabs(ddot(dv(vx, vz), L.a)) < 0.5 * L.w + 0.05 && fabs(ddot(dv(vx, vz), L.d)) < 0.2 && v->pos[1] > gy - 0.1 && v->pos[1] < gy + 2.4;
+                        }
+                        mesh_free(&gm);
+                        CHECK(steel >= 200, "block %08x: its lane's gate at (%.1f, %.1f) has %d steel vertices on the ground", b->seed, c.x, c.z, steel);
+                    }
+                    const int n = city_block_plots(b, hp, HOME_MAX_PLOTS);
+                    const DVec2 lc = dadd(L.o, dscale(L.d, 0.5 * (L.u0 + L.u1)));
+                    for (int k = 0; k < n; ++k) {
+                        const HomePlot *p = &hp[k];
+                        const DVec2 t = dv(p->tx, p->tz), nn = dv(p->nx, p->nz);
+                        const DVec2 pc = dadd(dv(p->ox, p->oz), dadd(dscale(t, 0.5 * (p->u0 + p->u1)), dscale(nn, 0.5 * p->depth)));
+                        CHECK(!lane_rect_overlap(lc, L.d, 0.5 * (L.u1 - L.u0) + 1.0, 0.5 * L.w, pc, t, 0.5 * (p->u1 - p->u0), 0.5 * p->depth),
+                              "block %08x: plot %d stands in its back lane", b->seed, k);
+                        /* the lane's rows: backing onto it, their rear line on the band's side */
+                        if (fabs(ddot(nn, L.a)) > 0.7) {
+                            rows++;
+                            prewar += p->arch == HOME_TERRACE && (p->style == HS_VICTORIAN || p->style == HS_GEORGIAN || p->style == HS_TENEMENT);
+                        }
+                        for (int e = 0; e < 2; ++e) {
+                            if (!L.open[e]) continue;
+                            const DVec2 mc = dscale(dadd(L.m[e][0], L.m[e][1]), 0.5), into = dscale(L.d, e ? -1.0 : 1.0);
+                            const DVec2 q = dadd(mc, into);
+                            const double ql = ddot(dsub(q, dv(p->ox, p->oz)), t), qn = ddot(dsub(q, dv(p->ox, p->oz)), nn);
+                            CHECK(!(ql > p->u0 && ql < p->u1 && qn > 0.0 && qn < p->depth), "block %08x: plot %d stands across its lane's mouth", b->seed, k);
+                        }
+                    }
+                }
+            }
+        }
+        printf("  %-5s %6d %7.2f %6.2f  %.1f (%.1f-%.1f) %5.2f %5.2f ", plan_region_code(reg), blocks, blocks ? (double)planned / blocks : 0.0,
+               blocks ? (double)lanes / blocks : 0.0, lanes ? wsum / lanes : 0.0, lanes ? wlo : 0.0, whi, lanes ? (double)mouths / lanes : 0.0,
+               lanes ? (double)gated / lanes : 0.0);
+        for (int f = 0; f < YF_COUNT; ++f) if (fins[f]) printf(" %s %.2f", home_finish_name(f), (double)fins[f] / lanes);
+        if (drains) printf(", drains %.2f", (double)drains / lanes);
+        if (reg == PLAN_REGION_UK) printf(", lane rows pre-war terraces %.2f", rows ? (double)prewar / rows : 0.0);
+        printf("\n");
+        CHECK(lanes > 0, "no %s suburb block has a back lane", plan_region_code(reg));
+        if (reg == PLAN_REGION_UK) CHECK(rows > 0 && prewar >= 0.9 * rows, "Britain's lane rows: %d of %d pre-war terraces", prewar, rows);
+    }
+    city_home_force_region(-1);
+    free(seen); free(hp); free(pa);
+    printf("%d failure(s)\n", g_failures);
+    return g_failures ? 1 : 0;
+}
+
 static int home_slice_plots(const Block *b);
 
 static int home_cams(int argc, char **argv) {
@@ -242,6 +352,7 @@ static int home_cams(int argc, char **argv) {
     if (argc > 2 && strcmp(argv[2], "rays") == 0) return home_rays(argc > 3 ? atoi(argv[3]) : 8);
     if (argc > 2 && strcmp(argv[2], "find") == 0) return home_find(argc > 4 ? atof(argv[3]) : 0.0, argc > 4 ? atof(argv[4]) : 0.0, argc > 4);
     if (argc > 2 && strcmp(argv[2], "regions") == 0) return home_regions();
+    if (argc > 2 && strcmp(argv[2], "lanes") == 0) return home_lanes(argc > 3 ? atoi(argv[3]) : 12);   /* HM7b1a */
     const char *arch = NULL, *style = NULL;
     for (int i = 2; i < argc; ++i) {
         if (strcmp(argv[i], "--style") == 0 && i + 1 < argc) style = argv[++i];
@@ -330,6 +441,59 @@ static int home_cams(int argc, char **argv) {
         const double yaw = atan2(c.x - px, -(c.z - pz)) * 57.2958, pitch = atan2(city_ground_y(c.x, c.z) + 6.0 - eye, 40.0) * 57.2958;
         printf("view home_roofs --cam %.2f %.2f %.1f %.1f %.2f   (40 m out, 22 m up)\n", px, pz, yaw, pitch, eye);
         views++;
+    }
+    {   /* HM7b1a: the back lane nearest the slice with a mouth open (home_lane_mouth: from across the street into it;
+         * home_lane_down: from 3 m in, down it; home_lane_air: over its mouth, down along it), and the nearest gated entry
+         * (home_lane_gate: from 7 m out, square to it); not counted */
+        PlanArea *lp = (PlanArea *)malloc(sizeof(PlanArea));
+        if (!lp) fatal("out of memory finding a lane");
+        plan_area(c.x - 400.0, c.z - 400.0, c.x + 400.0, c.z + 400.0, lp);
+        double bestL = 1e30, bestG = 1e30;
+        CityLane BL, BG;
+        int eL = -1, eG = -1;
+        for (int i = 0; i < lp->nblocks; ++i) {
+            CityLane L;
+            if (!city_block_lane(&lp->blocks[i], &L) || L.u1 - L.u0 < 30.0) continue;
+            for (int e = 0; e < 2; ++e) {
+                if (!L.open[e]) continue;
+                const DVec2 mc = dscale(dadd(L.m[e][0], L.m[e][1]), 0.5);
+                const double dd = hypot(mc.x - c.x, mc.z - c.z);
+                if (dd < bestL) { bestL = dd; BL = L; eL = e; }
+                if (L.gated && dd < bestG) { bestG = dd; BG = L; eG = e; }
+            }
+        }
+        free(lp);
+        if (eL >= 0) {
+            const DVec2 in = dscale(BL.d, eL ? -1.0 : 1.0), mc = dscale(dadd(BL.m[eL][0], BL.m[eL][1]), 0.5);
+            const char *fn[] = { "concrete", "flags", "block", "brick", "flagstone", "gravel", "terracotta", "earth", "tarmac", "soil", "mulch", "lawn", "grate", "setts" };
+            printf("lane: %.1f m wide, %.0f m long, %s%s%s, mouths %d %d, at %.1f %.1f (%.0f m from the slice)\n", BL.w, BL.u1 - BL.u0,
+                   BL.fin < 14 ? fn[BL.fin] : "?", BL.marks ? " with its channel" : "", BL.drain ? " and a drain" : "", BL.open[0], BL.open[1], mc.x, mc.z, bestL);
+            {
+                const DVec2 e = dsub(mc, dscale(in, 11.0)), t = dadd(mc, dscale(in, 8.0));
+                const double ey = city_ground_y(e.x, e.z) + 1.7;
+                printf("view home_lane_mouth --cam %.2f %.2f %.1f %.1f %.2f   (across the street from its mouth)\n", e.x, e.z,
+                       atan2(t.x - e.x, -(t.z - e.z)) * 57.2958, atan2(city_ground_y(t.x, t.z) + 1.2 - ey, 19.0) * 57.2958, ey);
+            }
+            {
+                const DVec2 e = dadd(dadd(mc, dscale(in, 3.0)), dscale(BL.a, 0.2 * BL.w)), t = dadd(dadd(mc, dscale(in, 30.0)), dscale(BL.a, -0.05 * BL.w));
+                const double ey = city_ground_y(e.x, e.z) + 1.7;
+                printf("view home_lane_down --cam %.2f %.2f %.1f %.1f %.2f   (3 m in, down it)\n", e.x, e.z,
+                       atan2(t.x - e.x, -(t.z - e.z)) * 57.2958, atan2(city_ground_y(t.x, t.z) + 1.4 - ey, 27.0) * 57.2958, ey);
+            }
+            {
+                const DVec2 e = dsub(mc, dscale(in, 8.0)), t = dadd(mc, dscale(in, 22.0));
+                const double ey = city_ground_y(e.x, e.z) + 18.0;
+                printf("view home_lane_air --cam %.2f %.2f %.1f %.1f %.2f   (over its mouth, down along it)\n", e.x, e.z,
+                       atan2(t.x - e.x, -(t.z - e.z)) * 57.2958, atan2(city_ground_y(t.x, t.z) - ey, 30.0) * 57.2958, ey);
+            }
+        } else printf("view home_lane: no back lane near the slice\n");
+        if (eG >= 0) {
+            const DVec2 in = dscale(BG.d, eG ? -1.0 : 1.0), mc = dscale(dadd(BG.m[eG][0], BG.m[eG][1]), 0.5);
+            const DVec2 e = dsub(mc, dscale(in, 7.0)), t = dadd(mc, dscale(in, 1.0));
+            const double ey = city_ground_y(e.x, e.z) + 1.7;
+            printf("view home_lane_gate --cam %.2f %.2f %.1f %.1f %.2f   (a gated entry from 7 m out, %.0f m from the slice)\n", e.x, e.z,
+                   atan2(t.x - e.x, -(t.z - e.z)) * 57.2958, atan2(city_ground_y(t.x, t.z) + 1.3 - ey, hypot(t.x - e.x, t.z - e.z)) * 57.2958, ey, bestG);
+        }
     }
     {   /* HM6c2: the street's pole nearest the slice (home_pole: from 7 m along the kerb at eye height; home_poletop: up at
          * its arm from 5 m off it; not counted) */

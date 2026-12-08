@@ -357,6 +357,8 @@ typedef struct Block {
     Poly     curb;           /* raised kerb outline */
     Poly     lot;            /* buildable land inside the sidewalks (n == 0 if none) */
     double   x0, z0, x1, z1; /* curb bounds */
+    float    back;           /* HM7b1a: a suburb block's back lane, its width (0: none), down its middle between its rows' backs */
+    float    bax, baz;       /* ...the axis across it (unit): the block's depth, the cut's (src/city/plots.c city_block_lane) */
 } Block;
 
 /* A piece of the outline of the city's ground: the ground lies on the inner
@@ -479,6 +481,12 @@ float plan_fringe(double x, double z);
  * street's, narrower than the town's local streets (half 5-6, pavements 3.5-4). */
 #define PLAN_LANE_HALF  3.5
 #define PLAN_LANE_WALK  2.0
+/* Back lanes (residential roadmap HM7b1a, the user's call 2026-12-08): a suburb leaf's blocks take one down their middle
+ * between the backs of their rows on the region's share (plan.c BACK_SHARE), as wide as its range, the cut's spacing
+ * grown by it so the plots keep their depth. The harness forces the suburbs' region (their cut's depth and their lanes) with a
+ * style of another (-1: the city's). */
+void plan_force_back_region(int region);
+int  plan_back_region(int cityRegion);
 double plan_edge_depth(double x, double z);
 double plan_suburb_depth(double x, double z);
 double plan_open_depth(double x, double z);

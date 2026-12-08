@@ -113,6 +113,7 @@ typedef struct PlotCtx {
     HomePlot    *out;
     int          n, max, rows, region;
     double       lat, lon;
+    int          prewar;   /* HM7b1a: the strip backs onto a British back lane: its rows the pre-war terraces' */
 } PlotCtx;
 
 /* The harness's forcing (city_home_force): an archetype for every street, a style for every row. */
@@ -120,6 +121,13 @@ static int g_forceArch = -1, g_forceStyle = -1, g_forceStoreys = 0;
 void city_home_force(int arch, int style) {
     g_forceArch = arch >= 0 && arch < HOME_ARCH_COUNT ? arch : -1;
     g_forceStyle = style >= 0 && style < HS_COUNT ? style : -1;
+    plan_force_back_region(g_forceStyle >= 0 ? home_style_region(g_forceStyle) : -1);   /* HM7b1a: its back lanes the style's region's */
+}
+/* HM7b1a: the survey's (city_test --home lanes): every plot laid as a region's, the lanes that region's (-1: the city's) */
+static int g_forceRegion = -1;
+void city_home_force_region(int region) {
+    g_forceRegion = region >= 0 && region < PLAN_REGION_COUNT ? region : -1;
+    plan_force_back_region(g_forceRegion >= 0 ? g_forceRegion : g_forceStyle >= 0 ? home_style_region(g_forceStyle) : -1);
 }
 /* HM5b2: every row's storeys forced too (a style's rarer body for the captures: Korea's one-storey hanok); 0 lets them be */
 void city_home_force_storeys(int n) { g_forceStoreys = n >= 1 && n <= HOME_STOREYS_MAX ? n : 0; }
@@ -128,7 +136,9 @@ void city_home_force_storeys(int n) { g_forceStoreys = n >= 1 && n <= HOME_STORE
  * together, so three rows in four take the street's style and storeys (built: the hash they come from). */
 static int row_style(const PlotCtx *P, uint32_t road, int arch, uint32_t rowSeed, uint32_t *built) {
     *built = hash_float(hash_combine(rowSeed, 0x5702u)) < 0.75f ? hash_combine(road, (uint32_t)arch) : rowSeed;
-    return g_forceStyle >= 0 ? g_forceStyle : home_style_pick(P->region, arch, P->lat, P->lon, hash_combine(*built, 0x57E1u));
+    if (g_forceStyle >= 0) return g_forceStyle;
+    const uint64_t only = P->prewar ? (1ull << HS_VICTORIAN | 1ull << HS_GEORGIAN | 1ull << HS_TENEMENT) : ~0ull;
+    return home_style_pick_in(P->region, arch, P->lat, P->lon, hash_combine(*built, 0x57E1u), only);
 }
 
 static void add_plot(PlotCtx *P, const Strip *s, uint32_t road, double u0, double u1, int arch, int unit, int units, uint32_t rowSeed) {
@@ -206,6 +216,137 @@ static double lay_rows(PlotCtx *P, const Strip *s, uint32_t road, int arch, doub
     return end;
 }
 
+/* ---------------------------------------------------------------------------
+ * Back lanes (HM7b1a, ~/.claude/plans/residential-buildings.md "HM7b1a")
+ * ------------------------------------------------------------------------- */
+
+/* the city's region (the harness's forced style's for the lanes, plan_back_region) and its place */
+static int city_region(double *lat, double *lon) {
+    const TerrainFrame *tf = terrain_frame();
+    const int k = tf && tf->settlement > 0 ? tf->settlement : 0;
+    plan_settlement_latlon(k, lat, lon);
+    return plan_region_of(*lat, *lon);
+}
+
+/* the lot's edge the point p lies on (nearest), or -1 */
+static int lot_edge_at(const Poly *lot, DVec2 p) {
+    int best = -1;
+    double bd = 0.3;
+    for (int i = 0; i < lot->n; ++i) {
+        const double d = seg_dist(p, lot->v[i], lot->v[(i + 1) % lot->n]);
+        if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+}
+
+/* the lot within the band |dot(p - o, a)| <= w / 2 (convex in, convex out) */
+static int band_clip(const Poly *lot, DVec2 o, DVec2 a, double w, DVec2 *out) {
+    DVec2 t[LANE_MAX_V + 4];
+    int n = 0;
+    for (int pass = 0; pass < 2; ++pass) {
+        const DVec2 *in = pass ? t : lot->v;
+        const int m = pass ? n : lot->n;
+        DVec2 *dst = pass ? out : t;
+        const double sg = pass ? -1.0 : 1.0;   /* keep sg * dot(p - o, a) <= w / 2 */
+        int k = 0;
+        for (int i = 0; i < m && k < LANE_MAX_V; ++i) {
+            const DVec2 p = in[i], q = in[(i + 1) % m];
+            const double dp = sg * ddot(dsub(p, o), a) - 0.5 * w, dq = sg * ddot(dsub(q, o), a) - 0.5 * w;
+            if (dp <= 0.0) dst[k++] = p;
+            if ((dp <= 0.0) != (dq <= 0.0) && k < LANE_MAX_V) dst[k++] = dadd(p, dscale(dsub(q, p), dp / (dp - dq)));
+        }
+        n = k;
+        if (n < 3) return 0;
+    }
+    return n;
+}
+
+int city_block_lane(const Block *bk, CityLane *L) {
+    memset(L, 0, sizeof(*L));
+    if (bk->zone != ZONE_SUBURB || bk->back <= 0.0f || bk->lot.n < 3) return 0;
+    const Poly *lot = &bk->lot;
+    double lat, lon;
+    const int city = city_region(&lat, &lon), reg = plan_back_region(city);
+    const DVec2 a = dnorm(dv(bk->bax, bk->baz)), d = dv(-a.z, a.x);
+    /* the band down the lot's middle across a */
+    double amin = 1e300, amax = -1e300;
+    for (int i = 0; i < lot->n; ++i) { const double k = ddot(lot->v[i], a); amin = fmin(amin, k); amax = fmax(amax, k); }
+    const double w = bk->back, side = 0.5 * (amax - amin - w);
+    /* its sides as deep as a plot: the region's least to its deepest (HM2b's tight plots; a deeper block keeps its backland,
+     * HM7b3's lock-ups) */
+    const HomeYard *Y = home_yard(reg);
+    double deepest = 0.0;
+    for (int k = 0; k < HOME_ARCH_COUNT; ++k) deepest = fmax(deepest, Y->depth[k][1]);
+    if (side < Y->frontMin + HOME_HOUSE_MIN + Y->rearMin || side > deepest) return 0;
+    const DVec2 cen = poly_centroid(lot);
+    const double cd = ddot(cen, d), ca = 0.5 * (amin + amax);
+    L->o = dadd(dscale(a, ca), dscale(d, cd));
+    L->a = a; L->d = d; L->w = (float)w;
+    double lo, hi;
+    if (!slice(lot, L->o, d, a, 0.0, &lo, &hi) || hi - lo < STRIP_MIN_LEN) return 0;
+    L->u0 = lo; L->u1 = hi;
+    L->n = band_clip(lot, L->o, a, w, L->v);
+    if (L->n < 3) return 0;
+    /* its mouths: where each end meets a street (not a river's bank, nor the city's edge) */
+    for (int e = 0; e < 2; ++e) {
+        const double u = e ? hi : lo;
+        const int ei = lot_edge_at(lot, dadd(L->o, dscale(d, u)));
+        L->open[e] = ei >= 0 && lot->e[ei].cls != ROAD_NONE && !lot->e[ei].bank;
+        for (int s = 0; s < 2; ++s) {
+            const double off = (s ? 0.5 : -0.5) * w;
+            double l2, h2;
+            if (!slice(lot, L->o, d, a, off, &l2, &h2)) { l2 = lo; h2 = hi; }
+            L->m[e][s] = dadd(L->o, dadd(dscale(d, e ? h2 : l2), dscale(a, off)));
+        }
+    }
+    L->region = (uint8_t)reg;
+    L->seed = hash_combine(bk->seed, 0xBAC7u);
+    const DVec2 mid = dadd(L->o, dscale(d, 0.5 * (lo + hi)));
+    L->affluence = plan_affluence(mid.x, mid.z);
+    /* its surface (the regions' lanes on the HM7b board), worse where the street is poorer */
+    const float r0 = hash_float(hash_combine(L->seed, 1u)), aff = L->affluence;
+    const int poor = aff < 0.35f;
+    L->fin = YF_CONCRETE;
+    switch (reg) {
+    case PLAN_REGION_UK:   L->fin = r0 < 0.6f ? YF_SETTS : YF_TARMAC; L->marks = YK_CHANNEL; break;
+    case PLAN_REGION_NA:   L->fin = r0 < 0.7f ? YF_CONCRETE : YF_TARMAC; L->marks = L->fin == YF_CONCRETE ? YK_CHANNEL : 0; break;
+    case PLAN_REGION_SEU:  L->fin = r0 < 0.4f ? YF_BLOCK : r0 < 0.8f ? YF_CONCRETE : YF_TARMAC; break;
+    case PLAN_REGION_EAS:  L->fin = r0 < 0.6f ? YF_TARMAC : YF_CONCRETE; L->drain = hash_float(hash_combine(L->seed, 2u)) < 0.5f ? 1 : 0; break;
+    case PLAN_REGION_SEA:  L->fin = YF_CONCRETE; L->drain = 1; break;
+    case PLAN_REGION_SAS:  L->fin = poor && r0 < 0.6f ? YF_EARTH : YF_CONCRETE; L->drain = L->fin == YF_CONCRETE; break;
+    case PLAN_REGION_MENA: L->fin = r0 < 0.6f ? YF_CONCRETE : YF_TARMAC; break;
+    case PLAN_REGION_SSA:  L->fin = aff > 0.6f && r0 < 0.5f ? YF_CONCRETE : YF_EARTH; break;
+    case PLAN_REGION_LAT:  L->fin = poor && r0 < 0.6f ? YF_EARTH : YF_CONCRETE; break;
+    default: break;
+    }
+    if (L->drain && hash_float(hash_combine(L->seed, 3u)) < 0.5f) L->drain = 2;
+    /* Britain's gated entries: a third of its lanes, both mouths (the user, 2026-12-08) */
+    L->gated = reg == PLAN_REGION_UK && (L->open[0] || L->open[1]) && hash_float(hash_combine(L->seed, 4u)) < 1.0f / 3.0f;
+    return 1;
+}
+
+/* The lane's lamps: the streets' lamp every LANE_LAMP_STEP or so down it on alternate sides, 0.3 m in from its side, the arm
+ * across it; none within 6 m of an end (the mouth's own street lamps light it there). The street's kind of lamp. */
+#define LANE_LAMP_STEP 30.0
+int city_lane_lamps(const Block *bk, const CityLane *L, Lamp *out, int max) {
+    const double len = L->u1 - L->u0 - 12.0;
+    if (len < 1.0) return 0;
+    const int n = (int)floor(len / LANE_LAMP_STEP) + 1;
+    int type = 0;
+    for (int i = 0; i < bk->lot.n; ++i) if (bk->lot.e[i].id) { type = bk->lot.e[i].lamp; break; }
+    int k = 0;
+    for (int i = 0; i < n && k < max; ++i) {
+        const double u = L->u0 + 6.0 + (n > 1 ? len * (double)i / (double)(n - 1) : 0.5 * len);
+        const double s = ((i + (int)(L->seed & 1u)) & 1) ? 1.0 : -1.0;
+        const DVec2 q = dadd(L->o, dadd(dscale(L->d, u), dscale(L->a, s * (0.5 * L->w - 0.3))));
+        Lamp *lp = &out[k++];
+        lp->x = q.x; lp->z = q.z;
+        lp->dx = (float)(-s * L->a.x); lp->dz = (float)(-s * L->a.z);
+        lp->type = type;
+    }
+    return k;
+}
+
 int city_block_plots(const Block *bk, HomePlot *out, int max) {
     if (bk->zone != ZONE_SUBURB || bk->lot.n < 3) return 0;
     const Poly *lot = &bk->lot;
@@ -214,11 +355,12 @@ int city_block_plots(const Block *bk, HomePlot *out, int max) {
     double lat, lon;
     plan_settlement_latlon(k, &lat, &lon);
     PlotCtx P;
-    P.bk = bk; P.out = out; P.n = 0; P.max = max; P.rows = 0;
+    P.bk = bk; P.out = out; P.n = 0; P.max = max; P.rows = 0; P.prewar = 0;
     P.region = plan_region_of(lat, lon);
     /* a style the harness forces into another region's city lays its plots as its own region does (its frontages, depths,
      * yards and pads), and its rows are its region's (owners, flat roofs, yards' rules): as in a city of its own (HM5b2a) */
     if (g_forceStyle >= 0) P.region = home_style_region(g_forceStyle);
+    if (g_forceRegion >= 0) P.region = g_forceRegion;
     P.lat = lat; P.lon = lon;
     float w[HOME_ARCH_COUNT];
     region_weights(P.region, lat, lon, w);
@@ -244,8 +386,17 @@ int city_block_plots(const Block *bk, HomePlot *out, int max) {
         }
 
     DVec2 cen = poly_centroid(lot);
-    ORect used[MAX_STRIPS];
+    ORect used[MAX_STRIPS + 1];
     int nused = 0;
+    /* HM7b1a: the back lane's band first, so no strip's plots stand in it and the end strips leave its mouths open */
+    CityLane BL;
+    const int lane = city_block_lane(bk, &BL);
+    if (lane) {
+        used[nused].c = dadd(BL.o, dscale(BL.d, 0.5 * (BL.u0 + BL.u1)));
+        used[nused].a = BL.d; used[nused].b = BL.a;
+        used[nused].ha = 0.5 * (BL.u1 - BL.u0) + 5.0; used[nused].hb = 0.5 * BL.w;
+        nused++;
+    }
     for (int q = 0; q < ne && P.n < max; ++q) {
         int i = order[q];
         Strip s;
@@ -257,13 +408,26 @@ int city_block_plots(const Block *bk, HomePlot *out, int max) {
         float pick = hash_float(hash_combine(bk->seed ^ 0xA2C4u, (uint32_t)i));
         int arch = 0;
         for (float acc = 0.0f; arch < HOME_ARCH_COUNT - 1; ++arch) { acc += w[arch]; if (pick < acc) break; }
+        /* HM7b1a: a strip backing onto the lane (square to its axis): back to it; in Britain the pre-war terraces' */
+        const int onLane = lane && fabs(ddot(s.n, BL.a)) > 0.7;
+        P.prewar = onLane && P.region == PLAN_REGION_UK && g_forceStyle < 0;
+        if (P.prewar) arch = HOME_TERRACE;
         if (g_forceArch >= 0) arch = g_forceArch;
         /* the block's depth square to this edge: back to back with the far side's plots, or alone */
         double vmax = 0.0;
         for (int v = 0; v < lot->n; ++v) vmax = fmax(vmax, ddot(dsub(lot->v[v], s.o), s.n));
         double want = plot_depth(arch, P.region, &r);
         s.depth = vmax < 2.0 * want ? 0.5 * vmax - 0.05 : want;
-        if (s.depth < minDepth) s.depth = fmin(want, vmax - 0.5);
+        if (onLane) {   /* the nearer of its edge's ends to the band's near side, along its normal */
+            const double na = ddot(s.n, BL.a);
+            double dl = 1e300;
+            for (int e = 0; e < 2; ++e) {
+                const double k = ddot(dsub(lot->v[(i + e) % lot->n], BL.o), BL.a);
+                dl = fmin(dl, na > 0.0 ? (-0.5 * BL.w - k) / na : (k - 0.5 * BL.w) / -na);
+            }
+            s.depth = dl - 0.05;
+        }
+        if (s.depth < minDepth && !onLane) s.depth = fmin(want, vmax - 0.5);
         if (s.depth < minDepth) continue;
         double l0, h0, l1, h1;
         if (!slice(lot, s.o, s.t, s.n, 0.02, &l0, &h0) || !slice(lot, s.o, s.t, s.n, s.depth, &l1, &h1)) continue;

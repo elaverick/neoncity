@@ -240,6 +240,7 @@ int  city_clip_chunk(const DVec2 *in, int n, DVec2 *out);
  * over it (the beds' edging the row's owner's); a row's whole plot (chunk-local), cut out of its block's lot (emit_lot) */
 void build_yards(Mesh *m, ChunkGen *g);
 int  city_yard_cut(const ChunkGen *g, int block, DVec2 (*q)[4], int max);
+int  city_lane_gates(ChunkGen *g, double (*v)[4][2], int max);   /* HM7b1a: the gated entries the chunk owns, rectangles (world) */
 /* ...and the ends of its rows' drives on the lot's edge (world), the crossovers' (city_block_crossovers) */
 int  city_drive_mouths(ChunkGen *g, int block, DVec2 (*out)[2], int max);
 /* a block's drop kerbs with its houses' crossovers (out: MAX_FRAME_DROPS): what the street mesh cuts, collision, props and litter keep to */

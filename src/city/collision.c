@@ -99,6 +99,12 @@ void city_layout(int cx, int cz, BlockLayout *L) {
         for (int k = 0; k < n && coll_begin(L, 4); ++k)
             for (int c = 0; c < 4; ++c) { L->collv[L->ncollv][0] = hv[k][c][0]; L->collv[L->ncollv][1] = hv[k][c][1]; L->ncollv++; }
     }
+    {   /* HM7b1a: Britain's gated entries across its back lanes' mouths (shut till HM7b1c) */
+        double gv[16][4][2];
+        const int ng = city_lane_gates(&g, gv, 16);
+        for (int i = 0; i < ng && coll_begin(L, 4); ++i)
+            for (int c = 0; c < 4; ++c) { L->collv[L->ncollv][0] = gv[i][c][0]; L->collv[L->ncollv][1] = gv[i][c][1]; L->ncollv++; }
+    }
     {   /* HM6c2: the street's poles, standing in the walker's way as a lamp's column does */
         double pz[64][3];
         const int np = city_home_poles(cx, cz, pz, 64);

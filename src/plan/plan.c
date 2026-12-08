@@ -661,10 +661,23 @@ static int zone_for(const SplitCtx *sc, const Block *b, DVec2 cen, float d) {
  * region, two of home_yard's plots (src/gen/home.h), and the lanes between them (PLAN_LANE_*). */
 static const double SUBURB_LOT[PLAN_REGION_COUNT] = { 46.0, 50.0, 46.0, 32.0, 40.0, 34.0, 42.0, 42.0, 36.0 };
 
-static void split_suburb(SplitCtx *sc, const Poly *p, uint32_t path, int depth);
+/* HM7b1a: back lanes, by region (the user, 2026-12-08): the share of suburb leaves whose blocks take one, and its width. Britain's
+ * walled lanes behind the pre-war terraces, North America's alleys, South-East Asia's shophouse and link-house back lanes; a
+ * third elsewhere. */
+static const float BACK_SHARE[PLAN_REGION_COUNT] = { 0.65f, 0.8f, 0.38f, 0.38f, 1.0f, 0.38f, 0.38f, 0.38f, 0.38f };   /* a fifth of the
+                                                    leaves' blocks stand too deep or too shallow for one (plots.c): the blocks' shares come to
+                                                    the user's half, 0.6, a third and 0.85 */
+static const float BACK_W[PLAN_REGION_COUNT][2] = { { 4.0f, 6.0f }, { 2.5f, 3.5f }, { 2.5f, 4.0f }, { 2.5f, 4.0f }, { 3.0f, 5.0f },
+                                                    { 2.5f, 4.0f }, { 2.5f, 4.0f }, { 3.0f, 4.0f }, { 2.5f, 4.0f } };
+static int g_backRegion = -1;
+void plan_force_back_region(int region) { g_backRegion = region >= 0 && region < PLAN_REGION_COUNT ? region : -1; }
+int  plan_back_region(int cityRegion) { return g_backRegion >= 0 ? g_backRegion : cityRegion >= 0 && cityRegion < PLAN_REGION_COUNT ? cityRegion : 0; }
 
-/* forced: the zone the block takes (a suburb's cut, split_suburb), or -1 to zone it here. */
-static void emit_zoned(SplitCtx *sc, const Poly *leaf, uint32_t path, int forced) {
+static void split_suburb(SplitCtx *sc, const Poly *p, uint32_t path, int depth, float back);
+
+/* forced: the zone the block takes (a suburb's cut, split_suburb), or -1 to zone it here; a suburb's back lane, its width
+ * and the axis across it (HM7b1a). */
+static void emit_zoned(SplitCtx *sc, const Poly *leaf, uint32_t path, int forced, float back, DVec2 bax) {
     PlanArea *out = sc->c->out;
     double x0, z0, x1, z1;
     poly_bounds(leaf, &x0, &z0, &x1, &z1);
@@ -678,31 +691,41 @@ static void emit_zoned(SplitCtx *sc, const Poly *leaf, uint32_t path, int forced
     DVec2 cen = poly_centroid(&b->curb);
     b->density = plan_density(cen.x, cen.z);
     b->gc = (float)sc->gu.x; b->gs = (float)sc->gu.z;
+    b->back = forced == ZONE_SUBURB ? back : 0.0f;
+    b->bax = (float)bax.x; b->baz = (float)bax.z;
     if (forced >= 0) { b->zone = (uint8_t)forced; out->nblocks++; return; }
     b->zone = zone_for(sc, b, cen, b->density);
     /* the zone is the leaf's, whatever area asks, so its cut is too */
-    if (b->zone == ZONE_SUBURB) { split_suburb(sc, leaf, path, 0); return; }
+    if (b->zone == ZONE_SUBURB) {
+        /* HM7b1a: the leaf's back lanes, drawn once for all its cuts */
+        const int reg = plan_back_region(sc->c->region);
+        const uint32_t h = hash_combine(sc->seed, path ^ 0xBAC71A4Eu);
+        const float back = hash_float(h) < BACK_SHARE[reg] ? BACK_W[reg][0] + (BACK_W[reg][1] - BACK_W[reg][0]) * hash_float(hash_combine(h, 1u)) : 0.0f;
+        split_suburb(sc, leaf, path, 0, back);
+        return;
+    }
     out->nblocks++;
 }
 
-static void emit_block(SplitCtx *sc, const Poly *leaf, uint32_t path) { emit_zoned(sc, leaf, path, -1); }
+static void emit_block(SplitCtx *sc, const Poly *leaf, uint32_t path) { emit_zoned(sc, leaf, path, -1, 0.0f, dv(1.0, 0.0)); }
 
 /* Cuts a suburb leaf across its shorter extent (in the grain frame) into strips about two plots deep
  * plus a lane, each strip a suburb block; a leaf already that shallow, or one the cut can't cross
  * cleanly, is a block as it stands. */
-static void split_suburb(SplitCtx *sc, const Poly *p, uint32_t path, int depth) {
+static void split_suburb(SplitCtx *sc, const Poly *p, uint32_t path, int depth, float back) {
     DVec2 cen = poly_centroid(p);
     DVec2 eu = frame_extent(p, cen, sc->gu), ev = frame_extent(p, cen, sc->gv);
     const double su = eu.z - eu.x, sv = ev.z - ev.x;
     Rng r = rng_make(hash_combine(sc->seed, path ^ 0x5B5B0000u));
-    const int reg = sc->c->region >= 0 && sc->c->region < PLAN_REGION_COUNT ? sc->c->region : 0;
+    const int reg = plan_back_region(sc->c->region);   /* (HM7b1a: the harness's forced region's depth, as its lanes) */
     /* centreline to centreline: the lot and a lane's carriageway and pavement each side */
-    const double T = SUBURB_LOT[reg] * rng_range(&r, 0.95f, 1.1f) + 2.0 * (PLAN_LANE_HALF + PLAN_LANE_WALK);
+    const double T = SUBURB_LOT[reg] * rng_range(&r, 0.95f, 1.1f) + 2.0 * (PLAN_LANE_HALF + PLAN_LANE_WALK) + back;
     const int acrossU = su < sv;
     const double s = acrossU ? su : sv;
-    const int n = (int)floor(s / T + 0.35);
-    if (n < 2 || depth >= 8) { emit_zoned(sc, p, path, ZONE_SUBURB); return; }
+    /* (HM7b1a: a lane's leaf cut into more blocks the sooner, so fewer stand too deep for two plots and the lane) */
+    const int n = (int)floor(s / T + (back > 0.0f ? 0.5 : 0.35));
     const DVec2 axis = acrossU ? sc->gu : sc->gv, ext = acrossU ? eu : ev;
+    if (n < 2 || depth >= 8) { emit_zoned(sc, p, path, ZONE_SUBURB, back, axis); return; }
     const double cut = ext.x + s / n;
     const DVec2 q = dv(cen.x + axis.x * cut, cen.z + axis.z * cut);
     DVec2 hit[2];
@@ -717,7 +740,7 @@ static void split_suburb(SplitCtx *sc, const Poly *p, uint32_t path, int depth) 
         }
     }
     const double chord = nh == 2 ? dlen(dsub(hit[1], hit[0])) : 0.0;
-    if (nh != 2 || chord < 25.0) { emit_zoned(sc, p, path, ZONE_SUBURB); return; }
+    if (nh != 2 || chord < 25.0) { emit_zoned(sc, p, path, ZONE_SUBURB, back, axis); return; }
     const uint32_t h = hash_combine(sc->seed, path * 7919u + 0x5B5Bu);
     RoadAttr at = no_road();
     at.id = h | 1u;
@@ -730,14 +753,14 @@ static void split_suburb(SplitCtx *sc, const Poly *p, uint32_t path, int depth) 
     poly_clip(p, q, axis, at, &lo);
     poly_clip(p, q, dv(-axis.x, -axis.z), at, &hi);
     const double A = poly_area(p);
-    if (!lo.n || !hi.n || poly_area(&lo) < 0.12 * A || poly_area(&hi) < 0.12 * A) { emit_zoned(sc, p, path, ZONE_SUBURB); return; }
+    if (!lo.n || !hi.n || poly_area(&lo) < 0.12 * A || poly_area(&hi) < 0.12 * A) { emit_zoned(sc, p, path, ZONE_SUBURB, back, axis); return; }
     const DVec2 dir = dnorm(dsub(hit[1], hit[0]));
     const RoadAttr e0 = p->e[edge[0]], e1 = p->e[edge[1]];
     const double ta = t_trim(dir, at.half, dsub(p->v[(edge[0] + 1) % p->n], p->v[edge[0]]), e0.half);
     const double tb = t_trim(dir, at.half, dsub(p->v[(edge[1] + 1) % p->n], p->v[edge[1]]), e1.half);
     add_road(sc->c, hit[0], hit[1], ta, tb, at);
-    split_suburb(sc, &lo, hash_combine(path, 0x5B50u), depth + 1);
-    split_suburb(sc, &hi, hash_combine(path, 0x5B51u), depth + 1);
+    split_suburb(sc, &lo, hash_combine(path, 0x5B50u), depth + 1, back);
+    split_suburb(sc, &hi, hash_combine(path, 0x5B51u), depth + 1, back);
 }
 
 static void split_rec(SplitCtx *sc, const Poly *p, uint32_t path, int depth) {

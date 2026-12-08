@@ -236,9 +236,12 @@ typedef struct HSite { uint8_t kind, surface; int8_t unit, door; uint8_t fin, yk
  * last four the yard's own): poured concrete with saw-cut joints, concrete flags, block pavers, brick pavers, flagstones, gravel,
  * terracotta tiles, swept earth, tarmac; a bed's soil or mulch; a lawn (grass, its blades); a drain's grate */
 enum { YF_CONCRETE = 0, YF_FLAGS, YF_BLOCK, YF_BRICK, YF_FLAGSTONE, YF_GRAVEL, YF_TERRACOTTA, YF_EARTH, YF_TARMAC,
-       YF_SOIL, YF_MULCH, YF_LAWN, YF_GRATE, YF_COUNT };
+       YF_SOIL, YF_MULCH, YF_LAWN, YF_GRATE,
+       YF_SETTS,    /* HM7b1a: granite setts in courses (Britain's back lanes) */
+       YF_COUNT };
 enum { YK_OIL = 1,      /* a drive's or pad's: oil and tyre marks */
-       YK_WORN = 2 };   /* a path's or passage's: worn along its middle */
+       YK_WORN = 2,     /* a path's or passage's: worn along its middle */
+       YK_CHANNEL = 4 };   /* HM7b1a: a back lane's: a dished channel down its middle, gully grates in it */
 
 /* Balconies (HM5e2, the sheets' panel 1; docs/residential-target.md "Balconies"): on a unit's slice of the main's front
  * wall (its face at z, facing the street), at a storey over the ground, across x0..x1 (whole bays of the front's window
@@ -661,6 +664,7 @@ const char *home_style_name(int s);
 int         home_style_region(int s);
 int         home_style_find(int region, const char *name);   /* region -1: any; -1 if none */
 int         home_style_pick(int region, int arch, double lat, double lon, uint32_t h);
+int         home_style_pick_in(int region, int arch, double lat, double lon, uint32_t h, uint64_t only);   /* only: bits of HS_* */
 int         home_style_storeys(int style, int arch, uint32_t h);   /* 1-4 (HOME_STOREYS_MAX) */
 #define HOME_STOREYS_MAX 4
 /* HM5d2: a plot's frontage (m) by style: the region's (home_yard), but a terrace of tenements' units are closes, a common

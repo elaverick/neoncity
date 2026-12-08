@@ -1,0 +1,17 @@
+// Granite setts in straight courses, grit and moss in the joints: Britain's back lanes behind its pre-war terraces (shadeGround, the lanes: residential roadmap HM7b1a).
+// PavingStones119 (ambientCG, CC0), packed at 1024 by tools/pbr_pack.c.
+{
+  "maps": {
+    "albedo": "../textures/paving_stones_119/albedo.png",
+    "normal": "../textures/paving_stones_119/normal.png",
+    "orm":    "../textures/paving_stones_119/orm.png"
+  },
+  "tile": 1.15,  // metres per image repeat (the setts about 11 by 17 cm)
+  "albedo_scale": 0.50,       // mean 0.213 -> 0.107, near the sidewalks' paving
+  "albedo_mean": [0.224, 0.215, 0.164],   // per channel (pbr_pack): the tint divides by it
+  // how much of the albedo's variation shows (1 all); how strongly the normal map bends the surface (1 as authored)
+  "params": [1.0, 1.0],
+  // the height map's median and spread (its 5th to 95th percentile): where water stands
+  "relief": [0.686, 0.302],
+  "depth": 0.02   // metres from the relief's tops to its hollows (tools/relief_pack.py: the height in the normal's alpha)
+}

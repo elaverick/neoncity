@@ -38,6 +38,23 @@ void chunk_gen_init(ChunkGen *g, int cx, int cz, double planPad, double buildPad
             g->lamp[g->nl++] = lt[i];
         }
     }
+    /* HM7b1a: the back lanes' lamps */
+    for (int bi = 0; bi < g->pa->nblocks; ++bi) {
+        const Block *bk = &g->pa->blocks[bi];
+        if (bk->back <= 0.0f || bk->x1 < g->ox - lampPad || bk->x0 > g->ox + P + lampPad || bk->z1 < g->oz - lampPad || bk->z0 > g->oz + P + lampPad) continue;
+        CityLane L;
+        if (!city_block_lane(bk, &L)) continue;
+        const int n = city_lane_lamps(bk, &L, lt, 128);
+        for (int i = 0; i < n; ++i) {
+            if (lt[i].x < g->ox - lampPad || lt[i].x >= g->ox + P + lampPad || lt[i].z < g->oz - lampPad || lt[i].z >= g->oz + P + lampPad) continue;
+            if (g->nl == g->capl) {
+                g->capl = g->capl ? g->capl * 2 : 128;
+                g->lamp = (Lamp *)realloc(g->lamp, sizeof(Lamp) * g->capl);
+                if (!g->lamp) fatal("out of memory generating a chunk");
+            }
+            g->lamp[g->nl++] = lt[i];
+        }
+    }
 }
 
 const BGraph *chunk_gen_graph(ChunkGen *g, int i) {
