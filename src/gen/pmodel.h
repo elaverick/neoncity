@@ -442,6 +442,8 @@ enum {
     PMK_R_FENCE_LAP, PMK_R_FENCE_CLOSE, PMK_R_FENCE_CLOSE_GAP, PMK_R_FENCE_BOARD, PMK_R_FENCE_BOARD_GAP, PMK_R_FENCE_SHEET,
     PMK_R_FENCE_CHAIN, PMK_R_POST_CONC, PMK_R_POST_TIMBER, PMK_R_POST_PIPE, PMK_R_GRAVEL_BOARD, PMK_R_DOOR_LEDGED,
     PMK_R_GATE_BRACE, PMK_R_SPIKES, PMK_R_SPIKES_8, PMK_R_SPIKES_4, PMK_R_SPIKES_2, PMK_R_SPIKES_1,
+    /* HM7b1c: gate leaves that open: China's and Korea's plank leaf, Britain's lane entries' leaf (pmodel_fence.c) */
+    PMK_R_GATE_PLANK, PMK_R_GATE_LANE,
     PMK_COUNT
 };
 typedef struct PmModuleDef {

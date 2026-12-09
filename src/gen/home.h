@@ -250,8 +250,8 @@ enum { HCR_NONE = 0, HCR_RAZOR, HCR_SPIKES, HCR_REBAR, HCR_COUNT };
 enum { HBG_LEDGED = 0, HBG_BOARD, HBG_CLOSE, HBG_CHAIN, HBG_SHEET, HBG_BARS, HBG_MESH, HBG_PLANK, HBG_PIERCED, HBG_COUNT };
 typedef struct HBGate { int8_t unit, bound; uint8_t line, kind, leaves, pad; float x0, x1, z, h; } HBGate;
 /* a gap in the front boundary (z = 0), x its middle, w wide; its gate (HM5e3): HGK_*, HGL_* leaves, h high, under a
- * gatehouse's roof (China's) */
-typedef struct HGate { int8_t unit; uint8_t drive, kind, leaves, house, arch; float x, w, h; } HGate;   /* arch (HM5n3a): the
+ * gatehouse's roof (China's); a sliding leaf runs behind the wall the way `slide` (+1 +x, -1 -x: HM7b1c) */
+typedef struct HGate { int8_t unit; uint8_t drive, kind, leaves, house, arch; int8_t slide; float x, w, h; } HGate;   /* arch (HM5n3a): the
                                                     Spanish's great arched gateway over it, in a high wall */
 /* HM7a: a site that is only what the ground is laid in (the yards, the passage, a flat bed, a drain): it stands in nothing's way */
 static inline int home_site_cover(int kind) { return kind == HE_FRONT || kind == HE_REAR || kind == HE_PASSAGE || kind == HE_BORDER || kind == HE_DRAIN; }
@@ -587,6 +587,17 @@ typedef struct HPier { float x, z, top; int8_t unit; uint8_t gate; } HPier;
 int   home_piers(const HGraph *g, HPier *out, int max);
 /* a drawn boundary's footprint: its line offset into its plot by its thickness (a party line's straddles it) */
 void  home_bound_rect(const HGraph *g, const HBound *b, float *x0, float *z0, float *x1, float *z1);
+/* HM7b1c: the leaves of the row's gates and doors that open (home_bound.c; the dressing hangs each where this says, the
+ * walker's layout and the mesh turn them): in the row's frame, shut, from its hinge (x, z) along x the way dir (+1/-1) for
+ * len metres, y over its unit's ground, h tall; it swings towards z's sign `open` (+1/-1), or, slide (+1/-1) not 0, runs
+ * along x that way by len. kind HLK_*; gate the HGate's or HBGate's index. tag (HDress.leaf): a front gate i's leaf k
+ * 1 + 2 i + k, a door or gate behind i HLEAF_BACK + i. */
+enum { HLK_FRONT = 0, HLK_REAR, HLK_PASSAGE };
+#define HLEAF_BACK (1 + 2 * HG_MAX_GATE)
+typedef struct HLeaf { uint16_t tag; int8_t unit, dir, open, slide; uint8_t kind, gate; float x, z, len, y, h; } HLeaf;
+int   home_gate_leaves(const HGraph *g, HLeaf *out, int max);
+/* the swing a leaf keeps clear (the row's frame): x0..x1 along, z0..z1 across, its full sweep or slide */
+void  home_leaf_sweep(const HLeaf *l, float *x0, float *z0, float *x1, float *z1);
 /* HM5n3a: a raised bed's (HE_BED) walls' height (the front wall's before it), and which of its ends are walled (bit 0 its
  * x0's, bit 1 its x1's: those at a gap; at a side line the line's own wall closes it) */
 float home_bed_height(const HGraph *g, const HSite *b);

@@ -302,8 +302,16 @@ static int home_lanes(int rays) {
                             const double vx = v->pos[0] + cx * (double)CHUNK_SIZE - c.x, vz = v->pos[2] + cz * (double)CHUNK_SIZE - c.z;
                             steel += fabs(ddot(dv(vx, vz), L.a)) < 0.5 * L.w + 0.05 && fabs(ddot(dv(vx, vz), L.d)) < 0.2 && v->pos[1] > gy - 0.1 && v->pos[1] < gy + 2.4;
                         }
+                        /* (HM7b1c: the leaves are the kit's, turned when opened) */
+                        int leaves = 0;
+                        for (uint32_t q = 0; q < gm.nkit; ++q) {
+                            const KitInst *k = &gm.kit[q];
+                            const double vx = k->xf[3] + cx * (double)CHUNK_SIZE - c.x, vz = k->xf[11] + cz * (double)CHUNK_SIZE - c.z;
+                            leaves += k->module == PMK_R_GATE_LANE && fabs(ddot(dv(vx, vz), L.d)) < 0.2 && k->xf[7] > gy - 0.1 && k->xf[7] < gy + 0.3;
+                        }
                         mesh_free(&gm);
-                        CHECK(steel >= 200, "block %08x: its lane's gate at (%.1f, %.1f) has %d steel vertices on the ground", b->seed, c.x, c.z, steel);
+                        CHECK(steel >= 60 && leaves == 2, "block %08x: its lane's gate at (%.1f, %.1f) has %d steel vertices and %d leaves on the ground",
+                              b->seed, c.x, c.z, steel, leaves);
                     }
                     const int n = city_block_plots(b, hp, HOME_MAX_PLOTS);
                     const DVec2 lc = dadd(L.o, dscale(L.d, 0.5 * (L.u0 + L.u1)));
@@ -471,6 +479,125 @@ static int home_backs(int rays) {
     return g_failures ? 1 : 0;
 }
 
+/* HM7b1c: the gates that open, by region (each forced over the home city's ring in turn, `chunks` chunks with houses a
+ * region): the layout's (city_layout: collision, the E key) beside the meshes' (the homes layer's and the base layer's kit
+ * leaves). Checked: every layout gate's leaves are in a mesh under its key, hinged where the layout has them, turning as far;
+ * every mesh leaf belongs to a gate; a leaf's instances are its gate's modules. Printed by kind: how many, their leaves,
+ * the share opening short of 90 degrees and the least, the sliders. */
+static int home_gates(int chunks) {
+    static const char *const KIND[HGW_COUNT] = { "front", "rear", "passage", "lane" };
+    PlanArea *pa = (PlanArea *)malloc(sizeof(PlanArea));
+    BlockLayout *L = (BlockLayout *)malloc(sizeof(BlockLayout));
+    if (!pa || !L) fatal("out of memory surveying the gates");
+    const DVec2 home = plan_town_centre(0, 0);
+    printf("the gates that open by region (%d chunks with houses a region, each forced):\n", chunks);
+    for (int reg = 0; reg < PLAN_REGION_COUNT; ++reg) {
+        city_home_force_region(reg);
+        long gates[HGW_COUNT] = { 0 }, leaves[HGW_COUNT] = { 0 }, shortL[HGW_COUNT] = { 0 }, slides[HGW_COUNT] = { 0 };
+        float least[HGW_COUNT];
+        for (int k = 0; k < HGW_COUNT; ++k) least[k] = 90.0f;
+        int done = 0, tried = 0, seenN = 0, shown[HGW_COUNT + 2] = { 0 };
+        int seen[512][2];
+        for (int ray = 0; ray < 64 && done < chunks; ++ray) {
+            const double th = (ray + 0.5) * 2.0 * 3.14159265358979 / 64, dx = cos(th), dz = sin(th);
+            const double end = ray_end(pa, home, dx, dz, 1);
+            for (double r = end - 400.0; r > end - 3000.0 && r > 0.0 && done < chunks; r -= 700.0) {
+                const int cx = (int)floor((home.x + r * dx) / CHUNK_SIZE), cz = (int)floor((home.z + r * dz) / CHUNK_SIZE);
+                int dup = 0;
+                for (int k = 0; k < seenN && !dup; ++k) dup = seen[k][0] == cx && seen[k][1] == cz;
+                if (dup || seenN >= 512) continue;
+                seen[seenN][0] = cx; seen[seenN++][1] = cz;
+                tried++;
+                city_layout(cx, cz, L);
+                if (!L->ngate) continue;
+                done++;
+                Mesh hm = { 0 }, bm = { 0 };
+                city_build_homes(cx, cz, &hm);
+                city_build_mesh(cx, cz, &bm);
+                const double ox = cx * (double)CHUNK_SIZE, oz = cz * (double)CHUNK_SIZE;
+                for (int i = 0; i < L->ngate; ++i) {
+                    const HouseGate *g = &L->gate[i];
+                    const int kd = g->kind < HGW_COUNT ? g->kind : 0;
+                    gates[kd]++;
+                    {   /* the captures' views (tools/gate_capture.py): a gate of each kind, a pair and a slider, from 4.5 m out
+                         * on the side its leaves swing away from, at eye height */
+                        const GateLeaf *l = &g->leaf[0];
+                        const int slide = l->slide[0] != 0.0f || l->slide[1] != 0.0f;
+                        const int vk = slide ? HGW_COUNT + 1 : g->nleaf == 2 && kd == HGW_FRONT ? HGW_COUNT : kd;
+                        if (g->nleaf && !shown[vk]) {
+                            static const char *const VK[HGW_COUNT + 2] = { "front", "rear", "passage", "lane", "pair", "slide" };
+                            shown[vk] = 1;
+                            double mx, mz;
+                            if (g->nleaf == 2) { mx = 0.5 * (l->h[0] + g->leaf[1].h[0]); mz = 0.5 * (l->h[1] + g->leaf[1].h[1]); }
+                            else { mx = l->h[0] + l->a[0] * 0.5 * l->len; mz = l->h[1] + l->a[1] * 0.5 * l->len; }
+                            float sx, sz;
+                            gate_turn(slide ? 1.5707963f : (l->angle >= 0.0f ? 1.5707963f : -1.5707963f), l->a[0], l->a[1], &sx, &sz);
+                            /* (a single leaf from 30 degrees round towards its free end, so it is not seen edge on open; a rear
+                             * door from 2.5 m, a lane being narrow) */
+                            float ux = -sx, uz = -sz;
+                            if (g->nleaf == 1 && !slide) {
+                                float px, pz, qx, qz;
+                                gate_turn(0.5236f, -sx, -sz, &px, &pz);
+                                gate_turn(-0.5236f, -sx, -sz, &qx, &qz);
+                                if (px * l->a[0] + pz * l->a[1] > qx * l->a[0] + qz * l->a[1]) { ux = px; uz = pz; } else { ux = qx; uz = qz; }
+                            }
+                            const double back = kd == HGW_REAR ? 2.5 : 4.5;
+                            const double ex = mx + ux * back, ez = mz + uz * back, ey = g->y + 1.6, ty = g->y + 1.0;
+                            printf("view gate_%s_%s --cam %.2f %.2f %.1f %.1f %.2f   (%s, %.0f degrees)\n", plan_region_code(reg), VK[vk], ex, ez,
+                                   atan2(mx - ex, -(mz - ez)) * 57.2958, atan2(ty - ey, back) * 57.2958, ey, VK[vk],
+                                   fabsf(l->angle) * 57.29578f);
+                        }
+                    }
+                    const Mesh *m = kd == HGW_LANE ? &bm : &hm;
+                    for (int f = 0; f < g->nleaf; ++f) {
+                        const GateLeaf *l = &g->leaf[f];
+                        leaves[kd]++;
+                        const int slide = l->slide[0] != 0.0f || l->slide[1] != 0.0f;
+                        slides[kd] += slide;
+                        if (!slide) {
+                            const float deg = fabsf(l->angle) * 57.29578f;
+                            shortL[kd] += deg < 85.0f;
+                            least[kd] = fminf(least[kd], deg);
+                            CHECK(deg >= 30.0f || getenv("GATES_LAX"), "%s %s gate %08x at (%.1f, %.1f): a leaf opens only %.0f degrees",
+                                  plan_region_code(reg), KIND[kd], g->key, l->h[0], l->h[1], deg);
+                        }
+                        /* its leaf in the mesh */
+                        int found = 0;
+                        for (uint32_t q = 0; q < m->nleaf && !found; ++q) {
+                            const KitLeaf *k = &m->leaf[q];
+                            if (k->key != g->key || fabs(k->h[0] + ox - l->h[0]) > 0.02 || fabs(k->h[1] + oz - l->h[1]) > 0.02) continue;
+                            found = 1;
+                            CHECK(fabsf(k->angle - l->angle) < 1e-3f && fabsf(k->slide[0] - l->slide[0]) < 1e-3f && fabsf(k->slide[1] - l->slide[1]) < 1e-3f,
+                                  "%s %s gate %08x: the mesh turns its leaf %.2f, the layout %.2f", plan_region_code(reg), KIND[kd], g->key, k->angle, l->angle);
+                            CHECK(k->n > 0 && k->first + k->n <= m->nkit, "%s gate %08x: its leaf's instances %u+%u of %u", KIND[kd], g->key, k->first, k->n, m->nkit);
+                        }
+                        CHECK(found, "%s %s gate %08x at (%.1f, %.1f): leaf %d not in the mesh", plan_region_code(reg), KIND[kd], g->key, l->h[0], l->h[1], f);
+                    }
+                }
+                /* every mesh leaf a layout gate's */
+                for (int pass = 0; pass < 2; ++pass) {
+                    const Mesh *m = pass ? &bm : &hm;
+                    for (uint32_t q = 0; q < m->nleaf; ++q) {
+                        int found = 0;
+                        for (int i = 0; i < L->ngate && !found; ++i) found = L->gate[i].key == m->leaf[q].key;
+                        CHECK(found, "chunk %d %d: a %s leaf (key %08x) has no gate in the layout", cx, cz, pass ? "lane's" : "house's", m->leaf[q].key);
+                    }
+                }
+                mesh_free(&hm); mesh_free(&bm);
+            }
+        }
+        printf("  %-5s %d chunks (of %d):", plan_region_code(reg), done, tried);
+        for (int k = 0; k < HGW_COUNT; ++k)
+            if (gates[k]) printf("  %s %ld (%ld leaves, %.2f short of 90, least %.0f%s)", KIND[k], gates[k], leaves[k],
+                                 leaves[k] - slides[k] ? (double)shortL[k] / (leaves[k] - slides[k]) : 0.0, least[k], slides[k] ? ", sliding" : "");
+        printf("\n");
+    }
+    city_home_force_region(-1);
+    free(L); free(pa);
+    printf("%d failure(s)\n", g_failures);
+    return g_failures ? 1 : 0;
+}
+
 /* HM7b1b: the row standing at a world point (city_test --home at X Z [ARCH] [--style S]): its plots, and its boundaries and
  * back gates in the row's frame (x along the street from its first plot, z in from it), the point among them */
 static int home_at(double x, double z) {
@@ -525,6 +652,11 @@ static int home_cams(int argc, char **argv) {
         int fa = -1, fs = -1;
         for (int i = 5; i < argc; ++i) {
             if (strcmp(argv[i], "--style") == 0 && i + 1 < argc) fs = home_style_find(-1, argv[++i]);
+            else if (strcmp(argv[i], "--region") == 0 && i + 1 < argc) {   /* HM7b1c: as --home gates and the game's --home-region */
+                const char *v = argv[++i];
+                for (int r = 0; r < PLAN_REGION_COUNT; ++r)
+                    if (strcmp(plan_region_code(r), v) == 0) city_home_force_region(r);
+            }
             else for (int k = 0; k < 3; ++k) if (strcmp(argv[i], HM_ARCH[k]) == 0) fa = k;
         }
         if (fa >= 0 || fs >= 0) city_home_force(fa, fs);
@@ -536,6 +668,7 @@ static int home_cams(int argc, char **argv) {
     if (argc > 2 && strcmp(argv[2], "find") == 0) return home_find(argc > 4 ? atof(argv[3]) : 0.0, argc > 4 ? atof(argv[4]) : 0.0, argc > 4);
     if (argc > 2 && strcmp(argv[2], "regions") == 0) return home_regions();
     if (argc > 2 && strcmp(argv[2], "lanes") == 0) return home_lanes(argc > 3 ? atoi(argv[3]) : 12);   /* HM7b1a */
+    if (argc > 2 && strcmp(argv[2], "gates") == 0) return home_gates(argc > 3 ? atoi(argv[3]) : 8);   /* HM7b1c */
     const char *arch = NULL, *style = NULL;
     for (int i = 2; i < argc; ++i) {
         if (strcmp(argv[i], "--style") == 0 && i + 1 < argc) style = argv[++i];

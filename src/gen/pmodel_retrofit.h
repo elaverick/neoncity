@@ -147,6 +147,7 @@ void m_r_fence_lap(Pm *pm);  void m_r_fence_close(Pm *pm);  void m_r_fence_close
 void m_r_fence_board(Pm *pm);  void m_r_fence_board_gap(Pm *pm);  void m_r_fence_sheet(Pm *pm);  void m_r_fence_chain(Pm *pm);
 void m_r_post_conc(Pm *pm);  void m_r_post_timber(Pm *pm);  void m_r_post_pipe(Pm *pm);  void m_r_gravel_board(Pm *pm);
 void m_r_door_ledged(Pm *pm);  void m_r_gate_brace(Pm *pm);
+void m_r_gate_plank(Pm *pm);  void m_r_gate_lane(Pm *pm);   /* HM7b1c: gate leaves (pmodel_fence.c) */
 void m_r_spikes(Pm *pm);  void m_r_spikes_8(Pm *pm);  void m_r_spikes_4(Pm *pm);  void m_r_spikes_2(Pm *pm);  void m_r_spikes_1(Pm *pm);
 #define HR_SPIKE_PITCH (2.0f / 13.0f)   /* the spikes' pitch along a row (m): 13 plates a row the 2 m run, 8, 4, 2, 1 the short ones */
 #define HR_SPIKE_BED 0.20f  /* their bed's width across */

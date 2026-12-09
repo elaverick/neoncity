@@ -93,6 +93,8 @@ typedef struct Entry {
     uint32_t  ngrass;
     KitInst  *kit;          /* the vendor layer's kit instances, kept while RESIDENT (kit_gpu.c) */
     uint32_t  nkit;
+    KitLeaf  *leaf;         /* HM7b1c: the gates' leaves among them */
+    uint32_t  nleaf;
     VendorBodySpot *vbody;  /* a base layer's vendors with bodies of their own, kept while RESIDENT (SF2) */
     uint32_t  nvbody;
     uint32_t  nhome;        /* a base layer's houses (HM3a: its homes layer is wanted near) */
@@ -249,6 +251,9 @@ static void table_remove(ChunkSystem *cs, int idx) {
     free(e->kit);
     e->kit = NULL;
     e->nkit = 0;
+    free(e->leaf);
+    e->leaf = NULL;
+    e->nleaf = 0;
     free(e->vbody);
     e->vbody = NULL;
     e->nvbody = 0;
@@ -1004,6 +1009,9 @@ static int upload_ready(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t
         e->kit = e->mesh.kit;
         e->nkit = e->mesh.nkit;
         e->mesh.kit = NULL;
+        e->leaf = e->mesh.leaf;
+        e->nleaf = e->mesh.nleaf;
+        e->mesh.leaf = NULL;
         e->vbody = e->mesh.vbody;
         e->nvbody = e->mesh.nvbody;
         e->mesh.vbody = NULL;
@@ -1224,9 +1232,10 @@ static void update_kit(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t 
     const double P = CHUNK_SIZE;
     for (int i = 0; i < MAX_ENTRIES; ++i) {
         const Entry *e = &cs->entries[i];
-        if (e->state != CS_RESIDENT || (!is_vendor_layer(e->layer) && e->layer != LAYER_HOMES) || !e->nkit) continue;   /* HM5: the houses' kit too */
+        /* HM5: the houses' kit too; HM7b1c: the base layer's (the lanes' gated entries' leaves) */
+        if (e->state != CS_RESIDENT || (!is_vendor_layer(e->layer) && e->layer != LAYER_HOMES && e->layer != 0) || !e->nkit) continue;
         float o[3] = { (float)(e->cx * P - cam[0]), -(float)cam[1], (float)(e->cz * P - cam[2]) };
-        kit_add(cs->kit, slot, e->kit, e->nkit, o, e->drawRecFrame == cs->frame + 1 ? e->drawRec : -1);
+        kit_add(cs->kit, slot, e->kit, e->nkit, e->leaf, e->nleaf, o, e->drawRecFrame == cs->frame + 1 ? e->drawRec : -1);
     }
     kit_end(cs->kit, slot);
 }

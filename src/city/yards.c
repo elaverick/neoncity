@@ -1,5 +1,7 @@
 #include "city_internal.h"
 #include "home_shell.h"
+#include "noodle_bar.h"
+#include "pmodel.h"
 
 /* ===========================================================================
  * The houses' yards (residential roadmap HM7a, ~/.claude/plans/residential-buildings.md)
@@ -266,8 +268,37 @@ static int lane_gate(const CityLane *L, int e, DVec2 *c, DVec2 *into) {
     return 1;
 }
 
-/* in the gate's frame: x across the lane (a), z its thickness, y up from the ground at its middle */
-static void lay_gate(Mesh *m, const ChunkGen *g, const CityLane *L, DVec2 c) {
+/* HM7b1c: entry e's gate as the walker opens it (world): its two leaves hung on the posts, meeting at the middle, opening
+ * into the lane; how far, clear of the lane's lamps. Its leaves' frame across the lane: x along a from -in to in. */
+static float gate_in(const CityLane *L) { return 0.5f * L->w - 0.03f - GATE_POST - 0.02f; }
+static void lane_gate_rec(const ChunkGen *g, const CityLane *L, int e, DVec2 c, DVec2 into, HouseGate *gt) {
+    memset(gt, 0, sizeof(*gt));
+    gt->key = city_gate_key(L->seed, 0x100u + (uint32_t)e);
+    gt->kind = HGW_LANE;
+    gt->region = L->region;
+    gt->style = 0xFF;
+    gt->y = city_ground_y(c.x, c.z) + YARD_Y;
+    gt->height = GATE_H + 0.07f;
+    gt->nleaf = 2;
+    const float in = gate_in(L);
+    double post[64][3];
+    int np = 0;
+    for (int i = 0; i < g->nl && np < 64; ++i)
+        if (fabs(g->lamp[i].x - c.x) < 6.0 && fabs(g->lamp[i].z - c.z) < 6.0) { post[np][0] = g->lamp[i].x; post[np][1] = g->lamp[i].z; post[np++][2] = 0.15; }
+    for (int s = 0; s < 2; ++s) {
+        GateLeaf *f = &gt->leaf[s];
+        const double sg = s ? 1.0 : -1.0;
+        f->h[0] = c.x + L->a.x * sg * in; f->h[1] = c.z + L->a.z * sg * in;
+        f->a[0] = (float)(-sg * L->a.x); f->a[1] = (float)(-sg * L->a.z);
+        f->len = in - 0.012f;
+        f->angle = gate_sign(f->a[0], f->a[1], (float)into.x, (float)into.z) * 1.5707963f;
+        f->angle = city_gate_clearance(f, NULL, 0, (const double (*)[3])post, np);
+    }
+}
+
+/* The gate's posts (in its frame: x across the lane (a), z its thickness, y up from the ground at its middle); its leaves the
+ * kit's (HM7b1c: PMK_R_GATE_LANE, turned as KitLeaf says) */
+static void lay_gate(Mesh *m, const ChunkGen *g, const CityLane *L, int e, DVec2 c, DVec2 into) {
     /* the streets' mesh is draped (each vertex raised by the ground): the frame's xy raises the gate whole instead, once */
     const int drape = m->drape;
     m->drape = 0;
@@ -283,29 +314,52 @@ static void lay_gate(Mesh *m, const ChunkGen *g, const CityLane *L, DVec2 c) {
         emit_box(m, v3(x - pw, y0, -pw), v3(x + pw, y0 + GATE_H + 0.12f, pw), F_NOBOT, steel, UV_FACADE);
         emit_box(m, v3(x - pw - 0.015f, y0 + GATE_H + 0.12f, -pw - 0.015f), v3(x + pw + 0.015f, y0 + GATE_H + 0.15f, pw + 0.015f), F_NOBOT, steel, UV_FACADE);
     }
-    /* the two leaves, a hand's gap at the middle */
-    const float in = hw - GATE_POST - 0.02f;
-    for (int s = -1; s <= 1; s += 2) {
-        const float xa = s < 0 ? -in : 0.012f, xb = s < 0 ? -0.012f : in;
-        static const float RAIL[3][2] = { { 0.08f, 0.13f }, { 0.95f, 1.0f }, { 1.80f, 1.85f } };
-        for (int r = 0; r < 3; ++r) emit_box(m, v3(xa, y0 + RAIL[r][0], -0.025f), v3(xb, y0 + RAIL[r][1], 0.025f), F_NOBOT | F_BOT, steel, UV_FACADE);
-        emit_box(m, v3(xa, y0 + 0.08f, -0.025f), v3(xa + 0.04f, y0 + 1.85f, 0.025f), F_SIDES, steel, UV_FACADE);   /* the stiles */
-        emit_box(m, v3(xb - 0.04f, y0 + 0.08f, -0.025f), v3(xb, y0 + 1.85f, 0.025f), F_SIDES, steel, UV_FACADE);
-        const float span = xb - xa - 0.08f;
-        const int nb = (int)floorf(span / 0.12f);
-        for (int k = 1; k <= nb; ++k) {
-            const float x = xa + 0.04f + span * (float)k / (float)(nb + 1);
-            emit_box(m, v3(x - 0.009f, y0 + 0.13f, -0.009f), v3(x + 0.009f, y0 + GATE_H, 0.009f), F_NOBOT, steel, UV_FACADE);
-            /* its spike: a tapering tip over the top rail */
-            emit_box(m, v3(x - 0.005f, y0 + GATE_H, -0.005f), v3(x + 0.005f, y0 + GATE_H + 0.07f, 0.005f), F_NOBOT, steel, UV_FACADE);
-        }
-    }
+    const float ground = m->xy;
     m->xf = 0;
     m->xy = 0.0f;
     m->drape = drape;
+    /* the two leaves, a hand's gap at the middle: kit instances, each hung from its post */
+    HouseGate gt;
+    lane_gate_rec(g, L, e, c, into, &gt);
+    for (int s = 0; s < 2; ++s) {
+        const GateLeaf *f = &gt.leaf[s];
+        if (m->nkit == m->capkit) {
+            m->capkit = m->capkit ? m->capkit * 2 : 16;
+            m->kit = (KitInst *)realloc(m->kit, sizeof(KitInst) * m->capkit);
+        }
+        if (m->nleaf == m->capleaf) {
+            m->capleaf = m->capleaf ? m->capleaf * 2 : 16;
+            m->leaf = (KitLeaf *)realloc(m->leaf, sizeof(KitLeaf) * m->capleaf);
+        }
+        if (!m->kit || !m->leaf) fatal("out of memory hanging a lane's gate");
+        KitInst *k = &m->kit[m->nkit];
+        memset(k, 0, sizeof(*k));   /* (its padding too: chunks compare kit records byte for byte) */
+        /* the module's x along the leaf (len), y up, z = x cross y (right-handed: never mirrored) */
+        const float ax = f->a[0], az = f->a[1], hx = (float)(f->h[0] - g->ox), hz = (float)(f->h[1] - g->oz);
+        const float X[3] = { ax * f->len, 0.0f, az * f->len }, Z[3] = { -az, 0.0f, ax };
+        const float T[3] = { hx, ground + YARD_Y, hz };
+        for (int r = 0; r < 3; ++r) {
+            k->xf[r * 4 + 0] = X[r]; k->xf[r * 4 + 1] = r == 1 ? 1.0f : 0.0f; k->xf[r * 4 + 2] = Z[r]; k->xf[r * 4 + 3] = T[r];
+        }
+        k->module = PMK_R_GATE_LANE;
+        k->grime = 1;
+        k->seed = hash_combine(L->seed, 0x6A7Fu + (uint32_t)(e * 2 + s));
+        k->base = ground;
+        k->hours = NB_HOURS_ALWAYS;
+        k->show = NB_SHOW_ALWAYS;
+        for (int a = 0; a < 3; ++a) {
+            m->mn[a] = minf(m->mn[a], T[a] - KIT_PAD - f->len);
+            m->mx[a] = maxf(m->mx[a], T[a] + KIT_PAD + f->len);
+        }
+        KitLeaf *kl = &m->leaf[m->nleaf++];
+        kl->key = gt.key; kl->first = m->nkit; kl->n = 1;
+        kl->h[0] = hx; kl->h[1] = hz;
+        kl->angle = f->angle; kl->slide[0] = kl->slide[1] = 0.0f;
+        m->nkit++;
+    }
 }
 
-int city_lane_gates(ChunkGen *g, double (*v)[4][2], int max) {
+int city_lane_gate_recs(ChunkGen *g, HouseGate *out, int max) {
     int n = 0;
     for (int bi = 0; bi < g->pa->nblocks && n < max; ++bi) {
         const Block *bk = &g->pa->blocks[bi];
@@ -315,13 +369,7 @@ int city_lane_gates(ChunkGen *g, double (*v)[4][2], int max) {
         for (int e = 0; e < 2 && n < max; ++e) {
             DVec2 c, in;
             if (!lane_gate(&L, e, &c, &in) || !chunk_gen_owns(g, c.x, c.z)) continue;
-            const double h = 0.5 * L.w, t = 0.06;
-            static const double C[4][2] = { { -1, -1 }, { -1, 1 }, { 1, 1 }, { 1, -1 } };
-            for (int k = 0; k < 4; ++k) {
-                const DVec2 p = dadd(c, dadd(dscale(L.a, C[k][0] * h), dscale(in, C[k][1] * t)));
-                v[n][k][0] = p.x; v[n][k][1] = p.z;
-            }
-            n++;
+            lane_gate_rec(g, &L, e, c, in, &out[n++]);
         }
     }
     return n;
@@ -339,7 +387,7 @@ void build_yards(Mesh *m, ChunkGen *g) {
         if (!city_block_lane(bk, &L) || !L.gated) continue;
         for (int e = 0; e < 2; ++e) {
             DVec2 c, in;
-            if (lane_gate(&L, e, &c, &in) && chunk_gen_owns(g, c.x, c.z)) lay_gate(m, g, &L, c);
+            if (lane_gate(&L, e, &c, &in) && chunk_gen_owns(g, c.x, c.z)) lay_gate(m, g, &L, e, c, in);
         }
     }
     for (int ri = 0; ri < g->nhrow; ++ri) {

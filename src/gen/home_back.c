@@ -573,23 +573,23 @@ static void dress_rebar(DC *d, const HBound *b) {
     }
 }
 
-/* a door's or gate's leaf across x0..x1 of a line along x at z (its face out +z: the lane's side, or the street's) */
-static void dress_bgate(DC *d, const HBGate *gt, uint8_t stain) {
+/* a door's or gate's leaf across x0..x1 of a line along x at z (its face out +z: the lane's side, or the street's), tagged as
+ * its leaf (HM7b1c: home_gate_leaves, which hangs it on the module's x 0) */
+static void dress_bgate(DC *d, int i, const HLeaf *lf, uint8_t stain) {
     const HGraph *g = d->g;
+    const HBGate *gt = &g->bgate[i];
     const int u = gt->unit;
     const double dy = d->C->dy ? d->C->dy[u] : 0.0;
-    const double z = gt->z, w = gt->x1 - gt->x0;
-    if (gt->kind == HBG_PLANK) return;   /* (the shell's: China's leaves are its door faces) */
+    const double z = gt->z;
     /* (a door in a wall closes against its stops: its edges 1 cm into the wall's ends and its top to the lintel, else the
      * yard's light shows round it) */
     const int inwall = gt->kind == HBG_LEDGED;
-    const double gap = inwall ? -0.01 : 0.02;
-    const double a = gt->x0 + gap, L = w - 2.0 * gap, H = gt->h - (inwall ? 0.0 : 0.04);
+    const double L = lf->len, H = lf->h;
     hc_begin(d, u);
+    d->leaf = lf->tag;
     Pm *pm = d->pm;
     /* (a rear line's face out is +z, the lane's side; a passage gate's -z, the street's: turned end for end) */
-    const int out = gt->line == HBR_REAR;
-    push_at(d, out ? a : a + L, dy + 0.04, z, out ? 1.0 : -1.0, 0.0);
+    push_at(d, lf->x, dy + lf->y, z, (double)lf->dir, 0.0);
     switch (gt->kind) {
     case HBG_LEDGED: {   /* painted on two in three (a muted colour: house.glsl's DP), else the row's stain */
         const uint32_t h = hash_combine(g->unit[u].seed, 0xBAC9u);
@@ -609,6 +609,7 @@ static void dress_bgate(DC *d, const HBGate *gt, uint8_t stain) {
     case HBG_CHAIN: pm_scale(pm, (float)L, (float)H, 1.0f); d->pm->part = 0; pm_place(pm, PMK_R_FENCE_CHAIN); hc_begin(d, u); break;
     case HBG_MESH: pm_scale(pm, (float)L, (float)H, 1.0f); pm_place(pm, PMK_R_FENCE_MESH); break;
     case HBG_PIERCED: pm_scale(pm, (float)L, (float)H, 1.0f); pm_place(pm, PMK_R_GATE_PIERCED); break;
+    case HBG_PLANK: pm_scale(pm, (float)L, (float)H, 1.0f); pm_place(pm, PMK_R_GATE_PLANK); break;   /* (HM7b1c: China's, Korea's) */
     case HBG_SHEET: case HBG_BARS: {
         const float HH = gt->kind == HBG_BARS ? HR_GATE_H : HR_SHEET_H;
         pm_translate(pm, (float)(0.5 * L), 0.0f, -0.02f);
@@ -619,6 +620,9 @@ static void dress_bgate(DC *d, const HBGate *gt, uint8_t stain) {
     default: break;
     }
     hc_pop(d);
+    hc_done(d);
+    d->leaf = 0;
+    (void)inwall;
     /* a passage gate's post against the house */
     if (gt->line == HBR_SIDE && (gt->kind == HBG_BOARD || gt->kind == HBG_CLOSE || gt->kind == HBG_CHAIN)) {
         const int left = fabsf(gt->x0 - g->unit[u].x0) < 0.3f;
@@ -628,8 +632,10 @@ static void dress_bgate(DC *d, const HBGate *gt, uint8_t stain) {
         hc_pop(d);
     }
     hc_done(d);
-    /* the retrofit layer keeps off its swing */
-    const double lo[3] = { gt->x0, dy, gt->z - 1.1 }, hi[3] = { gt->x1, dy + gt->h + 0.3, gt->z + 0.2 };
+    /* the retrofit layer keeps off its swing (HM7b1c: the whole sweep, the way it opens) */
+    float sx0, sz0, sx1, sz1;
+    home_leaf_sweep(lf, &sx0, &sz0, &sx1, &sz1);
+    const double lo[3] = { fmin(sx0, gt->x0), dy, fmin(sz0, z - 0.2) }, hi[3] = { fmax(sx1, gt->x1), dy + gt->h + 0.3, fmax(sz1, z + 0.2) };
     hc_occupy(d, lo, hi);
 }
 
@@ -660,7 +666,12 @@ void hs_backs(DC *d) {
             hc_occupy(d, lo, hi);
         }
     }
-    for (int i = 0; i < g->nbgate; ++i) dress_bgate(d, &g->bgate[i], stain);
+    {   /* HM7b1c: each door and gate hung as its leaf says */
+        HLeaf LV[2 * HG_MAX_GATE + HG_MAX_BGATE];
+        const int nlv = home_gate_leaves(g, LV, 2 * HG_MAX_GATE + HG_MAX_BGATE);
+        for (int k = 0; k < nlv; ++k)
+            if (LV[k].kind != HLK_FRONT) dress_bgate(d, LV[k].gate, &LV[k], stain);
+    }
     free(posts);
     /* counted apart from the house's budget (HDressStats.backs) */
     for (int u = 0; u < HG_MAX_UNITS; ++u) { d->D->st.backs += d->count[u] - c0[u]; d->count[u] = c0[u]; }

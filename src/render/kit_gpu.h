@@ -31,6 +31,7 @@
 typedef struct KitGpu KitGpu;
 struct Rt;
 struct KitInst;
+struct KitLeaf;
 
 /* One frame's instance on the GPU (kit.vert, binding 1): the module's frame to camera-relative, rows. */
 typedef struct KitInstGPU {
@@ -48,6 +49,7 @@ typedef struct KitStats {
     long     tris;                /* triangles drawn */
     int      draws;               /* indirect draws */
     int      rtInstances, blas;   /* TLAS instances added, module BLASes built */
+    int      leaves;              /* HM7b1c: instances turned with an open gate's leaf */
 } KitStats;
 
 KitGpu  *kit_create(VkCore *vk, struct Rt *rt);
@@ -56,8 +58,14 @@ void     kit_destroy(KitGpu *k);
  * (as the frame's budget allows); starts this frame's list. */
 void     kit_begin(KitGpu *k, VkCommandBuffer cmd, int slot, uint64_t frame, const mat4 *viewProj, uint32_t screenH);
 /* A chunk's instances: origin its camera-relative origin; rec its chunk record in this frame's draws
- * (-1: not drawn, its instances only cast shadows). */
-void     kit_add(KitGpu *k, int slot, const struct KitInst *inst, uint32_t n, const float origin[3], int rec);
+ * (-1: not drawn, its instances only cast shadows). leaf: the gates' leaves among them (HM7b1c), turned as
+ * kit_set_gates has their gates open. */
+void     kit_add(KitGpu *k, int slot, const struct KitInst *inst, uint32_t n, const struct KitLeaf *leaf, uint32_t nleaf,
+                 const float origin[3], int rec);
+/* HM7b1c: the gates not at rest this frame (their keys, how far open, eased: 0 shut .. 1), and how far every other stands
+ * open (0; 1 with --gates open), before the kit_adds */
+#define KIT_MAX_GATES 256
+void     kit_set_gates(KitGpu *k, const uint32_t *key, const float *open, int n, float rest);
 /* Writes the frame's instances and draws (after the last kit_add). */
 void     kit_end(KitGpu *k, int slot);
 /* The frame's draws, with the kit pipeline (or its prepass one) bound. */

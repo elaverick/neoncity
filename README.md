@@ -59,6 +59,7 @@ procedural look.
 | W A S D | Walk |
 | Shift | Sprint |
 | Space | Jump |
+| E | Open or shut the house gate or yard door you face within 2 m (front gates, rear doors, passage gates, back lanes' entries) |
 | F | Toggle fly mode (debug; Space/Ctrl to rise/descend, Shift for speed) |
 | F7 | Vendor debug view: noodle bars' far shells magenta (their near bodies still baking, or beyond 120 m), and each vendor layer's build time logged (`--vendor-debug`) |
 | F8 | Toggle the baked interior impostors on office floors (`--impostors`) |
@@ -72,7 +73,7 @@ procedural look.
 Command line: `--city NAME` starts in that city (the first whose name begins so, or its number) at its core, in its frame; `--cam X Z YAW PITCH [HEIGHT]` sets the start position, in metres in the city's frame (a height starts in fly mode), `--shot file.bmp` saves a screenshot once streaming has settled and then exits, `--walk SECONDS` walks forward before a `--shot` (`--turn DEG_PER_S` turning as it goes; the shot then reports how many chunks in view within 700 m weren't drawn yet; `--walk-shot` takes it as the walk ends, before the grass's wake recovers), `--rain 0..1` pins the rain intensity (0 dry, 0.1 drizzle, 1 downpour; otherwise it drifts between drizzle and downpour), `--time SECONDS` holds the shaders' clock (to catch a flare's gout in a capture), `--utc YYYY-MM-DDTHH:MM` sets the world's clock, and so the sun, the moon and the stars (see Moon and stars), `--ev EV100` holds the exposure there (otherwise the eye adapts; see Light and exposure), `--hdr [PAPER_NITS [PEAK_NITS]]` shows the frame on an HDR display (see Light and exposure, "The display"), `--preexpose STOPS` writes the scene that many stops off and takes them back out, which must leave the frame unchanged (see Light and exposure, "Pre-exposure"),
 `--noshadows` runs without ray-traced shadows (and without the
 ray-query device features they need), `--shadowdebug` starts in the shadow debug view, `--daylightdebug` in the daylight debug view, `--grass-debug suit|density|species|clump|lod|cull|wind|wake|albedo` paints the grass's rules on the land (or its levels of detail, culling, wind, the player's wake, or the blades' and ground's albedo unlit), `--nograss` draws no grass blades, `--nowake` leaves the grass unparted where the player walks, `--grass-cap N` gives each of the grass's levels of detail room for N blades, `--impostors [SHARE]` draws that
-share (default 0.4; 0 turns them off) of the office towers' curtain-wall and ribbon-window floors as baked interior impostors, and `--validation` enables the
+share (default 0.4; 0 turns them off) of the office towers' curtain-wall and ribbon-window floors as baked interior impostors, `--gates open|shut` starts every house gate open (or shut), `--home-region CODE` lays every plot as that region's houses (`na`, `uk`, `seu`, `eas`, `sea`, `sas`, `mena`, `ssa`, `lat`: the gates' captures, `tools/gate_capture.py`), and `--validation` enables the
 Khronos validation layer if it is installed. A `--shot` also prints how long the GPU spends on each pass.
 
 Start-up and exit: the pipelines are kept in `pipeline.cache` beside the executable. The driver's own cache leaves out
@@ -518,6 +519,17 @@ A unit over the budget (150 instances) is dressed again leaner. The instances ri
 module. `NeonCity --homes bare` draws the near shells without the kit (HM3's look); `home_lab` dresses 2,600 rows
 an archetype (instances, repairs, every instance a proper rotation, the same twice, the dressed shell's faces, and each North American and British style's signature pieces on a set share of its units: `--coverage` prints every style's share of every module) and
 writes `dressed_<archetype>.png`; `home_lab --view ARCH STYLE SEED out.png YAW PITCH kit` draws one row dressed.
+
+Gates open (`src/app/house_gates.c`). One list of a row's leaves (`home_gate_leaves`: hinge, length, the way it
+opens, a tag) feeds the dressing, which tags each leaf's kit instances and keeps its swing clear of bins, meters and
+the retrofit kit, and the city (`city_home_gates`, `city_lane_gate_recs`), which gives each gate a key and tests how
+far each leaf can swing (every 5 degrees, inward, out over the pavement if boxed in under 60, against the row's
+outlines and the lamps). The chunk's layout carries the gates (`BlockLayout.gate`: collision and the E key), its mesh
+the leaves' instance runs (`KitLeaf`); each frame the kit turns the open ones about their hinges before culling, for
+the view and the ray-traced shadows alike. E opens or shuts the gate faced within 2 m, 1.1 s eased; a leaf stops
+rather than sweep through the walker. `--gates open` starts every gate open; `city_test --home gates [N]` checks
+layout against mesh and how far they open by region; `tools/gate_capture.py` takes them shut, open and (`--use`)
+opened with E.
 
 ### Office lobbies (`src/gen/interior.c`)
 The ground floors of office buildings with a lobby are real interiors, planned by the method in

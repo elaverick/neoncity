@@ -1934,6 +1934,8 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_R_SPIKES_4] = { "r_spikes_4", m_r_spikes_4, { 360, 130, 24 }, 0 },
     [PMK_R_SPIKES_2] = { "r_spikes_2", m_r_spikes_2, { 190, 70, 16 }, 0 },
     [PMK_R_SPIKES_1] = { "r_spikes_1", m_r_spikes_1, { 100, 50, 16 }, 0 },
+    [PMK_R_GATE_PLANK] = { "r_gate_plank", m_r_gate_plank, { 1100, 300, 12 }, 1 },
+    [PMK_R_GATE_LANE] = { "r_gate_lane", m_r_gate_lane, { 330, 330, 120 }, 1 },
 };
 
 int pm_module_is_icon(int id) { return (id >= PMK_ICON_BOWL && id <= PMK_ICON_CUP) || (id >= PMK_ICON_SKEWER && id <= PMK_ICON_FLAME); }

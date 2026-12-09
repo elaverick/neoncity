@@ -206,6 +206,7 @@ typedef struct HDress {
     struct Pm *pm;
     float      sx;
     uint8_t   *unit;
+    uint16_t  *leaf;               /* HM7b1c: each instance's gate leaf (HLeaf.tag; 0 none), as unit */
     uint32_t   capUnit;
     BLog      *log;
     HDressStats st;

@@ -102,6 +102,12 @@ void                 build_homes(Mesh *m, ChunkGen *g, int lod);
 /* walk: what the walker meets (HM5e1: a five-foot way and pilotis open between their piers and columns), else the
  * footprints the grass keeps off */
 int                  city_home_outlines(ChunkGen *g, int ri, double (*v)[4][2], int max, int walk);
+/* HM7b1c: row ri's gates and doors that open (world; its leaves' swing kept clear of the row's outlines), as the layout and the
+ * mesh both take them; how far a leaf may swing (signed, the way its angle says) clear of outlines v and round posts (x, z, r);
+ * a gate's key from its unit's (lane's) seed and its tag */
+int                  city_home_gates(ChunkGen *g, int ri, HouseGate *out, int max);
+float                city_gate_clearance(const GateLeaf *l, const double (*v)[4][2], int nv, const double (*post)[3], int npost);
+uint32_t             city_gate_key(uint32_t seed, uint32_t tag);
 
 /* grass_city.c: the grass the blades grow on (Mesh.grass), from the green
  * lots' triangles among m's vertices first .. end (the streets', draped),
@@ -240,7 +246,7 @@ int  city_clip_chunk(const DVec2 *in, int n, DVec2 *out);
  * over it (the beds' edging the row's owner's); a row's whole plot (chunk-local), cut out of its block's lot (emit_lot) */
 void build_yards(Mesh *m, ChunkGen *g);
 int  city_yard_cut(const ChunkGen *g, int block, DVec2 (*q)[4], int max);
-int  city_lane_gates(ChunkGen *g, double (*v)[4][2], int max);   /* HM7b1a: the gated entries the chunk owns, rectangles (world) */
+int  city_lane_gate_recs(ChunkGen *g, HouseGate *out, int max);   /* HM7b1a/c: the gated entries the chunk owns (world), to open */
 /* ...and the ends of its rows' drives on the lot's edge (world), the crossovers' (city_block_crossovers) */
 int  city_drive_mouths(ChunkGen *g, int block, DVec2 (*out)[2], int max);
 /* a block's drop kerbs with its houses' crossovers (out: MAX_FRAME_DROPS): what the street mesh cuts, collision, props and litter keep to */

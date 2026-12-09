@@ -1,6 +1,7 @@
 #pragma once
 #include "common.h"
 #include "plan.h"
+#include "gates.h"
 
 /* Deterministic city generation.
  *
@@ -32,6 +33,7 @@
 #define MAX_BARRIERS    256
 #define MAX_ROAD_DECKS  32
 #define MAX_LOBBY_DOORS 24
+#define MAX_HOUSE_GATES 384   /* HM7b1c: the gates and doors that open, of the houses (and lanes) in a chunk */
 #define CITY_OVERHANG   70.0f
 
 typedef struct Rect { float x0, z0, x1, z1; } Rect;
@@ -123,6 +125,25 @@ typedef struct LobbyDoor {
     float    width, height, y, radius;
 } LobbyDoor;
 
+/* HM7b1c: a gate or door the walker opens by hand (E): a house's front gate, its rear door to a lane, its passage gate, or
+ * the gated entry across a lane's mouth (city_home_gates, city_lane_gate_recs; src/app/house_gates.c opens, turns and
+ * collides with them; the drawing turns their kit leaves alike, KitLeaf). key: the same in the layout and the mesh. A leaf,
+ * shut, runs from its hinge h along a for len metres; open, it is turned by angle (signed, src/core/gates.h gate_turn) or
+ * moved by slide. y its foot (world Y), height its top above that. */
+enum { HGW_FRONT = 0, HGW_REAR, HGW_PASSAGE, HGW_LANE, HGW_COUNT };
+typedef struct GateLeaf {
+    double h[2];
+    float  a[2];
+    float  len, angle;
+    float  slide[2];
+} GateLeaf;
+typedef struct HouseGate {
+    uint32_t key;
+    uint8_t  kind, nleaf, region, style;   /* HGW_*; its leaves; its row's region and style (city_test) */
+    float    y, height;
+    GateLeaf leaf[GATE_MAX_LEAVES];
+} HouseGate;
+
 /* Everything the player collides with in one chunk (world coordinates). */
 typedef struct BlockLayout {
     int      cx, cz;
@@ -151,6 +172,8 @@ typedef struct BlockLayout {
     RoadDeckSpan rdeck[MAX_ROAD_DECKS]; /* the roads' bridges' decks touching this chunk */
     int      ndoor;
     LobbyDoor door[MAX_LOBBY_DOORS]; /* the automatic doors of the lobbies of the buildings in this chunk */
+    int      ngate;
+    HouseGate gate[MAX_HOUSE_GATES]; /* HM7b1c: the gates that open, of the houses whose rows the chunk owns and the lanes' */
     double   collv[MAX_COLL_VERTS][2];
 } BlockLayout;
 
@@ -200,6 +223,9 @@ typedef struct VendorBodySpot { float x, y, z, r; uint32_t hours; } VendorBodySp
 typedef struct CityLight { float x, y, z, range; uint32_t w; } CityLight;
 
 typedef struct KitInst { float xf[12]; uint16_t module, flags; uint8_t part; int8_t grime; uint8_t hours, show; float base; uint32_t seed; } KitInst;
+/* HM7b1c: a gate's leaf among a kit list (first, n): its instances turned about its hinge h (chunk-local x, z) by angle * e,
+ * or moved by slide * e, e how far its gate (key) stands open this frame (chunks_set_gates) */
+typedef struct KitLeaf { uint32_t key, first, n; float h[2], angle, slide[2]; } KitLeaf;
 
 typedef struct Mesh {
     Vertex  *v;
@@ -219,6 +245,8 @@ typedef struct Mesh {
     uint32_t  ngrass;
     KitInst  *kit;       /* the vendors' kit modules set down in the chunk (city_build_vendor_kit) */
     uint32_t  nkit, capkit;
+    KitLeaf  *leaf;      /* HM7b1c: the gates' leaves among them */
+    uint32_t  nleaf, capleaf;
     VendorBodySpot *vbody; /* SF2: the base layer's vendors with near bodies, in order (their far shells' index) */
     uint32_t  nvbody, capvbody;
     uint32_t  nhome;     /* HM3a: the houses whose far shells the base layer holds (the streamer wants their near layer) */

@@ -98,12 +98,19 @@ void city_layout(int cx, int cz, BlockLayout *L) {
         const int n = city_home_outlines(&g, ri, hv, 256, 1);
         for (int k = 0; k < n && coll_begin(L, 4); ++k)
             for (int c = 0; c < 4; ++c) { L->collv[L->ncollv][0] = hv[k][c][0]; L->collv[L->ncollv][1] = hv[k][c][1]; L->ncollv++; }
+        /* HM7b1c: its gates and doors, which the walker opens (src/app/house_gates.c) */
+        L->ngate += city_home_gates(&g, ri, &L->gate[L->ngate], MAX_HOUSE_GATES - L->ngate);
     }
-    {   /* HM7b1a: Britain's gated entries across its back lanes' mouths (shut till HM7b1c) */
-        double gv[16][4][2];
-        const int ng = city_lane_gates(&g, gv, 16);
-        for (int i = 0; i < ng && coll_begin(L, 4); ++i)
-            for (int c = 0; c < 4; ++c) { L->collv[L->ncollv][0] = gv[i][c][0]; L->collv[L->ncollv][1] = gv[i][c][1]; L->ncollv++; }
+    {   /* HM7b1a: Britain's gated entries across its back lanes' mouths: their posts; their leaves the walker opens (HM7b1c) */
+        const int g0 = L->ngate;
+        L->ngate += city_lane_gate_recs(&g, &L->gate[L->ngate], MAX_HOUSE_GATES - L->ngate);
+        for (int i = g0; i < L->ngate; ++i)
+            for (int s = 0; s < L->gate[i].nleaf && coll_begin(L, 4); ++s) {
+                const GateLeaf *f = &L->gate[i].leaf[s];
+                const double px = f->h[0] - f->a[0] * 0.07, pz = f->h[1] - f->a[1] * 0.07, r = 0.06;
+                static const double C[4][2] = { { -1, -1 }, { -1, 1 }, { 1, 1 }, { 1, -1 } };
+                for (int c = 0; c < 4; ++c) { L->collv[L->ncollv][0] = px + C[c][0] * r; L->collv[L->ncollv][1] = pz + C[c][1] * r; L->ncollv++; }
+            }
     }
     {   /* HM6c2: the street's poles, standing in the walker's way as a lamp's column does */
         double pz[64][3];

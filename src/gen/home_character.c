@@ -536,9 +536,10 @@ static void done(DC *d) {
     if (l->n > D->capUnit) {
         D->capUnit = l->n * 2 + 64;
         D->unit = (uint8_t *)realloc(D->unit, D->capUnit);
-        if (!D->unit) abort();
+        D->leaf = (uint16_t *)realloc(D->leaf, sizeof(uint16_t) * D->capUnit);
+        if (!D->unit || !D->leaf) abort();
     }
-    for (uint32_t i = d->tagged; i < l->n; ++i) D->unit[i] = (uint8_t)d->unit;
+    for (uint32_t i = d->tagged; i < l->n; ++i) { D->unit[i] = (uint8_t)d->unit; D->leaf[i] = d->leaf; }
     if (d->unit >= 0 && d->unit < HG_MAX_UNITS) d->count[d->unit] += (int)(l->n - d->tagged);
     d->tagged = l->n;
 }

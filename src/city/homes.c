@@ -366,7 +366,10 @@ static void row_lamps(Mesh *m, const HGraph *G, uint32_t first, const uint8_t *u
  * into the chunk: turned and moved as the shell's faces are (mesh_push), each with its unit's flags, its ground
  * and a seed of its own. */
 /* (HM6c1: a condenser goes into the triangles, not the kit: kept gets the unit of each record set down, in order) */
-static void push_kit(Mesh *m, const HGraph *G, const HomeRow *r, const PmInstances *L, const uint8_t *unitOf, uint8_t *kept) {
+static void row_leaves(Mesh *m, ChunkGen *g, int ri, uint32_t k0, const uint16_t *tag);
+
+static void push_kit(Mesh *m, const HGraph *G, const HomeRow *r, const PmInstances *L, const uint8_t *unitOf, const uint16_t *leafOf,
+                     uint8_t *kept, uint16_t *keptLeaf) {
     if (!L->n) return;
     uint16_t flags[HG_MAX_UNITS];
     int8_t up[HG_MAX_UNITS];
@@ -397,6 +400,7 @@ static void push_kit(Mesh *m, const HGraph *G, const HomeRow *r, const PmInstanc
             continue;
         }
         kept[m->nkit - first] = (uint8_t)u;
+        keptLeaf[m->nkit - first] = leafOf ? leafOf[i] : 0;   /* HM7b1c */
         KitInst *k = &m->kit[m->nkit++];
         memset(k, 0, sizeof(*k));   /* its padding too: chunks compare and hash kit records byte for byte */
         for (int a = 0; a < 3; ++a) {
@@ -455,11 +459,14 @@ static void emit_row(Mesh *m, ChunkGen *g, int ri, int lod) {
         home_shell_kit(G, r->dy, emit_face, &E, NULL, &D);
         const uint32_t k0 = m->nkit;
         uint8_t *kept = (uint8_t *)malloc(inst.n ? inst.n : 1);
-        if (!kept) fatal("out of memory setting down the houses' kit");
-        push_kit(m, G, r, &inst, D.unit, kept);
+        uint16_t *keptLeaf = (uint16_t *)malloc(sizeof(uint16_t) * (inst.n ? inst.n : 1));
+        if (!kept || !keptLeaf) fatal("out of memory setting down the houses' kit");
+        push_kit(m, G, r, &inst, D.unit, D.leaf, kept, keptLeaf);
         row_lamps(m, G, k0, kept, m->nkit - k0);
+        row_leaves(m, g, ri, k0, keptLeaf);   /* HM7b1c: the gates' leaves among them, to turn */
         free(kept);
-        free(D.unit);
+        free(keptLeaf);
+        free(D.unit); free(D.leaf);
         pm_inst_free(&inst);
     } else home_shell(G, lod, r->dy, emit_face, &E, NULL);
     m->footing = 0;
@@ -646,20 +653,13 @@ int city_home_outlines(ChunkGen *g, int ri, double (*v)[4][2], int max, int walk
         const int np = home_piers(G, P, 160);
         const float pw = 0.5f * G->bset.pierW;
         for (int k = 0; k < np; ++k) n = outline_rect(G, P[k].x - pw, P[k].z - pw, P[k].x + pw, P[k].z + pw, v, n, max);
+        /* (HM7b1c: the gates' and doors' leaves are the walker's to open: city_home_gates, src/app/house_gates.c) */
         for (int i = 0; i < G->ngate; ++i) {
             const HGate *gt = &G->gate[i];
-            if (gt->kind == HGK_OPEN) continue;
+            if (gt->kind == HGK_OPEN || !gt->house) continue;
             const float a = gt->x - 0.5f * gt->w, b = gt->x + 0.5f * gt->w;
-            n = outline_rect(G, a, 0.0f, b, BOUND_T, v, n, max);
-            if (gt->house) {
-                n = outline_rect(G, a - 0.5f, -0.12f, a, BOUND_T + 0.3f, v, n, max);
-                n = outline_rect(G, b, -0.12f, b + 0.5f, BOUND_T + 0.3f, v, n, max);
-            }
-        }
-        /* HM7b1b: the doors and gates behind the front (shut till HM7b1c opens them) */
-        for (int i = 0; i < G->nbgate; ++i) {
-            const HBGate *gt = &G->bgate[i];
-            n = outline_rect(G, gt->x0, gt->z - 0.05f, gt->x1, gt->z + 0.05f, v, n, max);
+            n = outline_rect(G, a - 0.5f, -0.12f, a, BOUND_T + 0.3f, v, n, max);
+            n = outline_rect(G, b, -0.12f, b + 0.5f, BOUND_T + 0.3f, v, n, max);
         }
         /* HM5n3a: an arched gateway's jambs (an open one's too) */
         for (int i = 0; i < G->ngate; ++i) {
@@ -674,4 +674,155 @@ int city_home_outlines(ChunkGen *g, int ri, double (*v)[4][2], int max, int walk
             if (G->site[i].kind == HE_KIOSK || G->site[i].kind == HE_BED) n = outline_rect(G, G->site[i].x0, G->site[i].z0, G->site[i].x1, G->site[i].z1, v, n, max);
     }
     return n;
+}
+
+/* ---------------------------------------------------------------------------
+ * HM7b1c: the gates that open
+ * ------------------------------------------------------------------------- */
+
+#define GATE_STEP   (5.0f * 3.14159265f / 180.0f)   /* the swing tried every 5 degrees */
+#define GATE_FULL   (90.0f * 3.14159265f / 180.0f)
+#define GATE_FROM   0.3f                             /* the leaf's first 0.3 m by its pier or post left out */
+#define GATE_MARGIN 0.005f
+#define GATE_OUT_BELOW (60.0f * 3.14159265f / 180.0f)   /* a leaf that opens in less than this tries opening out */
+#define GATE_TIP    0.06f                            /* ...and its last 6 cm, shut against (or 1 cm into) its far jamb, which it
+                                                        swings away from */
+
+/* How far point (x, z) lies outside a quad (an outline, either winding; negative inside): the distance to its nearest edge */
+static double quad_out(const double q[4][2], double x, double z) {
+    double area = 0.0, best = 1e30;
+    for (int c = 0; c < 4; ++c) area += q[c][0] * q[(c + 1) & 3][1] - q[(c + 1) & 3][0] * q[c][1];
+    int inside = fabs(area) > 1e-9;
+    for (int c = 0; c < 4; ++c) {
+        const double ax = q[c][0], az = q[c][1], ex = q[(c + 1) & 3][0] - ax, ez = q[(c + 1) & 3][1] - az, l2 = ex * ex + ez * ez;
+        double t = l2 > 1e-18 ? ((x - ax) * ex + (z - az) * ez) / l2 : 0.0;
+        t = t < 0.0 ? 0.0 : t > 1.0 ? 1.0 : t;
+        const double dx = x - (ax + t * ex), dz = z - (az + t * ez);
+        best = fmin(best, sqrt(dx * dx + dz * dz));
+        if ((area > 0.0 ? 1.0 : -1.0) * (ex * (z - az) - ez * (x - ax)) < 0.0) inside = 0;
+    }
+    return inside ? -best : best;
+}
+
+float city_gate_clearance(const GateLeaf *l, const double (*v)[4][2], int nv, const double (*post)[3], int npost) {
+    if (l->slide[0] != 0.0f || l->slide[1] != 0.0f) return 0.0f;
+    const float sg = l->angle >= 0.0f ? 1.0f : -1.0f;
+    float best = 0.0f;
+    for (float t = GATE_STEP; t <= GATE_FULL + 1e-4f; t += GATE_STEP) {
+        float dx, dz;
+        gate_turn(sg * t, l->a[0], l->a[1], &dx, &dz);
+        int hit = 0;
+        const float tip = l->len - GATE_TIP;
+        for (float s = GATE_FROM; s <= tip + 1e-4f && !hit; s = s + 0.1f > tip && s < tip ? tip : s + 0.1f) {
+            const double x = l->h[0] + dx * s, z = l->h[1] + dz * s;
+            for (int k = 0; k < nv && !hit; ++k) hit = quad_out(v[k], x, z) < GATE_LEAF_HALF + GATE_MARGIN;
+            for (int k = 0; k < npost && !hit; ++k) {
+                const double px = x - post[k][0], pz = z - post[k][1];
+                hit = px * px + pz * pz < (post[k][2] + GATE_LEAF_HALF + GATE_MARGIN) * (post[k][2] + GATE_LEAF_HALF + GATE_MARGIN);
+            }
+        }
+        if (hit) break;
+        best = t;
+    }
+    return sg * best;
+}
+
+uint32_t city_gate_key(uint32_t seed, uint32_t tag) { const uint32_t k = hash_combine(seed, 0x6A7E0000u | tag); return k ? k : 1u; }
+
+int city_home_gates(ChunkGen *g, int ri, HouseGate *out, int max) {
+    const HGraph *G = chunk_gen_home(g, ri);
+    if (G->empty || !G->bset.drawn) return 0;
+    const HomeRow *r = &g->hrow[ri];
+    HLeaf L[2 * HG_MAX_GATE + HG_MAX_BGATE];
+    const int nl = home_gate_leaves(G, L, 2 * HG_MAX_GATE + HG_MAX_BGATE);
+    if (!nl) return 0;
+    double (*v)[4][2] = (double (*)[4][2])malloc(sizeof(double[4][2]) * 512);
+    if (!v) fatal("out of memory opening gates");
+    const int nv = city_home_outlines(g, ri, v, 512, 1);
+    int n = 0;
+    for (int i = 0; i < nl; ++i) {
+        const HLeaf *l = &L[i];
+        /* a pair's second leaf joins its first's gate */
+        const int pair = l->kind == HLK_FRONT && i > 0 && L[i - 1].kind == HLK_FRONT && L[i - 1].gate == l->gate && n > 0;
+        HouseGate *gt = pair ? &out[n - 1] : n < max ? &out[n++] : NULL;
+        if (!gt) break;
+        const int u = l->unit >= 0 && l->unit < G->nunit ? l->unit : 0;
+        if (!pair) {
+            memset(gt, 0, sizeof(*gt));
+            gt->key = city_gate_key(G->unit[u].seed, l->tag);
+            gt->kind = l->kind == HLK_FRONT ? HGW_FRONT : l->kind == HLK_REAR ? HGW_REAR : HGW_PASSAGE;
+            gt->region = (uint8_t)G->region; gt->style = (uint8_t)G->style;
+            gt->y = r->base + r->dy[u] + SIDEWALK_HEIGHT + l->y;
+            gt->height = l->h;
+        }
+        if (gt->nleaf >= GATE_MAX_LEAVES) continue;
+        GateLeaf *f = &gt->leaf[gt->nleaf++];
+        memset(f, 0, sizeof(*f));
+        double hx, hz, ex, ez, ox, oz;
+        home_to_world(G, l->x, l->z, &hx, &hz);
+        home_to_world(G, l->x + (float)l->dir, l->z, &ex, &ez);
+        home_to_world(G, l->x, l->z + (l->open ? (float)l->open : 1.0f), &ox, &oz);
+        f->h[0] = hx; f->h[1] = hz;
+        f->a[0] = (float)(ex - hx); f->a[1] = (float)(ez - hz);
+        f->len = l->len;
+        if (l->slide) {
+            double sx, sz;
+            home_to_world(G, l->x + (float)l->slide, l->z, &sx, &sz);
+            const float d = l->len - 0.05f;   /* (home_bound.c SLIDE_LAP: it clears the gap, lapping the wall still) */
+            f->slide[0] = (float)(sx - hx) * d; f->slide[1] = (float)(sz - hz) * d;
+            continue;
+        }
+        /* (the street's lamps and poles near: a leaf that swings out to the pavement keeps off them) */
+        double post[32][3];
+        int np = 0;
+        for (int k = 0; k < g->nl && np < 32; ++k)
+            if (fabs(g->lamp[k].x - hx) < 4.0 && fabs(g->lamp[k].z - hz) < 4.0) { post[np][0] = g->lamp[k].x; post[np][1] = g->lamp[k].z; post[np++][2] = 0.15; }
+        f->angle = gate_sign(f->a[0], f->a[1], (float)(ox - hx), (float)(oz - hz)) * GATE_FULL;
+        const float in = city_gate_clearance(f, (const double (*)[4][2])v, nv, (const double (*)[3])post, np);
+        /* boxed in (a bay, a bed, a neighbour's pier): it opens out instead where that lets it open further */
+        if (fabsf(in) < GATE_OUT_BELOW) {
+            f->angle = -f->angle;
+            const float out = city_gate_clearance(f, (const double (*)[4][2])v, nv, (const double (*)[3])post, np);
+            f->angle = fabsf(out) > fabsf(in) ? out : in;
+        } else f->angle = in;
+    }
+    free(v);
+    return n;
+}
+
+/* The gates' leaves of row ri's dressed kit (its records from k0 on; leaf tags by tag, one a record) into m's leaves,
+ * chunk-local, as city_home_gates opens them */
+static void row_leaves(Mesh *m, ChunkGen *g, int ri, uint32_t k0, const uint16_t *tag) {
+    HouseGate gates[2 * HG_MAX_GATE + HG_MAX_BGATE];
+    const int ng = city_home_gates(g, ri, gates, 2 * HG_MAX_GATE + HG_MAX_BGATE);
+    if (!ng) return;
+    const HGraph *G = chunk_gen_home(g, ri);
+    HLeaf L[2 * HG_MAX_GATE + HG_MAX_BGATE];
+    const int nl = home_gate_leaves(G, L, 2 * HG_MAX_GATE + HG_MAX_BGATE);
+    for (uint32_t i = k0; i < m->nkit;) {
+        const uint16_t t = tag[i - k0];
+        uint32_t j = i + 1;
+        while (j < m->nkit && tag[j - k0] == t) j++;
+        if (t) {
+            /* its leaf, its gate (the gates list the leaves in home_gate_leaves' order) */
+            int li = -1;
+            for (int k = 0; k < nl; ++k) if (L[k].tag == t) { li = k; break; }
+            int gi = -1, fi = 0;
+            for (int k = 0, at = 0; k < ng && gi < 0; ++k)
+                for (int f = 0; f < gates[k].nleaf; ++f, ++at) if (at == li) { gi = k; fi = f; break; }
+            if (gi >= 0) {
+                if (m->nleaf == m->capleaf) {
+                    m->capleaf = m->capleaf ? m->capleaf * 2 : 64;
+                    m->leaf = (KitLeaf *)realloc(m->leaf, sizeof(KitLeaf) * m->capleaf);
+                    if (!m->leaf) fatal("out of memory hanging gates");
+                }
+                const GateLeaf *f = &gates[gi].leaf[fi];
+                KitLeaf *k = &m->leaf[m->nleaf++];
+                k->key = gates[gi].key; k->first = i; k->n = j - i;
+                k->h[0] = (float)(f->h[0] - m->ox); k->h[1] = (float)(f->h[1] - m->oz);
+                k->angle = f->angle; k->slide[0] = f->slide[0]; k->slide[1] = f->slide[1];
+            }
+        }
+        i = j;
+    }
 }

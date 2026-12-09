@@ -400,3 +400,56 @@ void m_r_spikes_8(Pm *pm) { spikes_run(pm, 8); }
 void m_r_spikes_4(Pm *pm) { spikes_run(pm, 4); }
 void m_r_spikes_2(Pm *pm) { spikes_run(pm, 2); }
 void m_r_spikes_1(Pm *pm) { spikes_run(pm, 1); }
+
+/* ------------------------------------------------------------ gate leaves --- */
+
+/* HM7b1c: China's and Korea's plank leaf (a gatehouse's pair, a yard door to the lane; x 0..1 and y 0..1 stretched, centred
+ * on z 0, its hinge at x 0): boards in the door's paint (the unit's door colour, PMAT_HDOOR: China's red), rows of iron studs
+ * and a ring handle by the meeting edge, the same on both faces (so a pair's leaves, hung from either end, read alike). As
+ * house.glsl's pattern 4 drew the shell's shut leaves. */
+void m_r_gate_plank(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HDOOR);
+    const int nb = L2 ? 1 : L1 ? 4 : 7;
+    const float bw = 1.0f / (float)nb;
+    for (int k = 0; k < nb; ++k)
+        bx(pm, bw * (float)k + (L2 ? 0.0f : 0.004f), 0.0f, -0.03f, bw * (float)(k + 1) - (L2 ? 0.0f : 0.004f), 1.0f, 0.03f, L0 ? 0.003f : 0.0f);
+    if (L2) return;
+    pm_mat(pm, PMAT_HIRON);
+    const int rows = L0 ? 7 : 4, cols = L0 ? 3 : 2;
+    for (int s = 0; s < 2; ++s) {
+        const float z0 = s ? 0.03f : -0.042f, z1 = s ? 0.042f : -0.03f;
+        for (int r = 0; r < rows; ++r)
+            for (int c = 0; c < cols; ++c) {
+                const float x = 0.2f + 0.6f * (float)c / (float)(cols - 1), y = 0.12f + 0.78f * (float)r / (float)(rows - 1);
+                bx(pm, x - 0.014f, y - 0.008f, z0, x + 0.014f, y + 0.008f, z1, 0.0f);
+            }
+        /* the ring handle on its boss, by the meeting edge, under the middle row */
+        const float rx = 0.86f, ry = 0.52f, zo = s ? 0.042f : -0.058f, zi = s ? 0.058f : -0.042f;
+        bx(pm, rx - 0.02f, ry - 0.012f, s ? 0.03f : -0.046f, rx + 0.02f, ry + 0.012f, s ? 0.046f : -0.03f, 0.0f);
+        if (L0) {
+            bx(pm, rx - 0.035f, ry - 0.045f, zo, rx - 0.025f, ry - 0.005f, zi, 0.0f);
+            bx(pm, rx + 0.025f, ry - 0.045f, zo, rx + 0.035f, ry - 0.005f, zi, 0.0f);
+            bx(pm, rx - 0.035f, ry - 0.05f, zo, rx + 0.035f, ry - 0.045f, zi, 0.0f);
+        }
+    }
+}
+
+/* HM7b1c: a leaf of Britain's gated lane entries (x 0..1 stretched to the leaf, its hinge at x 0; y in metres; centred on
+ * z 0; the HM7b board's Salford photo, back_uk_2.jpg, as yards.c drew it before): flat rails low, middle and high, stiles,
+ * round bars every 12 cm or so from the low rail to 2 m, a tapering spike over the top rail on each. */
+void m_r_gate_lane(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HIRON);
+    static const float RAIL[3][2] = { { 0.08f, 0.13f }, { 0.95f, 1.0f }, { 1.80f, 1.85f } };
+    const float st = 0.03f;   /* the stiles (of the leaf's length) */
+    for (int r = 0; r < 3; ++r) bx(pm, 0.0f, RAIL[r][0], -0.025f, 1.0f, RAIL[r][1], 0.025f, 0.0f);
+    bx(pm, 0.0f, 0.08f, -0.025f, st, 1.85f, 0.025f, 0.0f);
+    bx(pm, 1.0f - st, 0.08f, -0.025f, 1.0f, 1.85f, 0.025f, 0.0f);
+    const int nb = L2 ? 5 : 10;
+    for (int k = 1; k <= nb; ++k) {
+        const float x = st + (1.0f - 2.0f * st) * (float)k / (float)(nb + 1);
+        bx(pm, x - 0.007f, 0.13f, -0.009f, x + 0.007f, 2.0f, 0.009f, 0.0f);
+        if (!L2) bx(pm, x - 0.004f, 2.0f, -0.005f, x + 0.004f, 2.07f, 0.005f, 0.0f);
+    }
+}

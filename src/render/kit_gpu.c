@@ -51,6 +51,11 @@ struct KitGpu {
     uint16_t   *key;
     uint32_t    ncand;
     KitStats    st;
+    /* HM7b1c: the gates open this frame (kit_set_gates): their keys, how far open */
+    uint32_t    gateKey[KIT_MAX_GATES];
+    float       gateOpen[KIT_MAX_GATES];
+    float       gateRest;           /* how far open every other gate stands */
+    int         ngate;
 };
 
 /* ------------------------------------------------------------- library --- */
@@ -214,6 +219,7 @@ void kit_begin(KitGpu *k, VkCommandBuffer cmd, int slot, uint64_t frame, const m
     k->st.drawn[0] = k->st.drawn[1] = k->st.drawn[2] = 0;
     k->st.tris = 0;
     k->st.rtInstances = 0;
+    k->st.leaves = 0;
 }
 
 static float smooth01(float a, float b, float x) {
@@ -221,9 +227,54 @@ static float smooth01(float a, float b, float x) {
     return t * t * (3.0f - 2.0f * t);
 }
 
-void kit_add(KitGpu *k, int slot, const KitInst *inst, uint32_t n, const float origin[3], int rec) {
+void kit_set_gates(KitGpu *k, const uint32_t *key, const float *open, int n, float rest) {
+    k->ngate = 0;
+    k->gateRest = rest;
+    for (int i = 0; i < n && k->ngate < KIT_MAX_GATES; ++i) { k->gateKey[k->ngate] = key[i]; k->gateOpen[k->ngate++] = open[i]; }
+}
+
+/* HM7b1c: a leaf's instances this frame: each one's frame turned about its hinge, or moved along its slide */
+typedef struct LeafPose { uint32_t first, end; float c, s, hx, hz, dx, dz; } LeafPose;
+static int leaf_poses(const KitGpu *k, const KitLeaf *leaf, uint32_t nleaf, LeafPose *out, int max) {
+    int n = 0;
+    if (!k->ngate && k->gateRest <= 0.0f) return 0;
+    for (uint32_t i = 0; i < nleaf && n < max; ++i) {
+        const KitLeaf *l = &leaf[i];
+        float e = k->gateRest;
+        for (int g = 0; g < k->ngate; ++g) if (k->gateKey[g] == l->key) { e = k->gateOpen[g]; break; }
+        if (e <= 0.0f) continue;
+        LeafPose *p = &out[n++];
+        p->first = l->first; p->end = l->first + l->n;
+        p->c = cosf(l->angle * e); p->s = sinf(l->angle * e);
+        p->hx = l->h[0]; p->hz = l->h[1];
+        p->dx = l->slide[0] * e; p->dz = l->slide[1] * e;
+    }
+    return n;
+}
+
+void kit_add(KitGpu *k, int slot, const KitInst *inst, uint32_t n, const KitLeaf *leaf, uint32_t nleaf, const float origin[3], int rec) {
+    LeafPose pose[512];
+    const int npose = leaf_poses(k, leaf, nleaf, pose, 512);
+    int pc = 0;
     for (uint32_t i = 0; i < n; ++i) {
         const KitInst *ki = &inst[i];
+        KitInst moved;
+        /* (the leaves run in their instances' order: one cursor) */
+        while (pc < npose && i >= pose[pc].end) pc++;
+        if (pc < npose && i >= pose[pc].first) {
+            /* (gate_turn's sense: x' = x c - z s, z' = x s + z c, about the hinge; then the slide) */
+            const LeafPose *q = &pose[pc];
+            moved = *ki;
+            for (int c = 0; c < 4; ++c) {
+                float x = ki->xf[c], z = ki->xf[8 + c];
+                if (c == 3) { x -= q->hx; z -= q->hz; }
+                moved.xf[c] = x * q->c - z * q->s;
+                moved.xf[8 + c] = x * q->s + z * q->c;
+                if (c == 3) { moved.xf[3] += q->hx + q->dx; moved.xf[11] += q->hz + q->dz; }
+            }
+            ki = &moved;
+            k->st.leaves++;
+        }
         int m = ki->module;
         if (m >= PMK_COUNT) continue;
         /* SF4: the vendor's hours: what shows only while it is open (stools, flames, the A-frame) or shut (the

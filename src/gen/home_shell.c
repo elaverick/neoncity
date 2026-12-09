@@ -2149,7 +2149,9 @@ static void add_gatehouse(Ctx *C, const HGate *gt, double t, int fin, int col) {
     bound_box(C, u, dy, gx1, py, zf, gx1 + pw, hp, zb, HF_WALL, NOFACE, NOFACE, fin, pc);
     bound_box(C, u, dy, gx0 - 0.01, gt->h, zf + 0.06, gx1 + 0.01, hp, zb - 0.06, HF_WALL, NOFACE, C->lod == HSH_FAR ? NOFACE : HF_WALL, fin, col);   /* (its underside over the gateway, near) */
     roof_prism(C, u, dy, 1, gx0 - pw - 0.4, gx1 + pw + 0.4, zf - 0.5, zb + 0.5, hp - 0.02, 0.62, 0.16, HF_WALL);
-    /* the doors: a pair of plank leaves (house.glsl's door pattern 4) in the wall's middle, both faces */
+    /* the doors: a pair of plank leaves (house.glsl's door pattern 4) in the wall's middle, both faces; near, the kit's
+     * leaves, which open (HM7b1c: home_bound.c dress_leaf) */
+    if (C->lod != HSH_FAR) return;
     Solid *s = solid_new(C, u, -1, 0);
     const double zc = 0.5 * t;
     box_planes(s, gx0, 0.0, zc - 0.04, gx1, gt->h, zc + 0.04, NOFACE, NOFACE, NOFACE);

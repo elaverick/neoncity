@@ -525,6 +525,7 @@ void home_bounds(HGraph *g, int level, BLog *log) {
                 const int lb = front_beside(g, u, gt->x - 0.5f * gt->w, -1), rb = front_beside(g, u, gt->x + 0.5f * gt->w, 1);
                 const float ll = lb >= 0 ? fabsf(g->bound[lb].x1 - g->bound[lb].x0) : 0.0f, rl = rb >= 0 ? fabsf(g->bound[rb].x1 - g->bound[rb].x0) : 0.0f;
                 if (fmaxf(ll, rl) < gt->w + 0.2f) gt->leaves = HGL_DOUBLE;
+                else gt->slide = rl >= gt->w + 0.2f ? 1 : -1;   /* HM7b1c: behind the wall that has the room, the right's first */
             }
         } else {
             gt->kind = D->gate;
@@ -744,38 +745,121 @@ static void dress_top(DC *d, const HBound *b, const HPier *P, int np) {
     }
 }
 
-/* A gate's leaves across x0..x1 of the front (its line at z, the unit's ground lifted by dy). */
-static void dress_gate(DC *d, const HGate *gt, double x0, double x1, double z, double dy) {
-    const double w = x1 - x0;
-    if (w < 0.3 || gt->kind == HGK_OPEN || gt->kind == HGK_PLANK) return;
-    const int n = gt->leaves == HGL_DOUBLE ? 2 : 1;
-    const double lw = w / n - 0.02;
-    for (int k = 0; k < n; ++k) {
-        const double a = x0 + 0.01 + k * (lw + 0.02);
-        Pm *pm = d->pm;
-        push_at(d, a, dy + 0.04, z, 1.0, 0.0);
-        switch (gt->kind) {
-        case HGK_IRON:    pm_scale(pm, (float)lw, gt->h - 0.04f, 1.0f); pm_place(pm, PMK_H_GATE_IRON); break;
-        case HGK_PIERCED: pm_scale(pm, (float)lw, gt->h - 0.04f, 1.0f); pm_place(pm, PMK_R_GATE_PIERCED); break;
-        case HGK_MESH:    pm_scale(pm, (float)lw, gt->h - 0.04f, 1.0f); pm_place(pm, PMK_R_FENCE_MESH); break;
-        case HGK_STEEL:   pm_scale(pm, (float)lw, gt->h - 0.04f, 1.0f); pm_place(pm, PMK_R_FENCE_STEEL); break;
-        case HGK_BARS: case HGK_SHEET: {   /* the retrofit kit's leaves: centred on x, z 0..0.04 */
-            const float H = gt->kind == HGK_BARS ? HR_GATE_H : HR_SHEET_H;
-            pm_translate(pm, (float)(0.5 * lw), 0.0f, -0.02f);
-            pm_scale(pm, (float)(lw / HR_GATE_W), (gt->h - 0.04f) / H, 1.0f);
-            pm_place(pm, gt->kind == HGK_BARS ? PMK_R_GATE_BARS : PMK_R_GATE_SHEET);
-            break;
-        }
-        default: break;
-        }
-        hc_pop(d);
+/* HM7b1c: a front gate's opening between the piers (or the kerb's posts) standing into it, and the thickness of the line it
+ * opens in (the boundary beside it: bi, or -1) */
+static void gate_span(const HGraph *g, const HGate *gt, const HPier *P, int np, float *a, float *b, float *t, int *bi) {
+    *a = gt->x - 0.5f * gt->w; *b = gt->x + 0.5f * gt->w;
+    for (int k = 0; k < np; ++k) {   /* a neighbour's pier standing into the gap */
+        if (P[k].x + 0.5f * g->bset.pierW > *a && P[k].x < gt->x) *a = P[k].x + 0.5f * g->bset.pierW;
+        if (P[k].x - 0.5f * g->bset.pierW < *b && P[k].x > gt->x) *b = P[k].x - 0.5f * g->bset.pierW;
     }
-    /* a sliding leaf's track along the ground */
-    if (gt->leaves == HGL_SLIDING) {
-        push_at(d, x0 - 0.1, dy + 0.02, z, 1.0, 0.0);
-        pm_push(d->pm); pm_scale(d->pm, (float)(2.0 * w + 0.2), 0.4f, 0.4f); pm_place(d->pm, PMK_H_BAR_IRON); pm_pop(d->pm);
-        hc_pop(d);
+    /* HM7b1c: ... or a gatehouse's beside it (China's: home_shell.c add_gatehouse, 0.5 m and its plinth's 5 cm), which a drive's
+     * leaves were hung through */
+    for (int j = 0; j < g->ngate; ++j) {
+        const HGate *o = &g->gate[j];
+        if (o == gt || !o->house) continue;
+        const float l0 = o->x - 0.5f * o->w - 0.55f, l1 = o->x - 0.5f * o->w, r0 = o->x + 0.5f * o->w, r1 = r0 + 0.55f;
+        if (r1 > *a && r0 < gt->x) *a = fmaxf(*a, r1);
+        if (l0 < *b && l1 > gt->x) *b = fminf(*b, l0);
     }
+    int i = front_beside(g, gt->unit, gt->x - 0.5f * gt->w, -1);
+    if (i < 0) i = front_beside(g, gt->unit, gt->x + 0.5f * gt->w, 1);
+    *t = i >= 0 ? home_bound_thick(&g->bound[i]) : BOUND_T;
+    *bi = i;
+}
+
+/* A sliding leaf stands behind the wall's line (its yard face, clear of the piers), overlapping the wall either side */
+#define SLIDE_LAP 0.05f
+static float slide_z(const HGraph *g, float t) { return 0.5f * t + fmaxf(0.5f * t, 0.5f * g->bset.pierW) + 0.04f; }
+
+int home_gate_leaves(const HGraph *g, HLeaf *out, int max) {
+    if (!g->bset.drawn) return 0;
+    HPier P[160];
+    const int np = home_piers(g, P, 160);
+    int n = 0;
+    for (int i = 0; i < g->ngate && n < max; ++i) {
+        const HGate *gt = &g->gate[i];
+        if (gt->kind == HGK_OPEN || gt->unit < 0 || gt->unit >= g->nunit) continue;
+        float a, b, t;
+        int bi;
+        gate_span(g, gt, P, np, &a, &b, &t, &bi);
+        if (b - a < 0.3f) continue;
+        if (gt->leaves == HGL_SLIDING) {
+            HLeaf *l = &out[n++];
+            memset(l, 0, sizeof(*l));
+            l->tag = (uint16_t)(1 + 2 * i); l->unit = gt->unit; l->kind = HLK_FRONT; l->gate = (uint8_t)i;
+            l->dir = 1; l->x = a - SLIDE_LAP; l->z = slide_z(g, t); l->len = b - a + 2.0f * SLIDE_LAP;
+            l->slide = gt->slide ? gt->slide : 1; l->open = 1;
+            l->y = 0.04f; l->h = gt->h - 0.04f;
+            continue;
+        }
+        const int nl = gt->leaves == HGL_DOUBLE ? 2 : 1;
+        const float lw = (b - a) / (float)nl - 0.02f;
+        for (int k = 0; k < nl && n < max; ++k) {
+            HLeaf *l = &out[n++];
+            memset(l, 0, sizeof(*l));
+            l->tag = (uint16_t)(1 + 2 * i + k); l->unit = gt->unit; l->kind = HLK_FRONT; l->gate = (uint8_t)i;
+            /* a pair hangs on its outer ends */
+            l->dir = k ? -1 : 1; l->x = k ? b - 0.01f : a + 0.01f; l->z = 0.5f * t; l->len = lw; l->open = 1;
+            l->y = 0.04f; l->h = gt->h - 0.04f;
+        }
+    }
+    /* the doors and gates behind (home_back.c dress_bgate hangs them so: x 0 of the module at the hinge) */
+    for (int i = 0; i < g->nbgate && n < max; ++i) {
+        const HBGate *gt = &g->bgate[i];
+        if (gt->unit < 0 || gt->unit >= g->nunit) continue;
+        const int inwall = gt->kind == HBG_LEDGED, rear = gt->line == HBR_REAR;
+        const float gap = inwall ? -0.01f : 0.02f, a = gt->x0 + gap, L = gt->x1 - gt->x0 - 2.0f * gap;
+        HLeaf *l = &out[n++];
+        memset(l, 0, sizeof(*l));
+        l->tag = (uint16_t)(HLEAF_BACK + i); l->unit = gt->unit; l->kind = rear ? HLK_REAR : HLK_PASSAGE; l->gate = (uint8_t)i;
+        /* a rear door into the yard (-z), a passage gate into the passage (+z), each the way its brace is */
+        l->dir = rear ? 1 : -1; l->x = rear ? a : a + L; l->z = gt->z; l->len = L; l->open = rear ? -1 : 1;
+        l->y = 0.04f; l->h = gt->h - (inwall ? 0.0f : 0.04f);
+    }
+    return n;
+}
+
+void home_leaf_sweep(const HLeaf *l, float *x0, float *z0, float *x1, float *z1) {
+    const float e = l->x + (float)l->dir * l->len;
+    if (l->slide) {
+        const float s = (float)l->slide * (l->len - SLIDE_LAP);
+        *x0 = fminf(fminf(l->x, e), fminf(l->x, e) + s); *x1 = fmaxf(fmaxf(l->x, e), fmaxf(l->x, e) + s);
+        *z0 = l->z - 0.06f; *z1 = l->z + 0.06f;
+        return;
+    }
+    *x0 = fminf(l->x, e); *x1 = fmaxf(l->x, e);
+    *z0 = fminf(l->z, l->z + (float)l->open * l->len); *z1 = fmaxf(l->z, l->z + (float)l->open * l->len);
+}
+
+/* A front gate's leaf (the unit's ground lifted by dy), tagged as it (HDress.leaf) */
+static void dress_leaf(DC *d, const HGate *gt, const HLeaf *l, double dy) {
+    Pm *pm = d->pm;
+    const double lw = l->len, a = l->dir > 0 ? l->x : l->x - lw;
+    d->leaf = l->tag;
+    /* (the leaves sit as they always have, x along +x from their left ends; China's planks from their hinges, the same both
+     * faces) */
+    if (gt->kind == HGK_PLANK) push_at(d, l->x, dy + l->y, l->z, (double)l->dir, 0.0);
+    else push_at(d, a, dy + l->y, l->z, 1.0, 0.0);
+    const float H = l->h;
+    switch (gt->kind) {
+    case HGK_IRON:    pm_scale(pm, (float)lw, H, 1.0f); pm_place(pm, PMK_H_GATE_IRON); break;
+    case HGK_PIERCED: pm_scale(pm, (float)lw, H, 1.0f); pm_place(pm, PMK_R_GATE_PIERCED); break;
+    case HGK_MESH:    pm_scale(pm, (float)lw, H, 1.0f); pm_place(pm, PMK_R_FENCE_MESH); break;
+    case HGK_STEEL:   pm_scale(pm, (float)lw, H, 1.0f); pm_place(pm, PMK_R_FENCE_STEEL); break;
+    case HGK_PLANK:   pm_scale(pm, (float)lw, H, 1.0f); pm_place(pm, PMK_R_GATE_PLANK); break;
+    case HGK_BARS: case HGK_SHEET: {   /* the retrofit kit's leaves: centred on x, z 0..0.04 */
+        const float HH = gt->kind == HGK_BARS ? HR_GATE_H : HR_SHEET_H;
+        pm_translate(pm, (float)(0.5 * lw), 0.0f, -0.02f);
+        pm_scale(pm, (float)(lw / HR_GATE_W), H / HH, 1.0f);
+        pm_place(pm, gt->kind == HGK_BARS ? PMK_R_GATE_BARS : PMK_R_GATE_SHEET);
+        break;
+    }
+    default: break;
+    }
+    hc_pop(d);
+    hc_done(d);
+    d->leaf = 0;
 }
 
 /* Iron rails up both sides of a stoop's steps (the brownstone's, the Georgian's): from a newel at the foot along the
@@ -876,20 +960,33 @@ void hs_bounds(DC *d) {
         hc_done(d);
     }
     /* the gates: their leaves between the piers (or the kerb's posts), lanterns on the piers' street faces */
+    HLeaf LV[2 * HG_MAX_GATE + HG_MAX_BGATE];
+    const int nlv = home_gate_leaves(g, LV, 2 * HG_MAX_GATE + HG_MAX_BGATE);
     for (int i = 0; i < g->ngate; ++i) {
         const HGate *gt = &g->gate[i];
         if (gt->kind == HGK_OPEN || gt->unit < 0 || gt->unit >= g->nunit) continue;
         const double dy = C->dy ? C->dy[gt->unit] : 0.0;
-        double a = gt->x - 0.5 * gt->w, b = gt->x + 0.5 * gt->w;
-        for (int k = 0; k < np; ++k) {   /* a neighbour's pier standing into the gap */
-            if (P[k].x + 0.5 * S->pierW > a && P[k].x < gt->x) a = P[k].x + 0.5 * S->pierW;
-            if (P[k].x - 0.5 * S->pierW < b && P[k].x > gt->x) b = P[k].x - 0.5 * S->pierW;
-        }
-        int bi = front_beside(g, gt->unit, gt->x - 0.5f * gt->w, -1);
-        if (bi < 0) bi = front_beside(g, gt->unit, gt->x + 0.5f * gt->w, 1);
-        const double t = bi >= 0 ? home_bound_thick(&g->bound[bi]) : BOUND_T;
+        float a, b, t;
+        int bi;
+        gate_span(g, gt, P, np, &a, &b, &t, &bi);
         hc_begin(d, gt->unit);
-        dress_gate(d, gt, a, b, 0.5 * t, dy);
+        for (int k = 0; k < nlv; ++k) {
+            const HLeaf *l = &LV[k];
+            if (l->kind != HLK_FRONT || l->gate != i) continue;
+            dress_leaf(d, gt, l, dy);
+            hc_begin(d, gt->unit);
+            /* HM7b1c: the retrofit layer, the bins and the rest keep off the leaf's swing (or its slide behind the wall) */
+            float sx0, sz0, sx1, sz1;
+            home_leaf_sweep(l, &sx0, &sz0, &sx1, &sz1);
+            const double lo[3] = { sx0, dy, fmin(sz0, -0.3) }, hi[3] = { sx1, dy + gt->h + 0.3, sz1 + 0.1 };
+            hc_occupy(d, lo, hi);
+            /* a sliding leaf's track along the ground, under the leaf shut and open */
+            if (l->slide) {
+                push_at(d, fmin(sx0, sx1) - 0.05, dy + 0.02, l->z, 1.0, 0.0);
+                pm_push(d->pm); pm_scale(d->pm, (float)(fabs(sx1 - sx0) + 0.1), 0.4f, 0.4f); pm_place(d->pm, PMK_H_BAR_IRON); pm_pop(d->pm);
+                hc_pop(d);
+            }
+        }
         /* a railing's gate hangs on iron posts */
         if (bi >= 0 && g->bound[bi].kind == HB_RAILING && gt->kind != HGK_OPEN)
             for (int s = 0; s < 2; ++s) {
@@ -899,8 +996,8 @@ void hs_bounds(DC *d) {
                 hc_pop(d);
             }
         hc_done(d);
-        /* the retrofit layer keeps off the gate's swing */
-        const double lo[3] = { a, dy, -0.3 }, hi[3] = { b, dy + gt->h + 0.3, 1.5 };
+        /* the retrofit layer keeps off the gateway */
+        const double lo[3] = { a, dy, -0.3 }, hi[3] = { b, dy + gt->h + 0.3, 0.5 * t + 0.3 };
         hc_occupy(d, lo, hi);
     }
     if (S->lamps)

@@ -1503,9 +1503,10 @@ static void dress_row(const HGraph *g, const float *dy, float sx, PmInstances *i
     inst->n = 0;
     pm_begin(&pm, NULL, inst, PM_LOD1);
     uint8_t *keep = D->unit;
+    uint16_t *keepLeaf = D->leaf;   /* (HM7b1c: the leaves' tags grow with the units') */
     const uint32_t cap = D->capUnit;
     memset(D, 0, sizeof(*D));
-    D->unit = keep; D->capUnit = cap;
+    D->unit = keep; D->leaf = keepLeaf; D->capUnit = cap;
     D->pm = &pm; D->sx = sx; D->log = log;
     if (faces) faces->n = 0;
     home_shell_kit(g, dy, faces ? collect_face : no_face, faces, NULL, D);
@@ -1713,7 +1714,7 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
             kit_faces(&M, &L);
             draw_shell(&im, x0, y0, cw, chh, &L, 28.0f, 24.0f);
             pm_mesh_free(&M);
-            free(D.unit);
+            free(D.unit); free(D.leaf);
         }
         char path[512];
         snprintf(path, sizeof(path), "%s/dressed_%s.png", out, ARCH[a]);
@@ -1721,7 +1722,7 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
         free(im.p);
     }
     pm_inst_free(&I1); pm_inst_free(&I2);
-    free(D1.unit); free(D2.unit); free(L.f);
+    free(D1.unit); free(D2.unit); free(D1.leaf); free(D2.leaf); free(L.f);
     return failures;
 }
 

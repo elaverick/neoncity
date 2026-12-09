@@ -17,6 +17,7 @@
 #include "vendor.h"
 #include "frames.h"
 #include "lobby_doors.h"
+#include "house_gates.h"
 #include "grass_rules.h"
 #include "grass_wake.h"
 #include "sky_clock.h"
@@ -32,6 +33,9 @@ static bool   g_captured = true;
 static double g_lastMX, g_lastMY;
 static bool   g_haveMouse;
 static float  g_mouseDX, g_mouseDY;
+/* HM7b1c: the action key (opens and shuts the gate the walker faces) */
+#define KEY_USE GLFW_KEY_E
+static bool   g_usePressed;
 static bool   g_flyPressed, g_jumpPressed, g_shotPressed, g_shadowPressed, g_debugPressed, g_impostorPressed, g_vendorDebugPressed;
 static int    g_windowed[4];
 
@@ -75,6 +79,7 @@ static void on_key(GLFWwindow *w, int key, int sc, int action, int mods) {
         else glfwSetWindowShouldClose(w, GLFW_TRUE);
     }
     if (key == GLFW_KEY_F) g_flyPressed = true;
+    if (key == KEY_USE) g_usePressed = true;
     if (key == GLFW_KEY_SPACE) g_jumpPressed = true;
     if (key == GLFW_KEY_F7) g_vendorDebugPressed = true;
     if (key == GLFW_KEY_F8) g_impostorPressed = true;
@@ -89,7 +94,7 @@ static void on_click(GLFWwindow *w, int button, int action, int mods) {
 }
 
 static void usage(void) {
-    printf("NeonCity [--validation] [--noshadows] [--city NAME] [--cam X Z YAW_DEG PITCH_DEG [HEIGHT]] [--walk SECONDS [--turn DEG_PER_S] [--walk-shot]] [--rain 0..1] [--time SECONDS] [--utc YYYY-MM-DDTHH:MM] [--ev EV100] [--preexpose STOPS] [--hdr [PAPER_NITS [PEAK_NITS]]] [--impostors [SHARE]] [--lockdoors] [--kit off|slice|all] [--homes off|far|near|bare] [--bars all] [--vendor-debug] [--hours open|shut|clock] [--nbform straight|corner] [--trade noodles|soup|dumplings|skewers|kebab|burgers|fried|curry|tacos|crepes|roast|drinks] [--nograss] [--nowake] [--grass-cap N] [--grass-debug suit|density|species|clump|lod|cull|wind|wake|albedo] [--cave-debug normals|lit|lod] [--relief on|off|debug] [--shot FILE.bmp]\n"
+    printf("NeonCity [--validation] [--noshadows] [--city NAME] [--cam X Z YAW_DEG PITCH_DEG [HEIGHT]] [--walk SECONDS [--turn DEG_PER_S] [--walk-shot]] [--rain 0..1] [--time SECONDS] [--utc YYYY-MM-DDTHH:MM] [--ev EV100] [--preexpose STOPS] [--hdr [PAPER_NITS [PEAK_NITS]]] [--impostors [SHARE]] [--lockdoors] [--gates open|shut] [--kit off|slice|all] [--homes off|far|near|bare] [--bars all] [--vendor-debug] [--hours open|shut|clock] [--nbform straight|corner] [--trade noodles|soup|dumplings|skewers|kebab|burgers|fried|curry|tacos|crepes|roast|drinks] [--nograss] [--nowake] [--grass-cap N] [--grass-debug suit|density|species|clump|lod|cull|wind|wake|albedo] [--cave-debug normals|lit|lod] [--relief on|off|debug] [--shot FILE.bmp]\n"
            "  --noshadows  no ray-traced shadows (nor the ray-query device features they need)\n"
            "  --relief  parallax occlusion (the materials with a depth): on, off (every relief flat, for A/B timing), or\n"
            "            debug (the layers a pixel stepped: blue few .. red the cap of 32)\n"
@@ -115,6 +120,8 @@ static void usage(void) {
            "  --impostors  draw this share (default 0.4; 0 turns them off) of the office towers' floors behind curtain\n"
            "               walls and ribbon windows as baked interior impostors (docs/interior-impostors.md; F8 toggles)\n"
            "  --lockdoors  lock every lobby's automatic doors: sliding ones stay shut, revolving ones stand still\n"
+           "  --gates  every house's gate and door, and every lane's gated entry, open or shut (the default) till the walker\n"
+           "           moves it (E opens or shuts the one faced)\n"
            "  --kit  which street vendors set down the modelling kit's modules (NB2): none (the far shells only),\n"
            "         the noodle bars (slice, the default: bodies and cooking lines) or every vendor a line (the cost)\n"
            "  --vendor-debug  draw noodle bars' far shells magenta (shown until the near body is baked and resident, or\n"
@@ -138,6 +145,8 @@ static void usage(void) {
 /* Command-line options. */
 typedef struct Options {
     bool        validation, shadows, vendorDebug, lockDoors, noGrass;
+    bool        gatesOpen;       /* --gates open (HM7b1c) */
+    bool        useKey;          /* --use: a --shot presses E once settled (HM7b1c: the gates' key, end to end) */
     int         relief;          /* --relief: renderer_set_relief's mode (PD0) */
     int         shadowDebug;     /* --shadowdebug / --daylightdebug: the F10 view to start in (DEBUG_VIEW_*) */
     uint32_t    grassCap;        /* --grass-cap: each level of detail's room (0: its own) */
@@ -184,6 +193,13 @@ static bool parse_args(int argc, char **argv, Options *o) {
             nb_hours_force(strcmp(h, "open") == 0 ? 1 : strcmp(h, "shut") == 0 ? 0 : -1);
         }
         else if (strcmp(argv[i], "--lockdoors") == 0) o->lockDoors = true;
+        else if (strcmp(argv[i], "--use") == 0) o->useKey = true;
+        else if (strcmp(argv[i], "--gates") == 0 && i + 1 < argc) {
+            const char *v = argv[++i];
+            if (strcmp(v, "open") == 0) o->gatesOpen = true;
+            else if (strcmp(v, "shut") == 0) o->gatesOpen = false;
+            else return false;
+        }
         else if (strcmp(argv[i], "--nograss") == 0) o->noGrass = true;
         else if (strcmp(argv[i], "--kit") == 0 && i + 1 < argc) {
             const char *v = argv[++i];
@@ -218,6 +234,15 @@ static bool parse_args(int argc, char **argv, Options *o) {
                 if (arch < 0) return false;
             } else if ((style = home_style_find(-1, v)) < 0) return false;
             city_home_force(arch, style);
+        }
+        else if (strcmp(argv[i], "--home-region") == 0 && i + 1 < argc) {
+            /* HM7b1c: every plot laid as a region's, as city_test --home gates has them (tools/gate_capture.py) */
+            const char *v = argv[++i];
+            int r = -1;
+            for (int k = 0; k < PLAN_REGION_COUNT; ++k)
+                if (strcmp(plan_region_code(k), v) == 0) r = k;
+            if (r < 0) return false;
+            city_home_force_region(r);
         }
         else if (strcmp(argv[i], "--home-storeys") == 0 && i + 1 < argc) city_home_force_storeys(atoi(argv[++i]));   /* HM5b2 */
         else if (strcmp(argv[i], "--bars") == 0 && i + 1 < argc) {
@@ -363,6 +388,8 @@ typedef struct Capture {
     float       walkSeconds, turnRate;
     int         settledFrames, framesAfterWalk;
     bool        walkStarted, shotTaken, atWalkEnd;   /* atWalkEnd: shoot as the walk ends (--walk-shot) */
+    bool        use, used;   /* --use: E pressed once the view has settled; the shot waits for the gate to swing */
+    uint64_t    usedFrame;
     /* during the walk: in-view chunks near enough to miss (ChunkStats.inViewMissing), summed over frames, and the most */
     long        missingSum;
     int         missingFrames, missingMost;
@@ -394,6 +421,7 @@ static void capture_step(Capture *c, GLFWwindow *win, ChunkSystem *chunks, Rende
      * and the terrain still have to be ready (bar a last timeout), the
      * proxies bar the far tiles their own full pool turned away. */
     if (c->shotTaken) glfwSetWindowShouldClose(win, GLFW_TRUE);
+    else if (c->use && (!c->used || totalFrames - c->usedFrame < 240)) { }
     else if (c->walkSeconds <= 0.0f && ((c->atWalkEnd && c->walkStarted) || c->settledFrames > 60 || (c->framesAfterWalk > 900 && distant) || c->framesAfterWalk > 20000)) {
         renderer_request_screenshot(renderer, c->path);
         c->shotTaken = true;
@@ -637,7 +665,8 @@ static void run(GLFWwindow *win, VkCore *vk, ChunkSystem *chunks, Renderer *rend
     int frames = 0, shotCount = 0;
     uint64_t totalFrames = 0;
     float emaDt = 0.0f, edge = 0.0f;
-    Capture cap = { .path = opt->shotPath, .walkSeconds = opt->walkSeconds, .turnRate = opt->turnRate, .atWalkEnd = opt->walkShot };
+    Capture cap = { .path = opt->shotPath, .walkSeconds = opt->walkSeconds, .turnRate = opt->turnRate, .atWalkEnd = opt->walkShot,
+                    .use = opt->useKey };
     Weather weather = { 0.0f, -1.0f };
     GrassWake wake;   /* the player's path through the grass (src/grass/grass_wake.h) */
     SkyClock clock;   /* the world's UTC: a capture holds it */
@@ -661,6 +690,14 @@ static void run(GLFWwindow *win, VkCore *vk, ChunkSystem *chunks, Renderer *rend
         if (!opt->noWake) grass_wake_step(&wake, player->feet, !player->fly, now - startTime);
         double shaderTime = opt->fixedTime >= 0.0 ? opt->fixedTime : now - startTime;
         lobby_doors_update(player, shaderTime, dt);
+        bool use = g_usePressed && g_captured;
+        if (cap.path && cap.use && !cap.used && (cap.settledFrames > 30 || totalFrames > 900)) {   /* --use */
+            use = cap.used = true;
+            cap.usedFrame = totalFrames;
+        }
+        const uint32_t usedKey = house_gates_update(player, use, dt);   /* HM7b1c */
+        if (cap.path && use) printf("use: %s gate %08x\n", usedKey ? "turned" : "no", usedKey);
+        g_usePressed = false;
         double t0 = glfwGetTime();
         if (frames_update(fr, player)) {   /* into another frame (renderer_set_frame says what stands) */
             renderer_set_frame(renderer, fr->active, player->eye);
@@ -685,6 +722,12 @@ static void run(GLFWwindow *win, VkCore *vk, ChunkSystem *chunks, Renderer *rend
         for (uint32_t k = 0; k < ubo.doorInfo[0]; ++k) ubo.doorKey[k / 4][k % 4] = keys[k];
         wake_ubo(&wake, player->eye, now - startTime, &ubo);
         exposure_ubo(opt, renderer, dt, opt->shotPath && !cap.walkStarted, &ubo);
+        {   /* HM7b1c: the gates' leaves as they stand, for the kit to turn */
+            uint32_t gk[KIT_MAX_GATES];
+            float go[KIT_MAX_GATES];
+            const int ng = house_gates_frame(gk, go, KIT_MAX_GATES);
+            kit_set_gates(chunks_kit(chunks), gk, go, ng, house_gates_rest());
+        }
         bool resized = g_resized;
         g_resized = false;
         renderer_frame(renderer, &ubo, player->eye, resized);
@@ -755,6 +798,7 @@ int main(int argc, char **argv) {
     renderer_set_grass_cap(renderer, opt.grassCap);
     renderer_set_impostors(renderer, opt.impostors);
     lobby_doors_lock_all(opt.lockDoors);
+    house_gates_set_rest(opt.gatesOpen ? 1.0f : 0.0f);
 
     Player player;
     player_init(&player);

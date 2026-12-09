@@ -16,6 +16,7 @@ typedef struct DC {
     Pm      *pm;
     double   sx;
     int      unit;
+    uint16_t leaf;      /* HM7b1c: the gate leaf the instances being placed make (HLeaf.tag), 0 none: done tags them */
     uint32_t tagged;
     uint8_t  part[HG_MAX_UNITS];
     int      count[HG_MAX_UNITS];
