@@ -598,6 +598,131 @@ static int home_gates(int chunks) {
     return g_failures ? 1 : 0;
 }
 
+/* HM7b2: the yards' things by region and style (each region forced over the home city's ring in turn, `rays` rays): the units
+ * with a rear yard, the share with each make, and the rules (home_check_things) over every row; a view of the first of each
+ * make a region (tools/home_capture.py's lines), from 3.5 m in front of it at eye height. */
+static int g_thingStyle = -1;
+static int home_things_survey(int rays) {
+    enum { NK = HE_THING - HE_SHED + 1, NT = 8 };
+    PlanArea *pa = (PlanArea *)malloc(sizeof(PlanArea));
+    HomePlot *hp = (HomePlot *)malloc(sizeof(HomePlot) * HOME_MAX_PLOTS);
+    uint32_t *seen = (uint32_t *)malloc(sizeof(uint32_t) * 8192);
+    HGraph *g = (HGraph *)malloc(sizeof(HGraph));
+    if (!pa || !hp || !seen || !g) fatal("out of memory surveying the yards' things");
+    const DVec2 home = plan_town_centre(0, 0);
+    printf("the yards' things by region and style (%d rays through the home city's ring, each region forced): shares of units\n", rays);
+    for (int reg = 0; reg < PLAN_REGION_COUNT; ++reg) {
+        if (g_thingStyle >= 0 && home_style_region(g_thingStyle) != reg) continue;
+        city_home_force_region(reg);
+        int nseen = 0;
+        long units[HS_COUNT] = { 0 }, yards[HS_COUNT] = { 0 }, cnt[HS_COUNT][NK][NT];
+        long fronts = 0, levels[4] = { 0 }, rows = 0;
+        double ydep = 0.0;
+        memset(cnt, 0, sizeof(cnt));
+        int shown[NK][NT];
+        memset(shown, 0, sizeof(shown));
+        for (int ray = 0; ray < rays; ++ray) {
+            const double th = (ray + 0.5) * 2.0 * 3.14159265358979 / rays, dx = cos(th), dz = sin(th);
+            const double end = ray_end(pa, home, dx, dz, 1);
+            for (double r = end - 300.0; r > end - 3300.0 && r > 0.0; r -= 500.0) {
+                const double px = home.x + r * dx, pz = home.z + r * dz;
+                plan_area(px - 150.0, pz - 150.0, px + 150.0, pz + 150.0, pa);
+                for (int i = 0; i < pa->nblocks; ++i) {
+                    const Block *b = &pa->blocks[i];
+                    if (b->zone != ZONE_SUBURB || b->lot.n < 3) continue;
+                    int dup = 0;
+                    for (int k = 0; k < nseen && !dup; ++k) dup = seen[k] == b->seed;
+                    if (dup || nseen >= 8192) continue;
+                    seen[nseen++] = b->seed;
+                    const int n = city_block_plots(b, hp, HOME_MAX_PLOTS);
+                    for (int k = 0; k < n; k += hp[k].units > 0 ? hp[k].units : 1) {
+                        if (hp[k].unit != 0) continue;
+                        city_home_row(&hp[k], hp[k].units, g);
+                        if (g->empty) continue;
+                        rows++;
+                        levels[g->level < 4 ? g->level : 3]++;
+                        if (g->level > 0 && getenv("THINGS_DEBUG")) {   /* (why level 0 was rejected) */
+                            BLog lg = { (char *)calloc(1, 1 << 16), 1 << 16, 0 };
+                            HGraph *g2 = (HGraph *)malloc(sizeof(HGraph));
+                            home_build(&hp[k], hp[k].units, g->affluence, g2, &lg);
+                            for (char *ln = lg.buf; ln && *ln;) {
+                                char *e = strchr(ln, '\n');
+                                if (e) *e = 0;
+                                if (strstr(ln, "reject")) printf("    %s %08x: %s\n", home_style_name(g->style), g->seed, ln);
+                                if (!e) break;
+                                ln = e + 1;
+                            }
+                            free(g2); free(lg.buf);
+                        }
+                        BLog log = { (char *)calloc(1, 4096), 4096, 0 };
+                        CHECK(home_check_things(g, &log), "%s %s row %08x: its things break the rules: %s", plan_region_code(reg), home_style_name(g->style), g->seed, log.buf ? log.buf : "");
+                        free(log.buf);
+                        const int st = g->style;
+                        for (int u = 0; u < g->nunit; ++u) {
+                            units[st]++;
+                            const float rd = g->unit[u].depth - home_unit_rear(g, u);
+                            if (rd >= 1.2f) { yards[st]++; ydep += rd; }
+                        }
+                        for (int s = 0; s < g->nsite; ++s) {
+                            const HSite *t = &g->site[s];
+                            if (t->kind < HE_SHED || t->kind > HE_THING || (t->kind > HE_SHED && t->kind < HE_STORE)) continue;
+                            const int kk = t->kind == HE_SHED ? 0 : t->kind - HE_STORE + 1;
+                            if (kk >= NK || t->thing >= NT) continue;
+                            cnt[st][kk][t->thing]++;
+                            const int front = t->z1 < home_unit_rear(g, t->unit) - 0.5f;
+                            fronts += front;
+                            if (!shown[kk][t->thing]) {
+                                shown[kk][t->thing] = 1;
+                                static const float FX[4] = { -1, 1, 0, 0 }, FZ[4] = { 0, 0, -1, 1 };   /* (HSIDE_W, E, S, N) */
+                                const float cx = 0.5f * (t->x0 + t->x1), cz = 0.5f * (t->z0 + t->z1);
+                                float back = 3.5f, vx = cx + FX[t->turn & 3] * back, vz = cz + FZ[t->turn & 3] * back;
+                                const float rear = home_unit_rear(g, t->unit);
+                                if (t->kind == HE_LINE || t->kind == HE_DRYER) {   /* (from just outside the back wall, a little aside) */
+                                    vx = cx + 0.9f; vz = rear + 0.6f; back = cz - vz;
+                                } else if (t->kind == HE_LEANTO) {                /* (from the yard, back to the house) */
+                                    const float room = fmaxf(0.8f, fminf(3.0f, g->unit[t->unit].depth - t->z1 - 0.4f));
+                                    vx = cx; vz = t->z1 + room; back = room + 0.5f * (t->z1 - t->z0);
+                                }
+                                {   /* (inside its own plot: a narrow yard's far wall not between) */
+                                    const float ux0 = g->unit[t->unit].x0 + 0.3f, ux1 = g->unit[t->unit].x1 - 0.3f;
+                                    const float uz0 = front ? 0.3f : rear + 0.3f, uz1 = front ? rear - 0.3f : g->unit[t->unit].depth - 0.3f;
+                                    const float qx = fminf(fmaxf(vx, ux0), ux1), qz = fminf(fmaxf(vz, uz0), uz1);
+                                    if (qx != vx || qz != vz) { vx = qx; vz = qz; back = sqrtf((vx - cx) * (vx - cx) + (vz - cz) * (vz - cz)); }
+                                }
+                                if (back < 1.0f) back = 1.0f;
+                                double wx, wz, ex, ez;
+                                home_to_world(g, cx, cz, &wx, &wz);
+                                home_to_world(g, vx, vz, &ex, &ez);
+                                const double gy = city_ground_y(wx, wz) + SIDEWALK_HEIGHT, ey = gy + 1.6, ty = t->kind == HE_LINE ? 1.5 : 0.8;   /* (rows from the plan carry no ground: the land under the thing; lines looked at, not under) */
+                                printf("view things_%s_%s --cam %.2f %.2f %.1f %.1f %.2f   (%s %s, %s, %.1f x %.1f)\n", plan_region_code(reg),
+                                       home_thing_name(t->kind, t->thing), ex, ez, atan2(wx - ex, -(wz - ez)) * 57.2958, atan2(ty - 1.6, back) * 57.2958,
+                                       ey, home_style_name(st), HM_ARCH[g->arch], front ? "front" : "rear", t->x1 - t->x0, t->z1 - t->z0);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        long all = 0;
+        for (int s = 0; s < HS_COUNT; ++s) all += units[s];
+        if (!all) continue;
+        printf("  %-5s %ld rows (levels %ld %ld %ld %ld), %ld units, things in front yards %ld\n", plan_region_code(reg), rows, levels[0], levels[1], levels[2],
+               levels[3], all, fronts);
+        for (int s = 0; s < HS_COUNT; ++s) {
+            if (!units[s]) continue;
+            printf("    %-14s %5ld units, %.2f with a yard:", home_style_name(s), units[s], (double)yards[s] / units[s]);
+            for (int kk = 0; kk < NK; ++kk)
+                for (int t = 0; t < NT; ++t)
+                    if (cnt[s][kk][t]) printf(" %s %.2f", home_thing_name(kk == 0 ? HE_SHED : HE_STORE + kk - 1, t), (double)cnt[s][kk][t] / units[s]);
+            printf("\n");
+        }
+    }
+    city_home_force_region(-1);
+    free(g); free(seen); free(hp); free(pa);
+    printf("%d failure(s)\n", g_failures);
+    return g_failures ? 1 : 0;
+}
+
 /* HM7b1b: the row standing at a world point (city_test --home at X Z [ARCH] [--style S]): its plots, and its boundaries and
  * back gates in the row's frame (x along the street from its first plot, z in from it), the point among them */
 static int home_at(double x, double z) {
@@ -669,6 +794,11 @@ static int home_cams(int argc, char **argv) {
     if (argc > 2 && strcmp(argv[2], "regions") == 0) return home_regions();
     if (argc > 2 && strcmp(argv[2], "lanes") == 0) return home_lanes(argc > 3 ? atoi(argv[3]) : 12);   /* HM7b1a */
     if (argc > 2 && strcmp(argv[2], "gates") == 0) return home_gates(argc > 3 ? atoi(argv[3]) : 8);   /* HM7b1c */
+    if (argc > 2 && strcmp(argv[2], "things") == 0) {   /* HM7b2: [RAYS] [--style S] */
+        for (int i = 3; i < argc; ++i)
+            if (strcmp(argv[i], "--style") == 0 && i + 1 < argc) { g_thingStyle = home_style_find(-1, argv[i + 1]); city_home_force(-1, g_thingStyle); }
+        return home_things_survey(argc > 3 && argv[3][0] != '-' ? atoi(argv[3]) : 12);
+    }
     const char *arch = NULL, *style = NULL;
     for (int i = 2; i < argc; ++i) {
         if (strcmp(argv[i], "--style") == 0 && i + 1 < argc) style = argv[++i];

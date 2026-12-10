@@ -123,8 +123,34 @@ enum { HE_FRONT = 0, HE_REAR, HE_PATH, HE_DRIVE, HE_SHED, HE_CAR, HE_TREE, HE_KI
        HE_BORDER,   /* HM7a: a bed at the yard's level, soil or mulch inside a concrete edging (its plants come with the greenery) */
        HE_DRAIN,    /* HM7a: a channel drain across a drive's mouth, its grate flush with the drive */
        HE_PASSAGE,  /* HM7a: the band beside the house from the front yard to the back, its paving (the house stands over the rest) */
+       /* HM7b2 (home_things.c): what stands in the yards. HE_SHED's make is HSite.thing (HSK_*) */
+       HE_STORE,    /* a masonry store or outhouse, built by the shell (HST_*), its door in the face `turn` */
+       HE_LEANTO,   /* a sheet roof over a strip along the house's back wall (z0), on posts along its front (z1) (HLT_*) */
+       HE_LINE,     /* a washing line along the rectangle's long way, between two fixings (HLN_*) */
+       HE_DRYER,    /* a rotary dryer: the square its arms open over, its pole in the middle (HDY_*) */
+       HE_THING,    /* something set down against a wall (HTH_*), `n` of them, its back to the wall `turn` faces away from */
        HE_COUNT };   /* HE_KIOSK: a walled
                                                     compound's gate kiosk (HM5e3), its front in the front wall's line */
+/* HM7b2: the makes (HSite.thing). A shed: timber apex (feather-edge boards, felt), North America's gambrel, a steel shed (Japan's
+ * monooki). A store: brick (Britain's outhouses), bare block, rendered block, grey brick (China's, Korea's). A lean-to: corrugated
+ * tin, frosted polycarbonate. A line: two T-posts and their lines, two posts and one line, a fixing on the house's back wall and a
+ * post. A dryer: folded, open. A thing: a tall gas bottle (47 kg), a squat one (13-15 kg), plastic drums, steel drums, jerrycans,
+ * a water butt, a tank on a steel stand. */
+enum { HSK_APEX = 0, HSK_GAMBREL, HSK_STEEL, HSK_COUNT };
+enum { HST_BRICK = 0, HST_BLOCK, HST_RENDER, HST_GREY, HST_COUNT };
+enum { HLT_TIN = 0, HLT_POLY, HLT_COUNT };
+enum { HLN_TPOST = 0, HLN_POSTS, HLN_WALL, HLN_COUNT };
+enum { HDY_FOLDED = 0, HDY_OPEN, HDY_COUNT };
+enum { HTH_GAS_TALL = 0, HTH_GAS_SQUAT, HTH_DRUM_POLY, HTH_DRUM_STEEL, HTH_JERRY, HTH_BUTT, HTH_TANK, HTH_COUNT };
+/* their usual sizes (m) */
+#define THING_DOOR_CLEAR 0.9f   /* kept clear in front of a shed's or a store's door */
+#define LEANTO_POST      0.08f  /* a lean-to's posts (square half sides 0.04 m), in from its front edge */
+#define DRYER_POLE       0.05f  /* a rotary dryer's pole's half side */
+#define LINE_POST        0.06f  /* a line post's half side */
+#define LINE_Y           1.85f  /* a washing line's height at its fixings */
+#define STORE_DOOR_W     0.75f  /* a store's door (home_shell.c add_store; its leaf the dressing's) */
+#define STORE_DOOR_H     1.80f
+#define STORE_REVEAL     0.06f
 
 typedef struct HVol {
     uint8_t role, roof, storeys, unit;   /* HV_*, HR_*, storeys, its unit (HG_ROW_WIDE for a pair's or row's main) */
@@ -255,9 +281,26 @@ typedef struct HGate { int8_t unit; uint8_t drive, kind, leaves, house, arch; in
                                                     Spanish's great arched gateway over it, in a high wall */
 /* HM7a: a site that is only what the ground is laid in (the yards, the passage, a flat bed, a drain): it stands in nothing's way */
 static inline int home_site_cover(int kind) { return kind == HE_FRONT || kind == HE_REAR || kind == HE_PASSAGE || kind == HE_BORDER || kind == HE_DRAIN; }
-typedef struct HSite { uint8_t kind, surface; int8_t unit, door; uint8_t fin, yk; float x0, z0, x1, z1; } HSite;   /* a rectangle; a tree's
+typedef struct HSite { uint8_t kind, surface; int8_t unit, door; uint8_t fin, yk; uint8_t thing, turn, n, var; float x0, z0, x1, z1; } HSite;   /* (HM7b2: thing, turn,
+                                                    n, var: a yard thing's make, the side it faces (HSIDE_*), how many, a variant) a rectangle; a tree's
                                                     is its canopy's square; a yard's surface HY_*; fin, yk: what it is laid in (YF_*,
                                                     YK_*: home_yards, HM7a) */
+/* a store's door (HE_STORE): its middle on the front face's line, the front's outward normal; returns its width (the shell
+ * cuts it, the dressing hangs its leaf) */
+static inline float home_store_door(const HSite *k, float *cx, float *cz, float *ox, float *oz) {
+    const int t = k->turn;
+    *ox = t == HSIDE_W ? -1.0f : t == HSIDE_E ? 1.0f : 0.0f;
+    *oz = t == HSIDE_S ? -1.0f : t == HSIDE_N ? 1.0f : 0.0f;
+    const int acrossZ = *ox != 0.0f;
+    const float W = acrossZ ? k->z1 - k->z0 : k->x1 - k->x0;
+    const float dw = W - 0.5f < STORE_DOOR_W ? W - 0.5f : STORE_DOOR_W;
+    const float off = 0.5f * (W - dw) + (W > 1.6f ? 0.2f * (W - 1.6f) : 0.0f) + 0.5f * dw;
+    const float ex = -*oz, ez = *ox;   /* (along the face, from the end it leaves) */
+    const float sx = acrossZ ? (*ox > 0.0f ? k->x1 : k->x0) : (ex > 0.0f ? k->x0 : k->x1);
+    const float sz = acrossZ ? (ez > 0.0f ? k->z0 : k->z1) : (*oz > 0.0f ? k->z1 : k->z0);
+    *cx = sx + ex * off; *cz = sz + ez * off;
+    return dw;
+}
 /* HM7a: what a yard, path, drive, bed or drain is laid in (shaders/city/ground.glsl, shadeYard: one authored material each, the
  * last four the yard's own): poured concrete with saw-cut joints, concrete flags, block pavers, brick pavers, flagstones, gravel,
  * terracotta tiles, swept earth, tarmac; a bed's soil or mulch; a lawn (grass, its blades); a drain's grate */
@@ -450,6 +493,14 @@ const char     *home_finish_name(int f);
  * HE_DRAIN), from the row's own stream so nothing built before changes; after the inserts (their stairs stand in the yards) */
 struct HGraph;
 void            home_yards(struct HGraph *g);
+/* HM7b2: a yard thing's name (site kind HE_SHED .. HE_THING, its HSite.thing), for logs and surveys */
+const char     *home_thing_name(int kind, int thing);
+/* HM7b2: where the walker meets a yard thing (the row's frame): a shed, store or tank whole, a lean-to's, line's or dryer's
+ * posts, a drum or bottle's footprint; up to 4 rectangles */
+#define HOME_THING_SOLIDS 8   /* the most a thing has (a lean-to's posts, its bays capped to fit) */
+int             home_thing_solids(const struct HSite *s, float (*r)[4], int max);
+/* HM7b2: the things' rules (out of every gate's swing, off the boundaries, off each other); logged */
+int             home_check_things(const struct HGraph *g, struct BLog *log);
 const char     *home_surface_name(int s);
 
 typedef struct HGraph {

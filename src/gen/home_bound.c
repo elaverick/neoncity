@@ -1078,4 +1078,5 @@ void hs_bounds(DC *d) {
         hc_occupy(d, lo, hi);
     }
     hs_backs(d);   /* HM7b1b: the fences, spikes, starter bars, the doors and gates behind */
+    hs_things(d);  /* HM7b2: what stands in the yards */
 }

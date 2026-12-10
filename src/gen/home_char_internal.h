@@ -80,6 +80,7 @@ typedef struct HBRun { double s0, s1; } HBRun;
 int    home_bound_runs(const HGraph *g, const HBound *b, const HPier *P, int np, double *ox, double *oz, double *dx, double *dz, HBRun *out, int max);
 /* home_back.c (HM7b1b): the fences, the spikes, starter bars, the doors and gates behind the front (called by hs_bounds) */
 void   hs_backs(DC *d);
+void   hs_things(DC *d);   /* HM7b2: sheds, lean-tos, lines, dryers, bottles, drums (home_things.c) */
 /* home_insert.c (HM5c2): the insertions' lights, screens, cages and plants (after the boundaries, before the retrofit layer,
  * which keeps clear of them) */
 void   hs_inserts(DC *d);

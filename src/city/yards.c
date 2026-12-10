@@ -178,7 +178,7 @@ static void lay_row(Mesh *m, ChunkGen *g, int ri) {
         add_cut(zc, &nz, home_unit_rear(G, u), 0.0f, un->depth);
         for (int i = 0; i < G->nsite; ++i) {
             const HSite *s = &G->site[i];
-            if (s->unit != u || s->kind == HE_TREE || s->kind == HE_SHED || s->kind == HE_CAR || s->kind == HE_KIOSK) continue;
+            if (s->unit != u || s->kind == HE_TREE || s->kind == HE_SHED || s->kind == HE_CAR || s->kind == HE_KIOSK || s->kind >= HE_STORE) continue;   /* (HM7b2: the yard laid under its things) */
             add_cut(xc, &nx, s->x0, un->x0, un->x1); add_cut(xc, &nx, s->x1, un->x0, un->x1);
             add_cut(zc, &nz, s->z0, 0.0f, un->depth); add_cut(zc, &nz, s->z1, 0.0f, un->depth);
         }

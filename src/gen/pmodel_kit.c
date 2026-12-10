@@ -1538,6 +1538,7 @@ const char *const PM_MAT_NAME[PMAT_COUNT] = {
     [PMAT_HTIN] = "h_tin", [PMAT_HSOIL] = "h_soil", [PMAT_HNUMBER] = "h_number",
     [PMAT_HBIN] = "h_bin", [PMAT_HUTIL] = "h_util", [PMAT_HTARP] = "h_tarp",
     [PMAT_HFENCE] = "h_fence", [PMAT_HSPIKE] = "h_spike", [PMAT_HCHAIN] = "h_chain",
+    [PMAT_HYARD] = "h_yard",
 };
 /* Mirrored by kitSet in shaders/city/kit.glsl. Sets may serve two materials in different colours (the
  * rubber's grain under black plastic, the white paint's under red): the share check counts them together. */
@@ -1561,6 +1562,8 @@ const char *const PM_MAT_SET[PMAT_COUNT] = {
     [PMAT_HBIN] = "kit_rubber", [PMAT_HUTIL] = "vendor_planks", [PMAT_HTARP] = "kit_rubber",
     /* HM7b1b: fence timber the planks', the spikes' steel Metal024's (rust in spots), chain-link the galvanised */
     [PMAT_HFENCE] = "vendor_planks", [PMAT_HSPIKE] = "kit_spike_steel", [PMAT_HCHAIN] = "kit_galv",
+    /* HM7b2: the yards' paint the kit's paint (the felt and plastic their own grains in the shader) */
+    [PMAT_HYARD] = "kit_paint",
 };
 
 /* --------------------------------------------------------------- table --- */
@@ -1936,6 +1939,37 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_R_SPIKES_1] = { "r_spikes_1", m_r_spikes_1, { 100, 50, 16 }, 0 },
     [PMK_R_GATE_PLANK] = { "r_gate_plank", m_r_gate_plank, { 1100, 300, 12 }, 1 },
     [PMK_R_GATE_LANE] = { "r_gate_lane", m_r_gate_lane, { 330, 330, 120 }, 1 },
+    /* HM7b2: sheds, stores and yard things */
+    [PMK_R_YARD_BEAM] = { "r_yard_beam", m_r_yard_beam, { 12, 12, 12 }, 1 },
+    [PMK_R_YARD_STEEL] = { "r_yard_steel", m_r_yard_steel, { 12, 12, 12 }, 1 },
+    [PMK_R_SHED_WALL] = { "r_shed_wall", m_r_shed_wall, { 400, 200, 12 }, 1 },
+    [PMK_R_SHED_GABLE] = { "r_shed_gable", m_r_shed_gable, { 80, 60, 8 }, 1 },
+    [PMK_R_SHED_FELT] = { "r_shed_felt", m_r_shed_felt, { 120, 90, 40 }, 1 },
+    [PMK_R_SHED_DOOR] = { "r_shed_door", m_r_shed_door, { 400, 200, 12 }, 1 },
+    [PMK_R_SHED_WINDOW] = { "r_shed_window", m_r_shed_window, { 80, 80, 80 }, 1 },
+    [PMK_R_SIDING] = { "r_siding", m_r_siding, { 180, 100, 12 }, 1 },
+    [PMK_R_GAMBREL_END] = { "r_gambrel_end", m_r_gambrel_end, { 24, 24, 24 }, 1 },
+    [PMK_R_ROOF_SLOPE] = { "r_roof_slope", m_r_roof_slope, { 12, 12, 12 }, 1 },
+    [PMK_R_DOUBLE_DOOR] = { "r_double_door", m_r_double_door, { 300, 200, 24 }, 1 },
+    [PMK_R_RAMP] = { "r_ramp", m_r_ramp, { 100, 60, 12 }, 1 },
+    [PMK_R_MONOOKI] = { "r_monooki", m_r_monooki, { 520, 260, 90 }, 1 },
+    [PMK_R_LEANTO_TIN] = { "r_leanto_tin", m_r_leanto_tin, { 320, 12, 12 }, 0 },   /* (a sheet: its edges open) */
+    [PMK_R_LEANTO_POLY] = { "r_leanto_poly", m_r_leanto_poly, { 320, 12, 12 }, 0 },
+    [PMK_R_TPOST] = { "r_tpost", m_r_tpost, { 180, 120, 60 }, 1 },
+    [PMK_R_LINE_POST] = { "r_line_post", m_r_line_post, { 150, 80, 30 }, 1 },
+    [PMK_R_LINE_HOOK] = { "r_line_hook", m_r_line_hook, { 36, 36, 36 }, 1 },
+    [PMK_R_LINE] = { "r_line", m_r_line, { 180, 80, 24 }, 0 },     /* (a tube's open ends) */
+    [PMK_R_LINE4] = { "r_line4", m_r_line4, { 700, 300, 100 }, 0 },
+    [PMK_R_DRYER_OPEN] = { "r_dryer_open", m_r_dryer_open, { 900, 500, 120 }, 0 },
+    [PMK_R_DRYER_FOLDED] = { "r_dryer_folded", m_r_dryer_folded, { 900, 500, 120 }, 0 },
+    [PMK_R_GAS_TALL] = { "r_gas_tall", m_r_gas_tall, { 700, 300, 150 }, 0 },
+    [PMK_R_GAS_SQUAT] = { "r_gas_squat", m_r_gas_squat, { 600, 330, 130 }, 0 },
+    [PMK_R_GAS_STRAP] = { "r_gas_strap", m_r_gas_strap, { 36, 36, 36 }, 1 },
+    [PMK_R_DRUM_POLY] = { "r_drum_poly", m_r_drum_poly, { 600, 360, 100 }, 1 },
+    [PMK_R_DRUM_STEEL] = { "r_drum_steel", m_r_drum_steel, { 700, 440, 150 }, 1 },
+    [PMK_R_JERRY] = { "r_jerry", m_r_jerry, { 260, 120, 40 }, 1 },
+    [PMK_R_BUTT] = { "r_butt", m_r_butt, { 500, 250, 120 }, 1 },
+    [PMK_R_GAS_PIPE] = { "r_gas_pipe", m_r_gas_pipe, { 60, 40, 24 }, 0 },
 };
 
 int pm_module_is_icon(int id) { return (id >= PMK_ICON_BOWL && id <= PMK_ICON_CUP) || (id >= PMK_ICON_SKEWER && id <= PMK_ICON_FLAME); }

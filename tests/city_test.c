@@ -846,7 +846,7 @@ static int props_cams(void) {
  * in the environment each new group prints its first pair's triangles in world
  * metres, to tell which pieces they are (HM7b1b). */
 #define ZF_GAP 0.002f
-typedef struct ZfTri { float p[3][3], n[3], d, mn[3], mx[3]; uint8_t prm[4]; } ZfTri;
+typedef struct ZfTri { float p[3][3], n[3], d, mn[3], mx[3]; uint8_t prm[4]; int inst; } ZfTri;   /* inst: its kit instance (-1: none) */
 typedef struct ZfGroup { uint8_t a[4], b[4]; int count; float at[3], n[3]; } ZfGroup;
 
 /* Is p (on t's plane) strictly inside triangle t? */
@@ -898,6 +898,7 @@ static void zf_gather(const Mesh *m, double X, double Z, double R, ZfTri **tris,
         for (int d = 0; d < 3; ++d) t.n[d] /= L;
         t.d = t.n[0] * t.p[0][0] + t.n[1] * t.p[0][1] + t.n[2] * t.p[0][2];
         memcpy(t.prm, v->params, 4);
+        t.inst = -1;
         if (*n == *cap) {
             *cap = *cap ? *cap * 2 : 65536;
             *tris = (ZfTri *)realloc(*tris, sizeof(ZfTri) * (size_t)*cap);
@@ -907,6 +908,51 @@ static void zf_gather(const Mesh *m, double X, double Z, double R, ZfTri **tris,
     }
 }
 
+/* HM7b2 (`inst`): the kit's instances too (Mesh.kit), each module's finest level built once here, labelled
+ * MAT_KIT / its material / 200 + module's high byte / module's low byte (not the drawing's occlusion and wear), so the
+ * yards' things (PMAT_HYARD 88), fences and the rest show against what they stand on; an instance's own seams are left out. */
+static int g_zfInst, g_zfInstN;
+static void zf_gather_kit(const Mesh *m, double X, double Z, double R, ZfTri **tris, int *n, int *cap) {
+    static PmMesh lib[PMK_COUNT];
+    static uint8_t built[PMK_COUNT];
+    for (uint32_t i = 0; i < m->nkit; ++i) {
+        const KitInst *k = &m->kit[i];
+        const int id = k->module, me = g_zfInstN++;
+        if (id >= PMK_COUNT) continue;
+        const double wx = m->ox + k->xf[3] - X, wz = m->oz + k->xf[11] - Z;
+        if (fabs(wx) > R + 12.0 || fabs(wz) > R + 12.0) continue;
+        if (!built[id]) { built[id] = 1; pm_module_mesh(id, PM_LOD0, &lib[id]); }
+        const PmMesh *pm = &lib[id];
+        for (uint32_t q = 0; q + 2 < pm->ni; q += 3) {
+            ZfTri t;
+            for (int c = 0; c < 3; ++c) {
+                const float *p = pm->v[pm->idx[q + c]].p;
+                for (int r = 0; r < 3; ++r) t.p[c][r] = k->xf[4 * r] * p[0] + k->xf[4 * r + 1] * p[1] + k->xf[4 * r + 2] * p[2] + k->xf[4 * r + 3];
+                t.p[c][0] += (float)(m->ox - X); t.p[c][2] += (float)(m->oz - Z);
+            }
+            for (int d = 0; d < 3; ++d) {
+                t.mn[d] = fminf(t.p[0][d], fminf(t.p[1][d], t.p[2][d]));
+                t.mx[d] = fmaxf(t.p[0][d], fmaxf(t.p[1][d], t.p[2][d]));
+            }
+            if (t.mn[0] > R || t.mx[0] < -R || t.mn[2] > R || t.mx[2] < -R) continue;
+            float e1[3], e2[3];
+            for (int d = 0; d < 3; ++d) { e1[d] = t.p[1][d] - t.p[0][d]; e2[d] = t.p[2][d] - t.p[0][d]; }
+            t.n[0] = e1[1] * e2[2] - e1[2] * e2[1]; t.n[1] = e1[2] * e2[0] - e1[0] * e2[2]; t.n[2] = e1[0] * e2[1] - e1[1] * e2[0];
+            const float L = sqrtf(t.n[0] * t.n[0] + t.n[1] * t.n[1] + t.n[2] * t.n[2]);
+            if (L < 1e-7f) continue;
+            for (int d = 0; d < 3; ++d) t.n[d] /= L;
+            t.d = t.n[0] * t.p[0][0] + t.n[1] * t.p[0][1] + t.n[2] * t.p[0][2];
+            t.prm[0] = MAT_KIT; t.prm[1] = pm->v[pm->idx[q]].mat; t.prm[2] = (uint8_t)(200 + (id >> 8)); t.prm[3] = (uint8_t)(id & 255);
+            t.inst = me;
+            if (*n == *cap) {
+                *cap = *cap ? *cap * 2 : 65536;
+                *tris = (ZfTri *)realloc(*tris, sizeof(ZfTri) * (size_t)*cap);
+                if (!*tris) { fprintf(stderr, "out of memory\n"); exit(1); }
+            }
+            (*tris)[(*n)++] = t;
+        }
+    }
+}
 static int g_zfNoKit;   /* --zfight ... nokit: leave out pairs of kit triangles (the bodies' many benign seams) */
 static int zfight_scan(double X, double Z, double R) {
     static void (*const LAYERS[])(int, int, Mesh *) = { city_build_mesh, city_build_interiors, city_build_props, city_build_plants, city_build_litter,
@@ -919,6 +965,7 @@ static int zfight_scan(double X, double Z, double R) {
                 Mesh m = { 0 };
                 LAYERS[L](cx, cz, &m);
                 zf_gather(&m, X, Z, R, &tris, &n, &cap);
+                if (g_zfInst) zf_gather_kit(&m, X, Z, R, &tris, &n, &cap);
                 /* the vendors' near bodies (SF2), listed by the base layer */
                 for (uint32_t b = 0; L == 0 && b < m.nvbody && b < VENDOR_BODIES_MAX; ++b) {
                     Mesh vb = { 0 };
@@ -940,6 +987,7 @@ static int zfight_scan(double X, double Z, double R) {
             for (int k = 0; k < 3 && flush; ++k)
                 flush = fabsf(a->n[0] * b->p[k][0] + a->n[1] * b->p[k][1] + a->n[2] * b->p[k][2] - a->d) < ZF_GAP;
             if (!flush || !zf_overlap(a, b)) continue;
+            if (a->inst >= 0 && a->inst == b->inst) continue;   /* (an instance's own seams) */
             if (g_zfNoKit && a->prm[0] == MAT_KIT && b->prm[0] == MAT_KIT) continue;   /* (a kit body's own seams) */
             pairs++;
             /* the pair's materials, in a fixed order, so a/b and b/a group together */
@@ -1347,12 +1395,17 @@ int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "--facades") == 0) return facades_cams();
     if (argc > 1 && strcmp(argv[1], "--graffiti") == 0) return graffiti_cams();
     if (argc > 1 && strcmp(argv[1], "--zfight") == 0) {
-        if (argc < 5) { fprintf(stderr, "city_test --zfight X Z RADIUS [nokit] [ARCH] [--style S]\n"); return 2; }
+        if (argc < 5) { fprintf(stderr, "city_test --zfight X Z RADIUS [nokit] [inst] [ARCH] [--style S] [--region R]\n"); return 2; }
         /* (HM5b2b: a house archetype and style forced, as --home forces them, to scan another region's style at the slice) */
         int fa = -1, fs = -1;
         for (int i = 5; i < argc; ++i) {
             if (strcmp(argv[i], "nokit") == 0) g_zfNoKit = 1;
+            else if (strcmp(argv[i], "inst") == 0) g_zfInst = 1;
             else if (strcmp(argv[i], "--style") == 0 && i + 1 < argc) fs = home_style_find(-1, argv[++i]);
+            else if (strcmp(argv[i], "--region") == 0 && i + 1 < argc) {   /* (HM7b2: a region's houses and yard things) */
+                const char *v = argv[++i];
+                for (int k = 0; k < PLAN_REGION_COUNT; ++k) if (strcmp(plan_region_code(k), v) == 0) city_home_force_region(k);
+            }
             else for (int k = 0; k < HOME_ARCH_COUNT; ++k) if (strcmp(argv[i], k == 0 ? "detached" : k == 1 ? "semi" : "terrace") == 0) fa = k;
         }
         if (fa >= 0 || fs >= 0) city_home_force(fa, fs);

@@ -1904,6 +1904,7 @@ void home_build_at(const HomePlot *row, int n, float affluence, int first, HGrap
         home_bounds(g, level, log);   /* HM5e3 */
         home_inserts(g, level, log);  /* HM5c2 */
         home_back_gates(g, level, log);   /* HM7b1b */
+        home_things(g);               /* HM7b2 */
         home_yards(g);                /* HM7a */
         if (home_validate(g, log)) {
             g->level = (uint8_t)level;
@@ -1920,6 +1921,7 @@ void home_build_at(const HomePlot *row, int n, float affluence, int first, HGrap
     home_bounds(g, 3, log);
     home_inserts(g, 3, log);
     home_back_gates(g, 3, log);
+    home_things(g);
     home_yards(g);
     g->attempts = 4;
     g->level = 3;

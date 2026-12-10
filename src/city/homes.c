@@ -673,6 +673,12 @@ int city_home_outlines(ChunkGen *g, int ri, double (*v)[4][2], int max, int walk
         for (int i = 0; i < G->nsite; ++i)
             if (G->site[i].kind == HE_KIOSK || G->site[i].kind == HE_BED) n = outline_rect(G, G->site[i].x0, G->site[i].z0, G->site[i].x1, G->site[i].z1, v, n, max);
     }
+    /* HM7b2: the yards' sheds, stores and things (whole), the lean-tos', lines' and dryers' posts */
+    for (int i = 0; i < G->nsite && n < max; ++i) {
+        float R[HOME_THING_SOLIDS][4];
+        const int nr = home_thing_solids(&G->site[i], R, HOME_THING_SOLIDS);
+        for (int k = 0; k < nr; ++k) n = outline_rect(G, R[k][0], R[k][1], R[k][2], R[k][3], v, n, max);
+    }
     return n;
 }
 

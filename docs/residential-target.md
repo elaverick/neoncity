@@ -2429,6 +2429,55 @@ kit instances cost 0.24 ms in the inter-war lane. From the air, and for the comp
 moves. Shadow and cloud moves of under 0.15 ms are between runs. In the spikes view, which is mostly plates at 1.6 m, the
 plates' kit pass costs 0.13 ms with their framed faces.
 
+## Sheds, stores and the yards' things (HM7b2)
+
+HM7b1 closed the yards; HM7b2 fills them with what each region's owners keep there, against the references
+docs/reference/residential/back_*.jpg (the apex shed back_uk_7, the brick store and bottles back_uk_8, the gambrel
+back_na_3, the T-post line back_na_4, the rotary dryer back_aus_0, Japan's monooki and strapped bottles back_eas_4 and
+back_eas_5, the lean-to back_sea_1, Africa's drums and cans back_af_0, the tank back_af_1). The user's calls (2026-12-09):
+one milestone; lines and dryers bare (laundry later); no bicycles; doors shut and padlocked.
+
+**The graph** (src/gen/home_things.c, `home_things` after the boundaries): site kinds `HE_SHED`, `HE_STORE`,
+`HE_LEANTO`, `HE_LINE`, `HE_DRYER` and `HE_THING` (with `HSite.thing`, `turn`, `n`, `var`). A yard's obstacles are the
+house, its boundaries and gates' sweeps, the ground insertions' footprints and what is already placed; a store or shed
+goes in a corner with its door clear (0.9 m kept), lean-tos along the back wall where the run is at least 2 m and backed
+by the house, lines the yard's long way (2.5 m at least), dryers in the open middle, small things against a wall. The
+rule `home_check_things`: nothing in a gate's sweep, in a boundary, or on another thing (`home_thing_solids`, up to
+`HOME_THING_SOLIDS` rectangles a thing: a lean-to's posts, a line's posts, a dryer's pole), which collision reads too.
+
+| Region | What its yards get |
+|---|---|
+| Britain | timber apex sheds (on bearers, shiplap, felt, barge boards), brick and block outhouses, post and wall lines, rotary dryers folded and open, a tall bottle, water butts |
+| North America | apex and gambrel sheds (siding painted, double doors up a ramp), a few steel sheds, T-post and post lines, steel drums, water butts |
+| Japan (style) | steel monooki, tall bottles strapped to the back wall and piped in, post lines |
+| China | grey brick stores, squat bottles, plastic drums, jerrycans |
+| Southern Europe | rendered and block stores, post and wall lines, squat bottles, drums, tanks |
+| South-East Asia | tin and polycarbonate lean-tos over beaten earth, squat bottles, plastic drums, tanks |
+| South Asia | block and rendered stores, tin lean-tos, squat bottles, plastic and steel drums, jerrycans, tanks |
+| Middle East | rendered stores, post lines, squat bottles, tanks |
+| Africa | block and rendered stores, tin lean-tos, drums and jerrycans (in front yards too, at 0.4 of the back's), tanks |
+| Latin America | block and rendered stores, tin lean-tos, tall bottles, drums, jerrycans, tanks |
+
+**The stores** are the shell's (`add_store` in home_shell.c): walls of the unit's own boundary finish, else the
+house's, a lean slab roof (2.05 m at the front, up to 0.45 m higher behind) with its overhang and fascias, and a door
+opening (`home_store_door`); at far a plain box with its roof's covering. The door leaf is the kit's.
+
+**The kit** (src/gen/pmodel_yard.c, 30 modules, `PMAT_HYARD` 88: pieces 0 paint, 1 felt, 2 plastic, 3 black, 4 line,
+5 pegs; colours `HYARD_*` and `HYP_*` in pmodel_retrofit.h). Sheds are set down from parts by the dressing
+(`hs_things`): their walls stand in from the plot by the roof's reach, so a roof never crosses the fence beside it. Lean-tos rise
+over the ground floor's window heads and grilles (`leanto_back`: 2.55 m at least, the plinth and tall rooms higher);
+their corrugated sheets lap one wave. Small things keep to their slots (a nudge under the slot's margin; jerrycans
+edge on, in rows). The library is 524,940 triangles, its cap raised from 520,000 to 530,000.
+
+**Checks.** `city_test --home things 8` (each region forced; `--style japan` for Japan): 0 failures, every module
+placed, the levels unchanged. `city_test --zfight X Z R inst --region R` now expands the kit's instances (each
+module's finest level, labelled MAT_KIT / material / 200 + module's high byte / its low byte): two neighbourhoods in all
+nine regions, no pair on any yard module. home_lab within every budget (far shells: detached 62.3, semi 58.9, tenement
+close 109.9); its 14 near units over budget were over before HM7b2 (HM12).
+
+**Cost.** In the board's views (build/home/hm7b2, `tools/things_capture.py`) the kit pass costs 0.2-0.4 ms and the frame
+5-6 ms on the GPU; the gates board's worst kit pass was 0.5 ms.
+
 ## Massing and parts
 
 | Part | Size | Notes |

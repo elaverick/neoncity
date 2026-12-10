@@ -2133,6 +2133,67 @@ static void add_kiosk(Ctx *C, const HSite *k) {
     add_opening(C, host, u, mb, eb, k->x1 - 0.3, k->z1, 0.85, 0.0, 2.05, 0.1, HF_DOOR, opening_aux(0.85, 2.05, 1));
 }
 
+/* HM7b2: a yard's store (home_things.c HE_STORE, HST_*): a small masonry room in a corner, its door (HM7b2's ledged leaf, the
+ * dressing's) in the face `turn`, under a lean roof falling to its front from its back against the boundary. Built in the yard
+ * walls' finish where it stands among them (Britain's brick outhouse, Africa's block, Southern Europe's render, China's and
+ * Korea's grey brick), else its make's; roofed in the house's covering (Britain's slate, Southern Europe's tile), corrugated
+ * sheet (the block store's) or grey tile (the grey store's). */
+static void add_store(Ctx *C, const HSite *k) {
+    const HGraph *g = C->g;
+    const int u = k->unit;
+    const double dy = C->dy ? C->dy[u] : 0.0;
+    /* its finish: a wall of the unit's own behind the house in the make's finish, else the house's, else the make's */
+    static const uint8_t MF[HST_COUNT] = { HW_BRICK, HW_BLOCK, HW_RENDER, HW_BRICK };
+    const int want = k->thing < HST_COUNT ? MF[k->thing] : HW_BLOCK;
+    int fin = want, col = k->thing == HST_GREY ? 5 : 0, found = 0;
+    for (int i = 0; i < g->nbound && !found; ++i) {
+        const HBound *b = &g->bound[i];
+        if (b->unit == u && b->kind == HB_WALL && b->role != HBR_FRONT && b->fin == want && home_bound_drawn(g, b)) { col = b->col; found = 1; }
+    }
+    if (!found && C->fin[u].wall == want) col = C->fin[u].wallCol;
+    /* its front's normal (HSIDE_*: S -z, N +z, W -x, E +x), its depth along it */
+    const int t = k->turn;
+    const double ox = t == HSIDE_W ? -1.0 : t == HSIDE_E ? 1.0 : 0.0, oz = t == HSIDE_S ? -1.0 : t == HSIDE_N ? 1.0 : 0.0;
+    const double D = fabs(ox) > 0.5 ? k->x1 - k->x0 : k->z1 - k->z0, W = fabs(ox) > 0.5 ? k->z1 - k->z0 : k->x1 - k->x0;
+    const double fx = ox > 0.5 ? k->x1 : ox < -0.5 ? k->x0 : 0.0, fz = oz > 0.5 ? k->z1 : oz < -0.5 ? k->z0 : 0.0;   /* (the front face's line) */
+    const double Yf = 2.05, Yb = 2.05 + fmin(0.45, 0.22 * D), sl = (Yb - Yf) / D;
+    const int host = (int)C->ns;
+    Solid *w = solid_new(C, u, -1, 0);
+    w->wallFin = (uint8_t)fin; w->wallCol = (uint8_t)col;
+    plane_at(w, -1, 0, 0, k->x0, 0, 0, HF_WALL); plane_at(w, 1, 0, 0, k->x1, 0, 0, HF_WALL);
+    plane_at(w, 0, 0, -1, 0, 0, k->z0, HF_WALL); plane_at(w, 0, 0, 1, 0, 0, k->z1, HF_WALL);
+    plane_at(w, 0, -1, 0, 0, 0, 0, NOFACE);
+    const int far = C->lod == HSH_FAR;
+    const int rf = k->thing == HST_BLOCK ? HRM_METAL : k->thing == HST_GREY ? HRM_GLAZED : k->thing == HST_RENDER ? HRM_CLAY :
+                   C->fin[u].roof == HRM_SLATE || C->fin[u].roof == HRM_CLAY ? C->fin[u].roof : HRM_SLATE;
+    if (far) { w->roofFin = (uint8_t)rf; if (rf != C->fin[u].roof) w->roofCol = 0; }
+    plane_at(w, ox * sl, 1, oz * sl, fx, far ? Yf + 0.1 : Yf, fz, far ? HF_ROOF : NOFACE);   /* (its top under the roof; far, the roof) */
+    for (int i = 0; i < w->np; ++i) w->noWin[i] = 1;
+    solid_lift(w, dy);
+    if (far) return;   /* (far: the walls' box under its slope alone) */
+    /* the roof: a slab along the slope, 10 cm, over the front 15 cm and the sides 6, flush at the back */
+    Solid *r = solid_new(C, u, -1, 0);
+    r->roofFin = (uint8_t)rf;
+    if (rf != C->fin[u].roof) r->roofCol = 0;
+    const double th = 0.1, ovF = 0.15, ovS = 0.06;
+    plane_at(r, ox * sl, 1, oz * sl, fx, Yf + th, fz, HF_ROOF);
+    plane_at(r, -ox * sl, -1, -oz * sl, fx, Yf, fz, HF_SOFFIT);
+    plane_at(r, ox, 0, oz, fx + ox * ovF, 0, fz + oz * ovF, HF_FASCIA);
+    plane_at(r, -ox, 0, -oz, fx - ox * D, 0, fz - oz * D, HF_FASCIA);
+    if (fabs(ox) > 0.5) { plane_at(r, 0, 0, -1, 0, 0, k->z0 - ovS, HF_FASCIA); plane_at(r, 0, 0, 1, 0, 0, k->z1 + ovS, HF_FASCIA); }
+    else { plane_at(r, -1, 0, 0, k->x0 - ovS, 0, 0, HF_FASCIA); plane_at(r, 1, 0, 0, k->x1 + ovS, 0, 0, HF_FASCIA); }
+    for (int i = 0; i < r->np; ++i) r->noWin[i] = 1;
+    solid_lift(r, dy);
+    if (C->lod != HSH_NEAR) return;
+    /* its door: a shallow reveal, the dressing's leaf in it (home_things.c hs_things) */
+    const double m[2] = { ox, oz }, e[2] = { -oz, ox };
+    float cx, cz, mx, mz;
+    const double dw = home_store_door(k, &cx, &cz, &mx, &mz);
+    (void)W;
+    /* (the opening runs along e from its start) */
+    if (dw > 0.5) add_opening(C, host, u, m, e, cx - e[0] * 0.5 * dw, cz - e[1] * 0.5 * dw, dw, 0.0, STORE_DOOR_H, STORE_REVEAL, HF_DOOR, opening_aux(dw, STORE_DOOR_H, 1));
+}
+
 /* China's gatehouse over its gate: deep brick piers on stone plinths (HM7b1b: its sheet's; the piers a darker brick than the
  * wall's, to read as piers), a lintel wall over the red plank doors, a tile roof along the wall. */
 static void add_gatehouse(Ctx *C, const HGate *gt, double t, int fin, int col) {
@@ -2351,6 +2412,8 @@ static void add_bounds(Ctx *C) {
         if (g->site[i].kind == HE_BED && g->site[i].unit >= 0 && g->site[i].unit < g->nunit) add_bed(C, &g->site[i]);
     for (int i = 0; i < g->nsite; ++i)
         if (g->site[i].kind == HE_KIOSK && g->site[i].unit >= 0 && g->site[i].unit < g->nunit) add_kiosk(C, &g->site[i]);
+    for (int i = 0; i < g->nsite; ++i)   /* HM7b2: the yards' stores */
+        if (g->site[i].kind == HE_STORE && g->site[i].unit >= 0 && g->site[i].unit < g->nunit) add_store(C, &g->site[i]);
 }
 
 /* A French window out onto balcony bi: centred at c in the front wall (its face at zface, facing the street), its sill a

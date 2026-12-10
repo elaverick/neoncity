@@ -87,6 +87,10 @@ int   home_check_bounds(const HGraph *g, BLog *log);
 void  home_back_lines(HGraph *g, int level);
 void  home_back_gates(HGraph *g, int level, BLog *log);
 int   home_check_backs(const HGraph *g, BLog *log);
+/* home_things.c (HM7b2): sheds, stores, lean-tos, lines, dryers and the things against the walls, after the back gates and
+ * before the yards' finishes (the beds lay round them); their rules: home_check_things (home.h) */
+void  home_things(HGraph *g);
+int   home_check_things(const HGraph *g, BLog *log);
 /* home_insert.c (HM5c2): every unit's owner's retrofit draw and the insertions the steps so far build, after the
  * boundaries (everything else final); their rules. Removing volume i keeps every reference to the volumes after it. */
 void  home_inserts(HGraph *g, int level, BLog *log);

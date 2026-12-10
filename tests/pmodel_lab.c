@@ -2234,8 +2234,8 @@ int main(int argc, char **argv) {
         stbi_write_png(path, im.w, im.h, 3, im.p, im.w * 3);
         free(im.p); im.p = NULL;
     }
-    printf("library: %ld triangles over its levels (budget 520000: NB0's 300000 raised for SF1's trades, HM4's house kit, HM5c1's retrofit kit, HM5b1's and HM5n1's regional kits, HM6c2's bins and poles)\n", total);
-    if (!only) CHECK(total <= 520000, "the library holds %ld triangles over its levels, over 520000", total);
+    printf("library: %ld triangles over its levels (budget 530000: NB0's 300000 raised for SF1's trades, HM4's house kit, HM5c1's retrofit kit, HM5b1's and HM5n1's regional kits, HM6c2's bins and poles, HM7b2's yard things)\n", total);
+    if (!only) CHECK(total <= 530000, "the library holds %ld triangles over its levels, over 530000", total);
     if (house_only) {
         house_section(out, NULL);
         printf("\n%s (%d failures)\n", g_fail ? "FAILED" : "ok", g_fail);

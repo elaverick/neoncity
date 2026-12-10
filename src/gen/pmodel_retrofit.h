@@ -151,6 +151,52 @@ void m_r_gate_plank(Pm *pm);  void m_r_gate_lane(Pm *pm);   /* HM7b1c: gate leav
 void m_r_spikes(Pm *pm);  void m_r_spikes_8(Pm *pm);  void m_r_spikes_4(Pm *pm);  void m_r_spikes_2(Pm *pm);  void m_r_spikes_1(Pm *pm);
 #define HR_SPIKE_PITCH (2.0f / 13.0f)   /* the spikes' pitch along a row (m): 13 plates a row the 2 m run, 8, 4, 2, 1 the short ones */
 #define HR_SPIKE_BED 0.20f  /* their bed's width across */
+/* HM7b2: sheds, stores and yard things (pmodel_yard.c). Stretched parts x 0..1 along (and y 0..1 up or z 0..1 across, as each
+ * says), out +z; standing things on y 0 about their foot's middle, in metres. A timber shed is set down from its parts: walls of
+ * shiplap (HY_CLAD thick), its gables, two felted slopes (x along the ridge, z down to the eaves, the top at y 0), corner posts
+ * and barge boards (the beam), a ledged door (its T-hinges at x 0, a hasp and padlock), a window; a gambrel shed from painted
+ * siding, its ends over the eaves, four slopes of the house's covering, double doors and a ramp; Japan's steel shed (monooki)
+ * whole (x across its front, z deep, both stretched). The rest whole: a lean-to's sheet (HY_SHEET_W across, z 0..1 down the
+ * slope, stretched), a T-post, a clothes post, a wall hook, lines (x 0..1 stretched between their fixings, at y 0 there, one
+ * line or four across HY_TBAR), rotary dryers open and folded, gas bottles tall and squat, a strap holding them to a wall, a
+ * bottle's copper pigtail to the wall, drums
+ * plastic and steel, a jerrycan, a water butt. */
+void m_r_yard_beam(Pm *pm);  void m_r_yard_steel(Pm *pm);
+void m_r_shed_wall(Pm *pm);  void m_r_shed_gable(Pm *pm);  void m_r_shed_felt(Pm *pm);  void m_r_shed_door(Pm *pm);  void m_r_shed_window(Pm *pm);
+void m_r_siding(Pm *pm);  void m_r_gambrel_end(Pm *pm);  void m_r_roof_slope(Pm *pm);  void m_r_double_door(Pm *pm);  void m_r_ramp(Pm *pm);
+void m_r_monooki(Pm *pm);  void m_r_leanto_tin(Pm *pm);  void m_r_leanto_poly(Pm *pm);
+void m_r_tpost(Pm *pm);  void m_r_line_post(Pm *pm);  void m_r_line_hook(Pm *pm);  void m_r_line(Pm *pm);  void m_r_line4(Pm *pm);
+void m_r_dryer_open(Pm *pm);  void m_r_dryer_folded(Pm *pm);
+void m_r_gas_tall(Pm *pm);  void m_r_gas_squat(Pm *pm);  void m_r_gas_strap(Pm *pm);  void m_r_gas_pipe(Pm *pm);
+void m_r_drum_poly(Pm *pm);  void m_r_drum_steel(Pm *pm);  void m_r_jerry(Pm *pm);  void m_r_butt(Pm *pm);
+#define HY_CLAD        0.022f  /* a shed's cladding */
+#define HY_WIN_W       0.45f   /* a shed's window */
+#define HY_WIN_H       0.55f
+#define HY_KNEE_X      0.18f   /* a gambrel end's knees: in from its sides, up its height (of 1) */
+#define HY_KNEE_Y      0.55f
+#define HY_MONO_H      1.95f   /* a monooki's roof at its front */
+#define HY_SHEET_W     0.90f   /* a lean-to sheet's cover width */
+#define HY_TBAR        0.60f   /* a T-post's crossbar, and its lines' spread */
+#define HY_TPOST_H     2.10f
+#define HY_POST_H      2.00f   /* a clothes post */
+#define HY_LINE_SAG    0.12f   /* a line's sag at its middle */
+#define HY_DRYER_R     1.40f   /* a rotary dryer's arms' reach (scaled to its site) */
+#define HY_GAS_TALL_D  0.375f
+#define HY_GAS_TALL_H  1.27f
+#define HY_GAS_SQUAT_D 0.32f
+#define HY_GAS_SQUAT_H 0.62f
+#define HY_DRUM_D      0.58f
+#define HY_DRUM_H      0.93f
+#define HY_JERRY_W     0.33f
+#define HY_JERRY_D     0.17f
+#define HY_JERRY_H     0.42f
+#define HY_BUTT_D      0.60f
+#define HY_BUTT_H      0.95f
+/* PMAT_HYARD's colours (the instance's part, low 4 bits): painted steel (piece 0: gas bottles, steel drums, a monooki) and
+ * plastic (piece 2: drums, jerrycans, butts) */
+enum { HYARD_RED = 0, HYARD_GREEN, HYARD_PALE, HYARD_INDIA, HYARD_ORANGE, HYARD_BLUE, HYARD_GREY, HYARD_WHITE,
+       HYARD_CREAM, HYARD_MOSS, HYARD_SLATE, HYARD_DKGREEN, HYARD_BROWN, HYARD_DRUMBLUE, HYARD_DRUMRED, HYARD_BLACK };
+enum { HYP_BLUE = 0, HYP_YELLOW, HYP_GREEN, HYP_BLACK, HYP_WHITE, HYP_RED, HYP_GREY, HYP_SKY };
 
 /* Module frames:
  *   solar panel   HR_PANEL_W (x) by HR_PANEL_L (z), centred; its feet on y 0, its glass HR_PANEL_H up, facing +y

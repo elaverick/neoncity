@@ -1141,7 +1141,8 @@ const uint PMAT_HTRIM = 49u, PMAT_HDOOR = 50u, PMAT_HSTONE = 51u, PMAT_HBRICK = 
            PMAT_HBIN = 82u, PMAT_HUTIL = 83u,   // HM6c2: bins and sacks; the poles' timber, porcelain and paint
            PMAT_HTARP = 84u,   // HM6d2: a roof's tarp, tyres, sandbags
            PMAT_HFENCE = 85u, PMAT_HSPIKE = 86u, PMAT_HCHAIN = 87u;   // HM7b1b: fence timber, wall-top spikes, chain-link
-bool kitIsHouse(uint m) { return m >= PMAT_HTRIM && m <= PMAT_HCHAIN; }
+const uint PMAT_HYARD = 88u;   // HM7b2: the yards' things
+bool kitIsHouse(uint m) { return m >= PMAT_HTRIM && m <= PMAT_HYARD; }
 
 /* HM5b1a: a character brushed on a couplet (c in 0..1 over its cell): four strokes, each across or down a span of the
  * character's box, from its own hash; blocky at a street's distance, which is all a couplet is seen from. */
@@ -1790,6 +1791,47 @@ vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, floa
         float rust = (k == 1u ? 0.55 : 0.15 * wear) + 0.4 * smoothstep(0.5, 0.85, vnoise(vec2(q.x * 2.0, q.y * 3.0), 0x4E51u));
         if (k != 2u) alb = mix(alb, vec3(0.18, 0.08, 0.03), clamp(rust, 0.0, 1.0));
         set = k == 2u ? -1 : PBR_KIT_GALV; grainK = 0.3; shin = 40.0; specK = 0.12;
+    }
+    else if (m == PMAT_HYARD) {
+        // HM7b2: the yards' things (src/gen/pmodel_yard.c). The piece (aux): 0 painted steel, its paint the instance's (part low 4
+        // bits, pmodel_retrofit.h HYARD_*: gas bottles' red, green, pale, India's red, Japan's grey and white, a monooki's cream,
+        // moss, slate, a steel drum's blue or red), bit 4 rusted through (a drum left out); chipped at its edges and rust weeping
+        // and rising from its foot by upkeep. 1 mineral felt (green or charcoal by the instance), its granules, bleached and
+        // mossed. 2 rotomoulded plastic (part low 3 bits HYP_*: drums' blue, jerrycans' yellow, butts' green and black), sun-faded
+        // on top, dirt up from its foot. 3 black plastic and rubber. 4 a line's coated wire. 5 pegs, bright and faded.
+        if (aux == 0u) {
+            const vec3 YP[16] = vec3[16](vec3(0.30, 0.03, 0.025), vec3(0.04, 0.16, 0.07), vec3(0.42, 0.42, 0.40), vec3(0.24, 0.035, 0.03),
+                                         vec3(0.50, 0.17, 0.02), vec3(0.03, 0.09, 0.24), vec3(0.30, 0.31, 0.31), vec3(0.62, 0.62, 0.60),
+                                         vec3(0.52, 0.48, 0.38), vec3(0.20, 0.24, 0.16), vec3(0.16, 0.19, 0.22), vec3(0.03, 0.07, 0.04),
+                                         vec3(0.12, 0.07, 0.04), vec3(0.02, 0.07, 0.20), vec3(0.22, 0.03, 0.025), vec3(0.025, 0.025, 0.027));
+            alb = houseFade(YP[part & 15u], up, 1.0);
+            float edge = smoothstep(0.62, 0.9, vnoise(vec2(dot(gWorld.xz, vec2(0.8, 0.6)) * 5.0, gWorld.y * 3.0), 0x4E61u));
+            float rust = (part & 16u) != 0u ? 0.55 + 0.4 * edge
+                       : edge * (0.15 + 0.5 * wear) + (1.0 - smoothstep(0.0, 0.25, h)) * (0.2 + 0.5 * wear);
+            rust += smoothstep(0.7, 0.95, vnoise(vec2(dot(gWorld.xz, vec2(0.6, -0.8)) * 14.0, gWorld.y * 0.8), 0x4E62u)) * 0.4 * wear;   // streaks
+            alb = mix(alb, vec3(0.17, 0.07, 0.03) * mix(0.7, 1.2, vnoise(gWorld.xz * 9.0 + gWorld.y * 7.0, 0x4E63u)), clamp(rust, 0.0, 1.0));
+            set = rust > 0.5 ? PBR_KIT_RUST_SHEET : PBR_KIT_PAINT; grainK = 0.5; shin = mix(40.0, 12.0, clamp(rust, 0.0, 1.0)); specK = mix(0.12, 0.03, clamp(rust, 0.0, 1.0));
+        } else if (aux == 1u) {
+            alb = hf(seed, 0x4E64u) < 0.5 ? vec3(0.07, 0.10, 0.06) : vec3(0.05, 0.05, 0.055);
+            alb *= mix(0.75, 1.2, vnoise(q * 40.0, 0x4E65u));                       // the granules
+            alb = mix(alb, vec3(0.16, 0.16, 0.14), 0.25 * vnoise(q * 0.8, 0x4E66u)); // bleached in patches
+            alb = mix(alb, vec3(0.08, 0.12, 0.03), smoothstep(0.55, 0.85, vnoise(q * 2.5, 0x4E67u)) * (0.2 + 0.5 * wear));   // moss
+            set = -1; grainK = 0.0; shin = 8.0; specK = 0.03;
+        } else if (aux == 2u) {
+            const vec3 YQ[8] = vec3[8](vec3(0.02, 0.10, 0.32), vec3(0.55, 0.42, 0.02), vec3(0.04, 0.14, 0.05), vec3(0.02, 0.02, 0.022),
+                                       vec3(0.55, 0.55, 0.52), vec3(0.32, 0.03, 0.02), vec3(0.18, 0.18, 0.18), vec3(0.05, 0.22, 0.40));
+            alb = YQ[part & 7u];
+            alb = mix(alb, vec3(dot(alb, vec3(0.33))) * 1.3, 0.25 * smoothstep(0.3, 0.9, up));   // sun-faded on top
+            alb *= mix(0.85, 1.1, vnoise(gWorld.xz * 6.0 + gWorld.y * 5.0, 0x4E68u));
+            alb = mix(alb, vec3(0.16, 0.15, 0.13), (1.0 - smoothstep(0.0, 0.3, h)) * (0.3 + 0.3 * wear));
+            set = PBR_KIT_RUBBER; grainK = 0.3; shin = 22.0; specK = 0.06;
+        } else if (aux == 3u) { alb = vec3(0.025, 0.025, 0.028); shin = 30.0; specK = 0.06; }
+        else if (aux == 4u)   { alb = vec3(0.45, 0.45, 0.43); shin = 40.0; specK = 0.08; }
+        else {
+            const vec3 PG[4] = vec3[4](vec3(0.06, 0.18, 0.40), vec3(0.45, 0.06, 0.05), vec3(0.06, 0.30, 0.10), vec3(0.55, 0.45, 0.05));
+            alb = mix(PG[uint(hf(seed + uint(floor(gWorld.x * 30.0)) * 7u, 0x4E69u) * 3.99)], vec3(0.4), 0.3);
+            shin = 30.0; specK = 0.06;
+        }
     }
     else                        { alb = H_DOOR[door % 12u]; set = PBR_KIT_PAINT; grainK = 0.5; shin = 30.0; specK = 0.1; }   // PMAT_HDOOR
     alb *= vary;

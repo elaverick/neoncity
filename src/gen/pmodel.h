@@ -138,6 +138,9 @@ enum {
     PMAT_HSPIKE,       /* HM7b1b: wall-top spikes: piece 0 the steel plates (rust in spots), 1 their mortar bed, 2 the plates' framed faces */
     PMAT_HCHAIN,       /* HM7b1b: chain-link's card: its wire's diamonds drawn and the holes cut in the shader (a cut material, as the
                           vines'); the instance's part: HCHAIN_* (galvanised, rusting, green plastic-coated) */
+    PMAT_HYARD,        /* HM7b2: the yards' things: the vertex's piece 0 painted steel, 1 mineral felt, 2 rotomoulded plastic, 3 black
+                          plastic and rubber, 4 a washing line's coated wire, 5 pegs; the paint's and plastic's colours the instance's
+                          part (pmodel_retrofit.h HYARD_*, HYP_*) */
     PMAT_COUNT
 };
 
@@ -444,6 +447,12 @@ enum {
     PMK_R_GATE_BRACE, PMK_R_SPIKES, PMK_R_SPIKES_8, PMK_R_SPIKES_4, PMK_R_SPIKES_2, PMK_R_SPIKES_1,
     /* HM7b1c: gate leaves that open: China's and Korea's plank leaf, Britain's lane entries' leaf (pmodel_fence.c) */
     PMK_R_GATE_PLANK, PMK_R_GATE_LANE,
+    /* HM7b2: sheds, stores and yard things (pmodel_yard.c) */
+    PMK_R_YARD_BEAM, PMK_R_YARD_STEEL, PMK_R_SHED_WALL, PMK_R_SHED_GABLE, PMK_R_SHED_FELT, PMK_R_SHED_DOOR, PMK_R_SHED_WINDOW,
+    PMK_R_SIDING, PMK_R_GAMBREL_END, PMK_R_ROOF_SLOPE, PMK_R_DOUBLE_DOOR, PMK_R_RAMP, PMK_R_MONOOKI, PMK_R_LEANTO_TIN,
+    PMK_R_LEANTO_POLY, PMK_R_TPOST, PMK_R_LINE_POST, PMK_R_LINE_HOOK, PMK_R_LINE, PMK_R_LINE4, PMK_R_DRYER_OPEN,
+    PMK_R_DRYER_FOLDED, PMK_R_GAS_TALL, PMK_R_GAS_SQUAT, PMK_R_GAS_STRAP, PMK_R_DRUM_POLY, PMK_R_DRUM_STEEL, PMK_R_JERRY,
+    PMK_R_BUTT, PMK_R_GAS_PIPE,
     PMK_COUNT
 };
 typedef struct PmModuleDef {
