@@ -2478,6 +2478,53 @@ close 109.9); its 14 near units over budget were over before HM7b2 (HM12).
 **Cost.** In the board's views (build/home/hm7b2, `tools/things_capture.py`) the kit pass costs 0.2-0.4 ms and the frame
 5-6 ms on the GPU; the gates board's worst kit pass was 0.5 ms.
 
+## Lock-ups on the leftover ground (HM7b3)
+
+HM2b's blocks are two plots deep, so the plan's "deep block middles" are not there: what the lots leave outside plots
+and lanes (12-18% of their area, `city_test --home backland`) is triangles at angled block ends, wedges and gaps between
+rows. The user's calls (2026-12-10): leftovers only (no block cut deeper, no house moves); build from the five British
+courts (docs/reference/residential/back_lockup_0-4.jpg), the sheets and the regions' finishes, no new board; doors shut
+and locked (up-and-over in Britain and North America, roller shutters in the hot regions); one milestone.
+
+**Where** (src/city/plots.c `lay_lockups`, after the strips, so the houses' plots are as they were): a row backs onto a
+strip's end or rear line, 0.1 m off it, its doors facing away over a court to the lot's street edge or the back lane.
+Each line is walked in 0.5 m columns; a column is good where its garages stand in the lot clear of the strips, the lane
+and rows already laid, and its court runs at least 1.2 m and at most 25 m to a street (not a bank) or the lane. A row
+takes the longest run of good columns whose courts all end the same way (on a street, or on the lane at one reach) and
+whose whole court is clear, 3-10 bays, centred; two rows a block at most, on the region's chance (Britain 0.85, North
+America 0.7, elsewhere 0.65), the most bays first. Each bay is a plot of its own (`HOME_LOCKUP`, city.h): x along the
+row, z from the court's far end to the back wall, `front` the court's length, road 0.
+
+| Region | Bays (wide x deep) | Walls | Roofs | Doors |
+|---|---|---|---|---|
+| Britain | 2.6-2.8 x 5.2-5.6 | brick, render, block, siding | felt, sheet | ribbed up-and-over 0.8, panel, timber |
+| North America | 2.9-3.1 | block, siding, brick | felt, sheet | ribbed, panel |
+| Southern Europe | | render, brick | slab, clay | ribbed, shutter |
+| East Asia | | block, grey brick, concrete | sheet, slab | shutter |
+| South and South-East Asia, Middle East, Africa, Latin America | | render, block, clay block (poor) | slab, sheet | shutter |
+
+**The graph and shell** (src/gen/home_lockup.c, home_shell.c `shell_lockup`): its units the bays, one volume (a garage
+wing) for the walker, the grass and the lines; `HGraph.lk` the row's make; a court's doors one colour, the odd ones out
+1 in 20 to 1 in 4 by affluence (back_lockup_1-3); upkeep worse than the houses' (kept 0.25 + 0.35 x affluence). Each bay
+stands at the lowest ground along its door (homes.c `row_bases`), so the door meets the court; bays within 5 cm share a
+level and the row steps between levels, a solid (walls, then the roof slab falling to the back) a run. Doors in each bay
+between 0.22 m piers, the user's up-and-over art or a shutter; their shader (house.glsl, `HOUSE_AUX_LOCKUP`) fades them,
+rusts them from the foot and the edges, streaks them and tags them by upkeep. Every wall is a street wall (graffiti).
+Far, each run's box under its slope.
+
+**Dressing and ground:** a padlocked hasp at each up-and-over door's foot on 3 in 4 (`PMK_R_LOCKUP_LOCK`); a bulkhead
+on a middle pier on some (lit). The court is a yard piece clipped to the lot (tarmac in Britain and North America,
+concrete, block in Southern Europe, earth where poor). Its mouths on the street get a crossover; a court's is cut round
+a crossing's drop or a lamp post (drops.c `cross_split`) rather than left out, so every court on a street has one.
+
+**Checks.** `city_test --home lockups [RAYS] [VIEWS]`: by region, the blocks with a row (0.25-0.5), rows, bays (4.4-5.7
+a row), courts (9-11 m); nothing in a plot, the lane or another row; every court's foot in the lot; every shell built
+near and far; a crossover in front of every court on a street (1,811 of 1,811). `ZF_PROBE=1 city_test --zfight X Z R`
+prints each garage door's foot against the court in front (5-9 cm under it). Captures: `tools/lockup_capture.py`; frames
+4.1-6.2 ms on the GPU, the kit pass 0.06-0.20 ms. Board signed off 2026-12-10 with its calls as built (half of
+Britain's, North America's and Africa's suburb blocks get a row; no padlocks on shutters; no downpipes or dents; one door
+make a row).
+
 ## Massing and parts
 
 | Part | Size | Notes |

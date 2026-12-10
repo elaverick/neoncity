@@ -453,6 +453,8 @@ enum {
     PMK_R_LEANTO_POLY, PMK_R_TPOST, PMK_R_LINE_POST, PMK_R_LINE_HOOK, PMK_R_LINE, PMK_R_LINE4, PMK_R_DRYER_OPEN,
     PMK_R_DRYER_FOLDED, PMK_R_GAS_TALL, PMK_R_GAS_SQUAT, PMK_R_GAS_STRAP, PMK_R_DRUM_POLY, PMK_R_DRUM_STEEL, PMK_R_JERRY,
     PMK_R_BUTT, PMK_R_GAS_PIPE,
+    /* HM7b3: a lock-up's padlock at an up-and-over door's foot (pmodel_yard.c) */
+    PMK_R_LOCKUP_LOCK,
     PMK_COUNT
 };
 typedef struct PmModuleDef {

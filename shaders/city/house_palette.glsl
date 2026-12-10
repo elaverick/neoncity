@@ -46,8 +46,10 @@ const vec3 H_TRIM[8] = vec3[](vec3(0.70, 0.70, 0.68), vec3(0.62, 0.58, 0.48), ve
 const vec3 H_DOOR[12] = vec3[](vec3(0.40, 0.04, 0.03), vec3(0.06, 0.12, 0.35), vec3(0.03, 0.05, 0.13), vec3(0.04, 0.16, 0.08),
                                vec3(0.025, 0.025, 0.025), vec3(0.68, 0.68, 0.66), vec3(0.62, 0.48, 0.08), vec3(0.28, 0.29, 0.30),
                                vec3(0.30, 0.18, 0.08), vec3(0.10, 0.05, 0.03), vec3(0.05, 0.25, 0.26), vec3(0.20, 0.06, 0.20));
-const vec3 H_GARAGE[6] = vec3[](vec3(0.66, 0.66, 0.64), vec3(0.60, 0.55, 0.45), vec3(0.34, 0.35, 0.35), vec3(0.20, 0.13, 0.08),
-                                vec3(0.08, 0.16, 0.10), vec3(0.10, 0.10, 0.11));
+// (HM7b3: and the lock-up courts' (the HM7b board's): a garden green, a blue, a maroon, a cream, a grey-blue, a teal)
+const vec3 H_GARAGE[12] = vec3[](vec3(0.66, 0.66, 0.64), vec3(0.60, 0.55, 0.45), vec3(0.34, 0.35, 0.35), vec3(0.20, 0.13, 0.08),
+                                 vec3(0.08, 0.16, 0.10), vec3(0.10, 0.10, 0.11), vec3(0.11, 0.18, 0.11), vec3(0.09, 0.13, 0.21),
+                                 vec3(0.19, 0.07, 0.06), vec3(0.52, 0.49, 0.40), vec3(0.22, 0.26, 0.29), vec3(0.08, 0.17, 0.17));
 
 // The city's air on paint (HM3b, the setting weighed over the references): a painted or rendered surface's colour
 // a little dulled and darkened. Brick and stone take theirs from their sets' soot.

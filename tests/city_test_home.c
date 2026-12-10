@@ -353,6 +353,329 @@ static int home_lanes(int rays) {
     return g_failures ? 1 : 0;
 }
 
+/* HM7b3 (survey): the backland: what a suburb block's lot leaves outside its plots and its lane, by region. The lot is
+ * rasterised at 0.5 m in the block's lane frame (Block.bax); free cells form pieces (4-connected); each piece's area, the
+ * largest rectangle in it (frame-aligned), whether it touches the lot's street edge or the lane. */
+#define BL_CELL 0.5
+#define BL_MAXN 640
+static int bl_rect(const uint8_t *g, int nu, int nv, int comp, const int *lab, int *bw, int *bh) {
+    /* the largest all-free rectangle of piece comp: histogram of runs, a stack per row */
+    static int hgt[BL_MAXN], st[BL_MAXN + 1];
+    int best = 0;
+    *bw = *bh = 0;
+    for (int u = 0; u < nu; ++u) hgt[u] = 0;
+    for (int v = 0; v < nv; ++v) {
+        for (int u = 0; u < nu; ++u) hgt[u] = (g[v * nu + u] && lab[v * nu + u] == comp) ? hgt[u] + 1 : 0;
+        int sp = 0;
+        for (int u = 0; u <= nu; ++u) {
+            const int h = u < nu ? hgt[u] : 0;
+            while (sp > 0 && hgt[st[sp - 1]] >= h) {
+                const int hh = hgt[st[--sp]], w = sp > 0 ? u - st[sp - 1] - 1 : u;
+                if (hh * w > best) { best = hh * w; *bw = w; *bh = hh; }
+            }
+            st[sp++] = u;
+        }
+    }
+    return best;
+}
+
+static int home_backland(int rays) {
+    PlanArea *pa = (PlanArea *)malloc(sizeof(PlanArea));
+    HomePlot *hp = (HomePlot *)malloc(sizeof(HomePlot) * HOME_MAX_PLOTS);
+    uint32_t *seen = (uint32_t *)malloc(sizeof(uint32_t) * 8192);
+    uint8_t *g = (uint8_t *)malloc(BL_MAXN * BL_MAXN), *edge = (uint8_t *)malloc(BL_MAXN * BL_MAXN);
+    int *lab = (int *)malloc(sizeof(int) * BL_MAXN * BL_MAXN), *q = (int *)malloc(sizeof(int) * BL_MAXN * BL_MAXN);
+    if (!pa || !hp || !seen || !g || !edge || !lab || !q) fatal("out of memory surveying the backland");
+    const DVec2 home = plan_town_centre(0, 0);
+    printf("the backland by region (%d rays, each region forced): lot area outside plots and lane\n", rays);
+    printf("  reg   blocks  lot ha  back%%   pieces>=150m2  w/ street  w/ lane   rect>=8x14  rect>=12x18  biggest rect\n");
+    for (int reg = 0; reg < PLAN_REGION_COUNT; ++reg) {
+        city_home_force_region(reg);
+        int nseen = 0, blocks = 0, pieces = 0, pstreet = 0, plane = 0, r1 = 0, r2 = 0, bigw = 0, bigh = 0;
+        double lotA = 0.0, backA = 0.0;
+        for (int ray = 0; ray < rays; ++ray) {
+            const double th = (ray + 0.5) * 2.0 * 3.14159265358979 / rays, dx = cos(th), dz = sin(th);
+            const double end = ray_end(pa, home, dx, dz, 1);
+            for (double r = end - 300.0; r > end - 3300.0 && r > 0.0; r -= 500.0) {
+                const double px = home.x + r * dx, pz = home.z + r * dz;
+                plan_area(px - 150.0, pz - 150.0, px + 150.0, pz + 150.0, pa);
+                for (int i = 0; i < pa->nblocks; ++i) {
+                    const Block *b = &pa->blocks[i];
+                    if (b->zone != ZONE_SUBURB || b->lot.n < 3) continue;
+                    int dup = 0;
+                    for (int k = 0; k < nseen && !dup; ++k) dup = seen[k] == b->seed;
+                    if (dup || nseen >= 8192) continue;
+                    seen[nseen++] = b->seed;
+                    const DVec2 a = dnorm(dv(b->bax, b->baz)), d = dv(-a.z, a.x);
+                    double ua = 1e300, ub = -1e300, va = 1e300, vb = -1e300;
+                    for (int k = 0; k < b->lot.n; ++k) {
+                        ua = fmin(ua, ddot(b->lot.v[k], a)); ub = fmax(ub, ddot(b->lot.v[k], a));
+                        va = fmin(va, ddot(b->lot.v[k], d)); vb = fmax(vb, ddot(b->lot.v[k], d));
+                    }
+                    const int nu = (int)ceil((ub - ua) / BL_CELL), nv = (int)ceil((vb - va) / BL_CELL);
+                    if (nu > BL_MAXN || nv > BL_MAXN) continue;
+                    blocks++;
+                    const int n = city_block_plots(b, hp, HOME_MAX_PLOTS);
+                    CityLane L;
+                    const int lane = city_block_lane(b, &L);
+                    for (int v = 0; v < nv; ++v)
+                        for (int u = 0; u < nu; ++u) {
+                            const DVec2 c = dadd(dscale(a, ua + (u + 0.5) * BL_CELL), dscale(d, va + (v + 0.5) * BL_CELL));
+                            const int idx = v * nu + u;
+                            g[idx] = 0; edge[idx] = 0; lab[idx] = -1;
+                            if (!poly_contains(&b->lot, c.x, c.z, 0.0)) continue;
+                            lotA += BL_CELL * BL_CELL;
+                            /* by a street edge (within a cell of the lot's boundary) */
+                            edge[idx] = !poly_contains(&b->lot, c.x, c.z, -BL_CELL * 1.5) ? 1 : 0;
+                            int used = 0;
+                            if (lane) {
+                                const DVec2 o = dsub(c, L.o);
+                                if (fabs(ddot(o, L.a)) < 0.5 * L.w + BL_CELL) { used = 1; edge[idx] = 2; }
+                            }
+                            for (int k = 0; k < n && !used; ++k) {
+                                const HomePlot *p = &hp[k];
+                                const double ou = (c.x - p->ox) * p->tx + (c.z - p->oz) * p->tz, on = (c.x - p->ox) * p->nx + (c.z - p->oz) * p->nz;
+                                used = ou > p->u0 - 0.3 && ou < p->u1 + 0.3 && on > -0.3 && on < p->depth + 0.3;
+                                if (used && p->arch == HOME_LOCKUP) edge[idx] = on > p->front ? 3 : 4;   /* (HM7b3: its garages, its court) */
+                            }
+                            if (!used) { g[idx] = 1; backA += BL_CELL * BL_CELL; }
+                        }
+                    /* pieces */
+                    int nc = 0;
+                    for (int s = 0; s < nu * nv; ++s) {
+                        if (!g[s] || lab[s] >= 0) continue;
+                        int qh = 0, qt = 0, cells = 0, st_ = 0, ln = 0;
+                        q[qt++] = s; lab[s] = nc;
+                        while (qh < qt) {
+                            const int c = q[qh++], cu = c % nu, cv = c / nu;
+                            cells++;
+                            const int nbs[4] = { cu > 0 ? c - 1 : -1, cu < nu - 1 ? c + 1 : -1, cv > 0 ? c - nu : -1, cv < nv - 1 ? c + nu : -1 };
+                            for (int k = 0; k < 4; ++k) {
+                                const int o = nbs[k];
+                                if (o < 0) continue;
+                                if (edge[o] == 2) ln = 1;
+                                if (g[o] && lab[o] < 0) { lab[o] = nc; q[qt++] = o; }
+                            }
+                            if (edge[c] == 1) st_ = 1;
+                        }
+                        const double A = cells * BL_CELL * BL_CELL;
+                        if (A >= 150.0) {
+                            pieces++; pstreet += st_; plane += ln;
+                            int w, h;
+                            bl_rect(g, nu, nv, nc, lab, &w, &h);
+                            const double rw = fmin(w, h) * BL_CELL, rh = fmax(w, h) * BL_CELL;
+                            r1 += rw >= 8.0 && rh >= 14.0;
+                            r2 += rw >= 12.0 && rh >= 18.0;
+                            if (rw * rh > bigw * BL_CELL * bigh * BL_CELL) { bigw = (int)(rw / BL_CELL); bigh = (int)(rh / BL_CELL); }
+                        }
+                        nc++;
+                    }
+                    /* BACKLAND_DUMP: the first blocks a region with any piece, as a picture (lot grey, plots dark, lane blue,
+                     * free green, by an edge yellow) */
+                    static int dumped[PLAN_REGION_COUNT];
+                    if (getenv("BACKLAND_DUMP") && dumped[reg] < 6 && backA > 0.0 && nc > 0 && nu * nv > 4000) {
+                        char fn[256];
+                        snprintf(fn, sizeof fn, "%s/%s_%d.ppm", getenv("BACKLAND_DUMP"), plan_region_code(reg), dumped[reg]++);
+                        FILE *f = fopen(fn, "wb");
+                        if (f) {
+                            fprintf(f, "P6 %d %d 255\n", nu, nv);
+                            for (int v = 0; v < nv; ++v)
+                                for (int u = 0; u < nu; ++u) {
+                                    const int idx = v * nu + u;
+                                    const DVec2 c = dadd(dscale(a, ua + (u + 0.5) * BL_CELL), dscale(d, va + (v + 0.5) * BL_CELL));
+                                    unsigned char px[3] = { 0, 0, 0 };
+                                    if (poly_contains(&b->lot, c.x, c.z, 0.0)) { px[0] = px[1] = px[2] = 70; }
+                                    if (edge[idx] == 2) { px[0] = 40; px[1] = 80; px[2] = 200; }
+                                    if (edge[idx] == 3) { px[0] = 220; px[1] = 40; px[2] = 40; }
+                                    if (edge[idx] == 4) { px[0] = 230; px[1] = 140; px[2] = 60; }
+                                    if (g[idx]) { px[0] = 60; px[1] = 190; px[2] = 70; }
+                                    if (g[idx] && edge[idx] == 1) { px[0] = 230; px[1] = 210; px[2] = 50; }
+                                    fwrite(px, 1, 3, f);
+                                }
+                            fclose(f);
+                            printf("  dumped %s: block %08x at (%.0f, %.0f), %d x %d m\n", fn, b->seed, poly_centroid(&b->lot).x, poly_centroid(&b->lot).z,
+                                   (int)(nu * BL_CELL), (int)(nv * BL_CELL));
+                        }
+                    }
+                }
+            }
+        }
+        printf("  %-5s %6d %7.1f %5.1f   %6d        %6d    %6d     %6d      %6d      %.0f x %.0f\n", plan_region_code(reg), blocks,
+               lotA / 1e4, lotA > 0 ? 100.0 * backA / lotA : 0.0, pieces, pstreet, plane, r1, r2, bigw * BL_CELL, bigh * BL_CELL);
+    }
+    city_home_force_region(-1);
+    free(q); free(lab); free(edge); free(g); free(seen); free(hp); free(pa);
+    return 0;
+}
+
+/* HM7b3: the lock-ups by region (each forced over the home city's ring): the blocks with a row, rows, bays a row, their walls
+ * and roofs and doors (the makes), the courts' lengths. Checked: a row's garages stand in no house's plot, the lane or
+ * another row; its court's middle is in the lot; its graph builds a volume and its shell, near and far, has faces; its
+ * court has a mouth on a street. The first rows' positions are printed (views for the captures). */
+typedef struct LkFaces { int n, garage; } LkFaces;
+/* a lock-up court's mouths (yards.c's lockup_mouths): its rectangle (the row's x, 0 to its doors) clipped to the convex lot,
+ * the edges that lie on a street edge; then whether the block's crossings' drops leave it a crossover */
+static int lk_court_crossed(const Block *b, const HomePlot *p0, const HomePlot *p1, int *mouths) {
+    const DVec2 t = dv(p0->tx, p0->tz), nn = dv(p0->nx, p0->nz), o = dv(p0->ox, p0->oz);
+    DVec2 a[24], q[24];
+    int n = 4;
+    a[0] = dadd(o, dscale(t, p0->u0)); a[1] = dadd(o, dscale(t, p1->u1));
+    a[2] = dadd(a[1], dscale(nn, p0->front)); a[3] = dadd(a[0], dscale(nn, p0->front));
+    const Poly *lot = &b->lot;
+    double area = 0.0;
+    for (int i = 0; i < lot->n; ++i) area += dcross(lot->v[i], lot->v[(i + 1) % lot->n]);
+    const double sg = area >= 0.0 ? 1.0 : -1.0;
+    for (int i = 0; i < lot->n && n >= 3; ++i) {
+        const DVec2 p = lot->v[i], e = dsub(lot->v[(i + 1) % lot->n], p);
+        int k = 0;
+        for (int j = 0; j < n && k < 23; ++j) {
+            const DVec2 c = a[j], d = a[(j + 1) % n];
+            const double dc = sg * dcross(e, dsub(c, p)), dd = sg * dcross(e, dsub(d, p));
+            if (dc >= 0.0) q[k++] = c;
+            if ((dc >= 0.0) != (dd >= 0.0)) q[k++] = dadd(c, dscale(dsub(d, c), dc / (dc - dd)));
+        }
+        n = k;
+        memcpy(a, q, sizeof(DVec2) * (size_t)n);
+    }
+    DVec2 mouth[8][2];
+    uint8_t trim[8];
+    int nm = 0;
+    for (int i = 0; i < n && nm < 8; ++i) {
+        const DVec2 c = a[i], d = a[(i + 1) % n], m = dscale(dadd(c, d), 0.5);
+        if (dlen(dsub(d, c)) < 2.0) continue;
+        for (int e = 0; e < lot->n; ++e) {
+            if (lot->e[e].cls == ROAD_NONE || lot->e[e].bank) continue;
+            const DVec2 v0 = lot->v[e], ev = dsub(lot->v[(e + 1) % lot->n], v0);
+            const double u = ddot(dsub(m, v0), ev) / ddot(ev, ev);
+            if (u < 0.0 || u > 1.0 || dlen(dsub(m, dadd(v0, dscale(ev, u)))) > 0.05) continue;
+            mouth[nm][0] = c; mouth[nm][1] = d; trim[nm] = 1; nm++;
+            break;
+        }
+    }
+    *mouths = nm;
+    if (!nm) return 0;
+    static PlanArea pa;
+    plan_area(b->x0 - 20.0, b->z0 - 20.0, b->x1 + 20.0, b->z1 + 20.0, &pa);
+    DropKerb have[MAX_FRAME_DROPS], out[MAX_FRAME_DROPS];
+    const int nh = city_block_drops(&pa, b, have, MAX_FRAME_DROPS);
+    return city_block_crossovers(b, (const DVec2 (*)[2])mouth, trim, nm, have, nh, NULL, 0, out, MAX_FRAME_DROPS);
+}
+static void lk_count_face(void *ctx, const HShellFace *f) { LkFaces *c = (LkFaces *)ctx; c->n++; c->garage += f->surf == HF_GARAGE; }
+static int home_lockups_survey(int rays, int views) {
+    PlanArea *pa = (PlanArea *)malloc(sizeof(PlanArea));
+    HomePlot *hp = (HomePlot *)malloc(sizeof(HomePlot) * HOME_MAX_PLOTS);
+    uint32_t *seen = (uint32_t *)malloc(sizeof(uint32_t) * 8192);
+    HGraph *G = (HGraph *)malloc(sizeof(HGraph));
+    if (!pa || !hp || !seen || !G) fatal("out of memory surveying the lock-ups");
+    const DVec2 home = plan_town_centre(0, 0);
+    static const char *const WALL[HW_COUNT] = { "brick", "render", "siding", "stone", "block", "concrete", "tile", "clay", "timber", "rubble", "shingle" };
+    static const char *const ROOF[HRM_COUNT] = { "clay", "slate", "conc", "shingle", "sheet", "barrel", "glazed", "felt", "slab" };
+    static const char *const DOOR[4] = { "ribbed", "panel", "timber", "shutter" };
+    printf("lock-ups by region (%d rays through the home city's ring, each region forced):\n", rays);
+    printf("  reg   blocks  w/ rows  rows  bays/row  court m (mean, max)   walls / roofs / doors\n");
+    for (int reg = 0; reg < PLAN_REGION_COUNT; ++reg) {
+        city_home_force_region(reg);
+        int nseen = 0, blocks = 0, withRow = 0, rows = 0, bays = 0, wall[HW_COUNT] = { 0 }, roof[HRM_COUNT] = { 0 }, door[4] = { 0 }, shown = 0;
+        int onStreet = 0, crossed = 0;
+        double court = 0.0, courtMax = 0.0;
+        for (int ray = 0; ray < rays; ++ray) {
+            const double th = (ray + 0.5) * 2.0 * 3.14159265358979 / rays, dx = cos(th), dz = sin(th);
+            const double end = ray_end(pa, home, dx, dz, 1);
+            for (double r = end - 300.0; r > end - 3300.0 && r > 0.0; r -= 500.0) {
+                const double px = home.x + r * dx, pz = home.z + r * dz;
+                plan_area(px - 150.0, pz - 150.0, px + 150.0, pz + 150.0, pa);
+                for (int i = 0; i < pa->nblocks; ++i) {
+                    const Block *b = &pa->blocks[i];
+                    if (b->zone != ZONE_SUBURB || b->lot.n < 3) continue;
+                    int dup = 0;
+                    for (int k = 0; k < nseen && !dup; ++k) dup = seen[k] == b->seed;
+                    if (dup || nseen >= 8192) continue;
+                    seen[nseen++] = b->seed;
+                    blocks++;
+                    const int n = city_block_plots(b, hp, HOME_MAX_PLOTS);
+                    CityLane L;
+                    const int lane = city_block_lane(b, &L);
+                    int any = 0;
+                    for (int k = 0; k < n;) {
+                        int j = k + 1;
+                        while (j < n && hp[j].row == hp[k].row) j++;
+                        if (hp[k].arch != HOME_LOCKUP) { k = j; continue; }
+                        any = 1; rows++; bays += j - k;
+                        const HomePlot *p = &hp[k];
+                        const DVec2 t = dv(p->tx, p->tz), nn = dv(p->nx, p->nz), o = dv(p->ox, p->oz);
+                        const double gx0 = p->u0, gx1 = hp[j - 1].u1, gz0 = p->front, gz1 = p->depth;
+                        court += p->front; courtMax = fmax(courtMax, p->front);
+                        int nm;
+                        const int nx = lk_court_crossed(b, p, &hp[j - 1], &nm);
+                        if (nm) { onStreet++; crossed += nx > 0; }
+                        /* the garages: clear of every other plot (a house's or another row's) and the lane */
+                        const DVec2 gc = dadd(o, dadd(dscale(t, 0.5 * (gx0 + gx1)), dscale(nn, 0.5 * (gz0 + gz1))));
+                        for (int q = 0; q < n; ++q) {
+                            if (q >= k && q < j) continue;
+                            const HomePlot *o2 = &hp[q];
+                            const DVec2 t2 = dv(o2->tx, o2->tz), n2 = dv(o2->nx, o2->nz);
+                            const double zlo = o2->arch == HOME_LOCKUP ? o2->front : 0.0;
+                            const DVec2 c2 = dadd(dv(o2->ox, o2->oz), dadd(dscale(t2, 0.5 * (o2->u0 + o2->u1)), dscale(n2, 0.5 * (zlo + o2->depth))));
+                            CHECK(!lane_rect_overlap(gc, t, 0.5 * (gx1 - gx0) - 0.05, 0.5 * (gz1 - gz0) - 0.05, c2, t2, 0.5 * (o2->u1 - o2->u0) - 0.05, 0.5 * (o2->depth - zlo) - 0.05),
+                                  "block %08x: a lock-up row's garages stand in plot %d", b->seed, q);
+                        }
+                        if (lane) {
+                            const DVec2 lc = dadd(L.o, dscale(L.d, 0.5 * (L.u0 + L.u1)));
+                            CHECK(!lane_rect_overlap(lc, L.d, 0.5 * (L.u1 - L.u0), 0.5 * L.w, gc, t, 0.5 * (gx1 - gx0), 0.5 * (gz1 - gz0) - 0.05),
+                                  "block %08x: a lock-up row stands in the lane", b->seed);
+                        }
+                        const DVec2 cc = dadd(o, dadd(dscale(t, 0.5 * (gx0 + gx1)), dscale(nn, gz0 - 0.5)));
+                        CHECK(poly_contains(&b->lot, cc.x, cc.z, 0.0), "block %08x: a lock-up court's foot (%.1f, %.1f) is out of the lot", b->seed, cc.x, cc.z);
+                        /* its graph and shell */
+                        city_home_row(p, j - k, G);
+                        CHECK(!G->empty && G->nvol == 1 && G->nunit == j - k, "block %08x: a lock-up row built %d volumes, %d units", b->seed, G->nvol, G->nunit);
+                        if (!G->empty) {
+                            wall[G->lk.fin < HW_COUNT ? G->lk.fin : 0]++; roof[G->lk.roof < HRM_COUNT ? G->lk.roof : 0]++; door[G->lk.door & 3]++;
+                            if (rows <= 6) {
+                                LkFaces near = { 0, 0 }, far = { 0, 0 };
+                                home_shell(G, HSH_NEAR, NULL, lk_count_face, &near, NULL);
+                                home_shell(G, HSH_FAR, NULL, lk_count_face, &far, NULL);
+                                CHECK(near.n > 10 && near.garage >= j - k && far.n >= 5, "block %08x: a lock-up shell has %d faces near (%d doors), %d far",
+                                      b->seed, near.n, near.garage, far.n);
+                            }
+                        }
+                        if (shown < views) {
+                            /* a view: 9 m out from the doors' middle, eye high, looking at them */
+                            const DVec2 dm = dadd(o, dadd(dscale(t, 0.5 * (gx0 + gx1)), dscale(nn, gz0)));
+                            /* (the game's --cam: x z yaw pitch y, yaw looking along (sin, -cos)); square on, then from one side */
+                            for (int s = 0; s < 2; ++s) {
+                                const double back = s ? 11.0 : 8.0, side = s ? 0.6 * back : 0.0;
+                                const DVec2 eye = dadd(dsub(dm, dscale(nn, back)), dscale(t, side));
+                                const DVec2 look = dsub(dm, eye);
+                                printf("view lockup_%s_%d%s --cam %.2f %.2f %.1f %.1f %.2f   (%d bays, court %.1f m)\n", plan_region_code(reg), shown,
+                                       s ? "s" : "", eye.x, eye.z, atan2(look.x, -look.z) * 57.2958, -6.0, city_ground_y(eye.x, eye.z) + SIDEWALK_HEIGHT + 1.7,
+                                       j - k, p->front);
+                            }
+                            shown++;
+                        }
+                        k = j;
+                    }
+                    withRow += any;
+                }
+            }
+        }
+        printf("  %-5s %6d %7.2f %6d %7.1f   %5.1f %5.1f   ", plan_region_code(reg), blocks, blocks ? (double)withRow / blocks : 0.0, rows,
+               rows ? (double)bays / rows : 0.0, rows ? court / rows : 0.0, courtMax);
+        for (int f = 0; f < HW_COUNT; ++f) if (wall[f]) printf(" %s %.2f", WALL[f], (double)wall[f] / rows);
+        printf(" /");
+        for (int f = 0; f < HRM_COUNT; ++f) if (roof[f]) printf(" %s %.2f", ROOF[f], (double)roof[f] / rows);
+        printf(" /");
+        for (int f = 0; f < 4; ++f) if (door[f]) printf(" %s %.2f", DOOR[f], (double)door[f] / rows);
+        printf("\n");
+        printf("        courts on a street %d, with a crossover %d (%.0f%%)\n", onStreet, crossed, onStreet ? 100.0 * crossed / onStreet : 0.0);
+        CHECK(rows > 0, "no %s block has lock-ups", plan_region_code(reg));
+    }
+    city_home_force_region(-1);
+    free(G); free(seen); free(hp); free(pa);
+    printf("%d failure(s)\n", g_failures);
+    return g_failures ? 1 : 0;
+}
+
 /* HM7b1b: what the suburbs' plots' backs face, by region (each forced over the home city's ring in turn): a lane, a row back
  * to back that this row draws the line with (shared) or that draws it (other), open ground; rows hard against the one before.
  * Checked: one line, one boundary: behind a plot that leaves its rear line to the row at its back, that row's rear line runs
@@ -787,6 +1110,8 @@ static int home_cams(int argc, char **argv) {
         if (fa >= 0 || fs >= 0) city_home_force(fa, fs);
         return home_at(atof(argv[3]), atof(argv[4]));
     }
+    if (argc > 2 && strcmp(argv[2], "backland") == 0) return home_backland(argc > 3 ? atoi(argv[3]) : 12);   /* HM7b3 */
+    if (argc > 2 && strcmp(argv[2], "lockups") == 0) return home_lockups_survey(argc > 3 ? atoi(argv[3]) : 12, argc > 4 ? atoi(argv[4]) : 2);
     if (argc > 2 && strcmp(argv[2], "backs") == 0) return home_backs(argc > 3 ? atoi(argv[3]) : 12);   /* HM7b1b */
     if (argc > 2 && strcmp(argv[2], "ring") == 0) return home_ring(argc > 3 ? atoi(argv[3]) : 24);
     if (argc > 2 && strcmp(argv[2], "rays") == 0) return home_rays(argc > 3 ? atoi(argv[3]) : 8);
@@ -1261,6 +1586,7 @@ typedef struct PlotStats {
     int    blocks, plots, rows, arch[HOME_ARCH_COUNT], semisNA, detachedNA;
     int    houses, levels[4], repairs, closeDetached;   /* HM2: the houses built on them */
     int    pads, cars, yards, surface[HY_COUNT];        /* HM2b: rows parking in their front yards, cars, the yards' surfaces */
+    int    lockups, lockupRows;                         /* HM7b3: the lock-ups' bays and rows (not plots) */
     double lotArea, plotArea, ms;
 } PlotStats;
 
@@ -1337,6 +1663,7 @@ static void check_block_houses(const Block *b, const HomePlot *P, int n, PlotSta
     for (int i = 0; i < n;) {
         int j = i + 1;
         while (j < n && P[j].row == P[i].row) j++;
+        if (P[i].arch == HOME_LOCKUP) { i = j; continue; }   /* (HM7b3: `--home lockups` checks them) */
         const DVec2 c = dv(P[i].ox, P[i].oz);
         const clock_t t0 = clock();
         home_build(&P[i], j - i, plan_affluence(c.x, c.z), &g, NULL);
@@ -1405,12 +1732,36 @@ static void check_block_plots(const Block *b, PlotStats *st) {
     for (int i = 0; i < n; ++i) {
         const HomePlot *p = &P[i];
         const double w = p->u1 - p->u0, c[4][2] = { { p->u0, 0.0 }, { p->u1, 0.0 }, { p->u1, p->depth }, { p->u0, p->depth } };
+        if (p->arch == HOME_LOCKUP) {
+            /* HM7b3: a lock-up bay (its court runs out to the street, so only the garage's corners are on the lot; the
+             * rest is `--home lockups`'s) */
+            const double g[4][2] = { { p->u0, p->front }, { p->u1, p->front }, { p->u1, p->depth }, { p->u0, p->depth } };
+            for (int k = 0; k < 4; ++k) {
+                double x, z;
+                plot_corner(p, g[k][0], g[k][1], &x, &z);
+                CHECK(poly_contains(&b->lot, x, z, 0.05), "block %08x lock-up %d corner %d (%.1f, %.1f) is off its lot", b->seed, i, k, x, z);
+            }
+            CHECK(w >= 2.4 && w <= 3.4 && p->depth - p->front >= 5.0 && p->depth - p->front <= 6.0, "block %08x lock-up %d is %.2f x %.2f m", b->seed, i, w, p->depth - p->front);
+            if (p->row != lastRow) { st->lockupRows++; lastRow = p->row; }
+            st->lockups++; st->plots--;
+            continue;
+        }
         for (int k = 0; k < 4; ++k) {
             double x, z;
             plot_corner(p, c[k][0], c[k][1], &x, &z);
             CHECK(poly_contains(&b->lot, x, z, 0.05), "block %08x plot %d corner %d (%.1f, %.1f) is off its lot", b->seed, i, k, x, z);
         }
-        for (int j = i + 1; j < n; ++j) CHECK(!plots_overlap(p, &P[j]), "block %08x plots %d and %d overlap", b->seed, i, j);
+        for (int j = i + 1; j < n; ++j) {
+            if (P[j].arch == HOME_LOCKUP && plots_overlap(p, &P[j])) {   /* (HM7b3: its garage, or only its court?) */
+                HomePlot gq = P[j];
+                gq.ox += gq.nx * gq.front; gq.oz += gq.nz * gq.front; gq.depth -= gq.front;
+                CHECK(0, "block %08x plot %d and lock-up %d overlap (%s; plot %.1f,%.1f t %.2f,%.2f u %.1f-%.1f d %.1f; lock-up %.1f,%.1f t %.2f,%.2f u %.1f-%.1f court %.1f d %.1f)",
+                      b->seed, i, j, plots_overlap(p, &gq) ? "its garage" : "its court", p->ox, p->oz, p->tx, p->tz, p->u0, p->u1, p->depth,
+                      P[j].ox, P[j].oz, P[j].tx, P[j].tz, P[j].u0, P[j].u1, P[j].front, P[j].depth);
+                continue;
+            }
+            CHECK(!plots_overlap(p, &P[j]), "block %08x plots %d and %d overlap", b->seed, i, j);
+        }
         /* the region's yards (HM2b): frontage and depth in its ranges, the front yard between its least and what
          * leaves a house and the least rear yard; a car pad a car's depth */
         const HomeYard *Y = home_yard(p->region);
@@ -1450,6 +1801,7 @@ static void print_plot_stats(const char *what, const PlotStats *st) {
     printf("  %s: %d suburb blocks, %d plots in %d rows (%d detached, %d semi, %d terrace), %.0f%% of the lots' land; %.1f plots a block\n",
            what, st->blocks, st->plots, st->rows, st->arch[HOME_DETACHED], st->arch[HOME_SEMI], st->arch[HOME_TERRACE],
            st->lotArea > 0.0 ? 100.0 * st->plotArea / st->lotArea : 0.0, st->blocks ? (double)st->plots / st->blocks : 0.0);
+    if (st->lockupRows) printf("    lock-ups (HM7b3): %d rows of %d garages, %.2f rows a block\n", st->lockupRows, st->lockups, (double)st->lockupRows / st->blocks);
     /* HM2b: how tight (houses a hectare of the blocks' lots, the plots' mean area), who parks in front, the yards' surfaces */
     printf("    %.1f houses a hectare of lot, plots %.0f m2 on average; %d of %d rows park in the front yard, %d cars; yards %.0f%% paved, %.0f%% gravel, %.0f%% planted, %.0f%% soil\n",
            st->lotArea > 0.0 ? 1e4 * st->plots / st->lotArea : 0.0, st->plots ? st->plotArea / st->plots : 0.0, st->pads, st->rows, st->cars,

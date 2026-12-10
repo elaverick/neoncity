@@ -40,7 +40,7 @@ double area2(const DVec2 *p, int n) {
     return s;
 }
 
-typedef struct DropCand { int edge, alive; double u0, u1; } DropCand;
+typedef struct DropCand { int edge, alive, trim; double u0, u1; } DropCand;
 typedef struct HPlane { DVec2 nr; double c; uint8_t lab; } HPlane;   /* keep p.nr <= c */
 
 /* The block's curb edges: inward normals, the kerb-stone frame's along
@@ -209,6 +209,7 @@ int city_block_drops(const PlanArea *pa, const Block *bk, DropKerb *out, int max
         int k, m = drop_outline(c, &F, cd, nc, a, hp, &k, p, lp);
         if (m < 3 || m > MAX_DROP_PV) continue;
         D->nopen = 0;
+        D->vehicle = 0;
         for (int j = 4; j < k; ++j)
             if (hp[j].lab == DE_OPEN && D->nopen < 4) {
                 double *s = D->open[D->nopen++];
@@ -252,8 +253,19 @@ int city_block_drops(const PlanArea *pa, const Block *bk, DropKerb *out, int max
 #define CROSS_FLARE  0.4
 #define CROSS_POST   0.45   /* m: a lamp post's clearance, its centre to the lowered kerb's end */
 #define CROSS_REACH  12.0   /* m: the farthest a drive's mouth may stand in from its kerb (the footway's width) */
-int city_block_crossovers(const Block *bk, const DVec2 (*mouth)[2], int nm, const DropKerb *have, int nhave, const DVec2 *post, int npost,
-                          DropKerb *out, int max) {
+/* HM7b3: a court's crossover cut round [c0, c1] along its kerb: the sides left at least a crossover wide kept, the far one
+ * as a new candidate (checked in its turn); 0 if neither is */
+static int cross_split(DropCand *cd, int *nc, int a, double c0, double c1) {
+    const double need = DROP_MIN_W + 2.0 * CROSS_FLARE, l1 = fmin(cd[a].u1, c0), r0 = fmax(cd[a].u0, c1);
+    const int L = l1 - cd[a].u0 >= need, R = cd[a].u1 - r0 >= need;
+    if (L && R && *nc < 96) { cd[*nc] = cd[a]; cd[*nc].u0 = r0; (*nc)++; cd[a].u1 = l1; }
+    else if (L) cd[a].u1 = l1;
+    else if (R) cd[a].u0 = r0;
+    return L || R;
+}
+
+int city_block_crossovers(const Block *bk, const DVec2 (*mouth)[2], const uint8_t *trim, int nm, const DropKerb *have, int nhave,
+                          const DVec2 *post, int npost, DropKerb *out, int max) {
     const Poly *c = &bk->curb;
     const int n = c->n;
     if (n < 3 || nm <= 0) return 0;
@@ -276,7 +288,7 @@ int city_block_crossovers(const Block *bk, const DVec2 (*mouth)[2], int nm, cons
         if (best < 0) continue;
         double u0 = ddot(dsub(a, c->v[best]), F.al[best]), u1 = ddot(dsub(b, c->v[best]), F.al[best]);
         if (u0 > u1) { double t = u0; u0 = u1; u1 = t; }
-        cd[nc].edge = best; cd[nc].alive = 1; cd[nc].u0 = u0 - CROSS_FLARE; cd[nc].u1 = u1 + CROSS_FLARE;
+        cd[nc].edge = best; cd[nc].alive = 1; cd[nc].trim = trim && trim[k]; cd[nc].u0 = u0 - CROSS_FLARE; cd[nc].u1 = u1 + CROSS_FLARE;
         nc++;
     }
     /* side by side: one */
@@ -284,7 +296,7 @@ int city_block_crossovers(const Block *bk, const DVec2 (*mouth)[2], int nm, cons
         for (int b = 0; b < nc; ++b) {
             if (a == b || !cd[a].alive || !cd[b].alive || cd[a].edge != cd[b].edge) continue;
             if (cd[b].u0 <= cd[a].u1 + DROP_MIN_W && cd[b].u1 >= cd[a].u0 - DROP_MIN_W) {
-                cd[a].u0 = fmin(cd[a].u0, cd[b].u0); cd[a].u1 = fmax(cd[a].u1, cd[b].u1); cd[b].alive = 0; b = -1;
+                cd[a].u0 = fmin(cd[a].u0, cd[b].u0); cd[a].u1 = fmax(cd[a].u1, cd[b].u1); cd[a].trim |= cd[b].trim; cd[b].alive = 0; b = -1;
             }
         }
     int no = 0;
@@ -302,11 +314,14 @@ int city_block_crossovers(const Block *bk, const DVec2 (*mouth)[2], int nm, cons
                 hu0 = fmin(hu0, u); hu1 = fmax(hu1, u); hd0 = fmin(hd0, dd);
             }
             clash = hd0 < DROP_DEPTH + DROP_CLEAR && hu1 > cd[a].u0 - DROP_CLEAR && hu0 < cd[a].u1 + DROP_CLEAR;
+            /* HM7b3: a court's is cut back off it instead: split round it where both sides are wide enough */
+            if (clash && cd[a].trim) clash = !cross_split(cd, &nc, a, hu0 - DROP_CLEAR, hu1 + DROP_CLEAR);
         }
         if (clash) continue;
         for (int pi = 0; pi < npost; ++pi) {
             const double up = ddot(dsub(post[pi], o), t), dp = ddot(dsub(post[pi], o), nn);
             if (dp < 0.0 || dp > DROP_DEPTH + 0.5 || up < cd[a].u0 - CROSS_POST || up > cd[a].u1 + CROSS_POST) continue;
+            if (cd[a].trim) { if (!cross_split(cd, &nc, a, up - CROSS_POST, up + CROSS_POST)) cd[a].u1 = cd[a].u0; continue; }   /* (HM7b3) */
             if (up - cd[a].u0 < cd[a].u1 - up) cd[a].u0 = up + CROSS_POST; else cd[a].u1 = up - CROSS_POST;
         }
         if (cd[a].u1 - cd[a].u0 < DROP_MIN_W + 2.0 * CROSS_FLARE) continue;

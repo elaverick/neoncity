@@ -19,6 +19,7 @@
 #define HOME_REACH   12.0   /* m: rows whose plots come this near the chunk are gathered (grass, collision; HM7a: their drives' crossovers
                                    out across the footway) */
 #define STEP_JOIN    0.25f  /* m: units whose ground differs by less stand at one height, the highest */
+#define LK_STEP_JOIN 0.05f   /* HM7b3: a lock-up row's bays this close in ground stand at one level, their lowest */
 
 /* The row's middle and bounds (world). */
 static void row_extent(const HomePlot *P, int n, HomeRow *r) {
@@ -100,6 +101,33 @@ static void row_bases(HGraph *G, HomeRow *r) {
     }
     float base[HG_MAX_UNITS];
     int start = 0;
+    if (home_lockup(G)) {
+        /* HM7b3: a lock-up's floor is its court's lowest point along its door (the court lies on the ground, YARD_Y over
+         * it, as the floors here count from), so a car drives straight in; bays within LK_STEP_JOIN share one level, their
+         * lowest; the row steps between them (the shell a solid a run) */
+        const float zd = G->nvol ? G->vol[0].z0 - 0.15f : 0.0f;
+        for (int k = 0; k < G->nunit; ++k) {
+            const HUnit *u = &G->unit[k];
+            float lo = 1e9f;
+            for (int a = 0; a <= 6; ++a) {
+                double x, z;
+                home_to_world(G, u->x0 + 0.2f + (u->x1 - u->x0 - 0.4f) * a / 6.0f, zd, &x, &z);
+                lo = fminf(lo, city_ground_y(x, z));
+            }
+            raw[k] = lo + 0.006f;
+        }
+        while (start < G->nunit) {
+            float lo = raw[start], top = raw[start];
+            int end = start + 1;
+            while (end < G->nunit && fmaxf(top, raw[end]) - fminf(lo, raw[end]) <= LK_STEP_JOIN) {
+                lo = fminf(lo, raw[end]); top = fmaxf(top, raw[end]);
+                end++;
+            }
+            for (int k = start; k < end; ++k) base[k] = lo;
+            start = end;
+        }
+        start = G->nunit;
+    }
     while (start < G->nunit) {
         float lo = raw[start], top = raw[start];
         int end = start + 1;
@@ -158,7 +186,7 @@ int city_home_prisms(const Block *bk, double x0, double z0, double x1, double z1
         HomeRow r;
         memset(&r, 0, sizeof(r));
         row_extent(&P[i], j - i, &r);
-        if (r.mx >= x0 && r.mx < x1 && r.mz >= z0 && r.mz < z1) {
+        if (r.mx >= x0 && r.mx < x1 && r.mz >= z0 && r.mz < z1 && P[i].arch != HOME_LOCKUP) {   /* (HM7b3: no lock-up's prism) */
             city_home_row(&P[i], j - i, G);
             if (!G->empty) {
                 row_bases(G, &r);

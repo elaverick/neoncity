@@ -173,6 +173,9 @@ void hs_add_inserts(Ctx *C);
 
 /* home_character.c: sets the kit down on a near shell's solids and records (before its faces are emitted) */
 void hs_dress(Ctx *C, HDress *D);
+/* HM7b3: a lock-up row's dressing (home_things.c): a padlock at each up-and-over door's foot, a bulkhead over some rows */
+struct DC;
+void hs_lockups(struct DC *d);
 /* The frame (HK_FRAME_*) a unit's window takes: the street's or the rest's, a mid-century low house's picture window only in a
  * wide light on the street's ground floor. */
 int  home_char_frame(const HCharSet *cs, int front, int storey, double w);

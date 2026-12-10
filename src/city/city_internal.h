@@ -248,7 +248,7 @@ void build_yards(Mesh *m, ChunkGen *g);
 int  city_yard_cut(const ChunkGen *g, int block, DVec2 (*q)[4], int max);
 int  city_lane_gate_recs(ChunkGen *g, HouseGate *out, int max);   /* HM7b1a/c: the gated entries the chunk owns (world), to open */
 /* ...and the ends of its rows' drives on the lot's edge (world), the crossovers' (city_block_crossovers) */
-int  city_drive_mouths(ChunkGen *g, int block, DVec2 (*out)[2], int max);
+int  city_drive_mouths(ChunkGen *g, int block, DVec2 (*out)[2], uint8_t *court, int max);   /* court: 1 a lock-up court's (HM7b3) */
 /* a block's drop kerbs with its houses' crossovers (out: MAX_FRAME_DROPS): what the street mesh cuts, collision, props and litter keep to */
 int  city_chunk_block_drops(ChunkGen *g, int bi, DropKerb *out, int max);
 Xf xf_save(const Mesh *m);

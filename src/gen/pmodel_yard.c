@@ -696,3 +696,27 @@ void m_r_butt(Pm *pm) {
     bx(pm, -0.03f, 0.13f, R + 0.02f, 0.03f, 0.15f, R + 0.04f, 0.0f);
     pm->part = 0;
 }
+
+/* HM7b3: a lock-up's lock at an up-and-over door's foot (back_lockup_*: the doors' own handles over a padlocked hasp): a hasp
+ * plate on the door's bottom rail, a galvanised staple set in a plate in the ground just before it, the padlock through both.
+ * Metres; its face out +z from the door's face; x across from the door's middle; y up from the ground. */
+void m_r_lockup_lock(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HIRON);
+    pm->part = 0;
+    if (pm->lod == PM_LOD2) {   /* (far: the lock as one dark block) */
+        bx(pm, -0.03f, 0.0f, 0.0f, 0.03f, 0.10f, 0.065f, 0.0f);
+        return;
+    }
+    bx(pm, -0.05f, 0.03f, 0.0f, 0.05f, 0.13f, 0.006f, 0.0f);          /* the hasp's plate on the door */
+    bx(pm, -0.012f, 0.03f, 0.006f, 0.012f, 0.10f, 0.022f, 0.0f);      /* its tongue, folded out over the staple */
+    pm_mat(pm, PMAT_HGALV);
+    bx(pm, -0.06f, 0.0f, 0.0f, 0.06f, 0.008f, 0.09f, 0.0f);            /* the ground plate */
+    bx(pm, -0.008f, 0.008f, 0.03f, 0.008f, 0.05f, 0.04f, 0.0f);        /* the staple */
+    bx(pm, -0.026f, -0.0f + 0.012f, 0.045f, 0.026f, 0.062f, 0.067f, L0 ? 0.003f : 0.0f);   /* the padlock's body */
+    if (L0) {
+        bx(pm, -0.019f, 0.062f, 0.051f, -0.013f, 0.086f, 0.059f, 0.0f);   /* its shackle */
+        bx(pm, 0.013f, 0.062f, 0.051f, 0.019f, 0.086f, 0.059f, 0.0f);
+        bx(pm, -0.019f, 0.086f, 0.051f, 0.019f, 0.092f, 0.059f, 0.0f);
+    }
+}

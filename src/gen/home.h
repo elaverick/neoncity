@@ -503,6 +503,15 @@ int             home_thing_solids(const struct HSite *s, float (*r)[4], int max)
 int             home_check_things(const struct HGraph *g, struct BLog *log);
 const char     *home_surface_name(int s);
 
+/* HM7b3: a lock-up row's make (HGraph.lk; home_lockup.c): its walls' finish and colour (HW_*), its roof's (HRM_*), the
+ * fascia's colour, its doors (up-and-over ribbed steel, panels, boards; roller shutters) and the court's door colour
+ * (house_palette.glsl H_GARAGE), the share of owners' own colours (of 255), the front's height and the roof's fall */
+enum { HLK_RIBBED = 0, HLK_PANEL, HLK_TIMBER, HLK_SHUTTER };
+typedef struct HLockup {
+    uint8_t fin, col, roof, roofCol, trimCol, door, doorCol, odd;
+    float   top, fall;
+} HLockup;
+
 typedef struct HGraph {
     uint32_t seed;
     uint8_t  arch, style, region;      /* HOME_*, HS_*, PLAN_REGION_* */
@@ -533,7 +542,17 @@ typedef struct HGraph {
     HBGate   bgate[HG_MAX_BGATE];      /* HM7b1b: the doors and gates behind the front */
     HInsert  ins[HG_MAX_INS];          /* HM5c2: the insertions built */
     uint16_t insPlan[HG_MAX_UNITS];    /* ...and every unit's owner's draw, built or not (bits of HI_*) */
+    HLockup  lk;                       /* HM7b3: a lock-up row's make (arch HOME_LOCKUP) */
 } HGraph;
+
+/* HM7b3: lock-ups (home_lockup.c). A region's bay (width, depth) and a leftover's chance of a row; the graph of a lock-up
+ * row (its plots plots.c's, arch HOME_LOCKUP); bay u's door colour (H_GARAGE); the row's upkeep (HK_*) */
+void  home_lockup_bay(int region, uint32_t h, float *w, float *d);
+float home_lockup_chance(int region);
+void  home_lockup_build(const HomePlot *row, int n, float affluence, HGraph *g);
+int   home_lockup_door_col(const HGraph *g, int u);
+int   home_lockup_upkeep(const HGraph *g);
+static inline int home_lockup(const HGraph *g) { return g->arch == HOME_LOCKUP; }
 
 /* HM5n2b1: the colonial's cross gable (unit u's: its span, pitch and its rakes' foot, y in the graph's frame), 0 where none is
  * built; a garage wing's door (home_shell.c: its opening; the kit's sectional door in it): its left edge, width and height, 0

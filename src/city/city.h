@@ -363,6 +363,10 @@ int      city_block_buildings(const Block *bk, Building *out, int max);
  * units share the row's storeys and front garden. The houses are generated on
  * them from HM2 on; until HM3 builds them nothing stands there. */
 enum { HOME_DETACHED = 0, HOME_SEMI, HOME_TERRACE, HOME_ARCH_COUNT };
+/* HM7b3: a row of lock-up garages on the block's leftover ground (plots.c lay_lockups), a plot a bay, after the houses' rows:
+ * frame x along the row, z from the court's far end (on the street) to the back wall; front the court's length (the doors'
+ * line), depth the court and a bay; road 0. Never an index into the archetypes' tables. */
+#define HOME_LOCKUP    HOME_ARCH_COUNT
 #define HOME_MAX_PLOTS 256
 typedef struct HomePlot {
     double   ox, oz;       /* the frame's origin, on the lot's street edge */
@@ -481,9 +485,10 @@ static inline int city_space_contains(const CitySpace *s, double x, double z, do
 /* Drop kerbs cut into a block's sidewalks (all of them), one at each side of
  * every crosswalk. Uses the roads of the plan area along the block's edges. */
 int      city_block_drops(const PlanArea *pa, const Block *bk, DropKerb *out, int max);
-/* HM7a: the crossovers at the houses' drives (mouths: their ends on the lot's edge, world), clear of the crossings' drops */
-int      city_block_crossovers(const Block *bk, const DVec2 (*mouth)[2], int nm, const DropKerb *have, int nhave, const DVec2 *post, int npost,
-                               DropKerb *out, int max);
+/* HM7a: the crossovers at the houses' drives (mouths: their ends on the lot's edge, world), clear of the crossings' drops;
+ * HM7b3: a mouth flagged in trim (NULL: none) is a lock-up court's, its crossover cut back off a crossing's drop, not left out */
+int      city_block_crossovers(const Block *bk, const DVec2 (*mouth)[2], const uint8_t *trim, int nm, const DropKerb *have, int nhave,
+                               const DVec2 *post, int npost, DropKerb *out, int max);
 #define  MAX_FRAME_DROPS 72   /* a block's drops with its crossovers (a chunk's part of a suburb block) */
 /* Whether (x, z) lies in a drop kerb's outline (grown by margin), and the
  * height of its ground there, above city_ground_y. */

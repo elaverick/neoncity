@@ -975,6 +975,29 @@ static int zfight_scan(double X, double Z, double R) {
                 }
                 mesh_free(&m);
             }
+    /* ZF_PROBE (HM7b3): each garage door's foot against the yard piece in front of it (both as built, in the world) */
+    if (getenv("ZF_PROBE"))
+        for (int i = 0; i < n; ++i) {
+            const ZfTri *a = &tris[i];
+            if (a->prm[0] != MAT_HOUSE || (a->prm[1] & 15) != HF_GARAGE || fabsf(a->n[1]) > 0.1f) continue;
+            int lo = 0;
+            for (int k = 1; k < 3; ++k) if (a->p[k][1] < a->p[lo][1]) lo = k;
+            const float px = a->p[lo][0] + a->n[0] * 0.3f, pz = a->p[lo][2] + a->n[2] * 0.3f;
+            float cy = -1e9f; int cm = -1;
+            for (int j = 0; j < n; ++j) {
+                const ZfTri *t = &tris[j];
+                if (t->n[1] < 0.9f || t->prm[0] > MAT_LOT) continue;
+                const float x0 = t->p[0][0], z0 = t->p[0][2], e1x = t->p[1][0] - x0, e1z = t->p[1][2] - z0, e2x = t->p[2][0] - x0, e2z = t->p[2][2] - z0;
+                const float det = e1x * e2z - e2x * e1z;
+                if (fabsf(det) < 1e-9f) continue;
+                const float u = ((px - x0) * e2z - e2x * (pz - z0)) / det, v = (e1x * (pz - z0) - (px - x0) * e1z) / det;
+                if (u < -1e-4f || v < -1e-4f || u + v > 1.0001f) continue;
+                const float y = t->p[0][1] + u * (t->p[1][1] - t->p[0][1]) + v * (t->p[2][1] - t->p[0][1]);
+                if (y > cy) { cy = y; cm = t->prm[0]; }
+            }
+            printf("  garage foot (%.2f, %.2f) at %.3f; in front, material %d at %.3f (%+.3f); ground there %.3f\n", a->p[lo][0] + X, a->p[lo][2] + Z,
+                   a->p[lo][1], cm, cy, a->p[lo][1] - cy, city_ground_y(px + X, pz + Z));
+        }
     ZfGroup g[256];
     int ng = 0, pairs = 0;
     for (int i = 0; i < n; ++i)

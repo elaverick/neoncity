@@ -1970,6 +1970,7 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_R_JERRY] = { "r_jerry", m_r_jerry, { 260, 120, 40 }, 1 },
     [PMK_R_BUTT] = { "r_butt", m_r_butt, { 500, 250, 120 }, 1 },
     [PMK_R_GAS_PIPE] = { "r_gas_pipe", m_r_gas_pipe, { 60, 40, 24 }, 0 },
+    [PMK_R_LOCKUP_LOCK] = { "r_lockup_lock", m_r_lockup_lock, { 160, 80, 12 }, 1 },
 };
 
 int pm_module_is_icon(int id) { return (id >= PMK_ICON_BOWL && id <= PMK_ICON_CUP) || (id >= PMK_ICON_SKEWER && id <= PMK_ICON_FLAME); }

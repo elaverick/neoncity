@@ -1282,3 +1282,39 @@ void hs_things(DC *d) {
     /* counted apart from the house's budget (HDressStats.things) */
     for (int u = 0; u < HG_MAX_UNITS; ++u) { d->D->st.things += d->count[u] - c0[u]; d->count[u] = c0[u]; }
 }
+
+/* ---------------------------------------------------------------------------
+ * HM7b3: a lock-up row's dressing (its shell: home_shell.c shell_lockup)
+ * ------------------------------------------------------------------------- */
+
+/* A padlock at the foot of most up-and-over doors (a shutter locks in its own bottom rail); a bulkhead on the pier by the
+ * middle doors' heads of some rows, more where the street is better off (on with the houses' lights: row_lamps). */
+void hs_lockups(DC *d) {
+    const HGraph *g = d->g;
+    const HLockup *k = &g->lk;
+    if (!g->nvol) return;
+    const double zf = g->vol[0].z0;
+    for (int u = 0; u < g->nunit; ++u) {
+        const HUnit *un = &g->unit[u];
+        const double dy = d->C->dy ? d->C->dy[u] : 0.0;
+        if (k->door == HLK_SHUTTER || tf(un->seed, 0x10CCu) >= 0.75f) continue;
+        const double p[3] = { 0.5 * (un->x0 + un->x1), dy, zf + 0.12 };
+        hc_begin(d, u);
+        hc_push_wall(d, p, 0.0, -1.0);
+        place(d, PMK_R_LOCKUP_LOCK, 0);
+        hc_pop(d);
+        hc_done(d);
+    }
+    const float lit = (g->region == PLAN_REGION_UK ? 0.3f : 0.2f) + 0.3f * g->affluence;
+    if (g->nunit >= 2 && tf(g->seed, 0x10CDu) < lit) {
+        const int u = g->nunit / 2;
+        const double dy = d->C->dy ? d->C->dy[u] : 0.0;
+        const int step = d->C->dy && d->C->dy[u - 1] != d->C->dy[u];   /* (the row steps at this pier: on its own run's half) */
+        const double p[3] = { g->unit[u].x0 + (step ? 0.12 : 0.0), dy + fmin(2.1, k->top - 0.3) - 0.1, zf };
+        hc_begin(d, u);
+        hc_push_wall(d, p, 0.0, -1.0);
+        place(d, PMK_R_BULKHEAD, 0);
+        hc_pop(d);
+        hc_done(d);
+    }
+}

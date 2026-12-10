@@ -168,6 +168,9 @@ void m_r_monooki(Pm *pm);  void m_r_leanto_tin(Pm *pm);  void m_r_leanto_poly(Pm
 void m_r_tpost(Pm *pm);  void m_r_line_post(Pm *pm);  void m_r_line_hook(Pm *pm);  void m_r_line(Pm *pm);  void m_r_line4(Pm *pm);
 void m_r_dryer_open(Pm *pm);  void m_r_dryer_folded(Pm *pm);
 void m_r_gas_tall(Pm *pm);  void m_r_gas_squat(Pm *pm);  void m_r_gas_strap(Pm *pm);  void m_r_gas_pipe(Pm *pm);
+/* HM7b3: a lock-up's lock (metres, its face out +z from the door's face, x across from its middle, y up from the ground): a
+ * hasp plate on the door's bottom rail, a staple set in the ground before it, the padlock through both */
+void m_r_lockup_lock(Pm *pm);
 void m_r_drum_poly(Pm *pm);  void m_r_drum_steel(Pm *pm);  void m_r_jerry(Pm *pm);  void m_r_butt(Pm *pm);
 #define HY_CLAD        0.022f  /* a shed's cladding */
 #define HY_WIN_W       0.45f   /* a shed's window */

@@ -343,6 +343,7 @@ static int rep_regional(const HGraph *g, const HCharSet *s) {
 
 /* upkeep: mostly kept, some tired, a few run-down (never derelict); affluence tips it */
 int home_upkeep(const HGraph *g, int unit) {
+    if (home_lockup(g)) return home_lockup_upkeep(g);   /* HM7b3: the row's */
     const uint32_t o = hash_combine(unit >= 0 && unit < g->nunit ? g->unit[unit].seed : g->seed, 0xC4A3u);
     const float kept = 0.45f + 0.35f * g->affluence, r = hash_float(hash_combine(o, 1u));
     return r < kept ? HK_KEPT : r < kept + (1.0f - kept) * 0.72f ? HK_TIRED : HK_RUNDOWN;
@@ -2250,6 +2251,9 @@ static void dress_pass(Ctx *C, HDress *D, int *count) {
         home_kit_flags(g, u, &d.part[u]);
         d.doorX[u] = 1e9;
     }
+    /* HM7b3: a lock-up row's own (home_things.c hs_lockups), nothing of a house's */
+    if (home_lockup(g)) hs_lockups(&d);
+    else {
     /* doors first: the reliefs, downpipes and canopies keep clear of what stands round them */
     for (int i = 0; i < C->ndoor; ++i) dress_door(&d, &C->door[i]);
     for (int i = 0; i < C->nwin; ++i) if (!C->win[i].bay) dress_window(&d, &C->win[i]);
@@ -2270,6 +2274,7 @@ static void dress_pass(Ctx *C, HDress *D, int *count) {
     /* HM5c1: the shared retrofit kit over it all, keeping clear of what the character layer set down */
     hs_retrofit(&d);
     hs_roof_wear(&d);   /* HM6d2 */
+    }
     int total = 0;
     for (int u = 0; u < g->nunit && u < HG_MAX_UNITS; ++u) {
         total += d.count[u];

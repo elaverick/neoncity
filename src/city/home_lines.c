@@ -624,7 +624,7 @@ static void terrace_lines(Lines *L) {
         const HomePlot *p0 = &g->hplot[r->first];
         if (p0->region != PLAN_REGION_UK) continue;
         const HGraph *G = chunk_gen_home(g, ri);
-        if (G->empty || G->style == HS_TENEMENT || G->nunit < 2) continue;
+        if (G->empty || G->style == HS_TENEMENT || G->nunit < 2 || home_lockup(G)) continue;
         const uint32_t o = hash_combine(G->seed, 0x7E1Eu);
         int u = (int)(hash_float(o) * 2.0f);
         while (u + 1 < G->nunit) {

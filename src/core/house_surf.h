@@ -111,6 +111,9 @@
                                              sides): every pane of one insertion's storey shares its key (lit, its blind),
                                              from its foot's height and the insertion (4 bits): */
 #define HOUSE_AUX_INS       26
+/* HM7b3: a lock-up's door (HF_GARAGE of the user's art, whose bit 24 hours never use): worn as its row is, rusted at its
+ * foot, tagged (house.glsl houseGarageDoor) */
+#define HOUSE_AUX_LOCKUP    0x01000000u
 
 /* HM5b2d: a near wall's or reveal's (HF_WALL, HF_REVEAL without HOUSE_AUX_FAR, which never used aux): its unit's lower
  * zone, a second finish below a height (a painted plinth band, a tile dado, the rendered ground storey under charred

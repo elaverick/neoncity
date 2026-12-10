@@ -195,6 +195,7 @@ static void finish_zones(const HGraph *g, int unit, uint32_t own, HFinish *f) {
 }
 
 void home_finish(const HGraph *g, int unit, HFinish *f) {
+    if (home_lockup(g)) { home_lockup_finish(g, unit, f); return; }   /* HM7b3 */
     const FinishDef *D = &FIN[g->style < HS_COUNT ? g->style : HS_BUILDERCOLONIAL];
     const uint32_t row = hash_combine(g->seed, 0xF1A1u);
     const uint32_t own = hash_combine(unit >= 0 && unit < g->nunit ? g->unit[unit].seed : g->seed, 0xF1A2u);
@@ -856,7 +857,7 @@ static void emit_piece(Ctx *C, const Solid *s, int surf, const SPoly *P, const d
     /* HM6d1: its unit's upkeep, and whether it looks at the street (house_surf.h HOUSE_SURF_*) */
     const int up = home_upkeep(C->g, unit);
     f.wear = (uint8_t)(up << HOUSE_SURF_UPKEEP);
-    if (vertical && n[2] < -0.7 && !s->neg) f.wear |= HOUSE_SURF_STREET;
+    if (vertical && (n[2] < -0.7 || home_lockup(C->g)) && !s->neg) f.wear |= HOUSE_SURF_STREET;   /* (HM7b3: a lock-up's every wall) */
     if (tmpl) *tmpl = f;
     C->fn(C->ctx, &f);
     C->st.faces++;
@@ -928,7 +929,7 @@ static void emit_all(Ctx *C) {
             /* HM6d2: a roof's patches, on the slope they were placed on whole */
             if (np > 0 && C->kit && C->npatch && s->surf[i] == HF_ROOF && !s->neg) roof_patches(C, s, &s->pl[i], &tmpl);
             /* HM6d1: graffiti on a street-facing wall, placed whole (wall_tags) */
-            if (np > 0 && C->kit && s->surf[i] == HF_WALL && !s->neg && fabs(n[1]) < 0.05 && n[2] < -0.7)
+            if (np > 0 && C->kit && s->surf[i] == HF_WALL && !s->neg && fabs(n[1]) < 0.05 && (n[2] < -0.7 || home_lockup(C->g)))
                 wall_tags(C, si, &tmpl, &face, n, h, u0);
         }
     }
@@ -3523,6 +3524,71 @@ static void add_front(Ctx *C, int u) {
     }
 }
 
+/* HM7b3: a row of lock-ups (home_lockup.c): its walls a solid for each run of bays at one level (homes.c's row_bases sets
+ * each bay at the lowest ground along its door, so every door meets its court; a row on a slope steps, as real ones do),
+ * one finish, no seams between the bays of a run; its roof a slab falling to the back (felt over a fascia board, a sheet,
+ * a concrete slab) over each run; a door in each bay between piers: up-and-over steel (the user's ribbed or panelled art
+ * in the court's colour, worn as the row is: HOUSE_AUX_LOCKUP) or a shutter, shut. Far, each run's box under its slope. */
+#define LOCKUP_PIER 0.22   /* each side of a door */
+static void shell_lockup(Ctx *C) {
+    const HGraph *g = C->g;
+    const HLockup *k = &g->lk;
+    const HVol *v = &g->vol[0];
+    const double zf = v->z0, zb = v->z1, D = zb - zf;
+    const double Yf = k->top, Yb = k->top - k->fall, sl = (Yb - Yf) / D;
+    const int far = C->lod == HSH_FAR;
+    const int deck = k->roof == HRM_FELT || k->roof == HRM_SLAB;
+    const double th = k->roof == HRM_SLAB ? 0.15 : 0.12, ovF = k->roof == HRM_FELT ? 0.12 : 0.2, ovS = 0.06, ovB = 0.1;
+    const int edge = k->roof == HRM_SLAB ? HF_WALL : HF_FASCIA;
+    int host[HG_MAX_UNITS];
+    for (int a = 0; a < g->nunit;) {
+        const double dy = C->dy ? C->dy[a] : 0.0;
+        int b = a + 1;
+        while (b < g->nunit && (C->dy ? C->dy[b] : 0.0) == dy) b++;
+        const double x0 = a == 0 ? v->x0 : g->unit[a].x0, x1 = b == g->nunit ? v->x1 : g->unit[b - 1].x1;
+        const double sa = a == 0 ? ovS : 0.0, sb = b == g->nunit ? ovS : 0.0;   /* (the roof past the row's ends only) */
+        for (int u = a; u < b; ++u) host[u] = (int)C->ns;
+        Solid *w = solid_new(C, a, -1, 0);
+        plane_at(w, -1, 0, 0, x0, 0, 0, HF_WALL); plane_at(w, 1, 0, 0, x1, 0, 0, HF_WALL);
+        plane_at(w, 0, 0, -1, 0, 0, zf, HF_WALL); plane_at(w, 0, 0, 1, 0, 0, zb, HF_WALL);
+        plane_at(w, 0, -1, 0, 0, 0, 0, NOFACE);
+        plane_at(w, 0, 1, -sl, 0, far ? Yf + 0.12 : Yf, zf, far ? HF_ROOF : NOFACE);   /* (its top under the roof; far, the roof) */
+        for (int i = 0; i < w->np; ++i) w->noWin[i] = 1;
+        solid_lift(w, dy);
+        if (!far) {
+            /* the roof: a slab along the slope over the walls, its front past them; felt and slab decks flat-shaded */
+            Solid *r = solid_new(C, a, -1, 0);
+            if (k->roof == HRM_SLAB) { r->wallFin = HW_CONCRETE; r->wallCol = 1; }
+            plane_at(r, 0, 1, -sl, 0, Yf + th, zf, deck ? HF_FLAT : HF_ROOF);
+            plane_at(r, 0, -1, sl, 0, Yf, zf, HF_SOFFIT);
+            plane_at(r, 0, 0, -1, 0, 0, zf - ovF, edge);
+            plane_at(r, 0, 0, 1, 0, 0, zb + ovB, edge);
+            plane_at(r, -1, 0, 0, x0 - sa, 0, 0, edge);
+            plane_at(r, 1, 0, 0, x1 + sb, 0, 0, edge);
+            for (int i = 0; i < r->np; ++i) r->noWin[i] = 1;
+            solid_lift(r, dy);
+        }
+        a = b;
+    }
+    if (C->lod != HSH_NEAR) return;
+    /* the doors, a bay each (cut once the solids know their bounds, as the houses' windows are), from its run's floor */
+    {
+        SPoly f, tmp;
+        for (int i = 0; i < C->ns; ++i) solid_bounds(&C->s[i], &f, &tmp);
+    }
+    const double h = fmin(2.1, Yf - 0.3);
+    for (int u = 0; u < g->nunit; ++u) {
+        const HUnit *un = &g->unit[u];
+        const double gw = un->x1 - un->x0 - 2.0 * LOCKUP_PIER;
+        if (gw < 1.8) continue;
+        uint32_t aux;
+        if (k->door == HLK_SHUTTER) aux = opening_aux(gw, h, 1) | HOUSE_SHOP_VACANT << HOUSE_AUX_HOURS;
+        else aux = opening_aux(gw, h, HGD_PATTERN + (k->door == HLK_PANEL ? HGD_PANEL : k->door == HLK_TIMBER ? HGD_TIMBER : HGD_RIBBED)) | HOUSE_AUX_LOCKUP;
+        add_opening(C, host[u], u, FRONT_N, FRONT_A, un->x0 + LOCKUP_PIER, zf, gw, 0.0, h, 0.12, HF_GARAGE, aux);   /* (add_opening lifts it by its unit's dy) */
+        C->st.doors++;
+    }
+}
+
 int home_garage_door(const HGraph *g, int vi, double *x0, double *w, double *h) {
     const HVol *v = &g->vol[vi];
     const double W = v->x1 - v->x0;
@@ -3593,7 +3659,10 @@ static void shell_build(const HGraph *g, int lod, const float *dy, HShellFn fn, 
     if (!C.pool) abort();
     C.piece = C.pool;
     C.next = C.pool + C.maxPieces;
-    /* the volumes: a pair's or row's main in a slice a unit, the rest whole */
+    /* the volumes: a pair's or row's main in a slice a unit, the rest whole (HM7b3: a lock-up row's its own) */
+    SPoly f, tmp;
+    if (home_lockup(g)) shell_lockup(&C);
+    else {
     for (int vi = 0; vi < g->nvol; ++vi) {
         const HVol *v = &g->vol[vi];
         if (v->unit == HG_ROW_WIDE) {
@@ -3610,7 +3679,6 @@ static void shell_build(const HGraph *g, int lod, const float *dy, HShellFn fn, 
     add_balcony_solids(&C);
     add_bounds(&C);   /* HM5e3 */
     hs_add_inserts(&C);   /* HM5c2: before the windows, so none is cut behind one */
-    SPoly f, tmp;
     if (lod == HSH_NEAR) {
         for (int u = 0; u < g->nunit; ++u) add_front(&C, u);
         add_balcony_carves(&C);
@@ -3623,6 +3691,7 @@ static void shell_build(const HGraph *g, int lod, const float *dy, HShellFn fn, 
                 if (C.body[vi][u] >= 0) add_windows(&C, vi, u);
         }
         (void)positives;
+    }
     }
     for (int i = 0; i < C.ns; ++i) solid_bounds(&C.s[i], &f, &tmp);
     for (int i = 0; i < C.ns; ++i) {

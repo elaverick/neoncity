@@ -357,6 +357,192 @@ int city_lane_lamps(const Block *bk, const CityLane *L, Lamp *out, int max) {
     return k;
 }
 
+/* ---------------------------------------------------------------------------
+ * Lock-ups (HM7b3, ~/.claude/plans/residential-buildings.md "HM7b3")
+ *
+ * A row of lock-up garages backs onto a line of the block's strips (a strip's end or its rear line, LK_GAP off it), its
+ * doors facing away, its court running out in front of it to the lot's street edge (a lane's band will do). Each line is
+ * walked in columns LK_COL wide: a column is good where its stretch of the garages stands in the lot clear of the strips,
+ * the lane and the rows laid before, and its court (the column carried on out until it leaves the lot or meets the lane)
+ * is clear too, no longer than LK_COURT, ending on a street. The longest run of good columns that holds LK_MIN bays takes
+ * a row, centred in it. Rows go down greedily, the most bays first, LK_ROWS a block at most, on the region's chance.
+ * ------------------------------------------------------------------------- */
+
+#define LK_GAP     0.10   /* m: the back wall off the strip's line */
+#define LK_COL     0.5
+#define LK_COURT   25.0   /* the longest court */
+#define LK_APRON   1.2    /* the least in front of a door before the street */
+#define LK_MIN     3
+#define LK_MAX     10
+#define LK_ROWS    2
+#define LK_MAXCOL  160
+
+/* How far a ray from p along d runs inside the convex lot, and the edge it leaves by (-1: p outside) */
+static double lot_exit(const Poly *lot, DVec2 p, DVec2 d, int *edge) {
+    double best = 1e300;
+    *edge = -1;
+    for (int i = 0; i < lot->n; ++i) {
+        const DVec2 a = lot->v[i], b = lot->v[(i + 1) % lot->n], e = dsub(b, a);
+        const double den = dcross(d, e);
+        if (fabs(den) < 1e-12) continue;
+        const DVec2 w = dsub(a, p);
+        const double t = dcross(w, e) / den, s = dcross(w, d) / den;
+        if (t > 1e-6 && s >= -1e-6 && s <= 1.0 + 1e-6 && t < best) { best = t; *edge = i; }
+    }
+    return *edge >= 0 ? best : -1.0;
+}
+
+/* Where a ray from p along d enters rectangle r (0 if it starts inside), or a big number if it misses */
+static double rect_entry(const ORect *r, DVec2 p, DVec2 d) {
+    const DVec2 q = dsub(p, r->c);
+    const double pa = ddot(q, r->a), pb = ddot(q, r->b), da = ddot(d, r->a), db = ddot(d, r->b);
+    double t0 = 0.0, t1 = 1e300;
+    const double P_[2] = { pa, pb }, D_[2] = { da, db }, H_[2] = { r->ha, r->hb };
+    for (int k = 0; k < 2; ++k) {
+        if (fabs(D_[k]) < 1e-12) { if (fabs(P_[k]) > H_[k]) return 1e300; continue; }
+        double ta = (-H_[k] - P_[k]) / D_[k], tb = (H_[k] - P_[k]) / D_[k];
+        if (ta > tb) { const double x = ta; ta = tb; tb = x; }
+        t0 = fmax(t0, ta); t1 = fmin(t1, tb);
+        if (t0 > t1) return 1e300;
+    }
+    return t0;
+}
+
+typedef struct LkLine { DVec2 p, e, m; double len; } LkLine;
+typedef struct LkRow { int line, bays; double s, bw, gd, cmax; } LkRow;
+
+/* The best row on line L (its bays, start and court), or 0 */
+static int lk_line_best(const Poly *lot, const LkLine *L, const ORect *used, int nused, int lane, double bw, double gd, LkRow *out) {
+    const int nc = (int)fmin(LK_MAXCOL, floor(L->len / LK_COL));
+    if (nc * LK_COL < LK_MIN * bw) return 0;
+    uint8_t good[LK_MAXCOL];
+    double court[LK_MAXCOL];
+    for (int j = 0; j < nc; ++j) {
+        good[j] = 0;
+        const double x0 = j * LK_COL, x1 = x0 + LK_COL;
+        /* its stretch of the garages: in the lot by 0.3 m, clear of everything (but its own line, LK_GAP behind it) */
+        ORect G = strip_rect(L->p, L->e, L->m, x0, x1, LK_GAP + 0.05, LK_GAP + gd);
+        int ok = 1;
+        for (int c = 0; c < 4 && ok; ++c) {
+            const DVec2 q = dadd(G.c, dadd(dscale(G.a, (c & 1 ? 1.0 : -1.0) * G.ha), dscale(G.b, (c & 2 ? 1.0 : -1.0) * G.hb)));
+            ok = poly_contains(lot, q.x, q.z, -0.3);
+        }
+        G.ha += 0.15;   /* (a little room either side) */
+        for (int k = 0; k < nused && ok; ++k) ok = !orect_overlap(&G, &used[k]);
+        if (!ok) continue;
+        /* its court: out from the doors until it leaves the lot (on a street) or meets the lane */
+        const DVec2 r0 = dadd(L->p, dadd(dscale(L->e, 0.5 * (x0 + x1)), dscale(L->m, LK_GAP + gd)));
+        int edge;
+        double t = lot_exit(lot, r0, L->m, &edge);
+        if (t < 0.0) continue;
+        int street = edge >= 0 && lot->e[edge].cls != ROAD_NONE && !lot->e[edge].bank, onLane = 0;
+        if (lane >= 0) {
+            const double tl = rect_entry(&used[lane], r0, L->m);
+            if (tl < t) { t = tl; street = 1; onLane = 1; }
+        }
+        if (!street || t > LK_COURT || t < LK_APRON) continue;
+        ORect C = strip_rect(L->p, L->e, L->m, x0 + 0.05, x1 - 0.05, LK_GAP + gd + 0.05, LK_GAP + gd + t - 0.05);
+        for (int k = 0; k < nused && ok; ++k) ok = k == lane || !orect_overlap(&C, &used[k]);
+        if (!ok) continue;
+        good[j] = (uint8_t)(1 + onLane);   /* (2: its court ends on the lane) */
+        court[j] = t;
+    }
+    /* the longest run of good columns: its row centred in it. A run's courts all end the same way: on a street, or on the
+     * lane all at one reach (a court as long as the longest under it must not carry on over the lane into the plots past it) */
+    int best = 0;
+    for (int a = 0; a < nc;) {
+        if (!good[a]) { a++; continue; }
+        int b = a;
+        while (b < nc && good[b] == good[a] && (good[a] == 1 || fabs(court[b] - court[a]) < 0.4)) b++;
+        const double run = (b - a) * LK_COL;
+        const int bays = (int)fmin(LK_MAX, floor((run - 0.3) / bw));
+        if (bays >= LK_MIN && bays > best) {
+            const double s0 = a * LK_COL + 0.5 * (run - bays * bw);
+            /* its court's longest reach under the row */
+            double cm = 0.0;
+            for (int c = a; c < b; ++c) {
+                const double x0 = c * LK_COL, x1 = x0 + LK_COL;
+                if (x1 > s0 && x0 < s0 + bays * bw) cm = fmax(cm, court[c]);
+            }
+            /* the whole court, as long as its longest column, clear of everything but the lane */
+            const ORect C = strip_rect(L->p, L->e, L->m, s0 + 0.05, s0 + bays * bw - 0.05, LK_GAP + gd + 0.05, LK_GAP + gd + cm - 0.05);
+            int clear = 1;
+            for (int k = 0; k < nused && clear; ++k) clear = k == lane || !orect_overlap(&C, &used[k]);
+            if (clear) {
+                best = bays;
+                out->bays = bays; out->bw = bw; out->gd = gd; out->s = s0; out->cmax = cm;
+            }
+        }
+        a = b;
+    }
+    return best;
+}
+
+static void lay_lockups(PlotCtx *P, const ORect *strips, int nstrips, int lane) {
+    if (P->rows >= 0xFFF0 || P->n + LK_MIN > P->max) return;
+    const Block *bk = P->bk;
+    const Poly *lot = &bk->lot;
+    ORect used[MAX_STRIPS + 1 + 2 * LK_ROWS];
+    int nused = 0;
+    for (int k = 0; k < nstrips && nused < MAX_STRIPS + 1; ++k) used[nused++] = strips[k];
+    /* the lines: each strip's ends and its rear (a = along its street, b = in from it: its front is the street's side) */
+    LkLine line[3 * (MAX_STRIPS + 1)];
+    int nl = 0;
+    for (int k = 0; k < nstrips; ++k) {
+        if (k == lane) continue;
+        const ORect *r = &strips[k];
+        const DVec2 rear0 = dadd(r->c, dadd(dscale(r->a, -r->ha), dscale(r->b, r->hb)));
+        const DVec2 end0 = dadd(r->c, dadd(dscale(r->a, -r->ha), dscale(r->b, -r->hb)));
+        const DVec2 end1 = dadd(r->c, dadd(dscale(r->a, r->ha), dscale(r->b, -r->hb)));
+        line[nl].p = rear0; line[nl].e = r->a; line[nl].m = r->b; line[nl].len = 2.0 * r->ha; nl++;
+        line[nl].p = end0; line[nl].e = r->b; line[nl].m = dscale(r->a, -1.0); line[nl].len = 2.0 * r->hb; nl++;
+        line[nl].p = end1; line[nl].e = r->b; line[nl].m = r->a; line[nl].len = 2.0 * r->hb; nl++;
+    }
+    for (int row = 0; row < LK_ROWS; ++row) {
+        LkRow best = { -1, 0, 0, 0, 0, 0 };
+        for (int i = 0; i < nl; ++i) {
+            /* the region's chance a leftover takes lock-ups, the line's own */
+            const uint32_t h = hash_combine(bk->seed ^ 0x10C4u, (uint32_t)i);
+            if (hash_float(h) >= home_lockup_chance(P->region)) continue;
+            float bw, gd;
+            home_lockup_bay(P->region, h, &bw, &gd);
+            LkRow r;
+            if (lk_line_best(lot, &line[i], used, nused, lane, bw, gd, &r) && r.bays > best.bays) { best = r; best.line = i; }
+        }
+        if (best.line < 0 || P->n + best.bays > P->max) return;
+        const LkLine *L = &line[best.line];
+        /* the row's plots: frame t along the line, n back from the court's far end to the wall */
+        const double depth = best.cmax + best.gd + LK_GAP;
+        const DVec2 o = dadd(L->p, dscale(L->m, depth));
+        const uint32_t rowSeed = hash_combine(bk->seed ^ 0x10C70u, (uint32_t)P->rows * 2654435761u);
+        uint32_t built;
+        P->prewar = 0;
+        const int style = row_style(P, 0u, HOME_TERRACE, rowSeed, &built);
+        for (int b = 0; b < best.bays; ++b) {
+            HomePlot *p = &P->out[P->n++];
+            memset(p, 0, sizeof(*p));
+            p->ox = o.x; p->oz = o.z;
+            p->tx = (float)L->e.x; p->tz = (float)L->e.z;
+            p->nx = (float)-L->m.x; p->nz = (float)-L->m.z;
+            p->u0 = (float)(best.s + b * best.bw); p->u1 = (float)(best.s + (b + 1) * best.bw);
+            p->depth = (float)(depth - LK_GAP);
+            p->front = (float)best.cmax;
+            p->seed = hash_combine(rowSeed, (uint32_t)b + 1u);
+            p->road = 0u;
+            p->row = (uint16_t)P->rows;
+            p->arch = HOME_LOCKUP;
+            p->unit = (uint8_t)b; p->units = (uint8_t)best.bays;
+            p->storeys = 1;
+            p->region = (uint8_t)P->region;
+            p->style = (uint8_t)style;
+            p->back = HPB_OPEN;
+        }
+        P->rows++;
+        /* what it takes: the garages and the court's rectangle (to the lot's edge), for the rows after it */
+        used[nused++] = strip_rect(L->p, L->e, L->m, best.s - 0.3, best.s + best.bays * best.bw + 0.3, 0.0, LK_GAP + best.gd + best.cmax);
+    }
+}
+
 int city_block_plots(const Block *bk, HomePlot *out, int max) {
     if (bk->zone != ZONE_SUBURB || bk->lot.n < 3) return 0;
     const Poly *lot = &bk->lot;
@@ -498,6 +684,8 @@ int city_block_plots(const Block *bk, HomePlot *out, int max) {
         }
         if (!all) p->back = HPB_OPEN;
     }
+    /* HM7b3: lock-up garages on what the strips leave */
+    if (g_forceArch < 0) lay_lockups(&P, used, nused, lane ? 0 : -1);
     return P.n;
 }
 

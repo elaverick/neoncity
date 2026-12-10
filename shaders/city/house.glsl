@@ -608,7 +608,7 @@ vec3 houseShop(vec3 p, vec3 n, vec3 V, vec2 uv, vec2 s, uint seed, uint col, uin
         return inside * light * fall * 0.85;
     }
     // the shutter down, or its box over the open shop: galvanised slats, sooted and streaked; a few painted
-    vec3 alb = mix(vec3(0.30, 0.31, 0.32), H_GARAGE[col % 6u] * 0.8, step(0.75, hf(key, 5u)));
+    vec3 alb = mix(vec3(0.30, 0.31, 0.32), H_GARAGE[col % 12u] * 0.8, step(0.75, hf(key, 5u)));
     float grime = 0.55 + 0.6 * fbm(vec2(uv.x * 0.9, uv.y * 0.9) + vec2(float(key & 255u)), 0x5417u);
     vec3 nn = n;
     vec2 q = vec2(uv.x, -uv.y);
@@ -651,7 +651,8 @@ float houseDoorPlanks(vec2 uv, vec2 s, float aa, inout vec3 alb) {
  * fitted to its opening s a whole number of times each way, its relief parallax occlusion mapped and self-shadowed; the
  * painted ones in the row's garage colour (the art is white), the boards as stained; a lift handle across its middle (the
  * art has none). uv: metres from the opening's lower left; uvx, uvy their screen derivatives (taken in uniform flow). */
-vec3 houseGarageDoor(vec3 p, vec3 n, vec3 V, vec2 uv, vec2 uvx, vec2 uvy, vec2 s, uint col, int m, float h, float wet) {
+vec3 houseGarageDoor(vec3 p, vec3 n, vec3 V, vec2 uv, vec2 uvx, vec2 uvy, vec2 s, uint col, int m, float h, float wet,
+                     uint aux, uint up, uint seed) {
     vec2 tile = pbrTile(m);
     vec2 cnt = max(vec2(1.0), floor(s / tile + 0.5));
     vec2 k = tile * cnt / max(s, vec2(0.1));              // metres of art a metre of door
@@ -662,8 +663,26 @@ vec3 houseGarageDoor(vec3 p, vec3 n, vec3 V, vec2 uv, vec2 uvx, vec2 uvy, vec2 s
     T = normalize(T - n * dot(T, n) + 1e-7); B = normalize(B - n * dot(B, n) + 1e-7);
     Grain g = pbrGrainRelief(m, q, qx, qy, T, B, n, V);
     vec3 alb = pbrAlbedoMean(m) * g.tint * g.ao * pbrParams(m).z;
-    if (m != PBR_HOUSE_GARAGE_TIMBER) alb *= H_GARAGE[col % 6u] / 0.66;
+    if (m != PBR_HOUSE_GARAGE_TIMBER) alb *= H_GARAGE[col % 12u] / 0.66;
     vec3 nn = g.n;
+    // HM7b3: a lock-up's door, worn as its row is (house_surf.h HOUSE_AUX_LOCKUP): its paint faded and chalky, rust bleeding up
+    // from its foot and out of its edges, streaks run down from its head, tagged as the street's shutters are
+    if ((aux & HOUSE_AUX_LOCKUP) != 0u) {
+        float wr = up == 0u ? 0.45 : up == 1u ? 0.6 : 1.0;
+        alb = houseFade(alb, max(up, 1u), 1.6)   /* (never fresh: a lock-up is nobody's front) */;
+        float edge = min(min(uv.x, s.x - uv.x), s.y - uv.y);
+        float rn = fbm(uv * vec2(3.0, 5.0) + vec2(float(seed & 255u) * 0.71), 0x7A11u);
+        float rust = (1.0 - smoothstep(0.0, mix(0.12, 0.45, wr) * (0.6 + 0.8 * rn), uv.y)) + (1.0 - smoothstep(0.0, 0.08 * wr, edge)) * rn;
+        rust = clamp(rust * wr * smoothstep(0.35, 0.6, rn + 0.25 * wr), 0.0, 1.0);
+        alb = mix(alb, vec3(0.16, 0.07, 0.03) * mix(0.7, 1.2, rn), rust * 0.85);
+        float streak = smoothstep(0.55, 0.9, vnoise(vec2(uv.x * 9.0, 0.5) + vec2(float(seed & 63u)), 0x7A12u)) * smoothstep(s.y - 1.4, s.y, uv.y);
+        alb *= 1.0 - 0.25 * wr * streak;
+        if (pbrLoaded(PBR_GRAFFITI)) {
+            float chance = pbrParams(PBR_GRAFFITI).z * graffitiLevel() * (up == 0u ? 0.2 : up == 1u ? 0.5 : 0.9);
+            vec4 graf = graffitiPaint(graffitiBand(uv, uvx, uvy, hash_combine(seed, 0x6A22u), 0.25, min(s.y - 0.15, 2.0), s.x, chance, 1));
+            alb = mix(alb, graf.rgb, graf.a);
+        }
+    }
     // the lift handle: a dark grip 0.24 m across, 0.45 m up the middle, standing proud (its top lit, its underside dark)
     float aa = max(length(vec2(uvx.x, uvy.x)), length(vec2(uvx.y, uvy.y))) + 1e-4;
     vec2 hd = abs(vec2(uv.x - 0.5 * s.x, uv.y - 0.45)) - vec2(0.12, 0.016);
@@ -706,7 +725,7 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
         if (surf == HF_ROOF && fin == HRM_METAL && up >= 1u) alb = mix(alb, vec3(0.13, 0.06, 0.03), up == 2u ? 0.55 : 0.12);   // (HM6d2: its rust's mean)
         else if (surf == HF_SOFFIT || surf == HF_FASCIA || surf == HF_TRIM || surf == HF_CEILING) alb = H_TRIM[col & 7u] * 0.9;
         else if (surf == HF_DOOR) alb = H_DOOR[col % 12u];
-        else if (surf == HF_GARAGE) alb = H_GARAGE[col % 6u];
+        else if (surf == HF_GARAGE) alb = H_GARAGE[col % 12u];
         else if (surf == HF_STEP) alb = vec3(0.30, 0.29, 0.27);
         else alb = houseWallColour(fin, col) * (fin == HW_SIDING ? 0.85 : 0.82);
         alb *= vary * mix(1.0, 0.75, wet) * (1.0 - 0.07 * wear);   // (HM6d1: the near grime's mean)
@@ -900,13 +919,13 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
     if (surf == HF_DOOR || surf == HF_GARAGE) {
         vec2 s = vec2(float((aux >> HOUSE_AUX_W) & 1023u), float((aux >> HOUSE_AUX_H) & 1023u)) * 0.01;
         float aa = max(fw.x, fw.y);
-        alb = surf == HF_DOOR ? H_DOOR[col % 12u] : H_GARAGE[col % 6u];
+        alb = surf == HF_DOOR ? H_DOOR[col % 12u] : H_GARAGE[col % 12u];
         float shade = 1.0;
         uint dpat = (aux >> HOUSE_AUX_PATTERN) & 15u;
         if (surf == HF_GARAGE && dpat == 1u) return houseShop(p, n, V, uv, s, seed, col, aux, aa, h, wet);
         if (surf == HF_GARAGE && dpat >= uint(HGD_PATTERN) && dpat < uint(HGD_PATTERN + HGD_COUNT)) {   /* HM5n2b1: the user's doors */
             int gm = PBR_HOUSE_GARAGE_PANEL + int(dpat) - HGD_PATTERN;
-            if (pbrLoaded(gm)) return houseGarageDoor(p, n, V, uv, uvx, uvy, s, col, gm, h, wet);
+            if (pbrLoaded(gm)) return houseGarageDoor(p, n, V, uv, uvx, uvy, s, col, gm, h, wet, aux, up, seed);
         }
         if (surf == HF_DOOR && dpat == 4u) shade = houseDoorPlanks(uv, s, aa, alb);
         else if (surf == HF_GARAGE) {

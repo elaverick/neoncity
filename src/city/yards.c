@@ -161,8 +161,107 @@ static void bed_edging(Mesh *m, const ChunkGen *g, const HGraph *G, const HSite 
     edge_side(m, g, G, s->x1 - e, s->z0 + e, s->x1 - e, s->z1 - e, e, 0.0f);
 }
 
+/* ---------------------------------------------------------------------------
+ * HM7b3: a lock-up row's court: the row's rectangle from its doors out to its far end (z 0), clipped to the block's lot (so
+ * it meets the street on the lot's own edge, a corner's diagonal), laid as a yard: tarmac in Britain and North America,
+ * concrete elsewhere, earth or laterite where the street is poor; worn as the row is. Its mouth: its edge on a street.
+ * ------------------------------------------------------------------------- */
+
+#define COURT_MAX_V (PLAN_MAX_PV + 8)
+
+/* the court's outline (world): its rectangle in the row's frame, clipped to the lot (convex) */
+static int court_outline(const HGraph *G, const Poly *lot, DVec2 *out) {
+    const HVol *v = &G->vol[0];
+    DVec2 a[COURT_MAX_V], b[COURT_MAX_V];
+    int n = 4;
+    double wx, wz;
+    home_to_world(G, v->x0, 0.0f, &wx, &wz); a[0] = dv(wx, wz);
+    home_to_world(G, v->x1, 0.0f, &wx, &wz); a[1] = dv(wx, wz);
+    home_to_world(G, v->x1, v->z0, &wx, &wz); a[2] = dv(wx, wz);
+    home_to_world(G, v->x0, v->z0, &wx, &wz); a[3] = dv(wx, wz);
+    double area = 0.0;
+    for (int i = 0; i < lot->n; ++i) area += dcross(lot->v[i], lot->v[(i + 1) % lot->n]);
+    const double o = area >= 0.0 ? 1.0 : -1.0;
+    for (int i = 0; i < lot->n && n >= 3; ++i) {
+        const DVec2 p0 = lot->v[i], e = dsub(lot->v[(i + 1) % lot->n], p0);
+        int k = 0;
+        for (int j = 0; j < n && k < COURT_MAX_V; ++j) {
+            const DVec2 p = a[j], q = a[(j + 1) % n];
+            const double dp = o * dcross(e, dsub(p, p0)), dq = o * dcross(e, dsub(q, p0));
+            if (dp >= 0.0) b[k++] = p;
+            if ((dp >= 0.0) != (dq >= 0.0) && k < COURT_MAX_V) b[k++] = dadd(p, dscale(dsub(q, p), dp / (dp - dq)));
+        }
+        n = k;
+        memcpy(a, b, sizeof(DVec2) * (size_t)n);
+    }
+    if (n < 3) return 0;
+    memcpy(out, a, sizeof(DVec2) * (size_t)n);
+    return n;
+}
+
+static int court_fin(const HGraph *G) {
+    const float r = hash_float(hash_combine(G->seed, 0x10CEu)), a = G->affluence;
+    switch (G->region) {
+    case PLAN_REGION_UK: case PLAN_REGION_NA: return r < 0.8f ? YF_TARMAC : YF_CONCRETE;
+    case PLAN_REGION_SSA: case PLAN_REGION_SAS: case PLAN_REGION_LAT: return a < 0.4f && r < 0.6f ? YF_EARTH : YF_CONCRETE;
+    case PLAN_REGION_SEU: return r < 0.3f ? YF_BLOCK : YF_CONCRETE;
+    default: return r < 0.5f ? YF_TARMAC : YF_CONCRETE;
+    }
+}
+
+static void lay_lockup(Mesh *m, ChunkGen *g, int ri) {
+    const HGraph *G = chunk_gen_home(g, ri);
+    if (G->empty || !G->nvol) return;
+    const Poly *lot = &g->pa->blocks[g->hrow[ri].block].lot;
+    DVec2 w[COURT_MAX_V], q[COURT_MAX_V], cl[48];
+    const int n = court_outline(G, lot, w);
+    if (!n) return;
+    for (int i = 0; i < n; ++i) q[i] = dv(w[i].x - g->ox, w[i].z - g->oz);
+    const int k = city_clip_chunk(q, n, cl);
+    if (!k) return;
+    float ang = (float)atan2(G->tz, G->tx);
+    uint32_t ab;
+    memcpy(&ab, &ang, 4);
+    const int flip = (-sin(ang) * G->nx + cos(ang) * G->nz) < 0.0;
+    const HVol *v = &G->vol[0];
+    float uv[48][2];
+    for (int i = 0; i < k; ++i) {
+        const double wx = cl[i].x + g->ox - G->ox, wz = cl[i].z + g->oz - G->oz;
+        uv[i][0] = (float)(wx * G->tx + wz * G->tz - G->u0) - v->x0;
+        uv[i][1] = (float)(wx * G->nx + wz * G->nz);
+    }
+    const int up = home_upkeep(G, 0);
+    const uint8_t wear = (uint8_t)(clampf(1.0f - G->affluence + 0.25f * (float)up, 0.0f, 1.0f) * 255.0f + 0.5f);
+    Mat mt = mat(MAT_LOT, ab, (uint8_t)(YARD_P + (flip ? 1u : 0u)), wear, (uint8_t)court_fin(G));
+    const float sw = v->x1 - v->x0, sd = v->z0;
+    mt.aux = (uint32_t)fminf(65535.0f, sw * 100.0f + 0.5f) | (uint32_t)fminf(65535.0f, sd * 100.0f + 0.5f) << 16;
+    emit_flat(m, cl, k, YARD_Y, (const float (*)[2])uv, mt);
+}
+
+/* the court's mouths: its outline's edges lying on a street edge of the lot (world) */
+static int lockup_mouths(const ChunkGen *g, int ri, DVec2 (*out)[2], int max) {
+    const HGraph *G = g->hrow[ri].graph;
+    if (!G || G->empty || !G->nvol) return 0;
+    const Poly *lot = &g->pa->blocks[g->hrow[ri].block].lot;
+    DVec2 w[COURT_MAX_V];
+    const int n = court_outline(G, lot, w);
+    int k = 0;
+    for (int i = 0; i < n && k < max; ++i) {
+        const DVec2 a = w[i], b = w[(i + 1) % n], c = dscale(dadd(a, b), 0.5);
+        if (dlen(dsub(b, a)) < 2.0) continue;
+        for (int e = 0; e < lot->n; ++e) {
+            if (lot->e[e].cls == ROAD_NONE || lot->e[e].bank) continue;
+            if (seg_dist(c, lot->v[e], lot->v[(e + 1) % lot->n]) > 0.05) continue;
+            out[k][0] = a; out[k][1] = b; k++;
+            break;
+        }
+    }
+    return k;
+}
+
 static void lay_row(Mesh *m, ChunkGen *g, int ri) {
     const HGraph *G = chunk_gen_home(g, ri);
+    if (home_lockup(G)) { lay_lockup(m, g, ri); return; }   /* HM7b3 */
     float rx0, rx1, rd;
     if (!row_extent(G, &rx0, &rx1, &rd)) return;
     float ang = (float)atan2(G->tz, G->tx);
@@ -397,14 +496,14 @@ void build_yards(Mesh *m, ChunkGen *g) {
     }
 }
 
-int city_drive_mouths(ChunkGen *g, int block, DVec2 (*out)[2], int max);
 
 int city_chunk_block_drops(ChunkGen *g, int bi, DropKerb *out, int max) {
     const Block *bk = &g->pa->blocks[bi];
     int nd = city_block_drops(g->pa, bk, out, max < MAX_BLOCK_DROPS ? max : MAX_BLOCK_DROPS);
     if (bk->zone == ZONE_SUBURB && nd < max) {
         DVec2 mouth[96][2];
-        int nm = city_drive_mouths(g, bi, mouth, 94);
+        uint8_t court[96] = { 0 };
+        int nm = city_drive_mouths(g, bi, mouth, court, 94);
         /* HM7b1a: the back lane's mouths */
         CityLane L;
         if (city_block_lane(bk, &L))
@@ -427,12 +526,12 @@ int city_chunk_block_drops(ChunkGen *g, int bi, DropKerb *out, int max) {
                 break;
             }
         }
-        nd += city_block_crossovers(bk, (const DVec2 (*)[2])mouth, nm, out, nd, post, np, out + nd, max - nd);
+        nd += city_block_crossovers(bk, (const DVec2 (*)[2])mouth, court, nm, out, nd, post, np, out + nd, max - nd);
     }
     return nd;
 }
 
-int city_drive_mouths(ChunkGen *g, int block, DVec2 (*out)[2], int max) {
+int city_drive_mouths(ChunkGen *g, int block, DVec2 (*out)[2], uint8_t *court, int max) {
     if (city_homes_mode() == HOMES_OFF) return 0;
     chunk_gen_homes(g);
     int n = 0;
@@ -440,6 +539,12 @@ int city_drive_mouths(ChunkGen *g, int block, DVec2 (*out)[2], int max) {
         if (g->hrow[ri].block != block) continue;
         const HGraph *G = chunk_gen_home(g, ri);
         if (G->empty) continue;
+        if (home_lockup(G)) {   /* HM7b3: a court's */
+            const int k = lockup_mouths(g, ri, out + n, max - n);
+            if (court) for (int j = 0; j < k; ++j) court[n + j] = 1;
+            n += k;
+            continue;
+        }
         for (int i = 0; i < G->nsite && n < max; ++i) {
             const HSite *s = &G->site[i];
             if (s->kind != HE_DRIVE || s->z0 > 0.05f) continue;
