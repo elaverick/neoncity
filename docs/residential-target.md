@@ -1,6 +1,6 @@
 # Residential buildings: target sheet
 
-The target for the houses of the residential roadmap (HM0-HM8; the blocks follow in HM9-HM10), from
+The target for the houses of the residential roadmap (HM0-HM11; the blocks follow in HM8-HM9), from
 `docs/procedural-building-generation.md` §13 ("§13" below). Every later step is judged against this sheet, the
 signed-off references and the office interior impostors (the quality bar), not against §13's browser-prototype
 cell. Where the code departs from §13, the departure and its reason are written here.
@@ -2473,7 +2473,7 @@ edge on, in rows). The library is 524,940 triangles, its cap raised from 520,000
 placed, the levels unchanged. `city_test --zfight X Z R inst --region R` now expands the kit's instances (each
 module's finest level, labelled MAT_KIT / material / 200 + module's high byte / its low byte): two neighbourhoods in all
 nine regions, no pair on any yard module. home_lab within every budget (far shells: detached 62.3, semi 58.9, tenement
-close 109.9); its 14 near units over budget were over before HM7b2 (HM12).
+close 109.9); its 14 near units over budget were over before HM7b2 (HM10).
 
 **Cost.** In the board's views (build/home/hm7b2, `tools/things_capture.py`) the kit pass costs 0.2-0.4 ms and the frame
 5-6 ms on the GPU; the gates board's worst kit pass was 0.5 ms.
@@ -2610,7 +2610,7 @@ view is proxies.
 | Character kit (eaves parts, porches, bays, chimney pots, gutters, frames: instances of shared modules) | **150 instances a house** within 60 m; the module library under 20 MB over its levels, indexed | NB2's instancing; detail without the pool |
 | Far shell (base layer, to the 1.9 km view distance) | **60 triangles a house** (walls, a roof prism, chimney boxes); home_lab holds a detached house's average to 63 (62.5 before HM5n3b1's North American insertions) | ~900 chunks in view: 60 x 60 x 3 x 40 B = 0.43 MB a chunk |
 | A street of 40 houses | 34k merged triangles, 6,000 instances | the slice's street, HM5 |
-| The pool at the worst suburban view | the residential layers under 150 MB; the whole pool under 90% | measured at HM8 |
+| The pool at the worst suburban view | the residential layers under 150 MB; the whole pool under 90% | measured at HM11 |
 | Proxies (beyond the view distance) | **one prism a row, pair or detached house's block, not a box a house** | the proxies' pool holds 768k boxes and is already too small (TODO "Code structure"); a ring of suburbs 1.4 km deep on average round a 100 km city holds ~0.6M houses (HM2b: half the land, three times as dense) |
 | Frame cost | **+0.5 ms on the ground, +1.0 ms from the air** at the worst suburban views (the 2.5 ms budget's share) | the vendors' gate settled at ~1 ms for a street of bars; houses are the whole view, so the per-house cost must be lower |
 | Generation | **30 ms a chunk of 60 houses** | no per-house occlusion bake: the kit's modules carry theirs (baked once); a house's shell gets cheap per-vertex occlusion |
@@ -2634,7 +2634,7 @@ Each HM step captures under its own label (`hm0` is the block as `fill_estate` b
 
 ## The judgement
 
-At each sign-off (HM4, HM5, HM6, the HM8 gate) the user judges the board against the references and the office
+At each sign-off (HM4, HM5, HM6, the HM11 gate) the user judges the board against the references and the office
 impostors. What fails the slice:
 - a house that reads as a box with a texture (no eaves shadow, no reveals, no roofscape), within 30 m;
 - a street of identical houses (a row is built as one, but owners change doors, porches and windows);
