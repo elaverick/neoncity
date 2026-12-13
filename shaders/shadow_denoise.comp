@@ -118,8 +118,11 @@ uint skyFilter(ivec2 px, uvec2 raw, bool hist, uint hw, float ppm, float rot) {
         if (w < 0.25 || (traw.x & SH_SKY) == 0u) continue;
         up += w * skyUp(traw); open += w * skyOpen(traw); clear += w * skyClear(traw); cnt += w;
     }
-    // facing down, no ray goes up: no sky (cityDaylight's even light is nothing there anyway)
-    float s = up > 0.01 ? open / up : (hist ? skyVisOf(hw) : 0.0);
+    // facing down, no ray goes up: no sky (cityDaylight's even light is nothing there anyway). Only a surface that might
+    // have sent one up keeps its history then: under an overhang (a soffit, a porch's ceiling, a deck's or balcony's
+    // underside) nothing would ever refresh it, and the history, matched by depth alone, carries a neighbour's sky in to
+    // smear as the eye moves (the user, 2026-12-13: a hall of mirrors under every overhang)
+    float s = up > 0.01 ? open / up : (hist && gN.y > -0.3 ? skyVisOf(hw) : 0.0);
     float a = clear / (cnt * float(SKY_RAYS));
     if (hist) { s = mix(skyVisOf(hw), s, SKY_ALPHA); a = mix(skyAoOf(hw), a, SKY_ALPHA); }
     float fr = float(uint(frame.shadow.x) & 63u);
