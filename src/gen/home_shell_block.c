@@ -51,6 +51,9 @@ typedef struct BLay {
     int    *core;               /* each bay: 0 flats, 1 a core's stair bay, 2 a core's lift (or second) bay */
     int    *host;               /* each (storey, bay): its body solid (storey k, bay i: k * nb + i) */
     int     endHost[2][16];     /* each end's body at each storey (the slice holding the end) */
+    HBlkBalc bl[2][BLK_BALC_MAX];  /* HM8b1: each face's balconies (the front's, the back's) */
+    int     nbl[2];
+    uint8_t *balcBay[2];        /* ...each bay's: 0 none, else 1 + its stack (its windows French windows over the ground) */
 } BLay;
 
 static int accent_bay(const HBlock *b, int i) { return b->colour == BLKC_BAY && (i + b->accPhase) % b->accEvery == 0; }
@@ -136,6 +139,14 @@ static void lay_bays(const Ctx *C, BLay *L) {
         L->unitOf[i] = u;
         const double cw = home_block_core_w(b), c0 = b->cx[u] - 0.5 * cw;
         if (mid > c0 && mid < c0 + cw) L->core[i] = (int)floor((mid - c0) / b->bay) == 0 ? 1 : 2;
+    }
+    /* HM8b1: the balconies' bays */
+    for (int f = 0; f < 2; ++f) {
+        L->nbl[f] = home_block_balconies(g, f, L->bl[f], BLK_BALC_MAX);
+        L->balcBay[f] = (uint8_t *)calloc((size_t)L->nb, 1);
+        if (!L->balcBay[f]) abort();
+        for (int q = 0; q < L->nbl[f]; ++q)
+            for (int i = L->bl[f][q].i0; i < L->bl[f][q].i1 && i < L->nb; ++i) L->balcBay[f][i] = (uint8_t)(q + 1);
     }
 }
 
@@ -237,6 +248,111 @@ static int zig_landing(const HGraph *g, int k, double a, double b) {
     return 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * HM8b1: balconies as built (the plan's "HM8b1"; home_block.c home_block_balconies lays the stacks)
+ * ------------------------------------------------------------------------- */
+
+static int block_bands(const HBlock *b) { return b->finish != BLKF_PANEL || b->colour == BLKC_BAND; }
+
+/* the French window behind a balcony on face f (0 the front, 1 the back) in the bay centred at mid, storey floor F: on the
+ * wall, or at the back of a carved one; its threshold over the floor band where one crosses it */
+static void french(Ctx *C, const BLay *L, int f, int host, int u, double mid, double F) {
+    const HBlock *b = &C->g->bk;
+    const HVol *m = L->m;
+    const int carved = home_block_balc_carved(b->balc);
+    const double w = fmin(1.7, b->bay - 1.0), in = carved ? b->balcD : 0.0;
+    const double sill = F + (carved ? 0.05 : block_bands(b) ? 0.16 : 0.03), head = F + b->head;
+    const int pattern = (C->g->seed >> 7) % 3u == 0 ? HG_PLAIN : HG_CASEMENT;
+    if (f == 0) {
+        const double mm[2] = { 0.0, -1.0 }, e[2] = { 1.0, 0.0 };
+        window(C, host, u, mm, e, mid - 0.5 * w, m->z0 + in, w, sill, head, pattern);
+    } else {
+        const double mm[2] = { 0.0, 1.0 }, e[2] = { -1.0, 0.0 };
+        window(C, host, u, mm, e, mid + 0.5 * w, m->z1 - in, w, sill, head, pattern);
+    }
+}
+
+/* a box on a balcony (its six faces' surfaces), the frame's concrete or the accent's render */
+static Solid *balc_part(Ctx *C, int u, double x0, double y0, double z0, double x1, double y1, double z1, const int sf[6], int accent) {
+    Solid *s = box(C, u, -1, fmin(x0, x1), y0, fmin(z0, z1), fmax(x0, x1), y1, fmax(z0, z1), sf);
+    s->kind = SK_BALC;
+    frame_fin(C, s);
+    if (accent && C->g->bk.colour != BLKC_NONE) { s->wallFin = HW_RENDER; s->wallCol = C->g->bk.accCol; }
+    return s;
+}
+
+static void add_balconies(Ctx *C, const BLay *L) {
+    const HGraph *g = C->g;
+    const HBlock *b = &g->bk;
+    const HVol *m = L->m;
+    if (b->balc == BLKB_NONE) return;
+    const int carved = home_block_balc_carved(b->balc);
+    const double D = b->balcD;
+    const double D2 = m->z1 - m->z0;
+    const int ne = (int)fmax(1.0, floor(D2 / b->bay + 1e-3));
+    const double wrap = D2 / ne;   /* a corner's turn along the end wall: its first bay */
+    for (int f = 0; f < 2; ++f) {
+        const double zw = f ? m->z1 : m->z0, out = f ? 1.0 : -1.0;   /* the face, and out from it */
+        for (int q = 0; q < L->nbl[f]; ++q) {
+            const HBlkBalc *bl = &L->bl[f][q];
+            const int u = bl->unit;
+            for (int k = 1; k < L->S; ++k) {
+                const double F = L->F[k], sh = home_block_storey_h(g, k);
+                if (carved) {
+                    /* a carve a bay (each its own storey's body: a loggia's piers stand between them) */
+                    for (int i = bl->i0; i < bl->i1; ++i) {
+                        const int host = L->host[k * L->nb + i];
+                        const double bx = bay_x0(L, b, i);
+                        const double x0 = fmax(bl->x0, bx + 0.18), x1 = fmin(bl->x1, bx + b->bay - 0.18);   /* (clear of a brick pier's faces) */
+                        if (host < 0 || x1 - x0 < 0.8) continue;
+                        const double za = f ? zw - D : zw - 0.3, zb = f ? zw + 0.3 : zw + D;
+                        if (b->balc != BLKB_LOGGIA) {
+                            hs_carve(C, host, u, x0, za, x1, zb, F + 0.02, F + sh - 0.25, HST_CONCRETE);
+                            continue;
+                        }
+                        /* C10's solid front is the wall itself, a metre high and 0.18 thick: under it the carve stops behind it
+                         * (a solid set in a carve would be cut away with it), over it the carve runs out through the face */
+                        const double FT = 0.18, FH = 1.0;
+                        const double la = f ? zw - D : zw + FT, lb = f ? zw - FT : zw + D;
+                        hs_carve(C, host, u, x0, la, x1, lb, F + 0.02, F + FH + 0.01, HST_CONCRETE);
+                        hs_carve(C, host, u, x0, za, x1, zb, F + FH, F + sh - 0.25, HST_CONCRETE);
+                        if (b->colour != BLKC_NONE) {
+                            /* painted in the accent: a skin 12 mm proud of the face across the front */
+                            const int sf[6] = { HF_WALL, HF_WALL, HF_WALL, HF_WALL, HF_COPING, NOFACE };
+                            balc_part(C, u, x0, F + 0.02, zw + out * 0.012, x1, F + FH, zw, sf, 1);
+                        }
+                    }
+                    continue;
+                }
+                /* a slab out of the wall, its top a step under the floor (its back into the wall) */
+                const double y1 = F - BALC_DROP, y0 = y1 - BALC_SLAB, zf = zw + out * D, zb = zw - out * 0.03;
+                {
+                    const int sf[6] = { HF_WALL, HF_WALL, f ? NOFACE : HF_WALL, f ? HF_WALL : NOFACE, HF_STEP, HF_SOFFIT };
+                    balc_part(C, u, bl->x0, y0, zf, bl->x1, y1, zb, sf, 0);
+                }
+                /* C8's turn onto the end wall: a slab along it a bay deep, butting the face's slab */
+                for (int e = 0; e < 2; ++e) {
+                    if (!(bl->corner & (1u << e))) continue;
+                    const double xw = e ? m->x1 : m->x0, xo = xw + (e ? D : -D), xi = xw + (e ? -0.03 : 0.03);
+                    const double za = zb, zz = zw - out * wrap;
+                    const int sf[6] = { e ? NOFACE : HF_WALL, e ? HF_WALL : NOFACE, f ? HF_WALL : NOFACE, f ? NOFACE : HF_WALL, HF_STEP, HF_SOFFIT };
+                    balc_part(C, u, xo, y0, za, xi, y1, zz, sf, 0);
+                }
+                /* S2's solid front (1.05 m) and C6's low upstand (0.45, a rail over): along the front edge and back up each end */
+                if (b->balc == BLKB_FRONT || b->balc == BLKB_STRIP) {
+                    const double h = b->balc == BLKB_FRONT ? BLK_UPSTAND : 0.45, t = 0.12;
+                    const int sf[6] = { HF_WALL, HF_WALL, HF_WALL, HF_WALL, HF_COPING, NOFACE };
+                    /* (on the slab, its foot hidden; the ends butt the front's back, their ends in the wall) */
+                    const int se[6] = { HF_WALL, HF_WALL, NOFACE, NOFACE, HF_COPING, NOFACE };
+                    balc_part(C, u, bl->x0, y1, zf, bl->x1, y1 + h, zf - out * t, sf, b->balc == BLKB_FRONT);
+                    balc_part(C, u, bl->x0, y1, zf - out * t, bl->x0 + t, y1 + h, zb, se, b->balc == BLKB_FRONT);
+                    balc_part(C, u, bl->x1 - t, y1, zf - out * t, bl->x1, y1 + h, zb, se, b->balc == BLKB_FRONT);
+                }
+            }
+        }
+    }
+}
+
 /* The front's and back's openings, a bay a storey */
 static void add_faces(Ctx *C, BLay *L) {
     const HGraph *g = C->g;
@@ -279,13 +395,17 @@ static void add_faces(Ctx *C, BLay *L) {
                 /* a flat's door onto the gallery beside the core, a small window beside it */
                 door(C, host, u, FN, FE, bx + 0.35, m->z0, 0.95, F, F + 2.1);
                 window(C, host, u, FN, FE, bx + 1.55, m->z0, fmax(0.5, b->bay - 1.95), F + 1.1, F + b->head, pattern);
+            } else if (k > 0 && L->balcBay[0][i]) {
+                french(C, L, 0, host, u, mid, F);   /* HM8b1 */
             } else if (!zig_landing(g, k, mid - 0.5 * ww - 0.25, mid + 0.5 * ww + 0.25)) {
                 const double sill = deck ? 1.1 : b->sill;
                 window(C, host, u, FN, FE, mid - 0.5 * ww, m->z0, ww, F + sill, F + b->head, pattern);
                 if (!deck && b->access != BLKA_DIAGONAL) hood(C, u, FN, FE, mid - 0.5 * ww, m->z0, ww, F + sill, F + b->head);   /* (B4: the flights pass) */
             }
             /* the back: windows, the cores blank (or the lift's) */
-            if (!L->core[i]) {
+            if (!L->core[i] && k > 0 && L->balcBay[1][i]) {
+                french(C, L, 1, host, u, mid, F);   /* HM8b1 */
+            } else if (!L->core[i]) {
                 const double sill = k == 0 && b->ground == BLKG_SHOPS ? 1.4 : b->sill;
                 window(C, host, u, BN, BE, mid + 0.5 * ww, m->z1, ww, F + sill, F + b->head, pattern);
                 hood(C, u, BN, BE, mid + 0.5 * ww, m->z1, ww, F + sill, F + b->head);
@@ -803,19 +923,117 @@ void hs_shell_block(Ctx *C) {
     add_deck_towers(C, &L);
     add_end_stair(C, &L);
     add_zigzag(C, &L);
+    add_balconies(C, &L);   /* HM8b1 */
     /* the openings last, once every solid knows its bounds */
     add_faces(C, &L);
-    free(L.unitOf); free(L.core); free(L.host);
+    free(L.unitOf); free(L.core); free(L.host); free(L.balcBay[0]); free(L.balcBay[1]);
 }
 
 /* ---------------------------------------------------------------------------
  * The dressing (HM8a's: the rest is HM8b's)
  * ------------------------------------------------------------------------- */
 
+/* HM8b1: a railing of kind rail from (x, y, z) along (dx, dz), len long, its height scaled by hs (C6's over its upstand) */
+static void balc_rail(DC *d, int rail, double x, double y, double z, double dx, double dz, double len, double hs) {
+    if (len < 0.15) return;
+    const double p[3] = { x, y, z }, dir[3] = { dx, 0.0, dz };
+    hc_push_along(d, p, dir);
+    if (hs != 1.0) pm_scale(d->pm, 1.0f, (float)hs, 1.0f);
+    if (rail == HBL_IRON || rail == HBL_ORNATE) hk_rail(d->pm, rail == HBL_ORNATE, (float)len, 1);
+    else {
+        /* (a tube rail in 2 m lengths: a block has hundreds of metres of it) */
+        hk_run(d->pm, PMK_R_RAIL, (float)len, 2.0f);
+        pm_push(d->pm); pm_translate(d->pm, (float)len - 0.02f, 0.0f, 0.0f); pm_scale(d->pm, 0.5f, HR_RAIL_H, 0.5f); pm_place(d->pm, PMK_R_FRAME_POST); pm_pop(d->pm);
+    }
+    hc_pop(d);
+}
+
+/* HM8b1: the balconies' rails, S2's troughs and what trails from them */
+static void dress_balconies(DC *d) {
+    const HGraph *g = d->g;
+    const HBlock *b = &g->bk;
+    if (b->balc == BLKB_NONE || b->balc == BLKB_LOGGIA) return;
+    const HVol *m = &g->vol[0];
+    const double D = b->balcD, D2 = m->z1 - m->z0;
+    const int ne = (int)fmax(1.0, floor(D2 / b->bay + 1e-3));
+    const double wrap = D2 / ne;
+    const int up = home_block_upkeep(g);
+    HBlkBalc bl[BLK_BALC_MAX];
+    for (int f = 0; f < 2; ++f) {
+        const int n = home_block_balconies(g, f, bl, BLK_BALC_MAX);
+        const double zw = f ? m->z1 : m->z0, out = f ? 1.0 : -1.0, zf = zw + out * D;
+        for (int q = 0; q < n; ++q) {
+            const HBlkBalc *B = &bl[q];
+            const int u = B->unit;
+            const double dy = d->C->dy ? d->C->dy[u] : 0.0;
+            hc_begin(d, u);
+            for (int k = 1; k < b->storeys; ++k) {
+                const double F = home_block_floor(g, k) + dy, y1 = F - BALC_DROP;
+                const uint32_t h = hash_combine(hash_combine(g->seed, 0xBA1Bu + (uint32_t)f * 977u), (uint32_t)q * 131u + (uint32_t)k);
+                switch (b->balc) {
+                case BLKB_INSET:   /* S1's bars across each bay's mouth, behind the band */
+                    for (int i = B->i0; i < B->i1; ++i) {
+                        const double bx = m->x0 + i * b->bay;
+                        const double x0 = fmax(B->x0, bx + 0.18), x1 = fmin(B->x1, bx + b->bay - 0.18);
+                        if (x1 - x0 < 0.8) continue;
+                        balc_rail(d, b->balcRail, x0 + 0.03, F + 0.02, zw - out * 0.08, 1.0, 0.0, x1 - x0 - 0.06, 1.0);
+                    }
+                    break;
+                case BLKB_STRIP:   /* C6's tube rail over its upstand, along the front and back up each end */
+                    balc_rail(d, HBL_STEEL, B->x0 + 0.03, y1 + 0.45, zf - out * 0.06, 1.0, 0.0, B->x1 - B->x0 - 0.06, 0.6);
+                    balc_rail(d, HBL_STEEL, B->x0 + 0.06, y1 + 0.45, zf - out * 0.12, 0.0, -out, D - 0.15, 0.6);
+                    balc_rail(d, HBL_STEEL, B->x1 - 0.06, y1 + 0.45, zf - out * 0.12, 0.0, -out, D - 0.15, 0.6);
+                    break;
+                case BLKB_ROUND: {   /* C8's rail round the slab's edge, and round its turn onto the end wall */
+                    balc_rail(d, b->balcRail, B->x0 + 0.04, y1, zf - out * 0.05, 1.0, 0.0, B->x1 - B->x0 - 0.08, 1.0);
+                    for (int e = 0; e < 2; ++e) {
+                        const double xe = e ? B->x1 - 0.04 : B->x0 + 0.04;
+                        if (!(B->corner & (1u << e))) { balc_rail(d, b->balcRail, xe, y1, zf - out * 0.1, 0.0, -out, D - 0.12, 1.0); continue; }
+                        /* down the end slab's outer edge, then back to the end wall at its turn's end */
+                        balc_rail(d, b->balcRail, xe, y1, zf - out * 0.1, 0.0, -out, D + wrap - 0.16, 1.0);
+                        const double xw = e ? m->x1 : m->x0;
+                        balc_rail(d, b->balcRail, xe, y1, zw - out * (wrap - 0.05), e ? -1.0 : 1.0, 0.0, fabs(xe - xw) - 0.05, 1.0);
+                    }
+                    break;
+                }
+                case BLKB_FRONT: {   /* S2's troughs along the top of its solid front, most planted, some trailing over it */
+                    const float keep = up == HK_RUNDOWN ? 0.45f : up == HK_TIRED ? 0.7f : 0.9f;
+                    if (hash_float(hash_combine(h, 1u)) >= keep) break;
+                    const double yt = y1 + BLK_UPSTAND, L = B->x1 - B->x0 - 0.24;
+                    if (L < 0.6) break;
+                    const int ns = (int)fmax(1.0, floor(L / 1.5 + 0.5));
+                    const double seg = L / ns;
+                    for (int s2 = 0; s2 < ns; ++s2) {
+                        const double p[3] = { B->x0 + 0.12 + s2 * seg, yt, zf - out * 0.06 }, dir[3] = { 1.0, 0.0, 0.0 };
+                        hc_push_along(d, p, dir);
+                        pm_scale(d->pm, (float)seg, 1.0f, 0.55f);
+                        pm_place(d->pm, PMK_R_TROUGH);
+                        hc_pop(d);
+                    }
+                    if (hash_float(hash_combine(h, 2u)) < 0.55f) {
+                        /* (the kit's x runs the row's -x on the front, +x on the back: from that end) */
+                        const double len = fmin(L, 0.8 + 1.6 * hash_float(hash_combine(h, 3u)));
+                        const int fromX1 = (f == 0) == (d->sx > 0.0);
+                        const double p[3] = { fromX1 ? B->x1 - 0.12 : B->x0 + 0.12, yt + 0.05, zf - out * 0.01 };
+                        hc_push_wall(d, p, 0.0, out);
+                        hr_trail(d->pm, (float)len, 0.4f + 0.6f * hash_float(hash_combine(h, 4u)), home_trail_species(g->style, h));
+                        hc_pop(d);
+                    }
+                    break;
+                }
+                default: break;
+                }
+            }
+            hc_done(d);
+        }
+    }
+}
+
 void hs_blocks(DC *d) {
     const HGraph *g = d->g;
     const HBlock *b = &g->bk;
     if (!g->nvol) return;
+    dress_balconies(d);   /* HM8b1 */
     const HVol *m = &g->vol[0];
     const double F1 = home_block_floor(g, 1), F0 = home_block_floor(g, 0);
     /* a lamp at each lobby: downlights under a canopy, a bulkhead over the door elsewhere */

@@ -2530,7 +2530,7 @@ make a row).
 The council estate sheet's panels 3 (S1: a brick walk-up with a precast stair tower on its front) and 4 (S2: pebble-dash
 flats under a cast canopy) and the 27 photos the user picked (docs/reference/residential/blocks_*.jpg, CREDITS.md),
 blended into **one shell style worldwide**, chosen per block by its seed and never by region (the user, 2026-12-13);
-only HM8b's kits will be regional. No balconies yet: HM8a's windows stand where HM8b's French windows will.
+only HM8b's kits will be regional. HM8a built no balconies; HM8b1's (below) took the windows' places as French windows.
 
 **Two archetypes** after `HOME_LOCKUP` (city.h): `HOME_APARTMENT` (3-6 storeys) and `HOME_FLATS` (6-14; 10 at most in
 the suburbs). A block is a home graph built by src/gen/home_block.c and shelled by src/gen/home_shell_block.c; every
@@ -2615,6 +2615,44 @@ storeys, no suburb flats in the ring's outer kilometre; views (`blocks_<place>_<
 the views' chunks' near layers timed. `city_test --home at X Z` names a point's block, zone and block of flats. The
 game's `--home-block apartment|flats|off` forces every estate row and suburb line (or none, the A/B).
 
+## Balconies on blocks (HM8b1)
+
+The council estate sheet's S1 (stacks set a bay into the brick beside the stair tower, black bars, a French window at the
+back) and S2 (two-bay stacks out on solid precast fronts, planter troughs trailing over them), and the picks C6 (a strip
+along each storey), C8 (deep slabs turning the corner, ironwork) and C10 (deep loggias across the flats, piers between,
+solid painted fronts). One kind a block from the blend, by its seed and its scheme's, never by region (the regions'
+changes to them are HM8b2's).
+
+**A rule, not a list** (`HBlock.balc`, `balcAt`, `balcFace`, `balcSpan`, `balcD`, `balcRail`; home_block.c
+`home_block_balconies`): a stack is the same at every storey from the first to the top, so a 14-storey block's hundreds
+of balconies are a few stacks a face, and the shell, the dressing, the rules and the lab all read them from one function.
+
+| Choice | Kinds (10,000 blocks each in home_lab: apartments / flats) |
+|---|---|
+| Kind | none (26% / 25%), inset (S1: a bay set in 1.2-1.6 m, black bars; 19% / 18%), front (S2: two bays out 1.2-1.6 m on a 1.05 m solid front, troughs on it; 19% / 19%), strip (C6: each side's flats, 0.9-1.3 m out, a 0.45 m upstand and a tube rail over; 14% / 15%), round (C8: the end flats' two bays turning onto the end wall a bay deep, singles beside the cores, 1.3-1.9 m out; ironwork on apartment blocks only, else a tube rail; 10% / 12%), loggia (C10: each side's flats set in 1.6-2.2 m, a bay each with a pier between, a solid front in the accent's render; 12% / 11%) |
+| Where along a section | beside the core, each side's outer bays, every other run, or every bay (strip, loggia) |
+| Face | the front (27% / 21%), the back (34% / 42%), both (14% / 12%); the back only where galleries, decks or B4's flights take the front |
+| Stacks | 4.8 / 3.8 a block |
+
+Never on a core's bays; a projecting one keeps 0.5 m clear of an entrance canopy and 0.3 m of S1's tower; none against an
+arm on the back; round's corner not where B3's stair climbs the end wall. **Rules** (`home_block_validate`, section
+13.5): projecting at most 1.8 m from an apartment block and 2.4 m from flats, a metre short of the plot's front and back
+(else shallower, else that face without: `balc-plot`); set in at most 2.2 m, 6 m of body left (`balc-deep`); clear of
+the cores and the towers (`balc-core`). 10,000 of each: all accepted at level 0, none invalid; 3 repairs in 10,000.
+
+**Shell** (home_shell_block.c `add_balconies`): slabs out of the wall `BALC_DROP` under the floor (frame concrete, a
+stepped top, a soffit under), round's turn a second slab along the end wall; S2's and C6's upstands; inset and loggia
+carved out of each bay's storey body (`hs_carve`, home_shell.c's `add_carve`), the loggia's front the wall itself (the carve
+stops 0.18 m behind the face up to a metre, then runs out through it; a 12 mm skin of the accent's render over it). Behind each, the bay's window is a **French window** (glass from a threshold over the floor band to the
+head), on the wall or at the carve's back; no hood or sunshade there. The far shell is unchanged (its painted rhythm), and
+nothing over the ground storey collides.
+
+**Kit** (`hs_blocks`): S1's bars across each mouth behind the band; C6's tube rail over its upstand and back up each end;
+C8's rail round the slab and its turn; S2's troughs along the top of the front (most; fewer on tired and run-down blocks),
+a trailing plant over half of them. Tube rails go in 2 m lengths on blocks. A block's kit budget is 8 instances a bay a
+storey of a section (`home_kit_budget`).
+
+
 ## Massing and parts
 
 | Part | Size | Notes |
@@ -2698,6 +2736,7 @@ view is proxies.
 | Near shell (walls, roofs, reveals, merged; a near layer within ~150 m) | **1,090 triangles a detached house, 880 a semi half, 780 a terrace unit** (shared walls, narrower fronts); 1,000 and 780 before HM7b1b's walls behind (home_lab: detached 967.7 to 1,071, semis 775.7 to 859, terraces 687.2 to 752); 770 before HM5n3b1's North American insertions; 735 before HM5n3a's North American boundaries; 1,200 before HM2b; 700 before HM5b2b drew the boundary copings' and pier caps' undersides; 725 before HM5d1's inter-war bay gables and Georgian balustrade piers (the semis' average 720.9 to 725.2) | 60 houses a chunk at ~850 = 51k triangles, 6.1 MB; ~12 chunks near = ~75 MB of the 504 MB pool |
 | A tenement close (HM5d2) | **1,700 triangles near, 115 far, a close** (10.5-13.5 m of frontage, four storeys, two capped bays); its kit instances 230 x its frontage over 5 m | a close is two or three houses' frontage at the terraces' 120 triangles a metre near |
 | Blocks of flats (HM8a) | **near 5,600 triangles a block of apartments, 12,100 of flats (about 220 and 195 a flat; the biggest 31,104 and 54,714); far 36 and 51; kit 16 and 6 instances; an estate chunk's near layer 25-36k triangles built in 15-20 ms** | home_lab 10,000 each and `city_test --home blocks`' timed chunks: under the suburbs' 30 ms a chunk |
+| Balconies on blocks (HM8b1) | **near +747 triangles an apartment block with balconies, +1,537 flats (6,053 and 13,688 against 5,306 and 12,151 without); far unchanged; kit 84 and 183 instances a block, a section's most 341 and 937 (11 blocks in 20,000 over the kit budget: round balconies on both faces of a one-section tower)** | home_lab 10,000 each |
 | Character kit (eaves parts, porches, bays, chimney pots, gutters, frames: instances of shared modules) | **150 instances a house** within 60 m; the module library under 20 MB over its levels, indexed | NB2's instancing; detail without the pool |
 | Far shell (base layer, to the 1.9 km view distance) | **60 triangles a house** (walls, a roof prism, chimney boxes); home_lab holds a detached house's average to 63 (62.5 before HM5n3b1's North American insertions) | ~900 chunks in view: 60 x 60 x 3 x 40 B = 0.43 MB a chunk |
 | A street of 40 houses | 34k merged triangles, 6,000 instances | the slice's street, HM5 |

@@ -37,6 +37,11 @@ const char *home_block_plan_name(int p) {
     return p >= 0 && p < BLKP_COUNT ? N[p] : "?";
 }
 
+const char *home_block_balc_name(int k) {
+    static const char *const N[BLKB_COUNT] = { "none", "inset", "front", "strip", "round", "loggia" };
+    return k >= 0 && k < BLKB_COUNT ? N[k] : "?";
+}
+
 static float bh(uint32_t s, uint32_t k) { return hash_float(hash_combine(s, k)); }
 
 /* ---------------------------------------------------------------------------
@@ -279,6 +284,33 @@ static void choose(BCtx *c) {
         const float r = pickr(c, 26u);
         b->depth = linked ? 8.5f + 2.5f * r : flats ? 12.0f + 2.0f * r : 10.0f + 3.0f * r;
     }
+    /* HM8b1: balconies as built (the plan's "HM8b1"): three blocks in four, one kind a block; never on a face galleries, decks
+     * or B4's flights cross (those blocks' on the back) */
+    b->balc = BLKB_NONE;
+    if (L < 2 && pickr(c, 50u) < 0.75f) {
+        static const float bw[BLKB_COUNT] = { 0.0f, 0.25f, 0.25f, 0.20f, 0.15f, 0.15f };
+        b->balc = (uint8_t)pickw(pickr(c, 51u), bw, BLKB_COUNT);
+        const int frontOk = b->access != BLKA_GALLERY && b->access != BLKA_DECK && b->access != BLKA_DIAGONAL;
+        const float rf = pickr(c, 52u), ra = pickr(c, 53u), rd = pickr(c, 54u);
+        b->balcFace = (uint8_t)(!frontOk ? 2 : rf < 0.45f ? 1 : rf < 0.75f ? 2 : 3);
+        b->balcSpan = 1;
+        switch (b->balc) {
+        case BLKB_INSET:   /* S1: a bay set in beside the core (or at each side's end), black bars */
+            b->balcAt = ra < 0.6f ? BLKBA_CORE : BLKBA_OUTER;
+            b->balcD = 1.2f + 0.4f * rd; b->balcRail = HBL_IRON; break;
+        case BLKB_FRONT:   /* S2: two bays out on a solid front, planters on it */
+            b->balcAt = ra < 0.45f ? BLKBA_CORE : ra < 0.75f ? BLKBA_OUTER : BLKBA_ALT;
+            b->balcSpan = 2; b->balcD = 1.2f + 0.4f * rd; b->balcRail = HBL_NONE; break;
+        case BLKB_STRIP:   /* C6: the whole of each side's flats, a low upstand and a tube rail */
+            b->balcAt = BLKBA_ALL; b->balcD = 0.9f + 0.4f * rd; b->balcRail = HBL_STEEL; break;
+        case BLKB_ROUND:   /* C8: the end flats' turning the corner, singles beside the cores; ironwork or tube */
+            b->balcAt = BLKBA_CORE; b->balcD = 1.3f + (flats ? 0.6f : 0.4f) * rd;
+            /* (ironwork only on apartment blocks, C8's height: at 900 triangles a metre near, flats' would be thousands of metres) */
+            b->balcRail = (uint8_t)(!flats && pickr(c, 55u) < 0.55f ? HBL_ORNATE : HBL_STEEL); break;
+        default:           /* C10: loggias across each side's flats, a pier between each two bays, solid fronts */
+            b->balcAt = BLKBA_ALL; b->balcD = 1.6f + 0.6f * rd; b->balcRail = HBL_NONE; break;
+        }
+    }
     /* the plan: an L or a U where the plot holds an arm behind the main (level 0) */
     b->plan = BLKP_RECT;
     if (L == 0 && g->nunit >= 2) {
@@ -417,6 +449,111 @@ static void repair(BCtx *c) {
         home_repair(g, c->log, "tower", "%.1f m out over a %.1f m forecourt: %.1f", b->towerD, front, front - 0.5f);
         b->towerD = front - 0.5f;
     }
+    /* HM8b1: balconies within their rules: a projecting one a metre short of the plot's front and back, else shallower, else
+     * that face without; a carved one at most BLK_BALC_IN deep, leaving BLK_BALC_BODY of body behind */
+    if (b->balc != BLKB_NONE) {
+        if (home_block_balc_carved(b->balc)) {
+            const int both = b->balcFace == 3;
+            const float most = fminf(BLK_BALC_IN, (b->depth - BLK_BALC_BODY) / (both ? 2.0f : 1.0f));
+            if (b->balcD > most) {
+                home_repair(g, c->log, "balc-deep", "set %.1f m in: %.1f", b->balcD, most);
+                b->balcD = most;
+            }
+            if (b->balcD < 1.0f) { home_repair(g, c->log, "balc-deep", "%.1f m in: none", b->balcD, 0); b->balc = BLKB_NONE; }
+        } else {
+            const float most = g->arch == HOME_APARTMENT ? BLK_BALC_OUT_APT : BLK_BALC_OUT_FLATS;
+            if (b->balcD > most) b->balcD = most;
+            const float roomF = front - 1.0f, roomB = g->unit[0].depth - 1.0f - (front + b->depth);
+            const float room = fminf((b->balcFace & 1u) ? roomF : 99.0f, (b->balcFace & 2u) ? roomB : 99.0f);
+            if (b->balcD > room) {
+                if (room >= 0.9f) { home_repair(g, c->log, "balc-plot", "%.1f m out: %.1f", b->balcD, room); b->balcD = room; }
+                else {
+                    if ((b->balcFace & 1u) && roomF < 0.9f) { home_repair(g, c->log, "balc-plot", "a %.1f m forecourt: none on the front", front, 0); b->balcFace &= (uint8_t)~1u; }
+                    if ((b->balcFace & 2u) && roomB < 0.9f) { home_repair(g, c->log, "balc-plot", "%.1f m behind: none on the back", roomB, 0); b->balcFace &= (uint8_t)~2u; }
+                    const float r2 = fminf((b->balcFace & 1u) ? roomF : 99.0f, (b->balcFace & 2u) ? roomB : 99.0f);
+                    if (b->balcD > r2) b->balcD = r2;
+                }
+            }
+            if (!b->balcFace) b->balc = BLKB_NONE;
+        }
+    }
+}
+
+/* ---------------------------------------------------------------------------
+ * HM8b1: the balconies' stacks on a face (the shell, the dressing, the rules and the lab all ask here)
+ * ------------------------------------------------------------------------- */
+
+int home_block_balconies(const HGraph *g, int face, HBlkBalc *out, int max) {
+    const HBlock *b = &g->bk;
+    if (b->balc == BLKB_NONE || !g->nvol || !(b->balcFace & (1u << face)) || b->storeys < 2) return 0;
+    const HVol *m = &g->vol[0];
+    const int nb = (int)fmaxf(1.0f, floorf((m->x1 - m->x0) / b->bay + 1e-3f));
+    const int carved = home_block_balc_carved(b->balc);
+    const float cw = home_block_core_w(b), D = b->balcD;
+    /* a projecting one keeps clear of the core's entrance canopy or S1's tower on the front */
+    float keep = 0.1f;
+    if (face == 0 && !carved) {
+        keep = 0.5f;
+        if (b->access == BLKA_TOWER) keep = fmaxf(keep, 0.5f * (b->towerW - cw) + 0.3f);
+    }
+    int n = 0;
+    for (int u = 0; u < g->nunit; ++u) {
+        int ui0 = nb, ui1 = 0;
+        for (int i = 0; i < nb; ++i) {
+            const float mid = m->x0 + ((float)i + 0.5f) * b->bay;
+            int w = 0;
+            while (w + 1 < g->nunit && mid >= g->unit[w + 1].x0) w++;
+            if (w == u) { if (i < ui0) ui0 = i; ui1 = i + 1; }
+        }
+        if (ui0 >= ui1) continue;
+        const int ci0 = (int)floorf((b->cx[u] - 0.5f * cw - m->x0) / b->bay + 0.5f), ci1 = ci0 + b->coreBays;
+        for (int sd = 0; sd < 2; ++sd) {
+            const int a = sd ? ci1 : ui0, e = sd ? ui1 : ci0;   /* the side's flats' bays a..e-1, the core at e (left) or a (right) */
+            const int len = e - a;
+            if (len < 1) continue;
+            /* runs (p, span) counted from the core outward */
+            int run[8][2], nr = 0;
+            const int span = b->balcAt == BLKBA_ALL ? len : (b->balcSpan < len ? b->balcSpan : len);
+            switch (b->balcAt) {
+            case BLKBA_CORE: run[nr][0] = 0; run[nr++][1] = span; break;
+            case BLKBA_OUTER: run[nr][0] = len - span; run[nr++][1] = span; break;
+            case BLKBA_ALT: for (int p = 0; p + span <= len && nr < 8; p += 2 * span) { run[nr][0] = p; run[nr++][1] = span; } break;
+            default: run[nr][0] = 0; run[nr++][1] = len; break;
+            }
+            /* C8's corner: the end flats' two bays turning onto the end wall (not where B3's stair climbs it, nor round an arm) */
+            const int endSide = (sd == 0 && u == 0 && a == 0) ? 0 : (sd == 1 && u == g->nunit - 1 && e == nb) ? 1 : -1;
+            int corner = -1;
+            if (b->balc == BLKB_ROUND && endSide >= 0 && !(b->access == BLKA_LANDINGS && b->escEnd == endSide) &&
+                !(face == 1 && b->arm[endSide] > 0.0f)) {
+                const int cs = len < 2 ? len : 2;
+                if (len - cs <= 0) nr = 0;   /* (the corner's takes the side) */
+                corner = nr;
+                run[nr][0] = len - cs; run[nr++][1] = cs;
+            }
+            for (int q = 0; q < nr && n < max; ++q) {
+                const int p = run[q][0], sp = run[q][1];
+                const int i0 = sd ? a + p : e - p - sp, i1 = i0 + sp;
+                const int turn = q == corner;
+                float x0 = m->x0 + (float)i0 * b->bay, x1 = m->x0 + (float)i1 * b->bay;
+                if (carved) { x0 += 0.3f; x1 -= 0.3f; }
+                else {
+                    x0 = i0 == 0 ? (turn ? m->x0 - D : m->x0 + 0.1f) : x0 + 0.2f;
+                    x1 = i1 >= nb ? (turn ? m->x1 + D : m->x1 - 0.1f) : x1 - 0.2f;
+                    for (int k = 0; k < g->nunit; ++k) {
+                        const float c0 = b->cx[k] - 0.5f * cw - keep, c1 = b->cx[k] + 0.5f * cw + keep;
+                        if (x0 < c1 && c0 < x1) { if (b->cx[k] < 0.5f * (x0 + x1)) x0 = c1; else x1 = c0; }
+                    }
+                }
+                /* the back: none against an arm */
+                if (face == 1 && ((b->arm[0] > 0.0f && x0 < m->x0 + b->armW + 0.3f) || (b->arm[1] > 0.0f && x1 > m->x1 - b->armW - 0.3f))) continue;
+                if (x1 - x0 < 1.0f) continue;
+                HBlkBalc *o = &out[n++];
+                o->x0 = x0; o->x1 = x1; o->i0 = (uint8_t)i0; o->i1 = (uint8_t)i1; o->unit = (uint8_t)u;
+                o->corner = (uint8_t)(turn ? (endSide ? 2u : 1u) : 0u);
+            }
+        }
+    }
+    return n;
 }
 
 /* ---------------------------------------------------------------------------
@@ -497,6 +634,36 @@ int home_block_validate(const HGraph *g, BLog *log) {
             if (v->role == HV_WING && v->kind == HWING_STAIR && b->access == BLKA_TOWER) continue;
             if (p->x0 < v->x1 - 0.01f && v->x0 < p->x1 - 0.01f && p->z0 < v->z1 - 0.01f && v->z0 < p->z1 - 0.01f)
                 ok = reject(log, "path", "door %g's path crosses volume %g", di, i);
+        }
+    }
+    /* HM8b1: the balconies (section 13.5: projecting at most 1.8 m from an apartment block, 2.4 from flats, inside the plot; set
+     * in at most BLK_BALC_IN, BLK_BALC_BODY of body behind; clear of the cores, the towers, the arms) */
+    if (b->balc != BLKB_NONE) {
+        const int carved = home_block_balc_carved(b->balc);
+        if (carved) {
+            if (b->balcD > BLK_BALC_IN + 1e-3f) ok = reject(log, "balc-deep", "set %.1f m in (at most %.1f)", b->balcD, BLK_BALC_IN);
+            if (depth - b->balcD * (b->balcFace == 3 ? 2.0f : 1.0f) < BLK_BALC_BODY - 1e-3f) ok = reject(log, "balc-deep", "%.1f m of body behind (at least %.0f)", depth - b->balcD, BLK_BALC_BODY);
+        } else {
+            const float most = g->arch == HOME_APARTMENT ? BLK_BALC_OUT_APT : BLK_BALC_OUT_FLATS;
+            if (b->balcD > most + 1e-3f) ok = reject(log, "balc-deep", "%.1f m out (at most %.1f)", b->balcD, most);
+            if ((b->balcFace & 1u) && m->z0 - b->balcD < 1.0f - 1e-3f) ok = reject(log, "balc-plot", "%.1f m short of the street line", m->z0 - b->balcD, 0);
+            if ((b->balcFace & 2u) && m->z1 + b->balcD > D - 1.0f + 1e-3f) ok = reject(log, "balc-plot", "%.1f m short of the back", D - m->z1 - b->balcD, 0);
+        }
+        HBlkBalc bl[BLK_BALC_MAX];
+        const float cw = home_block_core_w(b);
+        for (int f = 0; f < 2; ++f) {
+            const int nbl = home_block_balconies(g, f, bl, BLK_BALC_MAX);
+            for (int i = 0; i < nbl; ++i) {
+                for (int u = 0; u < g->nunit; ++u)
+                    if (bl[i].x0 < b->cx[u] + 0.5f * cw - 0.01f && b->cx[u] - 0.5f * cw + 0.01f < bl[i].x1)
+                        ok = reject(log, "balc-core", "a balcony over core %g (x %.1f)", u, bl[i].x0);
+                if (f == 0 && !carved)
+                    for (int vi = 1; vi < g->nvol; ++vi) {
+                        const HVol *v = &g->vol[vi];
+                        if (v->role == HV_WING && v->kind == HWING_STAIR && v->z1 <= m->z0 + 0.01f && bl[i].x0 < v->x1 + 0.05f && v->x0 - 0.05f < bl[i].x1)
+                            ok = reject(log, "balc-core", "a balcony against a stair tower (x %.1f)", bl[i].x0, 0);
+                    }
+            }
         }
     }
     return ok;

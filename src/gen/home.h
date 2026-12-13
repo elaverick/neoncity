@@ -531,6 +531,13 @@ enum { BLKF_PANEL = 0, BLKF_RENDER, BLKF_BRICK, BLKF_PEBBLE, BLKF_COUNT };
 enum { BLKC_NONE = 0, BLKC_BAY, BLKC_BAND, BLKC_COUNT };
 enum { BLKH_NONE = 0, BLKH_HOODS, BLKH_SUNSHADE, BLKH_COUNT };
 enum { BLKE_CANOPY = 0, BLKE_PORCH, BLKE_COUNT };
+/* HM8b1: balconies as built, one kind a block (the blend's, never by region): S1's inset a bay into the body with bar rails,
+ * S2's projecting with solid fronts and planter troughs, C6's strip along a section's flats each storey (a low upstand, a
+ * tube rail over), C8's round the corner (the end flats' slabs turning onto the end wall, singles between, ironwork or
+ * tube), C10's loggias (deep recesses across a section's flats, piers between, solid painted fronts). Where along a
+ * section's flats: the bays beside each core, each side's outer bays, every other run, or all of them. */
+enum { BLKB_NONE = 0, BLKB_INSET, BLKB_FRONT, BLKB_STRIP, BLKB_ROUND, BLKB_LOGGIA, BLKB_COUNT };
+enum { BLKBA_CORE = 0, BLKBA_OUTER, BLKBA_ALT, BLKBA_ALL, BLKBA_COUNT };
 typedef struct HBlock {
     uint8_t plan, access, ground, finish, colour, hoods, entrance;
     uint8_t storeys;            /* the main's */
@@ -556,7 +563,20 @@ typedef struct HBlock {
     float   towerW, towerD;     /* BLKA_TOWER (each core's), BLKA_DECK (each end's): along the front, out from it */
     float   canopyD;            /* the entrance's depth out */
     float   cx[HG_MAX_UNITS];   /* each unit's core's middle along x */
+    uint8_t balc, balcAt;       /* HM8b1: BLKB_*, BLKBA_* */
+    uint8_t balcFace;           /* ...bit 0 the front, bit 1 the back */
+    uint8_t balcSpan;           /* ...bays a balcony (inset, front, round's singles) */
+    uint8_t balcRail;           /* ...HBL_* (HBL_NONE: a solid front) */
+    float   balcD;              /* ...out from the face (in, for inset and loggia) */
 } HBlock;
+/* HM8b1: one stack of balconies on a face of the main, the same at every storey from the first to the top: its bays i0..i1-1
+ * along the main (bay i from x0 + i bay), its extent x0..x1 along x (a slab's, or a carve's mouth), and the ends it turns
+ * round onto (bit 0: the main's x0 end wall, bit 1 its x1's; round's corners) */
+typedef struct HBlkBalc { float x0, x1; uint8_t i0, i1, corner, unit; } HBlkBalc;
+#define BLK_BALC_MAX   64
+int   home_block_balconies(const struct HGraph *g, int face, HBlkBalc *out, int max);
+const char *home_block_balc_name(int k);
+static inline int home_block_balc_carved(int k) { return k == BLKB_INSET || k == BLKB_LOGGIA; }
 #define BLK_CORE_MIN   5.6f    /* section 13.5: a core holds a stair and a lift */
 #define BLK_DEPTH_MAX  15.0f   /* section 13.5: daylight in a double-loaded corridor */
 #define BLK_FRONT_MIN  3.0f    /* the forecourt (section 13.5's front garden) */
@@ -567,6 +587,10 @@ typedef struct HBlock {
 #define BLK_SLAB       0.22f   /* a gallery's, deck's, landing's slab */
 #define BLK_UPSTAND    1.05f   /* a gallery's or deck's solid upstand over its slab */
 #define BLK_COLUMN     0.45f   /* a void deck's columns (square) */
+#define BLK_BALC_OUT_APT   1.8f   /* HM8b1, section 13.5: a projecting balcony's reach, apartment blocks */
+#define BLK_BALC_OUT_FLATS 2.4f   /* ...flats */
+#define BLK_BALC_IN        2.2f   /* ...how far an inset one or a loggia is set in */
+#define BLK_BALC_BODY      6.0f   /* ...and the body it leaves behind (both faces' together) */
 static inline int home_block(const struct HGraph *g);
 /* the cores' spans along x (unit u's: its middle's coreBays) */
 float home_block_core_w(const HBlock *b);

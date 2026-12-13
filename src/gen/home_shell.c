@@ -2973,6 +2973,9 @@ static int add_carve(Ctx *C, int host, int unit, double x0, double z0, double x1
     solid_lift(s, C->dy ? C->dy[unit] : 0.0);
     return (int)(s - C->s);
 }
+int hs_carve(Ctx *C, int host, int unit, double x0, double z0, double x1, double z1, double y0, double y1, int fin) {
+    return add_carve(C, host, unit, x0, z0, x1, z1, y0, y1, fin);
+}
 
 static int add_carve(Ctx *C, int host, int unit, double x0, double z0, double x1, double z1, double y0, double y1, int fin);
 /* Pilotis (HM5e1, the Korean villa): the ground storey of the unit's slice carved open from the front back to the core,

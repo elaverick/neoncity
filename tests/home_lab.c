@@ -1842,6 +1842,7 @@ static int block_lab(int seeds, const char *out, int verbose) {
         int shown = 0, blocks = 0, empty = 0, invalid = 0, fallback = 0, nondet = 0, noplot = 0;
         int levels[4] = { 0 }, access[BLKA_COUNT] = { 0 }, ground[BLKG_COUNT] = { 0 }, finish[BLKF_COUNT] = { 0 }, plan[BLKP_COUNT] = { 0 };
         int hoods[3] = { 0 }, colour[3] = { 0 }, storeys[16] = { 0 }, sections[9] = { 0 }, scissor = 0, lifts = 0;
+        int balc[BLKB_COUNT] = { 0 }, bface[4] = { 0 }, bstacks = 0;   /* HM8b1 */
         double ms = 0.0;
         g_nrep = g_nrej = 0;
         for (int s = 0; s < seeds; ++s) {
@@ -1868,6 +1869,8 @@ static int block_lab(int seeds, const char *out, int verbose) {
             access[b->access]++; ground[b->ground]++; finish[b->finish]++; plan[b->plan]++; hoods[b->hoods]++; colour[b->colour]++;
             storeys[b->storeys & 15]++; sections[g->nunit < 8 ? g->nunit : 8]++;
             scissor += b->scissor; lifts += b->lift;
+            balc[b->balc]++; if (b->balc) bface[b->balcFace & 3]++;
+            { HBlkBalc tmp[BLK_BALC_MAX]; bstacks += home_block_balconies(g, 0, tmp, BLK_BALC_MAX) + home_block_balconies(g, 1, tmp, BLK_BALC_MAX); }
             if (!home_validate(g, NULL)) {
                 BLog l2 = { buf, 1 << 16, 0 };
                 buf[0] = 0;
@@ -1906,6 +1909,9 @@ static int block_lab(int seeds, const char *out, int verbose) {
         printf("; hoods none %.0f%% hoods %.0f%% sunshades %.0f%%; colour none %.0f%% by bay %.0f%% by band %.0f%%; lifts %.0f%%, scissor stairs %.0f%%\n",
                100.0 * hoods[0] / B, 100.0 * hoods[1] / B, 100.0 * hoods[2] / B, 100.0 * colour[0] / B, 100.0 * colour[1] / B, 100.0 * colour[2] / B,
                100.0 * lifts / B, 100.0 * scissor / B);
+        printf("  balconies:");
+        for (int k = 0; k < BLKB_COUNT; ++k) printf(" %s %.1f%%", home_block_balc_name(k), 100.0 * balc[k] / B);
+        printf("; on the front %.1f%%, the back %.1f%%, both %.1f%%; %.1f stacks a block\n", 100.0 * bface[1] / B, 100.0 * bface[2] / B, 100.0 * bface[3] / B, (double)bstacks / B);
         printf("  storeys:");
         for (int k = 2; k < 16; ++k) if (storeys[k]) printf(" %d %.1f%%", k, 100.0 * storeys[k] / B);
         printf("; sections:");
@@ -1916,7 +1922,8 @@ static int block_lab(int seeds, const char *out, int verbose) {
         if (levels[0] < blocks / 2) { printf("FAIL: %s: under half the blocks accepted at level 0\n", BARCH[ba]); failures++; }
 
         /* the shells (a block in four: they are big), both levels */
-        double nearT = 0.0, farT = 0.0, sms = 0.0, flats = 0.0, nearB = 0.0, farB = 0.0;
+        double nearT = 0.0, farT = 0.0, sms = 0.0, flats = 0.0, nearB = 0.0, farB = 0.0, nearBal[2] = { 0.0, 0.0 };
+        int nBal[2] = { 0, 0 };
         int nearMax = 0, farMax = 0, sb = 0, bad = 0, zf = 0, snd = 0;
         float dy[HG_MAX_UNITS] = { 0 };
         const int every = seeds >= 400 ? 4 : 1;
@@ -1933,7 +1940,7 @@ static int block_lab(int seeds, const char *out, int verbose) {
                 const clock_t t0 = clock();
                 home_shell(g, lod, dy, collect_face, &L, &hs);
                 sms += 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC;
-                if (lod == HSH_NEAR) { nearT += hs.tris; nearB += hs.tris; if (hs.tris > nearMax) nearMax = hs.tris; }
+                if (lod == HSH_NEAR) { nearT += hs.tris; nearB += hs.tris; if (hs.tris > nearMax) nearMax = hs.tris; nearBal[g->bk.balc != BLKB_NONE] += hs.tris; nBal[g->bk.balc != BLKB_NONE]++; }
                 else { farT += hs.tris; farB += hs.tris; if (hs.tris > farMax) farMax = hs.tris; }
                 for (int i = 0; i < L.n; ++i) {
                     const char *why = "";
@@ -1975,10 +1982,11 @@ static int block_lab(int seeds, const char *out, int verbose) {
         printf("  shells: near %.0f triangles a block (most %d), %.0f a flat; far %.0f a block (most %d), %.1f a flat; %.2f ms a block (both levels); %d bad, %d not deterministic, %d z-fighting\n",
                nearT / (sb ? sb : 1), nearMax, nearB / (flats > 0 ? flats : 1), farT / (sb ? sb : 1), farMax, farB / (flats > 0 ? flats : 1),
                sms / (sb ? sb : 1), bad, snd, zf);
+        printf("  near with balconies %.0f triangles a block, without %.0f\n", nearBal[1] / (nBal[1] ? nBal[1] : 1), nearBal[0] / (nBal[0] ? nBal[0] : 1));
 
         /* the dressing (a block in eight) */
         long inst = 0;
-        int dressed = 0, improper = 0;
+        int dressed = 0, improper = 0, maxUnit = 0, overBudget = 0;
         double dms = 0.0;
         for (int s = 0; s < seeds; s += 2 * every) {
             const int n = make_block(arch, block_seed(ba, s), P);
@@ -1992,6 +2000,8 @@ static int block_lab(int seeds, const char *out, int verbose) {
             dms += 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC;
             dressed++;
             inst += D1.st.instances;
+            if (D1.st.maxUnit > maxUnit) maxUnit = D1.st.maxUnit;
+            overBudget += D1.st.repairs[HDR_BUDGET] > 0;
             for (uint32_t i = 0; i < I1.n; ++i) {
                 const float *x = I1.v[i].xf;
                 int ok = pm_module_is_house(I1.v[i].module);
@@ -2004,7 +2014,8 @@ static int block_lab(int seeds, const char *out, int verbose) {
                 }
             }
         }
-        printf("  dressed: %.1f kit instances a block, %.2f ms a block (shell and kit); %d improper\n", (double)inst / (dressed ? dressed : 1), dms / (dressed ? dressed : 1), improper);
+        printf("  dressed: %.1f kit instances a block (a section's most %d; %d blocks over a section's budget), %.2f ms a block (shell and kit); %d improper\n",
+               (double)inst / (dressed ? dressed : 1), maxUnit, overBudget, dms / (dressed ? dressed : 1), improper);
 
         if (out) {
             /* a sheet of twelve blocks each way: near shells from the street's corner, and from above */
@@ -2020,8 +2031,8 @@ static int block_lab(int seeds, const char *out, int verbose) {
                     if (g->empty) continue;
                     const int x0 = (c % cols) * cw, y0 = (c / cols) * chh;
                     char label[128];
-                    snprintf(label, sizeof(label), "%d: %s %s %s %dst L%d", c, home_block_access_name(g->bk.access), home_block_ground_name(g->bk.ground),
-                             home_block_finish_name(g->bk.finish), g->bk.storeys, g->level);
+                    snprintf(label, sizeof(label), "%d: %s %s %s %dst %s L%d", c, home_block_access_name(g->bk.access), home_block_ground_name(g->bk.ground),
+                             home_block_finish_name(g->bk.finish), g->bk.storeys, home_block_balc_name(g->bk.balc), g->level);
                     text(&im, x0 + 6, y0 + 4, label, 0xF0E8D0);
                     L.n = 0;
                     home_shell(g, view == 2 ? HSH_FAR : HSH_NEAR, dy, collect_face, &L, NULL);

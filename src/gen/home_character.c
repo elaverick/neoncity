@@ -517,6 +517,11 @@ static int region_boxes_ground(const HGraph *g);
 /* HM5d2: a tenement close (two flats a floor either side of its stair, four storeys) its frontage's share of a house's, a
  * house's 5 m of front to the 230 */
 int home_kit_budget(const HGraph *g, int u) {
+    /* HM8b1: a block's core section by its flats' bays and storeys (rails a storey on each balcony) */
+    if (home_block(g) && u >= 0 && u < g->nunit && g->bk.bay > 0.0f) {
+        const float bays = (g->unit[u].x1 - g->unit[u].x0) / g->bk.bay;
+        return (int)fmaxf((float)UNIT_BUDGET, 8.0f * bays * (float)g->bk.storeys);
+    }
     if (g->style != HS_TENEMENT || u < 0 || u >= g->nunit) return UNIT_BUDGET;
     return (int)((float)UNIT_BUDGET * fmaxf(1.0f, (g->unit[u].x1 - g->unit[u].x0) / 5.0f));
 }
