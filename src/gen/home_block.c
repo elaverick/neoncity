@@ -1,0 +1,580 @@
+#include "home_internal.h"
+#include "home_shell.h"
+#include "house_surf.h"
+#include <math.h>
+#include <string.h>
+
+/* ===========================================================================
+ * Blocks of flats (residential roadmap HM8a, ~/.claude/plans/residential-buildings.md "HM8a")
+ *
+ * Section 13's apartment block (3-6 storeys) and block of flats (6-14) as home graphs, so the houses' layers reach them
+ * (the shells' solids and faces, the windows at night, the walker, the proxies; HM8b opens the kits and the lived-in
+ * layers). One blended style worldwide from the user's 29 picks (docs/reference/residential/blocks_*.jpg, the council
+ * estate sheet's panels 3 and 4): every choice by the block's seed and its scheme's (an estate's or a street's blocks
+ * share four in five of them), never by region. The units are the plots plots.c lays, a core section each: a stair core
+ * in its middle (a lift beside it at 5 storeys), its flats either side. Section 13.5's block rules are checked on the
+ * volumes' own outlines, repaired where they can be, and every reject and repair is logged with its tag; the levels are
+ * the houses' (0 full, 1 without the optional parts, 2 plain, 3 the simplest).
+ * ========================================================================= */
+
+#define CORE_MAX_APT   24.0f   /* section 13.5: escape distance, apartment blocks */
+#define CORE_MAX_FLATS 30.0f   /* ...flats (and brutalist blocks) */
+
+const char *home_block_access_name(int a) {
+    static const char *const N[BLKA_COUNT] = { "walk-up", "stair tower", "landings", "diagonal", "galleries", "decks" };
+    return a >= 0 && a < BLKA_COUNT ? N[a] : "?";
+}
+const char *home_block_ground_name(int x) {
+    static const char *const N[BLKG_COUNT] = { "flats", "shops", "void deck" };
+    return x >= 0 && x < BLKG_COUNT ? N[x] : "?";
+}
+const char *home_block_finish_name(int f) {
+    static const char *const N[BLKF_COUNT] = { "panels", "render", "brick", "pebble-dash" };
+    return f >= 0 && f < BLKF_COUNT ? N[f] : "?";
+}
+const char *home_block_plan_name(int p) {
+    static const char *const N[BLKP_COUNT] = { "rectangle", "L", "U" };
+    return p >= 0 && p < BLKP_COUNT ? N[p] : "?";
+}
+
+static float bh(uint32_t s, uint32_t k) { return hash_float(hash_combine(s, k)); }
+
+/* ---------------------------------------------------------------------------
+ * What plots.c asks before it lays a block
+ * ------------------------------------------------------------------------- */
+
+int home_block_storeys(int arch, uint32_t h, int cap) {
+    const float r = bh(h, 0xB57Eu);
+    int n;
+    if (arch == HOME_APARTMENT) n = r < 0.30f ? 3 : r < 0.65f ? 4 : r < 0.85f ? 5 : 6;
+    else n = 6 + (int)(9.0f * powf(r, 0.85f));   /* 6-14, the middle commonest */
+    if (n > 14) n = 14;
+    if (cap > 0 && n > cap) n = cap;
+    return n;
+}
+
+/* A section's bays: a core (a stair; a stair and a lift at 5 storeys) and two or three bays of flats either side
+ * (an apartment block's), three or four (flats'); the section at most the cores' spacing. */
+static int section_bays(int arch, int storeys, uint32_t h, float bay) {
+    const int core = storeys >= 5 ? 2 : 1;
+    const int side = arch == HOME_APARTMENT ? 2 + (bh(h, 0x5EC1u) < 0.5f) : 3 + (bh(h, 0x5EC1u) < 0.5f);
+    int nb = core + 2 * side;
+    const float most = arch == HOME_APARTMENT ? CORE_MAX_APT : CORE_MAX_FLATS;
+    while (nb > core + 4 && (float)nb * bay > most + 1e-3f) nb -= 2;
+    return nb;
+}
+
+float home_block_bay(uint32_t h) { return 2.8f + 0.5f * bh(h, 0xBA70u); }
+
+int home_block_sections(int arch, int storeys, uint32_t h, double len, float bay, float *w, int max) {
+    int nb = section_bays(arch, storeys, h, bay);
+    /* how many sections the block wants: an apartment block 2-5, flats 1-4 (one: a point block) */
+    const float r = bh(h, 0x5EC2u);
+    int want = arch == HOME_APARTMENT ? (r < 0.25f ? 2 : r < 0.65f ? 3 : r < 0.9f ? 4 : 5)
+                                      : (r < 0.15f ? 1 : r < 0.45f ? 2 : r < 0.85f ? 3 : 4);
+    /* the fewest bays a section keeps: the core and two of flats either side */
+    const int core = storeys >= 5 ? 2 : 1, least = core + 4;
+    for (;;) {
+        const double W = (double)nb * bay;
+        int n = (int)floor((len + 1e-6) / W);
+        if (n > want) n = want;
+        if (n > max) n = max;
+        if (n >= 1) {
+            for (int k = 0; k < n; ++k) w[k] = (float)W;
+            return n;
+        }
+        if (nb - 2 < least) return 0;
+        nb -= 2;
+    }
+}
+
+float home_block_depth_want(int arch, int storeys, float bay, uint32_t h, float *front) {
+    *front = 4.0f + 3.0f * bh(h, 0xF0E1u);
+    float body = arch == HOME_APARTMENT ? 10.0f + 3.0f * bh(h, 0xDE91u) : 12.0f + 2.0f * bh(h, 0xDE91u);
+    /* (at least the bays across section 13.5 asks of its storeys, so the block's own depth always has room) */
+    body = fminf(BLK_DEPTH_MAX, fmaxf(body, (float)(storeys >= 5 ? 4 : 3) * bay));
+    return *front + body + BLK_BACK_MIN + 2.0f * bh(h, 0xBAC4u);
+}
+
+/* ---------------------------------------------------------------------------
+ * Heights
+ * ------------------------------------------------------------------------- */
+
+float home_block_storey_h(const HGraph *g, int k) { return k == 0 ? g->bk.groundH : g->storeyH; }
+float home_block_floor(const HGraph *g, int k) {
+    if (k <= 0) return g->plinth;
+    return g->plinth + g->bk.groundH + (float)(k - 1) * g->storeyH;
+}
+float home_block_core_w(const HBlock *b) { return (float)b->coreBays * b->bay; }
+
+uint32_t home_block_decks(const HBlock *b) {
+    uint32_t m = 0;
+    if (b->access == BLKA_GALLERY)
+        for (int k = 1; k < b->storeys; ++k) m |= 1u << k;
+    else if (b->access == BLKA_DECK)
+        for (int k = 2; k < b->storeys; k += 3) m |= 1u << k;   /* every third storey, from the second floor */
+    return m;
+}
+
+/* ---------------------------------------------------------------------------
+ * The builder
+ * ------------------------------------------------------------------------- */
+
+typedef struct BCtx {
+    HGraph         *g;
+    BLog           *log;
+    const HomePlot *P;
+    int             level;
+    uint32_t        own, scheme;
+} BCtx;
+
+/* A choice's random number: the scheme's four times in five (an estate's blocks built at once), else the block's own */
+static float pickr(const BCtx *c, uint32_t k) {
+    const uint32_t from = bh(c->own, k ^ 0x5C4Eu) < 0.8f ? c->scheme : c->own;
+    return bh(from, k);
+}
+static int pickw(float r, const float *w, int n) {
+    float s = 0.0f;
+    for (int i = 0; i < n; ++i) s += w[i];
+    r *= s;
+    for (int i = 0; i < n; ++i) { if (r < w[i]) return i; r -= w[i]; }
+    return n - 1;
+}
+
+static int add_vol(HGraph *g, int role, int kind, int unit, float x0, float z0, float x1, float z1, int storeys) {
+    if (g->nvol >= HG_MAX_VOL) return -1;
+    HVol *v = &g->vol[g->nvol];
+    memset(v, 0, sizeof(*v));
+    v->role = (uint8_t)role; v->kind = (uint8_t)kind; v->unit = (uint8_t)unit; v->parent = role == HV_ROW ? -1 : 0;
+    v->x0 = x0; v->z0 = z0; v->x1 = x1; v->z1 = z1;
+    v->storeys = (uint8_t)storeys; v->roof = HR_FLAT; v->parapet = 2;
+    v->ridgeX = (x1 - x0) >= (z1 - z0);
+    return g->nvol++;
+}
+static int add_site(HGraph *g, int kind, int unit, float x0, float z0, float x1, float z1) {
+    if (g->nsite >= HG_MAX_SITE || x1 - x0 < 0.05f || z1 - z0 < 0.05f) return -1;
+    HSite *s = &g->site[g->nsite];
+    memset(s, 0, sizeof(*s));
+    s->kind = (uint8_t)kind; s->unit = (int8_t)unit; s->door = -1;
+    s->x0 = x0; s->z0 = z0; s->x1 = x1; s->z1 = z1;
+    return g->nsite++;
+}
+
+static void init_graph(BCtx *c, const HomePlot *row, int n, float affluence) {
+    HGraph *g = c->g;
+    memset(g, 0, sizeof(*g));
+    g->seed = row[0].seed;
+    g->arch = row[0].arch; g->style = row[0].style; g->region = row[0].region;
+    g->affluence = affluence;
+    g->u0 = row[0].u0;
+    g->ox = row[0].ox; g->oz = row[0].oz; g->tx = row[0].tx; g->tz = row[0].tz; g->nx = row[0].nx; g->nz = row[0].nz;
+    g->road = row[0].road;
+    g->back = HPB_OPEN;
+    g->nunit = n > HG_MAX_UNITS ? HG_MAX_UNITS : n;
+    for (int k = 0; k < g->nunit; ++k) {
+        HUnit *u = &g->unit[k];
+        u->x0 = row[k].u0 - g->u0; u->x1 = row[k].u1 - g->u0;
+        u->depth = row[0].depth; u->front = row[0].front;
+        u->seed = row[k].seed; u->door = -1; u->back = HPB_OPEN;
+    }
+}
+
+/* B4's zigzag: a flight a storey at BLK_STAIR_PITCH between landings at its ends (the tallest storey's) */
+static float zig_len(const HGraph *g, const HBlock *b) {
+    return fmaxf(g->storeyH, b->groundH) / BLK_STAIR_PITCH + 2.0f * BLK_LANDING;
+}
+void home_block_zigzag(const HGraph *g, int u, float *x0, float *x1) {
+    const HBlock *b = &g->bk;
+    const float L = zig_len(g, b), d = 0.5f * home_block_core_w(b) + 0.2f;   /* (past the core: its stair's windows clear) */
+    if (b->escEnd) { *x0 = b->cx[u] + d + 0.4f; *x1 = *x0 + L; }
+    else           { *x1 = b->cx[u] - d - 0.4f; *x0 = *x1 - L; }
+}
+
+/* The block's choices (HBlock) at a level: 0 every kind, 1 without the optional parts (arms, external stairs, decks, the
+ * void deck), 2 plain (a rectangle, walk-up, flat, no hoods). */
+static void choose(BCtx *c) {
+    HGraph *g = c->g;
+    HBlock *b = &g->bk;
+    const HomePlot *P = c->P;
+    const int flats = g->arch == HOME_FLATS, L = c->level;
+    memset(b, 0, sizeof(*b));
+    b->storeys = (uint8_t)(P[0].storeys < 2 ? 2 : P[0].storeys > 14 ? 14 : P[0].storeys);
+    const float W = g->unit[0].x1 - g->unit[0].x0;
+    const int nb = P[0].bays > 0 ? P[0].bays : (int)floorf(W / 3.0f + 0.5f);
+    b->bay = W / (float)(nb > 0 ? nb : 1);
+    b->lift = b->storeys >= 5;
+    b->coreBays = (uint8_t)(b->lift ? 2 : 1);
+    g->storeyH = 2.8f + 0.2f * pickr(c, 1u);
+    g->plinth = 0.15f + 0.3f * pickr(c, 2u);
+    /* access (the blend's shares, each kind where it stands: section 13.3's grammar; the plan's "HM8a"); B3's and B4's stairs
+     * up an end wall stand in whole bays the end section gives up, so only where it keeps two bays of flats beside its core */
+    b->escW = 1.1f + 0.2f * pickr(c, 21u);
+    const int side = (nb - b->coreBays) / 2;
+    const int escL = (int)ceilf((2.0f * b->escW + 0.12f + 0.45f) / b->bay - 1e-3f);
+    /* B4's zigzag up the front beside each core: its run beside the lobby door within the section, its lane over the forecourt */
+    const float zig = zig_len(g, b), beside = (float)side * b->bay - 0.2f;
+    {
+        float w[BLKA_COUNT] = { 0.45f, 0.15f, 0.08f, 0.07f, 0.15f, 0.10f };
+        if (side - escL < 2) w[BLKA_LANDINGS] = 0.0f;
+        if (zig + 0.3f > beside || g->unit[0].front < b->escW + 1.1f) w[BLKA_DIAGONAL] = 0.0f;
+        if (b->storeys > 8) w[BLKA_TOWER] = w[BLKA_LANDINGS] = 0.0f;
+        if (b->storeys > 10) w[BLKA_DIAGONAL] = 0.0f;
+        if (!flats || b->storeys < 6) w[BLKA_DECK] = 0.0f;
+        if (L >= 1) w[BLKA_TOWER] = w[BLKA_LANDINGS] = w[BLKA_DIAGONAL] = w[BLKA_DECK] = 0.0f;
+        if (L >= 2) w[BLKA_GALLERY] = 0.0f;
+        b->access = (uint8_t)pickw(pickr(c, 3u), w, BLKA_COUNT);
+    }
+    b->escBays = (uint8_t)(b->access == BLKA_LANDINGS ? escL : 0);
+    /* a scissor stair in each core where nothing else gives a flat its second stair (section 13.5: over 6 storeys) */
+    const int linked = b->access == BLKA_GALLERY || b->access == BLKA_DECK, escape = b->access == BLKA_LANDINGS || b->access == BLKA_DIAGONAL;
+    b->scissor = b->storeys > 6 && !((linked && g->nunit >= 2) || escape);   /* (a scissor stair: two in one stair's well) */
+    /* the ground */
+    b->ground = BLKG_FLATS;
+    {
+        const float r = pickr(c, 4u);
+        if (b->access == BLKA_DIAGONAL) { }   /* (B4's flights were measured on a flats storey) */
+        else if (L == 0 && flats && b->storeys >= 8 && r < 0.33f) b->ground = BLKG_VOID;
+        else if (L <= 1 && !P[0].court && r > 0.75f) b->ground = BLKG_SHOPS;
+    }
+    b->groundH = g->storeyH + (b->ground == BLKG_FLATS ? 0.0f : 0.9f + 0.3f * pickr(c, 5u));
+    if (b->ground != BLKG_FLATS) g->plinth = 0.15f;
+    /* the finish and its colours */
+    {
+        static const float fw[BLKF_COUNT] = { 0.30f, 0.25f, 0.25f, 0.20f };
+        b->finish = (uint8_t)pickw(pickr(c, 6u), fw, BLKF_COUNT);
+        static const uint8_t brick[] = { 0, 1, 2, 4, 5 }, render[] = { 0, 1, 2, 3, 4, 5, 6, 8 }, accent[] = { 3, 5, 6, 8, 10, 11, 12, 13 };
+        const float r = pickr(c, 7u);
+        switch (b->finish) {
+        case BLKF_PANEL:  b->fin = HW_CONCRETE; b->col = (uint8_t)((int)(r * 6.0f) % 6); break;
+        case BLKF_RENDER: b->fin = HW_RENDER; b->col = render[(int)(r * 8.0f) & 7]; break;
+        case BLKF_BRICK:  b->fin = HW_BRICK; b->col = brick[(int)(r * 5.0f) % 5]; break;
+        default:          b->fin = HW_RENDER; b->col = 15; break;   /* roughcast (house.glsl houseWallSet) */
+        }
+        b->frameCol = (uint8_t)((int)(pickr(c, 8u) * 4.0f) & 3);
+        b->accCol = accent[(int)(pickr(c, 9u) * 8.0f) & 7];
+        const float rc = pickr(c, 10u);
+        b->colour = b->finish == BLKF_BRICK ? (rc < 0.7f ? BLKC_NONE : BLKC_BAND) : rc < 0.5f ? BLKC_NONE : rc < 0.75f ? BLKC_BAY : BLKC_BAND;
+        if (L >= 2) b->colour = BLKC_NONE;
+        b->accEvery = (uint8_t)(2 + (int)(pickr(c, 11u) * 2.0f));
+        b->accPhase = (uint8_t)((int)(pickr(c, 12u) * b->accEvery) % b->accEvery);
+    }
+    {
+        const float r = pickr(c, 13u);
+        b->hoods = L >= 2 ? BLKH_NONE : r < 0.55f ? BLKH_NONE : r < 0.8f ? BLKH_HOODS : BLKH_SUNSHADE;
+        b->entrance = pickr(c, 14u) < 0.6f ? BLKE_CANOPY : BLKE_PORCH;
+        b->roofFin = pickr(c, 15u) < 0.6f ? HRM_FELT : HRM_SLAB;
+        b->plant = flats && L < 2;
+    }
+    b->parapet = 0.9f + 0.2f * pickr(c, 16u);
+    b->winW = fminf(b->bay - 1.0f, 1.3f + 0.5f * pickr(c, 17u));
+    b->sill = 0.85f + 0.15f * pickr(c, 18u);
+    b->head = 2.25f + 0.15f * pickr(c, 19u);
+    b->galW = b->access == BLKA_DECK ? 2.4f + 0.6f * pickr(c, 20u) : 1.5f + 0.3f * pickr(c, 20u);
+    b->towerW = b->access == BLKA_DECK ? 4.2f + 0.8f * pickr(c, 22u) : 3.4f + 0.6f * pickr(c, 22u);
+    b->towerD = b->access == BLKA_DECK ? b->galW + 1.2f + 0.8f * pickr(c, 23u) : 2.8f + 0.6f * pickr(c, 23u);
+    b->canopyD = 1.6f + 0.8f * pickr(c, 24u);
+    b->escEnd = (uint8_t)(pickr(c, 25u) < 0.5f);
+    /* the main's depth: an apartment block's 10-13 m, flats' 12-14; galleries' single-loaded 8.5-11 */
+    {
+        const float r = pickr(c, 26u);
+        b->depth = linked ? 8.5f + 2.5f * r : flats ? 12.0f + 2.0f * r : 10.0f + 3.0f * r;
+    }
+    /* the plan: an L or a U where the plot holds an arm behind the main (level 0) */
+    b->plan = BLKP_RECT;
+    if (L == 0 && g->nunit >= 2) {
+        const float r = pickr(c, 27u);
+        b->plan = r < 0.08f ? BLKP_U : r < 0.28f ? BLKP_L : BLKP_RECT;
+    }
+}
+
+/* the volumes, doors and the site from the choices */
+static void lay(BCtx *c) {
+    HGraph *g = c->g;
+    HBlock *b = &g->bk;
+    const int n = g->nunit;
+    const float front = g->unit[0].front, depth = g->unit[0].depth;
+    float x0 = g->unit[0].x0, x1 = g->unit[n - 1].x1;
+    /* B3's and B4's stair up an end wall: the main gives up whole bays at that end for it */
+    if (b->escBays) {
+        const float room = (float)b->escBays * b->bay;
+        if (b->escEnd) x1 -= room; else x0 += room;
+    }
+    const float z0 = front, z1 = front + b->depth;
+    for (int u = 0; u < n; ++u) {
+        const HUnit *un = &g->unit[u];
+        float a = fmaxf(un->x0, x0), e = fminf(un->x1, x1);
+        b->cx[u] = 0.5f * (un->x0 + un->x1);
+        if (b->cx[u] - 0.5f * home_block_core_w(b) < a) b->cx[u] = a + 0.5f * home_block_core_w(b);
+        if (b->cx[u] + 0.5f * home_block_core_w(b) > e) b->cx[u] = e - 0.5f * home_block_core_w(b);
+        /* (a core sits on the bay lines: its first bay's edge a whole number of bays from the main's end) */
+        const float k = floorf((b->cx[u] - 0.5f * home_block_core_w(b) - x0) / b->bay + 0.25f);   /* (every section's the same way) */
+        b->cx[u] = x0 + k * b->bay + 0.5f * home_block_core_w(b);
+    }
+    const int mi = add_vol(g, HV_ROW, 0, HG_ROW_WIDE, x0, z0, x1, z1, b->storeys);
+    HVol *m = &g->vol[mi];
+    m->eaves = home_block_floor(g, b->storeys);
+    m->top = m->eaves + b->parapet;
+    /* an L's or a U's arms: the block's depth wide, back from its ends; as long as the plot leaves (the back's margin) */
+    if (b->plan != BLKP_RECT) {
+        const float room = depth - BLK_BACK_MIN - z1;
+        const float want = b->depth + 3.0f + 6.0f * pickr(c, 30u);
+        const float len = fminf(want, room);
+        if (len >= b->depth + 2.0f) {
+            b->armW = fminf(b->depth, 0.45f * (x1 - x0));
+            const int ends = b->plan == BLKP_U ? 3 : pickr(c, 31u) < 0.5f ? 1 : 2;
+            for (int e = 0; e < 2; ++e) {
+                if (!(ends & (1 << e))) continue;
+                b->arm[e] = len;
+                const float a0 = e ? x1 - b->armW : x0, a1 = e ? x1 : x0 + b->armW;
+                const int ai = add_vol(g, HV_WING, HWING_ROOM, e ? n - 1 : 0, a0, z1, a1, z1 + len, b->storeys);
+                if (ai >= 0) { g->vol[ai].eaves = m->eaves; g->vol[ai].top = m->top; }
+            }
+        } else {
+            home_repair(g, c->log, "arm", "the plot leaves %.1f m behind the main: a rectangle", room);
+            b->plan = BLKP_RECT;
+        }
+    }
+    /* external stair towers: S1's over each core on the front; B9's at the deck's ends */
+    if (b->access == BLKA_TOWER) {
+        for (int u = 0; u < n; ++u) {
+            const int ti = add_vol(g, HV_WING, HWING_STAIR, u, b->cx[u] - 0.5f * b->towerW, z0 - b->towerD, b->cx[u] + 0.5f * b->towerW, z0, b->storeys);
+            if (ti >= 0) { g->vol[ti].eaves = m->eaves; g->vol[ti].top = m->top + 0.9f; }
+        }
+    } else if (b->access == BLKA_DECK) {
+        for (int e = 0; e < 2; ++e) {
+            const float a0 = e ? x1 - b->towerW : x0, a1 = e ? x1 : x0 + b->towerW;
+            const int ti = add_vol(g, HV_WING, HWING_STAIR, e ? n - 1 : 0, a0, z0 - b->towerD, a1, z0, b->storeys);
+            if (ti >= 0) { g->vol[ti].eaves = m->eaves; g->vol[ti].top = m->top + 0.9f; }
+        }
+    }
+    /* a lobby door at each core (behind S1's tower, in its open ground storey); a path from it to the street */
+    for (int u = 0; u < n && g->ndoor < HG_MAX_DOOR; ++u) {
+        HDoor *d = &g->door[g->ndoor];
+        memset(d, 0, sizeof(*d));
+        d->unit = (int8_t)u; d->vol = (int8_t)mi; d->side = HSIDE_S; d->path = -1;
+        d->x = b->cx[u]; d->z = z0;
+        d->width = fminf(home_block_core_w(b) - 0.6f, 1.6f + 0.3f * pickr(c, 40u));
+        d->height = 2.3f;
+        g->unit[u].door = (int8_t)g->ndoor++;
+        const float pw = 1.8f + 0.6f * pickr(c, 41u);
+        const int si = add_site(g, HE_PATH, u, d->x - 0.5f * pw, 0.0f, d->x + 0.5f * pw, z0);
+        if (si >= 0) {
+            g->site[si].door = (int8_t)(g->ndoor - 1); d->path = (int8_t)si;
+            g->site[si].surface = HY_PAVED; g->site[si].fin = pickr(c, 42u) < 0.6f ? YF_FLAGS : YF_CONCRETE;
+        }
+    }
+    /* the forecourt and the ground behind (HM7a's yards lay them): a court's grass, a street front's grass or flags (paved
+     * where shops stand under), grass behind */
+    const int paved = b->ground == BLKG_SHOPS || (!c->P[0].court && pickr(c, 43u) < 0.4f);
+    for (int u = 0; u < n; ++u) {
+        const HUnit *un = &g->unit[u];
+        int yi = add_site(g, HE_FRONT, u, un->x0, 0.0f, un->x1, z0);
+        if (yi >= 0) { g->site[yi].surface = paved ? HY_PAVED : HY_PLANTED; g->site[yi].fin = paved ? YF_FLAGS : YF_LAWN; }
+        float zb = z1;
+        for (int e = 0; e < 2; ++e)
+            if (b->arm[e] > 0.0f && ((e == 0 && u == 0) || (e == 1 && u == n - 1))) zb = fmaxf(zb, z1 + b->arm[e]);
+        yi = add_site(g, HE_REAR, u, un->x0, zb, un->x1, depth);
+        if (yi >= 0) { g->site[yi].surface = HY_PLANTED; g->site[yi].fin = YF_LAWN; }
+    }
+}
+
+/* Repairs before the rules (section 13.10's): too deep, too few bays across (deeper, else lower), a gallery or tower over
+ * the street line (narrower, shallower) */
+static void repair(BCtx *c) {
+    HGraph *g = c->g;
+    HBlock *b = &g->bk;
+    if (b->depth > BLK_DEPTH_MAX) {
+        home_repair(g, c->log, "depth", "%.1f m deep: %.1f", b->depth, BLK_DEPTH_MAX);
+        b->depth = BLK_DEPTH_MAX;
+    }
+    const float room = g->unit[0].depth - g->unit[0].front - BLK_BACK_MIN;
+    if (b->depth > room) {
+        home_repair(g, c->log, "fit", "the plot leaves %.1f m for the main: %.1f", room, b->depth);
+        b->depth = room;
+    }
+    for (int pass = 0; pass < 2; ++pass) {
+        const int across = b->storeys >= 5 ? 4 : 3;
+        const float want = (float)across * b->bay;
+        if (b->depth >= want - 1e-3f) break;
+        if (want <= BLK_DEPTH_MAX && want <= room) {
+            home_repair(g, c->log, "bays", "%.1f m across %.0f bays: deepened to %.1f", b->depth, b->depth / b->bay, want);
+            b->depth = want;
+        } else if (b->storeys >= 5) {
+            /* (the core keeps its two bays: a stair and the bin store where the lift was) */
+            home_repair(g, c->log, "bays", "%.1f m across at %d storeys: lowered to 4", b->depth, b->storeys);
+            b->storeys = 4;
+            b->lift = 0; b->scissor = 0;
+            if (b->access == BLKA_DECK) { b->access = BLKA_GALLERY; b->galW = fminf(b->galW, 1.8f); }
+        } else break;
+    }
+    const float front = g->unit[0].front;
+    if ((b->access == BLKA_GALLERY || b->access == BLKA_DECK) && front - b->galW < 1.0f) {
+        home_repair(g, c->log, "gallery", "%.1f m over a %.1f m forecourt: %.1f", b->galW, front, fmaxf(0.0f, front - 1.0f));
+        b->galW = front - 1.0f;
+        if (b->access == BLKA_DECK) b->towerD = fmaxf(b->galW + 0.6f, b->towerD);
+    }
+    if ((b->access == BLKA_TOWER || b->access == BLKA_DECK) && front - b->towerD < 0.5f) {
+        home_repair(g, c->log, "tower", "%.1f m out over a %.1f m forecourt: %.1f", b->towerD, front, front - 0.5f);
+        b->towerD = front - 0.5f;
+    }
+}
+
+/* ---------------------------------------------------------------------------
+ * The rules (section 13.5's block rows, 13.8's doors and paths)
+ * ------------------------------------------------------------------------- */
+
+static int reject(BLog *log, const char *tag, const char *fmt, double a, double b) {
+    blog_printf(log, "  rejected %s: ", tag);
+    blog_printf(log, fmt, a, b);
+    blog_printf(log, "\n");
+    return 0;
+}
+
+int home_block_validate(const HGraph *g, BLog *log) {
+    const HBlock *b = &g->bk;
+    int ok = 1;
+    if (g->nunit < 1 || g->nvol < 1) return reject(log, "fit", "%g units, %g volumes", g->nunit, g->nvol);
+    const HVol *m = &g->vol[0];
+    const float depth = m->z1 - m->z0;
+    if (depth > BLK_DEPTH_MAX + 1e-3f) ok = reject(log, "depth", "%.1f m deep (at most %.0f)", depth, BLK_DEPTH_MAX);
+    const int across = b->storeys >= 5 ? 4 : 3;
+    if (depth < (float)across * b->bay - 1e-3f) ok = reject(log, "bays", "%.1f bays across (at least %.0f)", depth / b->bay, across);
+    for (int e = 0; e < 2; ++e)
+        if (b->arm[e] > 0.0f && b->armW < (float)across * b->bay - 1e-3f) ok = reject(log, "bays", "an arm %.1f bays across (at least %.0f)", b->armW / b->bay, across);
+    /* escape: the cores' spacing, an end's reach to its core */
+    const float most = g->arch == HOME_APARTMENT ? CORE_MAX_APT : CORE_MAX_FLATS;
+    for (int u = 1; u < g->nunit; ++u)
+        if (b->cx[u] - b->cx[u - 1] > most + 1e-3f) ok = reject(log, "cores", "%.1f m between cores (at most %.0f)", b->cx[u] - b->cx[u - 1], most);
+    if (b->cx[0] - m->x0 > 0.5f * most + 1e-3f) ok = reject(log, "cores", "an end %.1f m from its core (at most %.0f)", b->cx[0] - m->x0, 0.5 * most);
+    if (m->x1 - b->cx[g->nunit - 1] > 0.5f * most + 1e-3f) ok = reject(log, "cores", "an end %.1f m from its core (at most %.0f)", m->x1 - b->cx[g->nunit - 1], 0.5 * most);
+    if (b->storeys >= 5 && !b->lift) ok = reject(log, "lift", "%g storeys without a lift", b->storeys, 0);
+    if (b->lift && home_block_core_w(b) < BLK_CORE_MIN - 1e-3f) ok = reject(log, "core", "a core %.1f m wide (at least %.1f)", home_block_core_w(b), BLK_CORE_MIN);
+    if (b->storeys > 6) {
+        const int linked = (b->access == BLKA_GALLERY || b->access == BLKA_DECK) && g->nunit >= 2;
+        const int escape = b->access == BLKA_LANDINGS || b->access == BLKA_DIAGONAL;
+        if (!linked && !escape && !b->scissor) ok = reject(log, "stairs", "%g storeys with one stair a flat", b->storeys, 0);
+    }
+    /* each core's flats: two bays at least either side */
+    for (int u = 0; u < g->nunit; ++u) {
+        const HUnit *un = &g->unit[u];
+        const float cw = home_block_core_w(b), l = b->cx[u] - 0.5f * cw - fmaxf(un->x0, m->x0), r = fminf(un->x1, m->x1) - (b->cx[u] + 0.5f * cw);
+        if (fminf(l, r) < 2.0f * b->bay - 0.05f) ok = reject(log, "flats", "a core with %.1f bays of flats beside it (at least %.0f)", fminf(l, r) / b->bay, 2);
+    }
+    /* every volume inside the plot; the forecourt and the back */
+    const float X0 = g->unit[0].x0, X1 = g->unit[g->nunit - 1].x1, D = g->unit[0].depth;
+    for (int i = 0; i < g->nvol; ++i) {
+        const HVol *v = &g->vol[i];
+        if (v->x0 < X0 - 1e-3f || v->x1 > X1 + 1e-3f || v->z0 < 0.4f || v->z1 > D - BLK_BACK_MIN + 1e-3f)
+            ok = reject(log, "fit", "a volume leaves its plot (x %.1f .. )", v->x0, v->x1);
+        for (int j = i + 1; j < g->nvol; ++j) {
+            const HVol *w = &g->vol[j];
+            if (v->x0 < w->x1 - 0.01f && w->x0 < v->x1 - 0.01f && v->z0 < w->z1 - 0.01f && w->z0 < v->z1 - 0.01f)
+                ok = reject(log, "overlap", "volumes %g and %g overlap", i, j);
+        }
+    }
+    if (m->z0 < BLK_FRONT_MIN - 1e-3f) ok = reject(log, "front", "a forecourt %.1f m deep (at least %.0f)", m->z0, BLK_FRONT_MIN);
+    if (b->access == BLKA_DIAGONAL)
+        for (int u = 0; u < g->nunit; ++u) {
+            float a, e;
+            home_block_zigzag(g, u, &a, &e);
+            if (a < fmaxf(g->unit[u].x0, m->x0) + 0.3f - 1e-3f || e > fminf(g->unit[u].x1, m->x1) - 0.3f + 1e-3f)
+                ok = reject(log, "stair", "core %g's stair runs out of its section (to %.1f)", u, e);
+            if (m->z0 - 0.05f - b->escW < 0.99f) ok = reject(log, "stair", "a stair %.1f m short of the street line", m->z0 - 0.05f - b->escW, 0);
+        }
+    if ((b->access == BLKA_GALLERY || b->access == BLKA_DECK) && m->z0 - b->galW < 0.99f)
+        ok = reject(log, "gallery", "a gallery %.1f m short of the street line", m->z0 - b->galW, 0);
+    /* a lobby door a core, wide enough, its path to the street crossing nothing (S1's towers are open at their foot) */
+    for (int u = 0; u < g->nunit; ++u) {
+        const int di = g->unit[u].door;
+        if (di < 0) { ok = reject(log, "door", "core %g has no door", u, 0); continue; }
+        const HDoor *d = &g->door[di];
+        if (d->width < DOOR_MIN - 1e-3f) ok = reject(log, "door", "a door %.2f m wide (at least %.1f)", d->width, DOOR_MIN);
+        if (d->side != HSIDE_S) ok = reject(log, "door", "a door not on the street side", 0, 0);
+        if (d->path < 0) { ok = reject(log, "path", "door %g has no path", di, 0); continue; }
+        const HSite *p = &g->site[d->path];
+        for (int i = 0; i < g->nvol; ++i) {
+            const HVol *v = &g->vol[i];
+            if (v->role == HV_WING && v->kind == HWING_STAIR && b->access == BLKA_TOWER) continue;
+            if (p->x0 < v->x1 - 0.01f && v->x0 < p->x1 - 0.01f && p->z0 < v->z1 - 0.01f && v->z0 < p->z1 - 0.01f)
+                ok = reject(log, "path", "door %g's path crosses volume %g", di, i);
+        }
+    }
+    return ok;
+}
+
+/* ---------------------------------------------------------------------------
+ * The driver (section 13.10)
+ * ------------------------------------------------------------------------- */
+
+void home_block_build(const HomePlot *row, int n, float affluence, int first, HGraph *g, BLog *log) {
+    BCtx c;
+    memset(&c, 0, sizeof(c));
+    c.g = g; c.log = log; c.P = row;
+    if (n <= 0) { memset(g, 0, sizeof(*g)); g->empty = 1; return; }
+    c.own = row[0].seed;
+    c.scheme = row[0].scheme ? row[0].scheme : hash_combine(row[0].road, (uint32_t)row[0].arch);
+    blog_printf(log, "block %08x: %s, %d section%s, %.1f m by %.1f, forecourt %.1f, %d storeys\n", row[0].seed,
+                row[0].arch == HOME_APARTMENT ? "apartments" : "flats", n, n == 1 ? "" : "s", row[n - 1].u1 - row[0].u0,
+                row[0].depth, row[0].front, row[0].storeys);
+    for (int level = first < 0 ? 0 : first; level <= 3; ++level) {
+        c.level = level < 3 ? level : 2;
+        init_graph(&c, row, n, affluence);
+        choose(&c);
+        if (level == 3) {   /* the simplest: walk-up, a rectangle, the least depth across */
+            HBlock *b = &g->bk;
+            b->access = BLKA_WALKUP; b->ground = BLKG_FLATS; b->groundH = g->storeyH; b->plan = BLKP_RECT;
+            b->hoods = BLKH_NONE; b->plant = 0;
+            b->scissor = b->storeys > 6;
+            b->depth = fmaxf(10.0f, (float)(b->storeys >= 5 ? 4 : 3) * b->bay);
+        }
+        repair(&c);
+        lay(&c);
+        blog_printf(log, " level %d: %s, %s, %s ground, %s, %.1f m deep, %d storeys%s%s\n", level, home_block_plan_name(g->bk.plan),
+                    home_block_access_name(g->bk.access), home_block_ground_name(g->bk.ground), home_block_finish_name(g->bk.finish),
+                    g->bk.depth, g->bk.storeys, g->bk.lift ? ", lifts" : "", g->bk.scissor ? ", scissor stairs" : "");
+        if (home_block_validate(g, log)) {
+            g->level = (uint8_t)level;
+            g->attempts = level - (first < 0 ? 0 : first) + 1;
+            blog_printf(log, " accepted at level %d: %d volumes, %d doors, %d repairs\n", level, g->nvol, g->ndoor, g->repairs);
+            return;
+        }
+        blog_printf(log, "  reject: retrying at level %d\n", level + 1);
+    }
+    blog_printf(log, " no block: the plot is left open ground\n");
+    const int nu = g->nunit;
+    memset(g, 0, sizeof(*g));
+    g->seed = row[0].seed; g->arch = row[0].arch; g->style = row[0].style; g->region = row[0].region;
+    g->nunit = nu; g->empty = 1; g->attempts = 4; g->level = 3; g->affluence = affluence;
+}
+
+/* ---------------------------------------------------------------------------
+ * The finish (home_shell.c home_finish asks): the block's walls, its decks, its frames (white mostly, grey or black
+ * aluminium), the lobbies' doors (steel: grey, black, a council blue or red), the shops' shutters
+ * ------------------------------------------------------------------------- */
+
+void home_block_finish(const HGraph *g, int u, HFinish *f) {
+    const HBlock *b = &g->bk;
+    memset(f, 0, sizeof(*f));
+    (void)u;
+    f->wall = b->fin; f->wallCol = b->col;
+    f->roof = b->roofFin; f->roofCol = 0;
+    f->flat = b->roofFin; f->flatCol = (uint8_t)(hash_combine(g->seed, 0xB1F5u) & 1u);
+    f->stack = b->fin; f->stackCol = b->col;
+    const float t = hash_float(hash_combine(g->seed, 0xB1F6u));
+    f->trimCol = t < 0.6f ? 0 : t < 0.85f ? 4 : 2;
+    const float d = hash_float(hash_combine(g->seed, 0xB1F7u));
+    f->doorCol = d < 0.35f ? 7 : d < 0.6f ? 4 : d < 0.8f ? 1 : 0;
+    static const uint8_t SHUTTER[3] = { 2, 5, 10 };
+    f->garageCol = SHUTTER[hash_combine(g->seed, 0xB1F8u) % 3u];
+    f->glazing = HG_CASEMENT;
+    f->step = HST_CONCRETE;
+    f->winW = b->winW; f->winH = b->head - b->sill;
+    f->zoneFin = 255; f->frontFin = 255;
+}
+
+/* A block's upkeep: the block's whole (its landlord's, not each flat's): mostly kept, some tired, a few run-down, a touch
+ * worse than the houses' (nobody owns its stair) */
+int home_block_upkeep(const HGraph *g) {
+    const float kept = 0.40f + 0.35f * g->affluence, r = hash_float(hash_combine(g->seed, 0xB1C4u));
+    return r < kept ? HK_KEPT : r < kept + (1.0f - kept) * 0.7f ? HK_TIRED : HK_RUNDOWN;
+}

@@ -98,7 +98,7 @@ static void lay_piece(Mesh *m, const ChunkGen *g, const HGraph *G, int u, const 
     const float ox = s ? s->x0 : un->x0, oz = s ? s->z0 : 0.0f, sw = s ? s->x1 - s->x0 : un->x1 - un->x0, sd = s ? s->z1 - s->z0 : un->depth;
     if (s && s->kind == HE_BED) fin = YF_SOIL;
     /* nothing grows under a building or a raised bed's walls: a lawn there is the front's concrete */
-    if (fin == YF_LAWN && (!s || s->kind != HE_FRONT)) fin = YF_CONCRETE;
+    if (fin == YF_LAWN && (!s || (s->kind != HE_FRONT && !(home_block(G) && s->kind == HE_REAR)))) fin = YF_CONCRETE;   /* (HM8a: a block's back is grass) */
     DVec2 q[4], cl[48];
     to_local(g, G, P->x0, P->z0, &q[0]);
     to_local(g, G, P->x1, P->z0, &q[1]);

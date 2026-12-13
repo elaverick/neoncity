@@ -38,6 +38,7 @@ typedef struct HFinish {
 } HFinish;
 void home_finish(const HGraph *g, int unit, HFinish *f);
 void home_lockup_finish(const HGraph *g, int unit, HFinish *f);   /* HM7b3 (home_lockup.c) */
+void home_block_finish(const HGraph *g, int unit, HFinish *f);    /* HM8a (home_block.c) */
 
 #define HSH_MAXV 32
 typedef struct HShellFace {

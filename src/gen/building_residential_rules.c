@@ -681,6 +681,7 @@ static int check_garden(const HGraph *g, BLog *log) {
 
 int home_validate(const HGraph *g, BLog *log) {
     if (g->empty) return 1;
+    if (home_block(g)) return home_block_validate(g, log);   /* HM8a: a block's own rules */
     int ok = 1;
     const int mi = main_index(g);
     if (g->nunit < 1) { REJECT("fit", "no units"); return 0; }

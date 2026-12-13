@@ -367,6 +367,12 @@ enum { HOME_DETACHED = 0, HOME_SEMI, HOME_TERRACE, HOME_ARCH_COUNT };
  * frame x along the row, z from the court's far end (on the street) to the back wall; front the court's length (the doors'
  * line), depth the court and a bay; road 0. Never an index into the archetypes' tables. */
 #define HOME_LOCKUP    HOME_ARCH_COUNT
+/* HM8a: blocks of flats (src/gen/home_block.c): an apartment block (3-6 storeys) and a block of flats (6-14), a plot a core
+ * section (its stair core in the middle, its flats either side), the row a block; front its forecourt, depth to its back
+ * line. Never an index into the archetypes' tables either. */
+#define HOME_APARTMENT (HOME_ARCH_COUNT + 1)
+#define HOME_FLATS     (HOME_ARCH_COUNT + 2)
+static inline int home_arch_block(int arch) { return arch == HOME_APARTMENT || arch == HOME_FLATS; }
 #define HOME_MAX_PLOTS 256
 typedef struct HomePlot {
     double   ox, oz;       /* the frame's origin, on the lot's street edge */
@@ -387,8 +393,17 @@ typedef struct HomePlot {
     uint8_t  back;         /* HM7b1b: what its rear line faces (HPB_*, src/gen/home.h), and so who draws it */
     uint8_t  nb;           /* HM7b1b: bit 0 its row's first plot touches the row before it on the strip, bit 1 its last the next */
     float    nbFront;      /* HM7b1b: (bit 0) the row before's front (where its house, and so its line behind, begins) */
+    /* HM8a: a block's section: its bays along the front; the block faces an estate's court, not a street (no shops under);
+     * its scheme (an estate's or a street's blocks, built at once, share most of their choices) */
+    uint8_t  bays, court;
+    uint32_t scheme;
 } HomePlot;
 int      city_block_plots(const Block *bk, HomePlot *out, int max);
+/* HM8a: an estate (ZONE_RESIDENTIAL) laid with blocks of flats on plots (half of them, by the block's seed), not lots.c's slabs
+ * and points; a block whose homes are plots (a suburb's, or such an estate's) */
+int      city_estate_blocks(const Block *bk);
+int      city_block_homes(const Block *bk);
+void     city_home_force_block(int arch);   /* HM8a: the harness's: every suburb street side and estate row of HOME_APARTMENT or HOME_FLATS (-1 off; -2 no blocks anywhere) */
 /* HM7b1a: a suburb block's back lane (Block.back): a band down the block's middle between its rows' backs, square to the
  * plan's axis, from lot edge to lot edge; the long strips' plots run back to it, the end strips leave its mouths open. Its
  * surface by region and affluence; Britain's gated entries (a third of lanes) at its open mouths. 0 where the block has

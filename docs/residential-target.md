@@ -2525,6 +2525,90 @@ prints each garage door's foot against the court in front (5-9 cm under it). Cap
 Britain's, North America's and Africa's suburb blocks get a row; no padlocks on shutters; no downpipes or dents; one door
 make a row).
 
+## Blocks of flats (HM8a)
+
+The council estate sheet's panels 3 (S1: a brick walk-up with a precast stair tower on its front) and 4 (S2: pebble-dash
+flats under a cast canopy) and the 27 photos the user picked (docs/reference/residential/blocks_*.jpg, CREDITS.md),
+blended into **one shell style worldwide**, chosen per block by its seed and never by region (the user, 2026-12-13);
+only HM8b's kits will be regional. No balconies yet: HM8a's windows stand where HM8b's French windows will.
+
+**Two archetypes** after `HOME_LOCKUP` (city.h): `HOME_APARTMENT` (3-6 storeys) and `HOME_FLATS` (6-14; 10 at most in
+the suburbs). A block is a home graph built by src/gen/home_block.c and shelled by src/gen/home_shell_block.c; every
+house step (retrofits, insertions, character, lines, boundaries) passes it by (`home_block(g)`). Its units are **core
+sections**: a stair core in the middle (a lift at 5 storeys, a scissor stair over 6 where nothing links the cores), flats
+either side, 4-9 bays of 2.8-3.3 m; one main 10-15 m deep (the bays across: 4 at 5 storeys and over, else 3), a
+rectangle, an L or a U. `HGraph.bk` (`HBlock`) holds the rest.
+
+| Choice | Kinds (10,000 blocks each in home_lab: apartments / flats) |
+|---|---|
+| Access | walk-up (internal cores, the lobby under the entrance; 57% / 57%), stair tower (S1's precast tower on the front over each core, a breeze screen up its face, glazed sides; 19% / 4%), landings (B3: a dog-leg up the end wall in bays the main gives up, steel rails; 2% / 2%), diagonal (B4: flights across the front beside each core between landings, a door from each; 3% / 6%), galleries (A35: along the **front** every storey; 19% / 19%), decks (B9: every third storey on the **front**, closed stair towers at the ends; flats only, 13%) |
+| Ground | flats; shops under (A6, D7: the street front only, shutters by the vendors' hours; 16%); a void deck (B12: the ground open on columns, the cores' lobbies standing in it; flats of 8 storeys and over, 26%) |
+| Finish | precast panels (30%), render between floor bands (25%), brick between bands and piers (25%), pebble-dash panels (20%); an accent by bay or by band (45%); hoods and fins (25%) or sunshades (20%) round the windows; a cast canopy or a porch on square columns over the lobby door |
+| Roof | a parapet all round, a lift overrun over each core at 5 storeys and over, a louvred plant enclosure on flats |
+
+Landings and diagonals fall short of the plan's 8% and 7%: they need the storeys (to 8 and 10) and the room at an end
+or beside a core (2 bays clear of the core and the escape stair's whole bays); the rest go to walk-ups.
+
+**Rules** (home_block_validate, section 13.5's block rows): depth at most 15 m; cores at most 24 m apart (apartments) or
+30 m (flats), an end at most half that from its core; a core at least 5.6 m wide; the bays across the narrowest arm; a
+lobby door a core on the street side; everything in its plot (front at least 3 m, back at least 4 m); B4's flights within
+their section and a metre off the street line. Repairs in order: fit to the plot's room, then deepen to the bays across
+or lower to 4 storeys; a deck that cannot fit becomes a gallery. 10,000 of each: all accepted at level 0, none empty,
+invalid or nondeterministic.
+
+**Where** (src/city/plots.c `lay_estate`, `lay_blocks`; HM8a's siting):
+
+- **Estates:** half the `ZONE_RESIDENTIAL` blocks (`city_estate_blocks`, by the block's seed) are laid with blocks and
+  build no `fill_estate` slabs or points (lots.c); the rest keep them. Rows along the estate's longest street, the first
+  facing it, each later one facing the court before it (its front 9-16 m), ends 4 m in; a row apartments (0.375) or flats
+  (0.625), its storeys, bay and depth the row's.
+- **Suburbs:** a street side's draw takes a line of blocks (apartments 0.055, flats 0.03: a third of section 13.9's, the
+  user at the game test, so the suburbs keep their houses), never on a strip backing onto a
+  back lane; flats only a kilometre and more in from the open land and at most 10 storeys, so the ring still steps down to
+  two storeys at its edge; the strip as deep as the blocks want, or houses where the lot is too shallow.
+- Blocks in a run 9-15 m apart, the run centred in its stretch; a plot a core section (`HomePlot.bays`, `court`,
+  `scheme`: a street's or estate's blocks share their choices four times in five).
+- **Ground:** green round them (streets.c, litter.c: `city_block_homes`, as the suburbs'); a court's forecourt grass, a
+  street's grass or flags (paved under shops), grass behind; flag or concrete paths from each lobby door.
+
+**Shell** (home_shell_block.c): near, a body solid a storey a unit slice (and split at an accent bay), so no face carries
+more than a storey's windows under the cut's 256 pieces; floor bands and piers proud of it; a window a bay a storey; the
+cores' stair windows half a storey up; the lobby glazing; galleries and decks as slabs with solid upstands; B3's and
+B4's landings and flights as solids (a box a step on each flight's waist), stopping at the top floor; S1's towers closed,
+their panes stair panes (below); parapets, overruns, plant. The kit: a lamp at each lobby (a
+downlight under a canopy, a bulkhead elsewhere), S1's breeze screens, B3's rails. Far: a box a
+unit slice with its windows painted (house.glsl: `HOUSE_AUX_BLOCK`, bays of 3.05 m, storeys to 16 over two fields of the
+aux, the plinth in 2 cm). A block stands at one height, its highest (homes.c `row_bases`); the proxies take its main,
+arms and towers; collision its volumes, a void deck's cores and columns, S1's towers whole, B3's stair, B4's first flights. No poles and drops to blocks (their supply is underground).
+
+**Stairwells** (after the board; the user's concept, docs/reference/international-residential/Blocks - Stairwell.png): a
+stair pane (`HG_STAIR`, `HG_STAIR_DOOR`) shows a dog-leg traced behind the glass per pixel (house.glsl `houseStairwell`),
+so it stands in its own perspective from wherever the eye is and repeats storey over storey, which the concept's picture
+(its perspective baked in) could not: grey concrete flights (steps on an inclined waist, stringers bare) and landings,
+black balustrades on the open edges (balusters 0.11 m apart, a handrail 0.9 m over the nosing line meeting its landing's rail at
+a newel), a flat's door off each floor landing, a round bulkhead on the ceiling over each landing (on most of the night, a
+few by day; a lobby's always), walls in one of six paints with a gloss dado in four of ten, sooted low. What stands behind
+a pane is in its face's finish (house_surf.h `HOUSE_STAIR_*`: across, into, lobby, lift) and its storey's height in its
+aux: a landing window the half landing at the glass, the flights running back from it; a lobby's door pane the stair set
+back behind a tiled hall with letter boxes; the lift bay's pane a lift lobby, two lift doors and their indicators (a hall alone,
+`HOUSE_STAIR_HALL`, where S1's tower holds the stair or a core lost its lift); B9's slits, S1's sides and the houses' glass
+stair towers (HM5c2c1) the flights across the glass, as the concept; S1's front mouth, behind its breeze-block screen, the
+half landings at the glass, and its ground storey a glazed door each side (the user, at the game test: the tower closed
+rather than a stair built in it). The glass is frosted: a cone of rays from it (8 near, 4 in the street, 1 far, 0.075 rad
+on a disc turned by the pixel) blurs a thing the more the further back it stands, under a veil of the light inside; a
+ground storey's rails stop at its floor. A house tower's faces
+each show their own stair (TODO: one stair seen through all three). No glass pyramid roofs on slab or point blocks or
+anything on an estate (building.c): an office's, to be reworked there. The trace costs +0.01-0.07 ms against a plain pane with a lobby or a
+glass tower close (night, two runs each).
+
+**Checks.** `home_lab --blocks N [OUT]` (shares, repairs, shells near and far, z-fighting, kit) and `--blockview ARCH
+SEED OUT YAW [PITCH]` (a lab raster). `city_test --home blocks [RAYS] [VIEWS] [apartment|flats]`: 12 rays from the
+ring's edge 6 km in found 788 estates (386 laid with blocks), 396 suburb blocks (27 with a line of blocks), 1,406
+blocks; every section's plot in its lot and clear of every other plot, every graph built, no suburb block over 10
+storeys, no suburb flats in the ring's outer kilometre; views (`blocks_<place>_<arch>_<k>`, `blocks_acc_<kind>`) and
+the views' chunks' near layers timed. `city_test --home at X Z` names a point's block, zone and block of flats. The
+game's `--home-block apartment|flats|off` forces every estate row and suburb line (or none, the A/B).
+
 ## Massing and parts
 
 | Part | Size | Notes |
@@ -2607,6 +2691,7 @@ view is proxies.
 |---|---|---|
 | Near shell (walls, roofs, reveals, merged; a near layer within ~150 m) | **1,090 triangles a detached house, 880 a semi half, 780 a terrace unit** (shared walls, narrower fronts); 1,000 and 780 before HM7b1b's walls behind (home_lab: detached 967.7 to 1,071, semis 775.7 to 859, terraces 687.2 to 752); 770 before HM5n3b1's North American insertions; 735 before HM5n3a's North American boundaries; 1,200 before HM2b; 700 before HM5b2b drew the boundary copings' and pier caps' undersides; 725 before HM5d1's inter-war bay gables and Georgian balustrade piers (the semis' average 720.9 to 725.2) | 60 houses a chunk at ~850 = 51k triangles, 6.1 MB; ~12 chunks near = ~75 MB of the 504 MB pool |
 | A tenement close (HM5d2) | **1,700 triangles near, 115 far, a close** (10.5-13.5 m of frontage, four storeys, two capped bays); its kit instances 230 x its frontage over 5 m | a close is two or three houses' frontage at the terraces' 120 triangles a metre near |
+| Blocks of flats (HM8a) | **near 5,600 triangles a block of apartments, 12,100 of flats (about 220 and 195 a flat; the biggest 31,104 and 54,714); far 36 and 51; kit 16 and 6 instances; an estate chunk's near layer 25-36k triangles built in 15-20 ms** | home_lab 10,000 each and `city_test --home blocks`' timed chunks: under the suburbs' 30 ms a chunk |
 | Character kit (eaves parts, porches, bays, chimney pots, gutters, frames: instances of shared modules) | **150 instances a house** within 60 m; the module library under 20 MB over its levels, indexed | NB2's instancing; detail without the pool |
 | Far shell (base layer, to the 1.9 km view distance) | **60 triangles a house** (walls, a roof prism, chimney boxes); home_lab holds a detached house's average to 63 (62.5 before HM5n3b1's North American insertions) | ~900 chunks in view: 60 x 60 x 3 x 40 B = 0.43 MB a chunk |
 | A street of 40 houses | 34k merged triangles, 6,000 instances | the slice's street, HM5 |

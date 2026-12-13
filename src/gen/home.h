@@ -80,7 +80,8 @@ enum { HBAY_SQUARE = 0, HBAY_CANTED };
 #define CANT_FACE_MIN 1.0f
 /* (HM5n2a: a carport, open on posts under a flat roof, the mid-century's; HM5n2b2: the Spanish house's bell tower and round
  * tower, the original house's, standing in a front corner of the main and up past its roof: home_tower) */
-enum { HWING_ROOM = 0, HWING_GARAGE, HWING_CARPORT, HWING_TOWER, HWING_DRUM };
+enum { HWING_ROOM = 0, HWING_GARAGE, HWING_CARPORT, HWING_TOWER, HWING_DRUM,
+       HWING_STAIR };   /* HM8a: a block's external stair tower (S1's over a core, B9's at a deck's end) */
 /* Boundaries: kinds, and where they run. A railing (HM5e3) is iron or steel bars on a kerb or a dwarf wall: Georgian and
  * brownstone area railings, the Victorian front's. */
 enum { HB_NONE = 0, HB_WALL, HB_HEDGE, HB_FENCE, HB_RAILING, HB_COUNT };
@@ -512,6 +513,74 @@ typedef struct HLockup {
     float   top, fall;
 } HLockup;
 
+/* HM8a: a block of flats' own (HGraph.bk; home_block.c, ~/.claude/plans/residential-buildings.md "HM8a"): one blended shell
+ * style worldwide (the user's 29 picks), chosen by the block's seed and its scheme's (an estate's or a street's blocks share
+ * most choices), never by region. Its units are its core sections: a stair core (and a lift at 5 storeys) in the middle of
+ * each, its flats either side; its main a flat-roofed slab behind a parapet; an L's or a U's arms wings back from its ends.
+ * Plan: a rectangle, an L (an arm at x0's end, or x1's), a U (both). Access: internal cores (a walk-up's lobby door under the
+ * entrance), S1's precast stair tower on the front over each core, B3's stair up an end wall with cantilevered landings (and
+ * the cores), B4's flights run across the front between landings (and the cores), A35's galleries along the front at every
+ * storey, B9's decks every third storey with stair towers at the ends. Ground: flats, shops under (the street's), a void deck
+ * (the ground storey open on columns). Finish: large precast panels, render between concrete floor bands, brick infill
+ * between bands and piers, pebble-dash panels between bands; an accent by bay or by band; hoods and fins round the windows
+ * or a sunshade over each; the entrance a cast canopy on its own frame or a porch on square columns. */
+enum { BLKP_RECT = 0, BLKP_L, BLKP_U, BLKP_COUNT };
+enum { BLKA_WALKUP = 0, BLKA_TOWER, BLKA_LANDINGS, BLKA_DIAGONAL, BLKA_GALLERY, BLKA_DECK, BLKA_COUNT };
+enum { BLKG_FLATS = 0, BLKG_SHOPS, BLKG_VOID, BLKG_COUNT };
+enum { BLKF_PANEL = 0, BLKF_RENDER, BLKF_BRICK, BLKF_PEBBLE, BLKF_COUNT };
+enum { BLKC_NONE = 0, BLKC_BAY, BLKC_BAND, BLKC_COUNT };
+enum { BLKH_NONE = 0, BLKH_HOODS, BLKH_SUNSHADE, BLKH_COUNT };
+enum { BLKE_CANOPY = 0, BLKE_PORCH, BLKE_COUNT };
+typedef struct HBlock {
+    uint8_t plan, access, ground, finish, colour, hoods, entrance;
+    uint8_t storeys;            /* the main's */
+    uint8_t lift, scissor;      /* a lift in each core (5 storeys and over); each core a scissor stair (two in one: over 6
+                                   storeys where nothing links the cores) */
+    uint8_t coreBays;           /* bays a core takes along the front (1 a stair; 2 a stair and a lift) */
+    uint8_t plant;              /* a plant enclosure on the roof */
+    uint8_t fin, col;           /* the walls' (between the frame: HW_*), its colour */
+    uint8_t frameCol, accCol;   /* the frame's (bands, piers, parapet: HW_CONCRETE's palette), the accent's (HW_RENDER's) */
+    uint8_t roofFin;            /* HRM_FELT, HRM_SLAB */
+    uint8_t escBays;            /* BLKA_LANDINGS: the whole bays the main gives up at escEnd for its stair */
+    uint8_t escEnd;             /* BLKA_LANDINGS: the end its stair climbs (0 x0's, 1 x1's); BLKA_DIAGONAL: the end bays it
+                                   crosses */
+    uint8_t accEvery, accPhase; /* BLKC_BAY: every n-th bay from the phase */
+    float   bay;                /* a bay (m) */
+    float   depth;              /* the main's */
+    float   groundH;            /* the ground storey's floor to floor (a shop's or a void deck's taller) */
+    float   parapet;            /* over the roof's deck */
+    float   winW, sill, head;   /* a flat's window: width, its sill and head over its floor */
+    float   galW;               /* a gallery's or deck's depth out from the front */
+    float   armW, arm[2];       /* an arm's width (along x) and each end's length back from the main's back (0: none) */
+    float   escW;               /* BLKA_LANDINGS, BLKA_DIAGONAL: the flights' width */
+    float   towerW, towerD;     /* BLKA_TOWER (each core's), BLKA_DECK (each end's): along the front, out from it */
+    float   canopyD;            /* the entrance's depth out */
+    float   cx[HG_MAX_UNITS];   /* each unit's core's middle along x */
+} HBlock;
+#define BLK_CORE_MIN   5.6f    /* section 13.5: a core holds a stair and a lift */
+#define BLK_DEPTH_MAX  15.0f   /* section 13.5: daylight in a double-loaded corridor */
+#define BLK_FRONT_MIN  3.0f    /* the forecourt (section 13.5's front garden) */
+#define BLK_BACK_MIN   4.0f    /* behind a block (a megacity's: the houses' 8 m garden is theirs) */
+#define BLK_BAND_H     0.28f   /* a floor band's height, centred on the floor's line */
+#define BLK_BAND_OUT   0.05f   /* ...and how far proud */
+#define BLK_PIER_W     0.30f   /* a pier of the frame between bays (brick infill), its face proud by BLK_BAND_OUT */
+#define BLK_SLAB       0.22f   /* a gallery's, deck's, landing's slab */
+#define BLK_UPSTAND    1.05f   /* a gallery's or deck's solid upstand over its slab */
+#define BLK_COLUMN     0.45f   /* a void deck's columns (square) */
+static inline int home_block(const struct HGraph *g);
+/* the cores' spans along x (unit u's: its middle's coreBays) */
+float home_block_core_w(const HBlock *b);
+/* which storeys a gallery or deck serves (bit k: the floor of storey k, 1..); 0 for the other access kinds */
+uint32_t home_block_decks(const HBlock *b);
+/* a floor's height over the unit's ground (the plinth's: storey 0's floor; storey k's) and a storey's height */
+float home_block_floor(const struct HGraph *g, int k);
+float home_block_storey_h(const struct HGraph *g, int k);
+/* HM8a: the names (home_lab, logs) */
+const char *home_block_access_name(int a);
+const char *home_block_ground_name(int x);
+const char *home_block_finish_name(int f);
+const char *home_block_plan_name(int p);
+
 typedef struct HGraph {
     uint32_t seed;
     uint8_t  arch, style, region;      /* HOME_*, HS_*, PLAN_REGION_* */
@@ -543,7 +612,25 @@ typedef struct HGraph {
     HInsert  ins[HG_MAX_INS];          /* HM5c2: the insertions built */
     uint16_t insPlan[HG_MAX_UNITS];    /* ...and every unit's owner's draw, built or not (bits of HI_*) */
     HLockup  lk;                       /* HM7b3: a lock-up row's make (arch HOME_LOCKUP) */
+    HBlock   bk;                       /* HM8a: a block of flats' (arch HOME_APARTMENT, HOME_FLATS) */
 } HGraph;
+static inline int home_block(const HGraph *g) { return home_arch_block(g->arch); }
+
+/* HM8a: blocks of flats (home_block.c). Storeys by archetype (cap: the most, the suburbs' 10); a run of len metres cut into
+ * core sections (plots.c lays a plot a section): how many, their widths into w (whole bays: *bay a bay), 0 where not even
+ * the shortest block fits; the plot depth a block wants (its forecourt, body and back, an arm's where it may have one); the
+ * builder (home_build_at sends blocks here at any level) and the rules. */
+int   home_block_storeys(int arch, uint32_t h, int cap);
+float home_block_bay(uint32_t h);   /* a street's or estate row's bay, 2.8-3.3 m */
+int   home_block_sections(int arch, int storeys, uint32_t h, double len, float bay, float *w, int max);
+float home_block_depth_want(int arch, int storeys, float bay, uint32_t h, float *front);
+void  home_block_build(const HomePlot *row, int n, float affluence, int first, HGraph *g, BLog *log);
+int   home_block_validate(const HGraph *g, BLog *log);
+int   home_block_upkeep(const HGraph *g);   /* HK_* (home_character.c home_upkeep asks) */
+/* B4's stair up the front beside core u (BLKA_DIAGONAL): its run along x, x0..x1, and its lane's depth out from the face */
+void  home_block_zigzag(const HGraph *g, int u, float *x0, float *x1);
+#define BLK_STAIR_PITCH 0.62f   /* a flight's rise over its run (about 32 degrees) */
+#define BLK_LANDING     1.15f   /* a landing's length along its flights */
 
 /* HM7b3: lock-ups (home_lockup.c). A region's bay (width, depth) and a leftover's chance of a row; the graph of a lock-up
  * row (its plots plots.c's, arch HOME_LOCKUP); bay u's door colour (H_GARAGE); the row's upkeep (HK_*) */

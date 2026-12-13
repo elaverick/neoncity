@@ -18,7 +18,8 @@
  * repairs, every instance a proper rotation, the same twice; with out_dir,
  * dressed_<archetype>.png, the kit drawn on the shells).
  *
- *   home_lab --view ARCH STYLE SEED OUT.png YAW [PITCH [LOD|kit]]  one row, large */
+ *   home_lab --view ARCH STYLE SEED OUT.png YAW [PITCH [LOD|kit]]  one row, large
+ *   home_lab --blocks [seeds] [out_dir] [verbose_seed]             HM8a: blocks of flats (block_lab) */
 #include "home.h"
 #include "home_shell.h"
 #include "pmodel_house.h"
@@ -1726,7 +1727,322 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
     return failures;
 }
 
+/* ---------------------------------------------------------------------------
+ * HM8a: blocks of flats (src/gen/home_block.c, home_shell_block.c)
+ *
+ *   home_lab --blocks [seeds] [out_dir] [verbose_seed]   apartment blocks and blocks of flats, `seeds` each
+ *   home_lab --blockview ARCH SEED OUT.png YAW [PITCH [LOD|kit]]   one block, large (ARCH apartment or flats)
+ *
+ * Synthetic plots as plots.c lays them: a run of core sections (home_block_sections) a block's depth deep
+ * (home_block_depth_want, now and then deeper so an L or a U has room), a third in a suburb (flats at most 10 storeys).
+ * The same checks as the houses': a block on every plot, the rules on what was accepted, each fallback level on its
+ * own, the same twice; the shells' faces sound, no z-fighting, the same twice, their triangles; the dressing's
+ * instances proper. Shares of the choices against the plan's.
+ * ------------------------------------------------------------------------- */
+
+static const char *const BARCH[2] = { "apartment", "flats" };
+
+static int make_block(int arch, uint32_t seed, HomePlot *P) {
+    Rng r = rng_make(seed ^ 0xB10Cu);
+    const int style = rng_int(&r, 0, HS_COUNT - 1);
+    const int suburb = rng_float(&r) < 0.33f;
+    const int storeys = home_block_storeys(arch, hash_combine(seed, 1u), suburb && arch == HOME_FLATS ? 10 : 0);
+    float w[HG_MAX_UNITS];
+    const float bay = home_block_bay(hash_combine(seed, 6u));
+    const float len = rng_range(&r, 24.0f, 150.0f);
+    const int n = home_block_sections(arch, storeys, hash_combine(seed, 2u), len, bay, w, 8);
+    if (n <= 0) return 0;
+    float front;
+    float depth = home_block_depth_want(arch, storeys, bay, hash_combine(seed, 3u), &front);
+    if (rng_float(&r) < 0.35f) depth += rng_range(&r, 8.0f, 22.0f);   /* (the estates' deeper strips: room behind for an arm) */
+    const uint32_t scheme = hash_combine(seed, 4u);
+    const uint8_t court = (uint8_t)(!suburb && rng_float(&r) < 0.5f);
+    float x = 0.0f;
+    for (int k = 0; k < n; ++k) {
+        HomePlot *p = &P[k];
+        memset(p, 0, sizeof(*p));
+        p->tx = 1.0f; p->nz = 1.0f;
+        p->u0 = x; p->u1 = x + w[k];
+        x += w[k];
+        p->depth = depth; p->front = front;
+        p->seed = hash_combine(seed, (uint32_t)k + 1u);
+        p->road = hash_combine(seed, 5u);
+        p->arch = (uint8_t)arch; p->unit = (uint8_t)k; p->units = (uint8_t)n;
+        p->storeys = (uint8_t)storeys; p->region = (uint8_t)home_style_region(style); p->style = (uint8_t)style;
+        p->bays = (uint8_t)floorf(w[k] / bay + 0.5f);
+        p->court = court;
+        p->scheme = scheme;
+        p->back = HPB_OPEN;
+    }
+    return n;
+}
+static uint32_t block_seed(int ba, int s) { return hash_combine(0xB10C5u + (uint32_t)ba * 7919u, (uint32_t)s); }
+
+/* the block's flats (for the budgets: a block's triangles a flat): its sections' bays of flats, two bays a flat, a storey */
+static int block_flats(const HGraph *g) {
+    const HBlock *b = &g->bk;
+    int bays = 0;
+    for (int u = 0; u < g->nunit; ++u) bays += (int)floorf((g->unit[u].x1 - g->unit[u].x0) / b->bay + 0.5f) - b->coreBays;
+    const int floors = b->storeys - (b->ground != BLKG_FLATS);
+    const int f = bays / 2 * floors;
+    return f > 0 ? f : 1;
+}
+
+static void block_view(int argc, char **argv) {
+    const int ba = strcmp(argv[2], "flats") == 0;
+    const int arch = ba ? HOME_FLATS : HOME_APARTMENT;
+    HomePlot P[HG_MAX_UNITS];
+    HGraph *g = (HGraph *)malloc(sizeof(HGraph));
+    const int n = make_block(arch, block_seed(ba, atoi(argv[3])), P);
+    char *gb = (char *)malloc(1 << 16);
+    BLog glog = { gb, 1 << 16, 0 };
+    gb[0] = 0;
+    home_build(P, n, 0.5f, g, &glog);
+    printf("%s", gb);
+    FaceList L = { 0 };
+    float dy[HG_MAX_UNITS] = { 0 };
+    HShellStats hs;
+    memset(&hs, 0, sizeof(hs));
+    if (argc > 7 && strcmp(argv[7], "kit") == 0) {
+        PmMesh M = { 0 };
+        Pm pm;
+        pm_begin(&pm, &M, NULL, PM_LOD0);
+        HDress D;
+        memset(&D, 0, sizeof(D));
+        D.pm = &pm; D.sx = 1.0f;
+        BLog log = { gb, 1 << 16, 0 };
+        gb[0] = 0;
+        D.log = &log;
+        home_shell_kit(g, dy, collect_face, &L, &hs, &D);
+        kit_faces(&M, &L);
+        printf("%s", gb);
+    } else home_shell(g, argc > 7 ? atoi(argv[7]) : HSH_NEAR, dy, collect_face, &L, &hs);
+    Image im = { 1600, 1200, NULL };
+    im.p = (unsigned char *)malloc((size_t)im.w * im.h * 3);
+    for (int i = 0; i < im.w * im.h; ++i) { im.p[i * 3] = 30; im.p[i * 3 + 1] = 34; im.p[i * 3 + 2] = 40; }
+    draw_shell(&im, 0, 0, im.w, im.h, &L, (float)atof(argv[5]), argc > 6 ? (float)atof(argv[6]) : 15.0f);
+    stbi_write_png(argv[4], im.w, im.h, 3, im.p, im.w * 3);
+    printf("%d faces, %d triangles, %d solids, %d openings, %d windows; %d flats\n", L.n, hs.tris, hs.solids, hs.openings, hs.windows, block_flats(g));
+    free(gb);
+}
+
+static int block_lab(int seeds, const char *out, int verbose) {
+    HGraph *g = (HGraph *)malloc(sizeof(HGraph)), *g2 = (HGraph *)malloc(sizeof(HGraph));
+    char *buf = (char *)malloc(1 << 16);
+    HomePlot P[HG_MAX_UNITS];
+    int failures = 0;
+    printf("home_lab --blocks: %d blocks an archetype\n", seeds);
+    FaceList L = { 0 }, L2 = { 0 };
+    PmInstances I1 = { 0 };
+    HDress D1;
+    memset(&D1, 0, sizeof(D1));
+    for (int ba = 0; ba < 2; ++ba) {
+        const int arch = ba ? HOME_FLATS : HOME_APARTMENT;
+        int shown = 0, blocks = 0, empty = 0, invalid = 0, fallback = 0, nondet = 0, noplot = 0;
+        int levels[4] = { 0 }, access[BLKA_COUNT] = { 0 }, ground[BLKG_COUNT] = { 0 }, finish[BLKF_COUNT] = { 0 }, plan[BLKP_COUNT] = { 0 };
+        int hoods[3] = { 0 }, colour[3] = { 0 }, storeys[16] = { 0 }, sections[9] = { 0 }, scissor = 0, lifts = 0;
+        double ms = 0.0;
+        g_nrep = g_nrej = 0;
+        for (int s = 0; s < seeds; ++s) {
+            const uint32_t seed = block_seed(ba, s);
+            const int n = make_block(arch, seed, P);
+            if (!n) { noplot++; continue; }
+            const float aff = hash_float(hash_combine(seed, 0xAFFu));
+            BLog log = { buf, 1 << 16, 0 };
+            buf[0] = 0;
+            const clock_t t0 = clock();
+            home_build(P, n, aff, g, &log);
+            ms += 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC;
+            count_tags(buf, "  repair ", g_rep, &g_nrep, s);
+            count_tags(buf, "  rejected ", g_rej, &g_nrej, s);
+            if (s == verbose) printf("--- %s seed %d ---\n%s", BARCH[ba], s, buf);
+            if (g->empty) {
+                if (shown++ < 3) printf("FAIL: %s seed %d left no block\n%s", BARCH[ba], s, buf);
+                empty++; failures++;
+                continue;
+            }
+            blocks++;
+            levels[g->level & 3]++;
+            const HBlock *b = &g->bk;
+            access[b->access]++; ground[b->ground]++; finish[b->finish]++; plan[b->plan]++; hoods[b->hoods]++; colour[b->colour]++;
+            storeys[b->storeys & 15]++; sections[g->nunit < 8 ? g->nunit : 8]++;
+            scissor += b->scissor; lifts += b->lift;
+            if (!home_validate(g, NULL)) {
+                BLog l2 = { buf, 1 << 16, 0 };
+                buf[0] = 0;
+                home_validate(g, &l2);
+                if (shown++ < 3) printf("FAIL: %s seed %d accepted invalid:\n%s", BARCH[ba], s, buf);
+                invalid++; failures++;
+            }
+            for (int lv = 1; lv <= 3 && s % 4 == 0; ++lv) {
+                home_build_at(P, n, aff, lv, g2, NULL);
+                if (g2->empty || !home_validate(g2, NULL) || g2->level < lv) {
+                    BLog l2 = { buf, 1 << 16, 0 };
+                    buf[0] = 0;
+                    home_build_at(P, n, aff, lv, g2, &l2);
+                    if (shown++ < 3) printf("FAIL: %s seed %d from level %d: %s\n%s", BARCH[ba], s, lv, g2->empty ? "no block" : "invalid", buf);
+                    fallback++; failures++;
+                }
+            }
+            home_build(P, n, aff, g2, NULL);
+            if (memcmp(g, g2, sizeof(HGraph)) != 0) {
+                if (shown++ < 3) printf("FAIL: %s seed %d differs when built twice\n", BARCH[ba], s);
+                nondet++; failures++;
+            }
+        }
+        const int B = blocks ? blocks : 1;
+        printf("%s: %d blocks (%d plots too short); accepted at level 0 %.1f%%, 1 %.1f%%, 2 %.1f%%, the simplest %.2f%%; %d empty, %d invalid, %d not deterministic, %d fallbacks failed; %.3f ms a block\n",
+               BARCH[ba], blocks, noplot, 100.0 * levels[0] / B, 100.0 * levels[1] / B, 100.0 * levels[2] / B, 100.0 * levels[3] / B,
+               empty, invalid, nondet, fallback, ms / B);
+        printf("  access:");
+        for (int k = 0; k < BLKA_COUNT; ++k) printf(" %s %.1f%%", home_block_access_name(k), 100.0 * access[k] / B);
+        printf("\n  ground:");
+        for (int k = 0; k < BLKG_COUNT; ++k) printf(" %s %.1f%%", home_block_ground_name(k), 100.0 * ground[k] / B);
+        printf("; finish:");
+        for (int k = 0; k < BLKF_COUNT; ++k) printf(" %s %.1f%%", home_block_finish_name(k), 100.0 * finish[k] / B);
+        printf("\n  plan:");
+        for (int k = 0; k < BLKP_COUNT; ++k) printf(" %s %.1f%%", home_block_plan_name(k), 100.0 * plan[k] / B);
+        printf("; hoods none %.0f%% hoods %.0f%% sunshades %.0f%%; colour none %.0f%% by bay %.0f%% by band %.0f%%; lifts %.0f%%, scissor stairs %.0f%%\n",
+               100.0 * hoods[0] / B, 100.0 * hoods[1] / B, 100.0 * hoods[2] / B, 100.0 * colour[0] / B, 100.0 * colour[1] / B, 100.0 * colour[2] / B,
+               100.0 * lifts / B, 100.0 * scissor / B);
+        printf("  storeys:");
+        for (int k = 2; k < 16; ++k) if (storeys[k]) printf(" %d %.1f%%", k, 100.0 * storeys[k] / B);
+        printf("; sections:");
+        for (int k = 1; k <= 8; ++k) if (sections[k]) printf(" %d %.1f%%", k, 100.0 * sections[k] / B);
+        printf("\n");
+        print_tags("repairs", g_rep, g_nrep, B);
+        print_tags("rejects", g_rej, g_nrej, B);
+        if (levels[0] < blocks / 2) { printf("FAIL: %s: under half the blocks accepted at level 0\n", BARCH[ba]); failures++; }
+
+        /* the shells (a block in four: they are big), both levels */
+        double nearT = 0.0, farT = 0.0, sms = 0.0, flats = 0.0, nearB = 0.0, farB = 0.0;
+        int nearMax = 0, farMax = 0, sb = 0, bad = 0, zf = 0, snd = 0;
+        float dy[HG_MAX_UNITS] = { 0 };
+        const int every = seeds >= 400 ? 4 : 1;
+        for (int s = 0; s < seeds; s += every) {
+            const int n = make_block(arch, block_seed(ba, s), P);
+            if (!n) continue;
+            home_build(P, n, hash_float(hash_combine(block_seed(ba, s), 0xAFFu)), g, NULL);
+            if (g->empty) continue;
+            const float top = home_top(g);
+            const int fl = block_flats(g);
+            for (int lod = 0; lod < 2; ++lod) {
+                L.n = 0;
+                HShellStats hs;
+                const clock_t t0 = clock();
+                home_shell(g, lod, dy, collect_face, &L, &hs);
+                sms += 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC;
+                if (lod == HSH_NEAR) { nearT += hs.tris; nearB += hs.tris; if (hs.tris > nearMax) nearMax = hs.tris; }
+                else { farT += hs.tris; farB += hs.tris; if (hs.tris > farMax) farMax = hs.tris; }
+                for (int i = 0; i < L.n; ++i) {
+                    const char *why = "";
+                    if (!face_bad(g, &L.f[i], top, &why)) continue;
+                    if (shown++ < 4) printf("FAIL: %s seed %d %s face %d (surface %d): %s\n", BARCH[ba], s, lod ? "far" : "near", i, L.f[i].surf, why);
+                    bad++; failures++;
+                    break;
+                }
+                for (int i = 0; i < L.n && s % (8 * every) == 0; ++i)
+                    for (int j = i + 1; j < L.n; ++j) {
+                        const double ov = coplanar_overlap(&L.f[i], &L.f[j]);
+                        if (ov < 2e-3) continue;
+                        if (shown++ < 6) {
+                            printf("FAIL: %s seed %d %s: surfaces %d and %d share %.4f m2 in one plane\n", BARCH[ba], s, lod ? "far" : "near", L.f[i].surf, L.f[j].surf, ov);
+                            for (int w = 0; w < 2; ++w) {
+                                const HShellFace *f = &L.f[w ? j : i];
+                                float mn[3] = { 1e9f, 1e9f, 1e9f }, mx[3] = { -1e9f, -1e9f, -1e9f };
+                                for (int q = 0; q < f->n; ++q)
+                                    for (int k = 0; k < 3; ++k) { mn[k] = fminf(mn[k], f->p[q][k]); mx[k] = fmaxf(mx[k], f->p[q][k]); }
+                                printf("    surface %d: x %.3f..%.3f y %.3f..%.3f z %.3f..%.3f\n", f->surf, mn[0], mx[0], mn[1], mx[1], mn[2], mx[2]);
+                            }
+                        }
+                        zf++; failures++;
+                        i = L.n;
+                        break;
+                    }
+                if (s % (16 * every) == 0) {
+                    L2.n = 0;
+                    home_shell(g, lod, dy, collect_face, &L2, NULL);
+                    if (L2.n != L.n || faces_hash(&L) != faces_hash(&L2)) {
+                        if (shown++ < 4) printf("FAIL: %s seed %d: its %s shell differs when built twice\n", BARCH[ba], s, lod ? "far" : "near");
+                        snd++; failures++;
+                    }
+                }
+            }
+            flats += fl;
+            sb++;
+        }
+        printf("  shells: near %.0f triangles a block (most %d), %.0f a flat; far %.0f a block (most %d), %.1f a flat; %.2f ms a block (both levels); %d bad, %d not deterministic, %d z-fighting\n",
+               nearT / (sb ? sb : 1), nearMax, nearB / (flats > 0 ? flats : 1), farT / (sb ? sb : 1), farMax, farB / (flats > 0 ? flats : 1),
+               sms / (sb ? sb : 1), bad, snd, zf);
+
+        /* the dressing (a block in eight) */
+        long inst = 0;
+        int dressed = 0, improper = 0;
+        double dms = 0.0;
+        for (int s = 0; s < seeds; s += 2 * every) {
+            const int n = make_block(arch, block_seed(ba, s), P);
+            if (!n) continue;
+            home_build(P, n, 0.5f, g, NULL);
+            if (g->empty) continue;
+            BLog log = { buf, 1 << 16, 0 };
+            buf[0] = 0;
+            const clock_t t0 = clock();
+            dress_row(g, dy, s & 1 ? -1.0f : 1.0f, &I1, &D1, NULL, &log);
+            dms += 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC;
+            dressed++;
+            inst += D1.st.instances;
+            for (uint32_t i = 0; i < I1.n; ++i) {
+                const float *x = I1.v[i].xf;
+                int ok = pm_module_is_house(I1.v[i].module);
+                for (int k = 0; k < 12 && ok; ++k) ok = isfinite(x[k]);
+                const double det = (double)x[0] * (x[5] * x[10] - x[6] * x[9]) - (double)x[1] * (x[4] * x[10] - x[6] * x[8]) + (double)x[2] * (x[4] * x[9] - x[5] * x[8]);
+                if (!ok || det <= 0.0) {
+                    if (shown++ < 4) printf("FAIL: %s seed %d: instance %u (module %d) %s\n", BARCH[ba], s, i, I1.v[i].module, ok ? "mirrored" : "bad");
+                    improper++; failures++;
+                    break;
+                }
+            }
+        }
+        printf("  dressed: %.1f kit instances a block, %.2f ms a block (shell and kit); %d improper\n", (double)inst / (dressed ? dressed : 1), dms / (dressed ? dressed : 1), improper);
+
+        if (out) {
+            /* a sheet of twelve blocks each way: near shells from the street's corner, and from above */
+            for (int view = 0; view < 3; ++view) {
+                const int cols = 4, cw = 600, chh = 420, rows = 3;
+                Image im = { cols * cw, rows * chh, NULL };
+                im.p = (unsigned char *)malloc((size_t)im.w * im.h * 3);
+                for (int i = 0; i < im.w * im.h; ++i) { im.p[i * 3] = 30; im.p[i * 3 + 1] = 34; im.p[i * 3 + 2] = 40; }
+                for (int c = 0; c < cols * rows; ++c) {
+                    const int n = make_block(arch, block_seed(ba, c), P);
+                    if (!n) continue;
+                    home_build(P, n, 0.5f, g, NULL);
+                    if (g->empty) continue;
+                    const int x0 = (c % cols) * cw, y0 = (c / cols) * chh;
+                    char label[128];
+                    snprintf(label, sizeof(label), "%d: %s %s %s %dst L%d", c, home_block_access_name(g->bk.access), home_block_ground_name(g->bk.ground),
+                             home_block_finish_name(g->bk.finish), g->bk.storeys, g->level);
+                    text(&im, x0 + 6, y0 + 4, label, 0xF0E8D0);
+                    L.n = 0;
+                    home_shell(g, view == 2 ? HSH_FAR : HSH_NEAR, dy, collect_face, &L, NULL);
+                    draw_shell(&im, x0, y0, cw, chh, &L, view == 1 ? 0.0f : -32.0f, view == 1 ? 89.0f : 18.0f);
+                }
+                char path[512];
+                snprintf(path, sizeof(path), "%s/block_%s_%s.png", out, BARCH[ba], view == 0 ? "near" : view == 1 ? "plan" : "far");
+                if (stbi_write_png(path, im.w, im.h, 3, im.p, im.w * 3)) printf("  wrote %s\n", path);
+                free(im.p);
+            }
+        }
+    }
+    free(L.f); free(L2.f);
+    free(g); free(g2); free(buf);
+    printf(failures ? "home_lab --blocks: %d failures\n" : "home_lab --blocks: ok\n", failures);
+    return failures ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc > 1 && strcmp(argv[1], "--blocks") == 0)   /* HM8a */
+        return block_lab(argc > 2 ? atoi(argv[2]) : 10000, argc > 3 ? argv[3] : NULL, argc > 4 ? atoi(argv[4]) : -1);
+    if (argc > 5 && strcmp(argv[1], "--blockview") == 0) { block_view(argc, argv); return 0; }
     home_roof_grids_load(NEONCITY_ASSETS);   /* HM6d2: the tiled roofs' grids */
     if (argc > 5 && strcmp(argv[1], "--find") == 0) {   /* --find ARCH STYLE KIND N: the --view seeds under N whose row has an insertion of KIND */
         int a = 0, style = home_style_find(-1, argv[3]), kind = -1, found = 0;

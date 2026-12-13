@@ -427,6 +427,7 @@ static int fill_block(const Block *bk, Building *out, int max, Filler *f) {
     case ZONE_SUBURB:
         break;   /* houses on plots (src/city/plots.c), not buildings: HM3 builds them */
     default:
+        if (city_estate_blocks(bk)) break;   /* HM8a: blocks of flats on plots (src/city/plots.c), as the suburbs' houses */
         fill_estate(f, grain);
         break;
     }

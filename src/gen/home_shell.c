@@ -196,6 +196,7 @@ static void finish_zones(const HGraph *g, int unit, uint32_t own, HFinish *f) {
 
 void home_finish(const HGraph *g, int unit, HFinish *f) {
     if (home_lockup(g)) { home_lockup_finish(g, unit, f); return; }   /* HM7b3 */
+    if (home_block(g)) { home_block_finish(g, unit, f); return; }     /* HM8a */
     const FinishDef *D = &FIN[g->style < HS_COUNT ? g->style : HS_BUILDERCOLONIAL];
     const uint32_t row = hash_combine(g->seed, 0xF1A1u);
     const uint32_t own = hash_combine(unit >= 0 && unit < g->nunit ? g->unit[unit].seed : g->seed, 0xF1A2u);
@@ -801,7 +802,7 @@ static void emit_piece(Ctx *C, const Solid *s, int surf, const SPoly *P, const d
     case HF_FLAT:    f.finish = C->fin[unit].flat; f.colour = C->fin[unit].flatCol; break;
     case HF_SOFFIT: case HF_FASCIA: case HF_TRIM: case HF_CEILING: f.colour = s->trimCol; break;
     case HF_DOOR:    f.colour = C->fin[unit].doorCol; break;
-    case HF_GLASS:   f.colour = s->trimCol; f.finish = (uint8_t)home_window_dress(C->g); break;   /* HM6b: its dressing */
+    case HF_GLASS:   f.colour = s->trimCol; f.finish = s->stair ? s->stair : (uint8_t)home_window_dress(C->g); break;   /* HM6b: its dressing (HM8a: a stair pane's stairwell) */
     case HF_GARAGE:  f.colour = C->fin[unit].garageCol; break;
     case HF_STEP:    f.finish = s->stepFin; break;
     default:         f.finish = s->wallFin; f.colour = s->wallCol; break;
@@ -3662,7 +3663,10 @@ static void shell_build(const HGraph *g, int lod, const float *dy, HShellFn fn, 
     /* the volumes: a pair's or row's main in a slice a unit, the rest whole (HM7b3: a lock-up row's its own) */
     SPoly f, tmp;
     if (home_lockup(g)) shell_lockup(&C);
-    else {
+    else if (home_block(g)) {
+        /* HM8a: a block of flats' (home_shell_block.c) */
+        hs_shell_block(&C);
+    } else {
     for (int vi = 0; vi < g->nvol; ++vi) {
         const HVol *v = &g->vol[vi];
         if (v->unit == HG_ROW_WIDE) {

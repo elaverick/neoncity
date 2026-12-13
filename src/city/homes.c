@@ -44,7 +44,7 @@ void chunk_gen_homes_reach(ChunkGen *g, double reach) {
     if (!P) fatal("out of memory gathering houses");
     for (int bi = 0; bi < g->pa->nblocks; ++bi) {
         const Block *bk = &g->pa->blocks[bi];
-        if (bk->zone != ZONE_SUBURB || !chunk_gen_near(g, bk->x0, bk->z0, bk->x1, bk->z1, reach)) continue;
+        if (!city_block_homes(bk) || !chunk_gen_near(g, bk->x0, bk->z0, bk->x1, bk->z1, reach)) continue;   /* (HM8a: and estates' blocks) */
         const int n = city_block_plots(bk, P, HOME_MAX_PLOTS);
         for (int i = 0; i < n;) {
             int j = i + 1;
@@ -128,6 +128,13 @@ static void row_bases(HGraph *G, HomeRow *r) {
         }
         start = G->nunit;
     }
+    if (home_block(G)) {
+        /* HM8a: a block stands at one height, its highest (its floors run through; its plinth takes the fall) */
+        float top = -1e9f;
+        for (int k = 0; k < G->nunit; ++k) top = fmaxf(top, raw[k]);
+        for (int k = 0; k < G->nunit; ++k) base[k] = top;
+        start = G->nunit;
+    }
     while (start < G->nunit) {
         float lo = raw[start], top = raw[start];
         int end = start + 1;
@@ -175,7 +182,7 @@ int chunk_gen_owns_home(const ChunkGen *g, int ri) { return chunk_gen_owns(g, g-
  * ------------------------------------------------------------------------- */
 
 int city_home_prisms(const Block *bk, double x0, double z0, double x1, double z1, HGraph *G, HomePrism *out, int max) {
-    if (bk->zone != ZONE_SUBURB || city_homes_mode() == HOMES_OFF) return 0;
+    if (!city_block_homes(bk) || city_homes_mode() == HOMES_OFF) return 0;
     HomePlot *P = (HomePlot *)malloc(sizeof(HomePlot) * HOME_MAX_PLOTS);
     if (!P) fatal("out of memory gathering houses");
     const int np = city_block_plots(bk, P, HOME_MAX_PLOTS);
@@ -196,7 +203,7 @@ int city_home_prisms(const Block *bk, double x0, double z0, double x1, double z1
                 home_finish(G, 0, &f);
                 for (int vi = 0; vi < G->nvol && n < max; ++vi) {
                     const HVol *v = &G->vol[vi];
-                    if (v->role != HV_MAIN && v->role != HV_PAIR && v->role != HV_ROW) continue;
+                    if (v->role != HV_MAIN && v->role != HV_PAIR && v->role != HV_ROW && !(home_block(G) && v->role == HV_WING)) continue;   /* (HM8a: a block's arms and towers too) */
                     HomePrism *q = &out[n++];
                     double cx, cz, ex, ez;
                     const float mx = 0.5f * (v->x0 + v->x1), mz = 0.5f * (v->z0 + v->z1);
@@ -606,9 +613,56 @@ static int outline_main_walk(const HGraph *G, const HVol *m, double (*v)[4][2], 
     return n;
 }
 
+/* HM8a: a block's (home_shell_block.c's solids where they meet the ground): its main whole, or a void deck's cores and
+ * columns; its arms and B9's towers whole; S1's towers by their walls (the walker goes in at their open sides, the lobby
+ * behind); B3's stair's and B4's first flights' feet */
+static int block_outlines(const HGraph *G, double (*v)[4][2], int max, int walk) {
+    const HBlock *b = &G->bk;
+    const HVol *m = &G->vol[0];
+    const float cw = home_block_core_w(b);
+    int n = 0;
+    for (int i = 0; i < G->nvol && n < max; ++i) {
+        const HVol *vo = &G->vol[i];
+        if (i == 0 && b->ground == BLKG_VOID) {
+            for (int u = 0; u < G->nunit; ++u) n = outline_rect(G, b->cx[u] - 0.5f * cw, m->z0 + 1.2f, b->cx[u] + 0.5f * cw, m->z1 - 1.2f, v, n, max);
+            const int nb = (int)floorf((m->x1 - m->x0) / b->bay + 1e-3f);
+            for (int k = 0; k <= nb; k += 2) {
+                const float x = k == nb ? m->x1 - 0.5f * BLK_COLUMN - 0.3f : fmaxf(m->x0 + 0.5f * BLK_COLUMN + 0.3f, m->x0 + (float)k * b->bay);
+                int core = 0;
+                for (int u = 0; u < G->nunit; ++u) core |= fabsf(x - b->cx[u]) < 0.5f * cw + 0.4f;
+                if (core) continue;
+                for (int f = 0; f < 2; ++f) {
+                    const float z = f ? m->z1 - 0.9f : m->z0 + 0.9f, h = 0.5f * BLK_COLUMN;
+                    n = outline_rect(G, x - h, z - h, x + h, z + h, v, n, max);
+                }
+            }
+            continue;
+        }
+        /* (S1's towers closed since HM8a's game test: their whole box) */
+        n = outline_rect(G, vo->x0, vo->z0, vo->x1, vo->z1, v, n, max);
+    }
+    if (b->access == BLKA_LANDINGS) {
+        const float wx = b->escEnd ? m->x1 : m->x0, out = 0.05f + 2.0f * b->escW + 0.12f, zc = 0.5f * (m->z0 + m->z1);
+        const float run = 0.5f * (G->storeyH > b->groundH ? G->storeyH : b->groundH) / BLK_STAIR_PITCH;
+        const float a = b->escEnd ? wx : wx - out, e = b->escEnd ? wx + out : wx;
+        n = outline_rect(G, a, zc - 0.5f * run - BLK_LANDING, e, zc + 0.5f * run + BLK_LANDING, v, n, max);
+    } else if (b->access == BLKA_DIAGONAL) {
+        for (int u = 0; u < G->nunit; ++u) {
+            float xs, xe;
+            home_block_zigzag(G, u, &xs, &xe);
+            /* (the first flight's lower half: under its upper half the walker passes) */
+            const float L = 0.5f * (xe - xs - BLK_LANDING);
+            const float a = b->escEnd ? xs : xe - L, e = b->escEnd ? xs + L : xe;
+            n = outline_rect(G, a, m->z0 - 0.05f - b->escW, e, m->z0 - 0.05f, v, n, max);
+        }
+    }
+    return n;
+}
+
 int city_home_outlines(ChunkGen *g, int ri, double (*v)[4][2], int max, int walk) {
     const HGraph *G = chunk_gen_home(g, ri);
     if (G->empty) return 0;
+    if (home_block(G)) return block_outlines(G, v, max, walk);   /* HM8a */
     int n = 0;
     for (int i = 0; i < G->nvol && n < max; ++i) {
         const HVol *vo = &G->vol[i];

@@ -139,7 +139,9 @@ static void choose_roofs(Ctx *c) {
         float w[8] = { 0.1f, 0.4f, 0, 0.1f, 0.15f, 0.1f, 0, 0 };
         if (s->y1 - G0 > 60.0f && mn >= 22.0f && convex) w[ROOF_HELIPAD] = 0.25f;
         if (rect && s->y1 - G0 < 30.0f) w[ROOF_HIP] = g->archetype == ARCH_SHOPHOUSE ? 0.35f : 0.1f;
-        if (convex && mn >= 14.0f && g->archetype != ARCH_SHED) w[ROOF_PYRAMID] = 0.06f;
+        /* a glass pyramid: an office's, never a block of flats' (the user, at the HM8a board) */
+        if (convex && mn >= 14.0f && g->archetype != ARCH_SHED && g->archetype != ARCH_SLAB && g->archetype != ARCH_POINT &&
+            g->district != DIST_ESTATE) w[ROOF_PYRAMID] = 0.06f;
         if (g->district == DIST_ESTATE) { w[ROOF_TANKS] = 0.6f; w[ROOF_GARDEN] = 0.0f; w[ROOF_SOLAR] = 0.05f; }
         if (g->district == DIST_INDUSTRIAL) { w[ROOF_SOLAR] = 0.4f; w[ROOF_GARDEN] = 0.0f; }
         s->roof = (uint8_t)pick(&c->rr, w, 8);

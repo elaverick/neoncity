@@ -534,7 +534,7 @@ static void pole_lines(Lines *L, int ri, Pole *P, int n) {
             if (p0->road != rd->at.id) continue;
             if (A->x < r->x0 - 45.0 || A->x > r->x1 + 45.0 || A->z < r->z0 - 45.0 || A->z > r->z1 + 45.0) continue;
             const HGraph *G = chunk_gen_home(g, hr);
-            if (G->empty) continue;
+            if (G->empty || home_block(G)) continue;   /* (HM8a: a block's supply is underground) */
             const int across = (p0->nx * nrm.x + p0->nz * nrm.z > 0.0 ? 1 : 0) != A->side;
             for (int u = 0; u < G->nunit; ++u) {
                 double fx, fz;
@@ -624,7 +624,7 @@ static void terrace_lines(Lines *L) {
         const HomePlot *p0 = &g->hplot[r->first];
         if (p0->region != PLAN_REGION_UK) continue;
         const HGraph *G = chunk_gen_home(g, ri);
-        if (G->empty || G->style == HS_TENEMENT || G->nunit < 2 || home_lockup(G)) continue;
+        if (G->empty || G->style == HS_TENEMENT || G->nunit < 2 || home_lockup(G) || home_block(G)) continue;
         const uint32_t o = hash_combine(G->seed, 0x7E1Eu);
         int u = (int)(hash_float(o) * 2.0f);
         while (u + 1 < G->nunit) {

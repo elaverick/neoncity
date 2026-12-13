@@ -509,57 +509,424 @@ vec3 houseHall(vec3 n, vec3 V, uint key) {
     return col;
 }
 
-// HM5c2c1: a glass stair tower's pane (HG_STAIR): behind it a dog-leg stair, one flight rising across the pane to a half
-// landing, the next back up behind it, seen with parallax (the first 0.6 m in, the second 1.3 m, the back wall 1.9 m), its
-// stringers and steps dark against a lit wall at night (a stairwell's lights, on most of the night whatever the homes' hours)
-// and dim by day. uv metres across and up from the pane's lower left; s its size; key the storey's.
-float stairFlight(vec2 q, float u0, float u1, float v0, float v1, float aa) {
-    float t = clamp((q.x - u0) / (u1 - u0), 0.0, 1.0);
-    float line = v0 + (v1 - v0) * t;                               // the line of the steps' inner corners
-    float n = max(4.0, floor(abs(v1 - v0) / 0.18 + 0.5)), h = (v1 - v0) / n;
-    float k = floor(t * n), tooth = v0 + (k + 1.0) * h;            // each step's top across its tread
-    float inside = step(min(u0, u1), q.x) * step(q.x, max(u0, u1));
-    float solid = (smoothstep(line - 0.3 - aa, line - 0.3 + aa, q.y) - smoothstep(tooth - aa, tooth + aa, q.y)) * inside;
-    float rail = (1.0 - smoothstep(0.02, 0.02 + aa, abs(q.y - line - 0.95))) * inside;
-    return max(clamp(solid, 0.0, 1.0), rail);
+// HM8a (the user's concept: docs/reference/international-residential/Blocks - Stairwell.png): a stair pane's stairwell
+// (HG_STAIR, HG_STAIR_DOOR), traced in the eye's own perspective from wherever it stands: a dog-leg of grey concrete flights (steps
+// on an inclined waist, their stringers bare) and landings in a shaft behind the glass, black-painted balustrades (balusters,
+// a handrail along each flight meeting its landing's rail at a newel), a flat's door off each floor landing and a round
+// bulkhead lamp on the ceiling over each landing, a storey repeating over the next. Its layout and storey from the face
+// (house_surf.h HOUSE_STAIR_*). Its frame: r along the flights' run, y up from its storey's floor, w across them.
+struct SW {
+    int lay;
+    bool ground;                 // a ground storey's: a floor under it all, nothing below
+    bool hall;                   // HSL_LIFT with no lifts (HOUSE_STAIR_HALL): a hall alone
+    float H, Rl, Wd, Lw, g, fw, well, n, rise, tread, k;
+};
+const float SW_T = 0.22, SW_WV = 0.24, SW_E = 0.06;   // a slab's thickness; a waist's, upright; a step's foot under its root
+const int SWM_NONE = 0, SWM_WALL = 1, SWM_CONC = 2, SWM_LAND = 3;
+struct SWHit { float t; vec3 n; int m; };
+
+vec3 swInv(vec3 d) { return 1.0 / vec3(abs(d.x) < 1e-5 ? 1e-5 : d.x, abs(d.y) < 1e-5 ? 1e-5 : d.y, abs(d.z) < 1e-5 ? 1e-5 : d.z); }
+
+void swBox(vec3 o, vec3 id, vec3 lo, vec3 hi, int m, inout SWHit h) {
+    vec3 a = (lo - o) * id, b = (hi - o) * id;
+    vec3 tn = min(a, b), tf = max(a, b);
+    float t0 = max(max(tn.x, tn.y), tn.z), t1 = min(min(tf.x, tf.y), tf.z);
+    if (t0 < t1 && t0 > -0.002 && t0 < h.t) {
+        h.t = t0; h.m = m;
+        h.n = t0 == tn.x ? vec3(-sign(id.x), 0.0, 0.0) : t0 == tn.y ? vec3(0.0, -sign(id.y), 0.0) : vec3(0.0, 0.0, -sign(id.z));
+    }
 }
-vec3 houseStairwell(vec3 n, vec3 V, uint key, vec2 uv, vec2 s) {
-    float F = glassFresnel(n, V);
-    float lit = hf(key, 3u) < 0.8 * (1.0 - smoothstep(0.1, 0.6, gLampDay)) ? 1.0 : 0.0;
-    vec3 T = vec3(-n.z, 0.0, n.x);
-    vec3 d = -V;
-    float dn = max(dot(V, n), 0.2);
-    vec2 slide = vec2(dot(d, T), d.y) / dn;                        // the pane's uv shift a metre in
-    float aa = 0.02 + gHouseDist * 0.0015;
-    vec2 q1 = uv + slide * 0.6, q2 = uv + slide * 1.3, q3 = uv + slide * 1.9;
-    float H = s.y + 0.3, mid = 0.5 * H;                            // a storey: the pane and the floor band over it
-    float f1 = stairFlight(q1, 0.1 * s.x, 0.82 * s.x, -0.05, mid, aa);
-    float f2 = stairFlight(q2, 0.82 * s.x, 0.1 * s.x, mid, H - 0.05, aa);
-    float landing = (smoothstep(mid - 0.22 - aa, mid - 0.22 + aa, q2.y) - smoothstep(mid - aa, mid + aa, q2.y)) * step(0.78 * s.x, q2.x);
-    vec3 warm = mix(vec3(0.95, 0.92, 0.84), vec3(1.0, 0.82, 0.6), hf(key, 5u));
-    // a lamp on each landing's ceiling: brightest up under it, a room's glow (houseGlass's 0.14-0.42), never a light box
-    float lamp = 1.0 - smoothstep(0.0, 0.9 * H, abs(q3.y - (H - 0.3)));
-    vec3 wall = vec3(0.02, 0.02, 0.022) + lit * warm * (0.06 + 0.12 * lamp);
-    vec3 room = mix(wall, wall * 0.5 + 0.01, max(f2, landing));   // the far flight half lit
-    room = mix(room, vec3(0.012, 0.012, 0.013) + lit * vec3(0.05), f1);
-    vec3 col = room * (1.0 - F) + envReflection(reflect(-V, n)) * F;
-    if (gHouseDist < 150.0) col += paneSheen(gLocalHouse, n, V);
-    glassRefl(n, F);
+
+// A flight, its foot at (rf, yf), rising toward r's sign sg, across w wr. In its own frame (u from its foot along its run):
+// steps 0..n-2 (boxes from SW_E under their root to their tread), on the waist (between the root line and its soffit, from
+// the foot's landing's soffit up into the landing it climbs to, where the soffit meets the landing's)
+void swFlight(SW S, vec3 o, vec3 d, float rf, float yf, float sg, vec2 wr, inout SWHit h) {
+    vec3 lo = vec3(sg * (o.x - rf), o.y - yf, o.z), ld = vec3(sg * d.x, d.y, d.z), id = swInv(ld);
+    float run = (S.n - 1.0) * S.tread, ext = (S.rise + SW_WV - SW_T) / S.k;
+    vec3 a = (vec3(0.0, -SW_T, wr.x) - lo) * id, b = (vec3(run + ext, S.n * S.rise, wr.y) - lo) * id;
+    vec3 tn = min(a, b), tf = max(a, b);
+    float t0 = max(max(tn.x, tn.y), tn.z), t1 = min(min(tf.x, tf.y), tf.z);
+    if (t0 >= t1 || t1 < 0.0 || t0 > h.t) return;
+    SWHit q;
+    q.t = h.t; q.m = SWM_NONE; q.n = vec3(0.0);
+    // the steps over the stretch of run the ray crosses
+    float ta = max(t0, 0.0), tb = min(t1, h.t);
+    float ua = lo.x + ld.x * ta, ub = lo.x + ld.x * tb;
+    int j0 = int(clamp(floor(min(ua, ub) / S.tread), 0.0, S.n - 2.0)), j1 = int(clamp(floor(max(ua, ub) / S.tread), 0.0, S.n - 2.0));
+    for (int j = j0; j <= j1; ++j) {
+        float fj = float(j);
+        swBox(lo, id, vec3(fj * S.tread, fj * S.rise - SW_E, wr.x), vec3((fj + 1.0) * S.tread, (fj + 1.0) * S.rise, wr.y), SWM_CONC, q);
+    }
+    // the waist: its bounds, and y - k u between -SW_WV and 0
+    float A = lo.y - S.k * lo.x, B = ld.y - S.k * ld.x;
+    float te = t0, tx = t1;
+    vec3 nb = t0 == tn.x ? vec3(-sign(id.x), 0.0, 0.0) : t0 == tn.y ? vec3(0.0, -sign(id.y), 0.0) : vec3(0.0, 0.0, -sign(id.z));
+    vec3 nn = nb;
+    if (abs(B) < 1e-6) { if (A > 0.0 || A < -SW_WV) tx = -1.0; }
+    else {
+        float s0 = -A / B, s1 = (-SW_WV - A) / B;
+        float en = min(s0, s1);
+        tx = min(tx, max(s0, s1));
+        if (en > te) { te = en; nn = normalize(B < 0.0 ? vec3(-S.k, 1.0, 0.0) : vec3(S.k, -1.0, 0.0)); }
+    }
+    if (te < tx && te > -0.002 && te < q.t) { q.t = te; q.m = SWM_CONC; q.n = nn; }
+    if (q.m != SWM_NONE) { h.t = q.t; h.m = q.m; h.n = vec3(sg * q.n.x, q.n.y, q.n.z); }
+}
+
+// Where the flights stand across w: (A's, B's)
+vec4 swFlightsW(SW S) {
+    return vec4(S.g, S.g + S.fw, S.g + S.fw + S.well, S.Wd);
+}
+
+// The nearest thing the eye meets along d from o (the glass) in the stairwell: its walls, landings, flights; t its wall's
+SWHit swTrace(SW S, vec3 o, vec3 d, out float tWall) {
+    vec3 id = swInv(d);
+    float tr = d.x > 1e-5 ? (S.Rl - o.x) / d.x : d.x < -1e-5 ? -o.x / d.x : 1e9;
+    float tw = d.z > 1e-5 ? (S.Wd - o.z) / d.z : d.z < -1e-5 ? -o.z / d.z : 1e9;
+    SWHit h;
+    h.t = min(tr, tw); h.m = SWM_WALL;
+    h.n = tr < tw ? vec3(-sign(d.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(d.z));
+    tWall = h.t;
+    if (S.ground) swBox(o, id, vec3(-1.0, -0.5, -1.0), vec3(S.Rl + 1.0, 0.0, S.Wd + 1.0), SWM_LAND, h);
+    if (S.lay == HSL_LIFT) { swBox(o, id, vec3(-1.0, S.H - SW_T, -1.0), vec3(S.Rl + 1.0, S.H + 0.5, S.Wd + 1.0), SWM_LAND, h); return h; }
+    if (S.lay == HSL_LOBBY) swBox(o, id, vec3(-1.0, S.H - SW_T, -1.0), vec3(S.Rl + 1.0, S.H, S.g), SWM_LAND, h);   // the hall's ceiling
+    float y0 = o.y, y1 = o.y + d.y * tWall;
+    float kO = floor(o.y / S.H);
+    float kmin = max(floor(min(y0, y1) / S.H), kO - 2.0), kmax = min(floor((max(y0, y1) + SW_T) / S.H), kO + 2.0);
+    if (S.ground) kmin = max(kmin, 0.0);
+    vec4 fw = swFlightsW(S);
+    float wl = S.lay == HSL_INTO ? 0.0 : S.g;   // the landings' front edge
+    for (float k = kmin; k <= kmax; k += 1.0) {
+        float b = k * S.H;
+        swBox(o, id, vec3(-1.0, b - SW_T, wl), vec3(S.Lw, b, S.Wd + 1.0), SWM_LAND, h);                              // the floor landing
+        swBox(o, id, vec3(S.Rl - S.Lw, b + 0.5 * S.H - SW_T, wl), vec3(S.lay == HSL_INTO ? S.Rl - 0.03 : S.Rl + 1.0, b + 0.5 * S.H, S.Wd + 1.0), SWM_LAND, h);   // the half (clear of a landing window)
+        swFlight(S, o, d, S.Lw, b, 1.0, fw.xy, h);
+        swFlight(S, o, d, S.Rl - S.Lw, b + 0.5 * S.H, -1.0, fw.zw, h);
+    }
+    return h;
+}
+
+// The floor's line under a point by a wall (a landing's, else the flight's nosing line beside it: b 0 A, 1 B), and its storey
+vec2 swFloorAt(SW S, vec3 q, int b) {
+    if (q.x < S.Lw + 0.01 || b < 0) { float k = floor((q.y + 0.05) / S.H); return vec2(k * S.H, k); }
+    if (q.x > S.Rl - S.Lw - 0.01) { float k = floor((q.y - 0.5 * S.H + 0.05) / S.H); return vec2(k * S.H + 0.5 * S.H, k); }
+    float line = b == 0 ? (q.x - S.Lw) * S.k : 0.5 * S.H + (S.Rl - S.Lw - q.x) * S.k;
+    float k = floor((q.y - line + 0.05) / S.H);
+    return vec2(k * S.H + line, k);
+}
+
+// The scheme's (one a block's core: its unit's): walls, a dado, the steel, the doors
+const vec3 SW_WALLS[6] = vec3[](vec3(0.58, 0.57, 0.53), vec3(0.60, 0.55, 0.43), vec3(0.47, 0.54, 0.45), vec3(0.45, 0.51, 0.55),
+                                vec3(0.50, 0.50, 0.48), vec3(0.62, 0.60, 0.56));
+const vec3 SW_DADO[5] = vec3[](vec3(0.22, 0.33, 0.24), vec3(0.34, 0.15, 0.13), vec3(0.17, 0.24, 0.35), vec3(0.30, 0.23, 0.16), vec3(0.29, 0.29, 0.30));
+const vec3 SW_DOORS[8] = vec3[](vec3(0.42, 0.43, 0.44), vec3(0.10, 0.15, 0.28), vec3(0.12, 0.22, 0.14), vec3(0.32, 0.08, 0.07),
+                                vec3(0.05, 0.05, 0.05), vec3(0.36, 0.24, 0.14), vec3(0.62, 0.61, 0.57), vec3(0.20, 0.30, 0.34));
+vec3 swSteel(uint sch) {
+    return vec3(0.035, 0.035, 0.037) * mix(0.9, 1.15, hf(sch, 7u));   // black paint (the user, 2026-12-13)
+}
+
+// The lamps' light on a point q facing nq (round bulkheads on the ceilings over the landings, their light down), the bounce,
+// and the day through the glass
+vec3 swLight(SW S, vec3 q, vec3 nq, uint key, float share, vec3 warm, vec3 dayIn, out vec3 lampsNear) {
+    vec3 e = vec3(0.0);
+    lampsNear = vec3(0.0);
+    float wc = 0.5 * ((S.lay == HSL_INTO ? 0.0 : S.g) + S.Wd);
+    float kq = floor((q.y + SW_T + 0.01) / S.H);
+    for (int i = 0; i < 4; ++i) {
+        vec3 p;
+        float kk;
+        if (i == 0) { kk = kq; p = vec3(0.5 * S.Lw, (kq + 1.0) * S.H - SW_T - 0.03, wc); }
+        else if (i == 1) { kk = kq; p = vec3(S.Rl - 0.5 * S.Lw, (kq + 1.5) * S.H - SW_T - 0.03, wc); }
+        else if (i == 2) { kk = kq - 1.0; p = vec3(S.Rl - 0.5 * S.Lw, (kq + 0.5) * S.H - SW_T - 0.03, wc); }
+        else { kk = -9.0; p = vec3(0.5 * S.Rl, S.H - SW_T - 0.03, S.lay == HSL_LOBBY ? 0.5 * S.g : 0.5 * S.Wd); }
+        if (S.lay == HSL_LIFT && i < 3) continue;
+        if (i == 3 && !(S.lay == HSL_LOBBY || S.lay == HSL_LIFT)) continue;
+        if (S.ground && i < 3 && p.y < 0.0) continue;
+        float on = i == 3 || hf(hash3i(key ^ 0x5A17u, int(kk), i == 0 ? 0 : 1, 0), 1u) < share ? 1.0 : 0.0;   // (a lobby's always)
+        if (on <= 0.0) continue;
+        vec3 L = p - q;
+        float d2 = dot(L, L);
+        L *= inversesqrt(d2);
+        vec3 c = warm * HOUSE_LAMP_POWER * 0.28;
+        e += c * (max(dot(nq, L), 0.0) * max(L.y, 0.0) / (d2 + 0.3) + 0.03);   // a disc facing down; its bounce
+        lampsNear += c;
+    }
+    float dg = S.lay == HSL_INTO ? S.Rl - q.x : q.z;
+    vec3 toGlass = S.lay == HSL_INTO ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, -1.0);
+    e += dayIn * (0.12 * exp(-0.45 * dg) + 0.04) * (0.6 + 0.4 * max(dot(nq, toGlass), 0.0));
+    return e;
+}
+
+// The colour of what the eye met: its albedo by what it is, under the lights
+vec3 swShade(SW S, vec3 q, vec3 nq, int m, uint sch, uint key, float share, vec3 warm, vec3 dayIn, float aa, out float emit) {
+    emit = 0.0;
+    vec3 alb;
+    vec3 conc = vec3(0.40, 0.41, 0.43) * mix(0.92, 1.06, hf(sch, 3u)) * mix(0.88, 1.06, vnoise(q.xz * 2.3 + q.y * 1.7, 0x5A20u));   // grey (the user)
+    float wc = 0.5 * ((S.lay == HSL_INTO ? 0.0 : S.g) + S.Wd);
+    if (m == SWM_WALL) {
+        // which wall, and the floor beside it
+        bool sideR = abs(nq.x) > 0.5;             // an end wall across the run (r 0 or Rl)
+        int beside = -1;
+        if (!sideR) beside = S.lay == HSL_INTO ? (q.z < 0.5 * S.Wd ? 0 : 1) : 1;
+        if (S.lay == HSL_LIFT || S.lay == HSL_LOBBY && q.y < S.H - SW_T && q.z < S.g) beside = -1;
+        vec2 fl = swFloorAt(S, q, beside);
+        float hab = q.y - fl.x;
+        alb = SW_WALLS[min(uint(hf(sch, 1u) * 6.0), 5u)];
+        if (hf(sch, 2u) < 0.45) {                 // a dado of gloss paint to 1.1 m, a line over it
+            vec3 dado = SW_DADO[min(uint(hf(sch, 4u) * 5.0), 4u)];
+            alb = mix(alb, dado, 1.0 - smoothstep(1.1 - aa, 1.1 + aa, hab));
+            alb *= 1.0 - 0.6 * boxPulse(hab, 1.1, 1.13, aa);
+        }
+        alb *= mix(0.55, 1.0, smoothstep(0.02, 0.12 + aa, hab));                 // the skirting's grime
+        alb *= mix(0.9, 1.04, vnoise(vec2(q.x + q.z, q.y) * vec2(3.0, 0.6), 0x5A21u));   // scuffs, streaks
+        alb *= mix(0.78, 1.0, smoothstep(0.0, 0.9, hab)) * mix(0.85, 1.0, vnoise(vec2(q.x + q.z, q.y) * 0.8, 0x5A25u));   // (soot and grime low down, patchy)
+        // a flat's door off the floor landing: in the back wall where the landing is deep enough, else the end wall
+        float along = -1.0, dc = 0.0;
+        bool lobbyHall = S.lay == HSL_LOBBY && fl.y < 0.5;
+        if (S.lay == HSL_INTO) { if (sideR && q.x < 0.5) { along = q.z; dc = 0.5 * S.Wd; } }
+        else if (S.lay != HSL_LIFT && !lobbyHall) {
+            if (S.Lw >= 1.0) { if (!sideR && q.x < S.Lw) { along = q.x; dc = 0.5 * S.Lw; } }
+            else if (sideR && q.x < 0.5) { along = q.z; dc = wc; }
+        }
+        if (along >= 0.0 && hab > -0.01 && hab < 2.15) {
+            float a = along - dc;
+            float door = boxPulse(a, -0.5, 0.5, aa) * (1.0 - smoothstep(2.12 - aa, 2.12 + aa, hab));
+            if (door > 0.0) {
+                vec3 leaf = SW_DOORS[min(uint(hf(hash3i(key ^ 0x5A22u, int(fl.y), 0, 0), 1u) * 8.0), 7u)];
+                float frame = 1.0 - boxPulse(a, -0.44, 0.44, aa) * (1.0 - smoothstep(2.05 - aa, 2.05 + aa, hab));
+                vec3 dcol = mix(leaf, vec3(0.30, 0.30, 0.29), frame);
+                float handle = boxPulse(a, 0.30, 0.40, aa) * boxPulse(hab, 0.98, 1.03, aa);
+                float kick = boxPulse(hab, 0.0, 0.22, aa) * (1.0 - frame);
+                float closer = boxPulse(a, -0.35, -0.05, aa) * boxPulse(hab, 1.92, 1.99, aa);
+                dcol = mix(dcol, vec3(0.55, 0.55, 0.53), kick * 0.7);
+                dcol = mix(dcol, vec3(0.04), max(handle, closer));
+                alb = mix(alb, dcol, door);
+            }
+        }
+        // a lobby: letter boxes by the hall's end wall; a lift lobby's lifts across its back
+        if (S.lay == HSL_LOBBY && sideR && q.x > S.Rl - 0.5 && q.z > 0.2 && q.z < S.g - 0.2 && q.y > 0.9 && q.y < 1.75) {
+            vec2 c = vec2(fract((q.z - 0.2) / 0.36), fract((q.y - 0.9) / 0.17));
+            float slot = boxPulse(c.y, 0.55, 0.62, aa / 0.17);
+            alb = mix(vec3(0.46, 0.47, 0.47), vec3(0.08), max(slot, 1.0 - boxPulse(c.x, 0.03, 0.97, aa / 0.36) * boxPulse(c.y, 0.05, 0.95, aa / 0.17)));
+        }
+        if (S.lay == HSL_LIFT && S.hall && !sideR && abs(q.x - 0.5 * S.Rl) < 0.72 && q.y > 0.9 && q.y < 1.75) {   // a hall's letter boxes
+            vec2 c = vec2(fract((q.x - 0.5 * S.Rl + 0.72) / 0.36), fract((q.y - 0.9) / 0.17));
+            float slot = boxPulse(c.y, 0.55, 0.62, aa / 0.17);
+            alb = mix(vec3(0.46, 0.47, 0.47), vec3(0.08), max(slot, 1.0 - boxPulse(c.x, 0.03, 0.97, aa / 0.36) * boxPulse(c.y, 0.05, 0.95, aa / 0.17)));
+        }
+        if (S.lay == HSL_LIFT && !S.hall && !sideR) {
+            for (int i = 0; i < 2; ++i) {
+                float a = q.x - (0.5 * S.Rl + (i == 0 ? -0.68 : 0.68));
+                float fr = boxPulse(a, -0.55, 0.55, aa) * (1.0 - smoothstep(2.25 - aa, 2.25 + aa, q.y));
+                float lf = boxPulse(a, -0.45, 0.45, aa) * (1.0 - smoothstep(2.1 - aa, 2.1 + aa, q.y));
+                vec3 steel = vec3(0.58, 0.58, 0.57) * mix(0.9, 1.05, vnoise(vec2(q.x * 40.0, q.y * 0.5), 0x5A23u));
+                alb = mix(alb, vec3(0.40, 0.40, 0.40), fr);
+                alb = mix(alb, steel * (1.0 - 0.7 * boxPulse(a, -0.006, 0.006, aa)), lf);
+                float ind = boxPulse(a, -0.18, 0.18, aa) * boxPulse(q.y, 2.32, 2.44, aa);
+                alb = mix(alb, vec3(0.03), ind);
+                emit = max(emit, ind * 0.3);
+            }
+            float panel = boxPulse(q.x - 0.5 * S.Rl, -0.06, 0.06, aa) * boxPulse(q.y, 1.0, 1.25, aa);
+            alb = mix(alb, vec3(0.5), panel);
+        }
+    } else if (m == SWM_LAND && nq.y > 0.5) {
+        // a landing's floor (a ground storey's hall: tiles)
+        bool hall = S.ground && q.y < 0.1;
+        if (hall || hf(sch, 5u) < 0.35) {
+            vec2 c = q.xz / 0.3;
+            vec3 tile = mix(vec3(0.27, 0.26, 0.24), hf(sch, 6u) < 0.5 ? vec3(0.27, 0.16, 0.13) : vec3(0.20, 0.23, 0.21), hf(sch, 8u));
+            alb = tile * mix(0.85, 1.1, hf(hash3i(sch, int(floor(c.x)), int(floor(c.y)), 3), 1u));
+            alb *= 1.0 - 0.4 * (1.0 - boxPulse(fract(c.x), 0.03, 0.97, aa / 0.3) * boxPulse(fract(c.y), 0.03, 0.97, aa / 0.3));
+        } else alb = conc * 0.85;
+    } else if (m == SWM_LAND && nq.y < -0.5) {
+        // a ceiling: painted, its lamp's disc
+        alb = (hf(sch, 9u) < 0.6 ? vec3(0.62, 0.61, 0.58) : conc) * mix(0.8, 1.0, vnoise(q.xz * 1.3, 0x5A24u));
+        // (the lamp under a landing of storey K is swLight's for the storey under it, K - 1)
+        float kq = floor((q.y + SW_T + 0.01) / S.H);
+        bool upper = q.y - kq * S.H > 0.2 * S.H, own = S.lay == HSL_LIFT || S.lay == HSL_LOBBY && q.z < S.g;
+        vec2 lc = upper ? vec2(S.Rl - 0.5 * S.Lw, wc) : vec2(0.5 * S.Lw, wc);
+        if (own) lc = vec2(0.5 * S.Rl, S.lay == HSL_LOBBY ? 0.5 * S.g : 0.5 * S.Wd);
+        float r = length(q.xz - lc);
+        float disc = 1.0 - smoothstep(0.15 - aa, 0.15 + aa, r);
+        float rim = boxPulse(r, 0.13, 0.155, aa);
+        if (disc > 0.0) {
+            float on = own || hf(hash3i(key ^ 0x5A17u, int(kq) - 1, upper ? 1 : 0, 0), 1u) < share ? 1.0 : 0.0;
+            alb = mix(alb, vec3(0.8), disc);
+            emit = disc * (1.0 - rim) * on * 6.0;
+            alb = mix(alb, vec3(0.2), rim);
+        }
+    } else {
+        // concrete: treads worn paler in their middle, risers, the stringers' bare face, the soffits
+        alb = conc;
+        if (nq.y > 0.5) alb *= 0.95;
+        if (nq.y < -0.3) alb *= 0.92;
+    }
+    vec3 lamps;
+    vec3 light = swLight(S, q, nq, key, share, warm, dayIn, lamps);
+    // the shade in the corners: a floor or ceiling by the walls, a wall by the floor
+    float ex = min(q.x, S.Rl - q.x), ez = S.lay == HSL_INTO ? min(q.z, S.Wd - q.z) : S.Wd - q.z;
+    if (abs(nq.y) > 0.5) alb *= mix(0.6, 1.0, smoothstep(0.0, 0.35, min(ex, ez)));
+    return alb * light + emit * warm * HOUSE_LAMP_POWER * 0.25;
+}
+
+// A balustrade on the plane w = const: its handrail along a flight (rf its foot, yfo its storey's offset, sg its way) over
+// its nosing line, a flat bottom rail, balusters, newels at its ends; a landing's (ra..rb, its level yfo) at the handrail's
+// height where the flight's meets it
+float swRailFlight(SW S, float r, float y, float rf, float yfo, float sg, float aa) {
+    float u = sg * (r - rf), run = (S.n - 1.0) * S.tread;
+    if (u < -0.04 || u > run + 0.04) return 0.0;
+    float yl = y - yfo - S.rise - u * S.k;
+    float ks = floor((yl + 0.5) / S.H);
+    if (S.ground && ks < -0.5) return 0.0;   // (a ground storey's: no flight under its floor, so its rail does not rise through it)
+    yl -= ks * S.H;
+    float sec = sqrt(1.0 + S.k * S.k), on = step(0.0, u) * step(u, run);
+    float m = boxPulse(yl, 0.9 - 0.021 * sec, 0.9 + 0.021 * sec, aa) * on;
+    m = max(m, boxPulse(yl, 0.10, 0.10 + 0.03 * sec, aa) * on);
+    float sp = 0.11, x = (fract(u / sp) - 0.5) * sp;
+    float bal = mix(boxPulse(x, -0.008, 0.008, aa), 0.016 / sp, smoothstep(0.4 * sp, sp, aa));
+    m = max(m, bal * boxPulse(yl, 0.1, 0.9, aa) * on);
+    float post = max(boxPulse(u, -0.02, 0.02, aa) * boxPulse(yl, -S.rise, 0.96, aa), boxPulse(u - run, -0.02, 0.02, aa) * boxPulse(yl, 0.0, 0.96 + S.rise, aa));
+    return max(m, post);
+}
+float swRailLanding(SW S, float r, float y, float ra, float rb, float yfo, bool noGround, float aa) {
+    if (r < ra - 0.02 || r > rb + 0.02) return 0.0;
+    float yl = y - yfo;
+    float k = floor((yl + 0.5) / S.H);
+    if (noGround && k < 0.5) return 0.0;
+    yl -= k * S.H;
+    float on = boxPulse(r, ra, rb, aa);
+    float hr = S.rise + 0.9;
+    float m = boxPulse(yl, hr - 0.021, hr + 0.021, aa);
+    m = max(m, boxPulse(yl, 0.10, 0.13, aa));
+    float sp = 0.11, x = (fract((r - ra) / sp) - 0.5) * sp;
+    float bal = mix(boxPulse(x, -0.008, 0.008, aa), 0.016 / sp, smoothstep(0.4 * sp, sp, aa));
+    m = max(m, bal * boxPulse(yl, 0.1, hr, aa));
+    return m * on;
+}
+
+// Frosted glass (the user, 2026-12-13): what stands behind the pane seen through a cone of rays from it (SW_SPREAD, radians),
+// so the further back a thing stands the softer it is, under a veil of the light inside (SW_FROST its most)
+const float SW_FROST = 0.45, SW_SPREAD = 0.075;
+float swVeil(float t) { return SW_FROST * (1.0 - exp(-0.7 * t)); }
+
+// One ray's colour: what it meets, shaded and veiled, the balustrades in front of it (the far one first) over it
+vec3 swRay(SW S, vec3 o, vec3 d, uint key, uint sch, float share, vec3 warm, vec3 dayIn, vec3 veilC, float aa0) {
+    float tWall;
+    SWHit h = swTrace(S, o, d, tWall);
+    vec3 q = o + d * h.t;
+    float aaH = aa0 * (gHouseDist + h.t) / max(gHouseDist, 0.5) + 0.5 * SW_SPREAD * h.t;
+    float emit;
+    vec3 col = swShade(S, q, h.n, h.m, sch, key, share, warm, dayIn, aaH, emit);
+    col = mix(col, veilC, swVeil(h.t));
+    if (S.lay == HSL_LIFT || gHouseDist >= 90.0) return col;
+    vec4 fw = swFlightsW(S);
+    vec3 steel = swSteel(sch);
+    for (int i = 1; i >= 0; --i) {
+        float wp = S.lay == HSL_INTO ? (i == 0 ? fw.y - 0.025 : fw.z + 0.025) : (i == 0 ? fw.x + 0.025 : fw.z + 0.025);
+        float t = (wp - o.z) / (abs(d.z) < 1e-5 ? 1e-5 : d.z);
+        if (t <= 0.0 || t >= h.t) continue;
+        vec3 p = o + d * t;
+        if (p.x < 0.0 || p.x > S.Rl || S.ground && p.y < 0.0) continue;
+        float aaR = aa0 * (gHouseDist + t) / max(gHouseDist, 0.5) + 0.5 * SW_SPREAD * t;
+        float a = i == 0 ? swRailFlight(S, p.x, p.y, S.Lw, 0.0, 1.0, aaR) : swRailFlight(S, p.x, p.y, S.Rl - S.Lw, 0.5 * S.H, -1.0, aaR);
+        if (i == 0 && S.lay != HSL_INTO) {
+            a = max(a, swRailLanding(S, p.x, p.y, 0.0, S.Lw, 0.0, S.lay == HSL_LOBBY, aaR));
+            a = max(a, swRailLanding(S, p.x, p.y, S.Rl - S.Lw, S.Rl, 0.5 * S.H, false, aaR));
+        }
+        if (a <= 0.0) continue;
+        vec3 lamps;
+        vec3 c = steel * swLight(S, p, normalize(vec3(0.0, 0.25, -sign(d.z))), key, share, warm, dayIn, lamps);
+        col = mix(col, mix(c, veilC, swVeil(t)), a);
+    }
     return col;
+}
+
+vec3 houseStairwell(vec3 n, vec3 V, uint key, vec2 uv, vec2 s, uint fin, uint aux, uint seed, float aa0) {
+    float F = glassFresnel(n, V);
+    // its layout and storey
+    SW S;
+    bool set = (fin & HOUSE_STAIR_SET) != 0u;
+    S.lay = set ? int((fin >> HOUSE_STAIR_LAYOUT) & 3u) : HSL_ACROSS;
+    S.hall = set && (fin & 31u) == HOUSE_STAIR_HALL;
+    float off = set ? (S.hall ? 0.03 : float(fin & 31u) * 0.05) : 0.08;
+    S.H = set ? 2.6 + 0.06 * float((aux >> HOUSE_AUX_STAIRH) & 31u) : clamp(s.y + 0.30, 2.6, 3.6);
+    S.ground = S.lay == HSL_LOBBY || S.lay == HSL_LIFT;
+    S.n = max(4.0, floor(0.5 * S.H / 0.175 + 0.5));
+    S.rise = 0.5 * S.H / S.n;
+    S.fw = 1.0; S.well = 0.12;
+    if (S.lay == HSL_INTO) {
+        S.tread = 0.26; S.Lw = 1.15; S.g = 0.0;
+        S.Rl = 2.0 * S.Lw + (S.n - 1.0) * S.tread;
+        S.Wd = 2.0 * S.fw + S.well;
+    } else if (S.lay == HSL_LIFT) {
+        S.tread = 0.26; S.Lw = 0.0; S.g = 0.0;
+        S.Rl = s.x + 0.24; S.Wd = 2.2;
+    } else {
+        float run0 = (S.n - 1.0) * 0.26;
+        S.Rl = max(s.x + 0.24, run0 + 1.5);
+        S.Lw = clamp(0.5 * (S.Rl - run0), 0.75, 1.4);
+        S.tread = min((S.Rl - 2.0 * S.Lw) / (S.n - 1.0), 0.30);
+        S.Lw = 0.5 * (S.Rl - (S.n - 1.0) * S.tread);
+        S.g = S.lay == HSL_LOBBY ? 1.5 : 0.35;
+        S.Wd = S.g + 2.0 * S.fw + S.well;
+    }
+    S.k = S.rise / S.tread;
+    // the ray in its frame (from the pane's: across, up, in), a stair the way its unit's scheme turns it
+    uint sch = hash_combine(seed, 0x5A1Fu);
+    bool mir = hf(sch, 10u) < 0.5;
+    vec3 T = vec3(-n.z, 0.0, n.x);
+    vec3 dp = normalize(vec3(-dot(V, T), -V.y, max(dot(V, n), 0.08)));
+    vec3 o, d;
+    if (S.lay == HSL_INTO) {
+        float w = uv.x - (0.5 * s.x - 0.5 * S.Wd);
+        o = vec3(S.Rl - 0.001, uv.y + off, mir ? S.Wd - w : w);
+        d = vec3(-dp.z, dp.y, mir ? -dp.x : dp.x);
+    } else {
+        float r = uv.x - (0.5 * s.x - 0.5 * S.Rl);
+        o = vec3(mir ? S.Rl - r : r, uv.y + off, 0.001);
+        d = vec3(mir ? -dp.x : dp.x, dp.y, dp.z);
+    }
+    float night = 1.0 - smoothstep(0.1, 0.6, gLampDay);
+    float share = mix(0.3, 0.9, night);
+    vec3 warm = mix(vec3(1.0, 0.84, 0.64), vec3(0.93, 0.96, 1.0), step(0.6, hf(sch, 11u)));
+    vec3 dayIn = ambientLight(n, gHouseH);
+    // the veil: the light inside (the lamps' and the day's on a wall half a metre in) and a little of the day's off the glass
+    vec3 gin = S.lay == HSL_INTO ? vec3(-1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0), lampsG;
+    vec3 veilC = 0.5 * swLight(S, o + gin * 0.5, -gin, key, share, warm, dayIn, lampsG) + dayIn * 0.1;
+    // the cone: 8 rays near, 4 in the street, 1 far (where a pixel is wider than the blur), on a disc turned by the pixel
+    int ns = gHouseDist < 25.0 ? 8 : gHouseDist < 60.0 ? 4 : 1;
+    vec3 t1 = normalize(cross(d, abs(d.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), t2 = cross(d, t1);
+    float rot = 6.2831853 * ign(gl_FragCoord.xy);
+    vec3 col = vec3(0.0);
+    for (int i = 0; i < ns; ++i) {
+        float r = ns == 1 ? 0.0 : SW_SPREAD * sqrt((float(i) + 0.5) / float(ns)), a = float(i) * 2.3999632 + rot;
+        vec3 di = normalize(d + (cos(a) * t1 + sin(a) * t2) * r);
+        if (S.lay == HSL_INTO) di.x = min(di.x, -0.05); else di.z = max(di.z, 0.05);   // (still in through the glass)
+        col += swRay(S, o, normalize(di), key, sch, share, warm, dayIn, veilC, aa0);
+    }
+    col /= float(ns);
+    vec3 outc = col * (1.0 - F) + envReflection(reflect(-V, n)) * F;
+    if (gHouseDist < 150.0) outc += paneSheen(gLocalHouse, n, V);
+    glassRefl(n, F);
+    return outc;
 }
 
 // A far wall's windows, painted in its rhythm (house_surf.h) over its colour c: bays of about 2.7 m along it, a
 // window a storey. Each window's key from its bay and storey, the unit and the way the wall faces.
 vec3 houseFarWindows(vec3 c, vec3 n, vec3 V, vec2 uv, vec2 fw, uint seed, uint aux) {
     float storeyH = 2.0 + float((aux >> HOUSE_AUX_STOREYH) & 127u) * 0.01;
-    float plinth = float((aux >> HOUSE_AUX_PLINTH) & 255u) * 0.01;
-    float storeys = float(((aux >> HOUSE_AUX_STOREYS) & 3u) + 1u);   // storeys less one (1-4, HM5e1)
+    // HM8a: a block of flats' (house_surf.h HOUSE_AUX_BLOCK): up to 16 storeys, bays of 3 m, its plinth in 2 cm
+    bool blk = (aux & HOUSE_AUX_BLOCK) != 0u;
+    float plinth = float((aux >> HOUSE_AUX_PLINTH) & 255u) * (blk ? 0.02 : 0.01);
+    uint sn = (aux >> HOUSE_AUX_STOREYS) & 3u;
+    if (blk) sn |= ((aux >> HOUSE_AUX_STOREYS_HI) & 3u) << 2;
+    float storeys = float(sn + 1u);   // storeys less one (1-4, HM5e1; blocks 1-16)
     float L = float((aux >> HOUSE_AUX_LENGTH) & 1023u) * 0.1;
-    float nb = max(1.0, floor(L / 2.7 + 0.5)), bw = L / nb, ww = min(1.2, bw - 0.6);
+    float nb = max(1.0, floor(L / (blk ? 3.05 : 2.7) + 0.5)), bw = L / nb, ww = blk ? min(1.6, bw - 1.1) : min(1.2, bw - 0.6);
     float k = floor((uv.y - plinth) / storeyH);
     if (ww <= 0.3 || k < 0.0 || k >= storeys || L <= 1.4) return c;
     float fy = uv.y - plinth - k * storeyH;
-    float sill = k < 0.5 ? 0.75 : 0.85, head = min(2.15, storeys * storeyH - k * storeyH - 0.25);
+    float sill = blk ? 0.9 : k < 0.5 ? 0.75 : 0.85, head = min(blk ? 2.3 : 2.15, storeys * storeyH - k * storeyH - 0.25);
     float bx = fract(uv.x / bw) * bw - 0.5 * bw;
     float aa = max(fw.x, fw.y);
     float win = (1.0 - smoothstep(0.5 * ww - aa, 0.5 * ww + aa, abs(bx))) * (smoothstep(sill - aa, sill + aa, fy) - smoothstep(head - aa, head + aa, fy));
@@ -750,7 +1117,7 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
         // HM5c2: an insertion's panes share their storey's key (a ribbon window lit as one room)
         if ((aux & HOUSE_AUX_SHARED) != 0u) key = hash3i(seed ^ 0x6A57u, int(round(c.y * 4.0)), int((aux >> HOUSE_AUX_INS) & 15u), 0);
         uint gpat = (aux >> HOUSE_AUX_PATTERN) & 15u;
-        vec3 glass = gpat == HG_STAIR || gpat == HG_STAIR_DOOR ? houseStairwell(n, V, key, uv, s) : houseGlass(n, V, key, uv, s, fin, aa);
+        vec3 glass = gpat == HG_STAIR || gpat == HG_STAIR_DOOR ? houseStairwell(n, V, key, uv, s, fin, aux, seed, aa) : houseGlass(n, V, key, uv, s, fin, aa);
         vec3 diff = wallLighting(p, n, V, 30.0, 0.15, h, spec);
         vec3 frame = H_TRIM[col & 7u] * 0.9 * diff + spec;
         gRefl.w *= 1.0 - bars;

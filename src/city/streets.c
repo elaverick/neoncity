@@ -661,9 +661,9 @@ static void emit_lot(Mesh *m, const ChunkGen *g, const BlockFrame *F, int bi) {
     int k = city_clip_chunk(l, bk->lot.n, cl);
     pave_uv(F, cl, k, uv);
     /* open land is grass, as a park is; so are the suburbs' gardens (HM7 divides them) */
-    uint8_t green = bk->zone == ZONE_PARK || bk->zone == ZONE_RURAL || bk->zone == ZONE_SUBURB;
+    uint8_t green = bk->zone == ZONE_PARK || bk->zone == ZONE_RURAL || city_block_homes(bk);   /* (HM8a: an estate of blocks: green round them) */
     /* its blades (city.h city_grass_param): a park or a garden is mown unless it lies in squalor, a field left rough */
-    float kept = bk->zone == ZONE_PARK || bk->zone == ZONE_SUBURB ? 1.0f - smoothstepf(0.45f, 0.8f, (float)F->sq / 255.0f) : 0.0f;
+    float kept = bk->zone == ZONE_PARK || city_block_homes(bk) ? 1.0f - smoothstepf(0.45f, 0.8f, (float)F->sq / 255.0f) : 0.0f;
     uint8_t blades = green ? city_grass_param(kept) : CITY_GRASS_NONE;
     if (!k) return;
     /* the market lanes, hawker frontages, pocket markets and forecourts left for
@@ -674,7 +674,7 @@ static void emit_lot(Mesh *m, const ChunkGen *g, const BlockFrame *F, int bi) {
     for (int i = 0; i < nsp; ++i) paved += city_space_paved(sp[i].kind);
     /* HM7a: the houses' plots laid as yards (build_yards), cut out of the suburb's lot */
     DVec2 cut[64][4];
-    const int ncut = bk->zone == ZONE_SUBURB ? city_yard_cut(g, bi, cut, 64) : 0;
+    const int ncut = city_block_homes(bk) ? city_yard_cut(g, bi, cut, 64) : 0;
     /* HM7b1a: the back lane, laid by build_yards */
     CityLane BL;
     DVec2 lane[LANE_MAX_V];

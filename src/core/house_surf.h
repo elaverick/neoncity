@@ -101,6 +101,9 @@
 #define HOUSE_AUX_PLINTH    7             /* 8 bits: the ground floor over the garden, cm */
 #define HOUSE_AUX_STOREYS   15            /* 2 bits: storeys */
 #define HOUSE_AUX_LENGTH    17            /* 10 bits: the wall's length, dm (its windows are spread along it) */
+#define HOUSE_AUX_STOREYS_HI 27           /* HM8a: 2 bits: a block's storeys' high bits (16 at most) */
+#define HOUSE_AUX_BLOCK     0x20000000u   /* HM8a: a block of flats' rhythm: bays of 3 m, wider windows, the plinth in 2 cm (a
+                                             ground storey of shops or a void deck under the first floor's windows) */
 /* an opening's (HF_GLASS, HF_DOOR, HF_GARAGE): its size in cm, and its pattern (glazing bars, a door's panels) */
 #define HOUSE_AUX_W         0             /* 10 bits */
 #define HOUSE_AUX_H         10            /* 10 bits */
@@ -134,6 +137,19 @@
 #define HG_CURTAIN   5    /* HM5c2: a steel-framed glazed wall's panes, mullions about a metre apart */
 #define HG_STAIR     6    /* HM5c2c1: a glass stair tower's panes: a dog-leg stair behind them (house.glsl houseStairwell) */
 #define HG_STAIR_DOOR 7   /* ...its ground storey's front: the same, its glazed door in it */
+/* HM8a: what stands behind a stair pane (HG_STAIR, HG_STAIR_DOOR; house.glsl houseStairwell traces it), in its face's
+ * finish (a pane's dressing elsewhere): HOUSE_STAIR_SET, the layout, and its storey's floor under the pane's foot in 5 cm;
+ * the storey's height in the pane's aux (HOUSE_AUX_STAIRH, 2.6 m and 6 cm a step; a stair pane is never shared). Without
+ * HOUSE_STAIR_SET (a house's glass stair tower) the shader takes HSL_ACROSS, its floor 8 cm under the pane. */
+#define HOUSE_STAIR_SET    0x80u
+#define HOUSE_STAIR_LAYOUT 5     /* 2 bits: */
+#define HSL_ACROSS 0             /* the flights across the pane, a landing at each end (a stair tower's slit) */
+#define HSL_INTO   1             /* a landing window: the half landing at the glass, the flights running back from it */
+#define HSL_LOBBY  2             /* a ground storey's hall: the stair set back behind it, a floor under it all */
+#define HSL_LIFT   3             /* a lift lobby: its lifts' doors across its back */
+#define HOUSE_STAIR_HALL 31u     /* the floor's last value: HSL_LIFT with no lifts, a hall alone, its floor at the pane's
+                                    foot (behind S1's tower; a core whose lift went) */
+#define HOUSE_AUX_STAIRH   26    /* 5 bits */
 #define HG_LEADED    8    /* HM5d1: casements, diamond leaded lights in the top lights (the inter-war's; their cames painted
                              near too, under the kit's frame) */
 

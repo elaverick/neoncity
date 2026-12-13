@@ -1878,6 +1878,7 @@ void home_build(const HomePlot *row, int n, float affluence, HGraph *g, BLog *lo
 
 void home_build_at(const HomePlot *row, int n, float affluence, int first, HGraph *g, BLog *log) {
     if (n > 0 && row[0].arch == HOME_LOCKUP) { home_lockup_build(row, n, affluence, g); return; }   /* HM7b3 */
+    if (n > 0 && home_arch_block(row[0].arch)) { home_block_build(row, n, affluence, first, g, log); return; }   /* HM8a */
     HCtx c;
     memset(&c, 0, sizeof(c));
     c.g = g; c.log = log; c.P = row; c.aff = affluence;

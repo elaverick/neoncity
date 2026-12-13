@@ -227,6 +227,130 @@ static double lay_rows(PlotCtx *P, const Strip *s, uint32_t road, int arch, doub
 }
 
 /* ---------------------------------------------------------------------------
+ * Blocks of flats (HM8a, ~/.claude/plans/residential-buildings.md "HM8a")
+ * ------------------------------------------------------------------------- */
+
+static int g_forceBlock = -1;   /* (-2: no blocks anywhere, the A/B's) */
+void city_home_force_block(int arch) { g_forceBlock = arch == HOME_APARTMENT || arch == HOME_FLATS || arch == -2 ? arch : -1; }
+
+int city_estate_blocks(const Block *bk) {
+    if (bk->zone != ZONE_RESIDENTIAL || bk->lot.n < 3 || g_forceBlock == -2) return 0;
+    return g_forceBlock >= 0 || hash_float(hash_combine(bk->seed, 0xE57Au)) < 0.5f;
+}
+int city_block_homes(const Block *bk) { return bk->zone == ZONE_SUBURB || city_estate_blocks(bk); }
+
+/* A block's line (a suburb's street side, an estate's row): its blocks' storeys, bay and depth the line's (built together),
+ * their forecourt; an estate row behind the first faces the court before it */
+typedef struct BLine { int arch, storeys; float bay, front, depth; uint8_t court; uint32_t scheme; } BLine;
+
+static void block_line(BLine *L, int arch, uint32_t h, int cap, uint8_t court, uint32_t scheme) {
+    L->arch = arch;
+    L->storeys = home_block_storeys(arch, hash_combine(h, 1u), cap);
+    L->bay = home_block_bay(hash_combine(h, 2u));
+    L->depth = home_block_depth_want(arch, L->storeys, L->bay, hash_combine(h, 3u), &L->front);
+    L->court = court;
+    L->scheme = scheme;
+}
+
+/* Lays a line's blocks along [a, b] of a strip, 9-15 m between them, the run of them centred in the stretch; each a row of
+ * core sections (home_block_sections), a plot a section. Returns where the last ends (a, none). */
+static double lay_blocks(PlotCtx *P, const Strip *s, uint32_t road, const BLine *L, double a, double b, Rng *r) {
+    float w[32][HG_MAX_UNITS];
+    int nsec[32], nb = 0;
+    double gap[32], used = 0.0;
+    for (double x = a; nb < 32;) {
+        const uint32_t h = hash_combine(P->bk->seed ^ 0xB10Cu, (uint32_t)(P->rows + nb) * 2654435761u);
+        const int n = home_block_sections(L->arch, L->storeys, h, b - x, L->bay, w[nb], 8);
+        if (n <= 0) break;
+        double len = 0.0;
+        for (int k = 0; k < n; ++k) len += w[nb][k];
+        nsec[nb] = n;
+        gap[nb] = rng_range(r, 9.0f, 15.0f);
+        used += len + (nb ? gap[nb - 1] : 0.0);
+        x += len + gap[nb];
+        nb++;
+    }
+    if (!nb) return a;
+    double x = a + 0.5 * (b - a - used);
+    for (int q = 0; q < nb && P->n + nsec[q] <= P->max; ++q) {
+        const uint32_t rowSeed = hash_combine(P->bk->seed ^ 0xB10Cu, (uint32_t)P->rows * 2654435761u);
+        for (int k = 0; k < nsec[q]; ++k) {
+            HomePlot *p = &P->out[P->n++];
+            memset(p, 0, sizeof(*p));
+            p->ox = s->o.x; p->oz = s->o.z;
+            p->tx = (float)s->t.x; p->tz = (float)s->t.z;
+            p->nx = (float)s->n.x; p->nz = (float)s->n.z;
+            p->u0 = (float)x; p->u1 = (float)(x + w[q][k]);
+            x += w[q][k];
+            p->depth = (float)s->depth;
+            p->front = L->front;
+            p->seed = hash_combine(rowSeed, (uint32_t)k + 1u);
+            p->road = road;
+            p->row = (uint16_t)P->rows;
+            p->arch = (uint8_t)L->arch;
+            p->unit = (uint8_t)k; p->units = (uint8_t)nsec[q];
+            p->storeys = (uint8_t)L->storeys;
+            p->region = (uint8_t)P->region;
+            /* (a block's style is none of the houses': the region's first detached style, for what reads a style's region) */
+            p->style = (uint8_t)home_style_pick_in(P->region, HOME_DETACHED, P->lat, P->lon, rowSeed, ~0ull);
+            p->back = HPB_OPEN;
+            p->bays = (uint8_t)floorf(w[q][k] / L->bay + 0.5f);
+            p->court = L->court;
+            p->scheme = L->scheme;
+        }
+        x += gap[q];
+        P->rows++;
+    }
+    return x;
+}
+
+/* An estate laid with blocks: rows along its longest street, the first facing it, the rest each facing the court before it;
+ * section 13.9's estate weights over the two archetypes built so far (apartments 0.375, flats 0.625) a row */
+static void lay_estate(PlotCtx *P) {
+    const Block *bk = P->bk;
+    const Poly *lot = &bk->lot;
+    int best = -1;
+    double bl = 0.0;
+    for (int i = 0; i < lot->n; ++i) {
+        const RoadAttr *e = &lot->e[i];
+        const double len = dlen(dsub(lot->v[(i + 1) % lot->n], lot->v[i]));
+        if (e->cls == ROAD_NONE || e->bank || len < 30.0) continue;
+        if (len > bl) { bl = len; best = i; }
+    }
+    if (best < 0) return;
+    Strip s;
+    s.o = lot->v[best];
+    s.t = dnorm(dsub(lot->v[(best + 1) % lot->n], s.o));
+    s.n = dv(-s.t.z, s.t.x);
+    if (ddot(dsub(poly_centroid(lot), s.o), s.n) < 0.0) s.n = dv(-s.n.x, -s.n.z);
+    s.back = HPB_OPEN;
+    double vmax = 0.0;
+    for (int v = 0; v < lot->n; ++v) vmax = fmax(vmax, ddot(dsub(lot->v[v], s.o), s.n));
+    Rng r = rng_make(bk->seed ^ 0xE57Bu);
+    const uint32_t scheme = hash_combine(bk->seed, 0xE57Cu), road = lot->e[best].id;
+    double v = 0.0;
+    for (int row = 0; P->n < P->max; ++row) {
+        const uint32_t h = hash_combine(scheme, (uint32_t)row + 1u);
+        const int arch = g_forceBlock >= 0 ? g_forceBlock : hash_float(h) < 0.375f ? HOME_APARTMENT : HOME_FLATS;
+        BLine L;
+        block_line(&L, arch, h, 0, (uint8_t)(row > 0), scheme);
+        /* (a row behind the first: its front the court's far half, the court 14-24 m between the blocks with the row before's back) */
+        if (row > 0) { const float f = rng_range(&r, 9.0f, 16.0f); L.depth += f - L.front; L.front = f; }
+        if (v + L.depth > vmax - 3.0) break;
+        Strip q = s;
+        q.depth = L.depth;
+        double l0, h0, l1, h1;
+        if (slice(lot, s.o, s.t, s.n, v + 0.02, &l0, &h0) && slice(lot, s.o, s.t, s.n, v + L.depth, &l1, &h1)) {
+            /* (the row's plots from the row's own line: the strip's origin moved in to it) */
+            q.o = dadd(s.o, dscale(s.n, v));
+            const double ul = fmax(l0, l1) + 4.0, ur = fmin(h0, h1) - 4.0;
+            if (ur - ul >= 16.0) lay_blocks(P, &q, road, &L, ul, ur, &r);
+        }
+        v += L.depth;
+    }
+}
+
+/* ---------------------------------------------------------------------------
  * Back lanes (HM7b1a, ~/.claude/plans/residential-buildings.md "HM7b1a")
  * ------------------------------------------------------------------------- */
 
@@ -544,7 +668,7 @@ static void lay_lockups(PlotCtx *P, const ORect *strips, int nstrips, int lane) 
 }
 
 int city_block_plots(const Block *bk, HomePlot *out, int max) {
-    if (bk->zone != ZONE_SUBURB || bk->lot.n < 3) return 0;
+    if (!city_block_homes(bk) || bk->lot.n < 3) return 0;
     const Poly *lot = &bk->lot;
     const TerrainFrame *tf = terrain_frame();
     int k = tf && tf->settlement > 0 ? tf->settlement : 0;
@@ -558,6 +682,7 @@ int city_block_plots(const Block *bk, HomePlot *out, int max) {
     if (g_forceStyle >= 0) P.region = home_style_region(g_forceStyle);
     if (g_forceRegion >= 0) P.region = g_forceRegion;
     P.lat = lat; P.lon = lon;
+    if (bk->zone == ZONE_RESIDENTIAL) { lay_estate(&P); return P.n; }   /* HM8a */
     float w[HOME_ARCH_COUNT];
     region_weights(P.region, lat, lon, w);
     /* the shallowest strip: the region's least front yard, a house and its least rear yard (HM2b) */
@@ -609,11 +734,29 @@ int city_block_plots(const Block *bk, HomePlot *out, int max) {
         P.prewar = onLane && P.region == PLAN_REGION_UK && g_forceStyle < 0;
         if (P.prewar) arch = HOME_TERRACE;
         if (g_forceArch >= 0) arch = g_forceArch;
+        /* HM8a: a street side of blocks (apartments 0.055, flats 0.03, the houses' over the rest: a third of section 13.9's 0.16
+         * and 0.09, the user at HM8a's game test, 2026-12-13: too many blocks, the suburbs' houses back), never backing onto a lane; flats only in the ring's inner part (a kilometre and more in from the open land) and at most
+         * 10 storeys, so the skyline still steps down to two at the edge */
+        BLine BL2;
+        int blk = -1;
+        {
+            const float bp = hash_float(hash_combine(bk->seed ^ 0xB10Du, (uint32_t)i));
+            if (g_forceBlock >= 0) blk = g_forceBlock;
+            else if (g_forceBlock == -1 && g_forceArch < 0 && g_forceStyle < 0 && g_forceRegion < 0 && !onLane) blk = bp < 0.055f ? HOME_APARTMENT : bp < 0.085f ? HOME_FLATS : -1;
+            if (blk == HOME_FLATS && g_forceBlock < 0) {
+                const DVec2 mid = dadd(s.o, dscale(s.t, 0.5 * dlen(dsub(lot->v[(i + 1) % lot->n], s.o))));
+                if (plan_edge_depth(mid.x, mid.z) - plan_open_depth(mid.x, mid.z) < 1000.0) blk = -1;
+            }
+            if (blk >= 0) block_line(&BL2, blk, hash_combine(bk->seed ^ 0xB10Eu, (uint32_t)i), blk == HOME_FLATS ? 10 : 0, 0,
+                                     hash_combine(lot->e[i].id, 0xB10Fu));
+        }
         /* the block's depth square to this edge: back to back with the far side's plots, or alone */
         double vmax = 0.0;
         for (int v = 0; v < lot->n; ++v) vmax = fmax(vmax, ddot(dsub(lot->v[v], s.o), s.n));
         double want = plot_depth(arch, P.region, &r);
         s.depth = vmax < 2.0 * want ? 0.5 * vmax - 0.05 : want;
+        if (blk >= 0 && vmax < BL2.depth + 0.5) blk = -1;   /* (the lot too shallow for the line's blocks: its houses) */
+        if (blk >= 0) s.depth = BL2.depth;
         if (onLane) {   /* the nearer of its edge's ends to the band's near side, along its normal */
             const double na = ddot(s.n, BL.a);
             double dl = 1e300;
@@ -623,7 +766,7 @@ int city_block_plots(const Block *bk, HomePlot *out, int max) {
             }
             s.depth = dl - 0.05;
         }
-        int b2b = vmax < 2.0 * want;
+        int b2b = vmax < 2.0 * want && blk < 0;
         if (s.depth < minDepth && !onLane) { s.depth = fmin(want, vmax - 0.5); b2b = 0; }
         /* HM7b1b: what lies behind: the lane, the far side's plots back to back (of the two, the strip whose normal leans to a
          * fixed oblique draws the line between them), or nothing (the block's middle, its far edge) */
@@ -650,9 +793,10 @@ int city_block_plots(const Block *bk, HomePlot *out, int max) {
                 run = 0;
                 if (b - a >= STRIP_MIN_LEN) {
                     int before = P.n;
-                    double end = lay_rows(&P, &s, road, arch, a, b, &r);
+                    double end = blk >= 0 ? lay_blocks(&P, &s, road, &BL2, a, b, &r) : lay_rows(&P, &s, road, arch, a, b, &r);
+                    if (blk >= 0 && P.n == before) end = a;   /* (no block fits the stretch) */
                     /* what a terrace or pair leaves at the end takes a detached house, if it fits */
-                    if (arch != HOME_DETACHED && b - end >= Y->width[HOME_DETACHED][0]) end = lay_rows(&P, &s, road, HOME_DETACHED, end, b, &r);
+                    if (blk < 0 && arch != HOME_DETACHED && b - end >= Y->width[HOME_DETACHED][0]) end = lay_rows(&P, &s, road, HOME_DETACHED, end, b, &r);
                     if (P.n > before) { first = fmin(first, P.out[before].u0); last = fmax(last, end); }
                 }
             }

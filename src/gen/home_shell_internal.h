@@ -34,6 +34,7 @@ typedef struct Solid {
     uint8_t  neg;             /* an opening: carves the others; its faces turned in */
     uint8_t  kind;            /* SK_*: what a window may stand behind (box_blocked) */
     uint8_t  wallFin, wallCol, roofFin, roofCol, trimCol, stepFin;
+    uint8_t  stair;           /* HM8a: a stair pane's stairwell (house_surf.h HOUSE_STAIR_*), its face's finish; 0 none */
     int8_t   unit, vol;
     int      host;            /* an opening's: the solid its faces lie in */
     uint32_t aux;             /* an opening's size and pattern; a far body's window rhythm */
@@ -176,6 +177,9 @@ void hs_dress(Ctx *C, HDress *D);
 /* HM7b3: a lock-up row's dressing (home_things.c): a padlock at each up-and-over door's foot, a bulkhead over some rows */
 struct DC;
 void hs_lockups(struct DC *d);
+/* HM8a: a block of flats' shell and its dressing (home_shell_block.c) */
+void hs_shell_block(Ctx *C);
+void hs_blocks(struct DC *d);
 /* The frame (HK_FRAME_*) a unit's window takes: the street's or the rest's, a mid-century low house's picture window only in a
  * wide light on the street's ground floor. */
 int  home_char_frame(const HCharSet *cs, int front, int storey, double w);

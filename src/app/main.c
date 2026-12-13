@@ -245,6 +245,13 @@ static bool parse_args(int argc, char **argv, Options *o) {
             city_home_force_region(r);
         }
         else if (strcmp(argv[i], "--home-storeys") == 0 && i + 1 < argc) city_home_force_storeys(atoi(argv[++i]));   /* HM5b2 */
+        else if (strcmp(argv[i], "--home-block") == 0 && i + 1 < argc) {   /* HM8a: every suburb street side and estate row of blocks */
+            const char *v = argv[++i];
+            if (strcmp(v, "apartment") == 0) city_home_force_block(HOME_APARTMENT);
+            else if (strcmp(v, "flats") == 0) city_home_force_block(HOME_FLATS);
+            else if (strcmp(v, "off") == 0) city_home_force_block(-2);   /* (the A/B: the estates' slabs, no blocks) */
+            else return false;
+        }
         else if (strcmp(argv[i], "--bars") == 0 && i + 1 < argc) {
             if (strcmp(argv[++i], "all") != 0) return false;
             city_force_bars(1);   /* NB8's gate: every site a canopy bar fits */

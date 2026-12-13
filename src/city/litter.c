@@ -184,7 +184,7 @@ static Ground ground_at(LGen *g, double x, double z) {
         if (x < bk->x0 || x > bk->x1 || z < bk->z0 || z > bk->z1 || !poly_contains(&bk->curb, x, z, 0.0)) continue;
         gr.block = k;
         if (bk->lot.n && poly_contains(&bk->lot, x, z, 0.0)) {
-            gr.type = bk->zone == ZONE_PARK || bk->zone == ZONE_RURAL || bk->zone == ZONE_SUBURB ? G_PARK : G_LOT;
+            gr.type = bk->zone == ZONE_PARK || bk->zone == ZONE_RURAL || city_block_homes(bk) ? G_PARK : G_LOT;
             gr.y = SIDEWALK_HEIGHT + 0.006f;
         } else {
             gr.type = G_SIDEWALK;

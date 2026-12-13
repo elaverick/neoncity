@@ -20,6 +20,9 @@
  *   city_test --home ring [RAYS]
  *                        the land in from the city's edge by real distance,
  *                        by zone, and how deep the houses reach (HM1)
+ *   city_test --home blocks [RAYS] [VIEWS] [apartment|flats]
+ *                        HM8a: blocks of flats on the estates and the suburbs'
+ *                        street sides (home_blocks_survey)
  *   city_test --home rays [RAYS]
  *                        each ray's zones every 250 m out from the centre
  *
@@ -133,6 +136,40 @@ static int home_find(double x, double z, int around) {
     }
     free(pa);
     printf("%d candidates\n", shown);
+    return 0;
+}
+
+/* HM8a (the user's check of the traced stairwell): houses' glass stair towers as the city builds them (no style forced),
+ * from a spiral of chunks round (x, z), each with a view from across its street, looked up at; up to n */
+static int home_towers(double x, double z, int n) {
+    const int kx0 = (int)floor(x / CHUNK_SIZE), kz0 = (int)floor(z / CHUNK_SIZE);
+    static HomeInsertView iv[256];
+    static const char *const WALLS[4] = { "front", "back", "side", "side" };
+    int shown = 0, chunks = 0;
+    for (int ring = 0; ring <= 40 && shown < n; ++ring)
+        for (int j = -ring; j <= ring && shown < n; ++j)
+            for (int i = -ring; i <= ring && shown < n; ++i) {
+                if (abs(i) != ring && abs(j) != ring) continue;
+                ++chunks;
+                const int m = city_home_inserts(kx0 + i, kz0 + j, iv, 256);
+                for (int q = 0; q < m && shown < n; ++q) {
+                    const HomeInsertView *v = &iv[q];
+                    if (v->kind != HI_TOWER || v->face != HIF_GLASS) continue;
+                    const double gy = city_ground_y(v->x, v->z), eye0 = gy + SIDEWALK_HEIGHT + 1.68, vy = v->y - 0.2 * v->h;
+                    const int sideways = v->wall == HIW_WEST || v->wall == HIW_EAST;
+                    const double dl = hypot(v->fnx + 0.84 * v->nx, v->fnz + 0.84 * v->nz);
+                    const double vnx = sideways ? (v->fnx + 0.84 * v->nx) / dl : v->nx, vnz = sideways ? (v->fnz + 0.84 * v->nz) / dl : v->nz;
+                    const double past = sideways ? v->street + 0.6 : v->ground ? v->yard + 0.6 : 0.0;
+                    const double tx = sideways ? v->x + v->fnx * past : v->x + vnx * past, tz = sideways ? v->z + v->fnz * past : v->z + vnz * past;
+                    char name[32];
+                    snprintf(name, sizeof(name), "glass_tower%d", shown);
+                    if (!sl_view(name, tx, vy, tz, vnx, vnz, fmax(10.0, 6.6 * v->w), gy, fmax(0.0, fmin(4.5, vy - eye0 - 1.0)), 1)) continue;
+                    printf("  (%s, %.1f x %.1f m, against the house's %s, at %.1f %.1f)\n", home_style_name(v->style), v->w, v->h,
+                           WALLS[v->wall & 3], v->x, v->z);
+                    shown++;
+                }
+            }
+    printf("%d glass stair towers in %d chunks round (%.0f, %.0f)\n", shown, chunks, x, z);
     return 0;
 }
 
@@ -676,6 +713,229 @@ static int home_lockups_survey(int rays, int views) {
     return g_failures ? 1 : 0;
 }
 
+/* HM8a: blocks of flats over the home city: estates laid with blocks (ZONE_RESIDENTIAL where city_estate_blocks) and the
+ * suburbs' street sides of them, along rays from the ring's edge 6 km in. By archetype: rows, sections, storeys, access,
+ * ground; by place: estates', suburbs'. Checked: each section's plot in its lot and clear of every other plot; its graph
+ * built; its near and far shells' faces (the first few); the skyline: no suburb block over 10 storeys, no suburb flats in the
+ * ring's outer kilometre (unforced). ARCH forces every suburb street side and estate row (apartment, flats). Views: VIEWS a
+ * place and archetype (blocks_<place>_<arch>_<k>: 14 m out from the front, from the pavement down the street, and from the
+ * air). */
+static int home_blocks_survey(int rays, int views, int force) {
+    PlanArea *pa = (PlanArea *)malloc(sizeof(PlanArea));
+    HomePlot *hp = (HomePlot *)malloc(sizeof(HomePlot) * HOME_MAX_PLOTS);
+    uint32_t *seen = (uint32_t *)malloc(sizeof(uint32_t) * 16384);
+    HGraph *G = (HGraph *)malloc(sizeof(HGraph));
+    if (!pa || !hp || !seen || !G) fatal("out of memory surveying the blocks");
+    city_home_force_block(force);
+    const DVec2 home = plan_town_centre(0, 0);
+    int nseen = 0, estates = 0, estBlk = 0, suburbs = 0, subBlk = 0, shown[2][2] = { { 0 } }, shells = 0;
+    long rows[2][2] = { { 0 } }, secs[2][2] = { { 0 } }, storeys[2][2] = { { 0 } }, maxSt[2][2] = { { 0 } }, empty = 0, courtRows = 0;
+    long access[2][BLKA_COUNT] = { { 0 } }, ground[2][BLKG_COUNT] = { { 0 } }, houses = 0, outerFlats = 0;
+    int tcx[8], tcz[8], tn = 0, tkind[8];   /* chunks to time (the views' blocks') */
+    int shownAcc[BLKA_COUNT + 2] = { 0 };   /* a view of each access kind's first, and of a void deck's and shops' */
+    int shownStair[2] = { 0 };              /* HM8a: close views of a walk-up's stair panes, and of a lift lobby */
+    printf("blocks of flats over the home city (%d rays, the ring's edge to 6 km in%s%s):\n", rays, force >= 0 ? ", forced " : "",
+           force == HOME_APARTMENT ? "apartments" : force == HOME_FLATS ? "flats" : "");
+    for (int ray = 0; ray < rays; ++ray) {
+        const double th = (ray + 0.5) * 2.0 * 3.14159265358979 / rays, dx = cos(th), dz = sin(th);
+        const double end = ray_end(pa, home, dx, dz, 1);
+        for (double r = end - 300.0; r > end - 6300.0 && r > 0.0; r -= 500.0) {
+            const double px = home.x + r * dx, pz = home.z + r * dz;
+            plan_area(px - 150.0, pz - 150.0, px + 150.0, pz + 150.0, pa);
+            for (int i = 0; i < pa->nblocks; ++i) {
+                const Block *b = &pa->blocks[i];
+                if ((b->zone != ZONE_RESIDENTIAL && b->zone != ZONE_SUBURB) || b->lot.n < 3) continue;
+                int dup = 0;
+                for (int k = 0; k < nseen && !dup; ++k) dup = seen[k] == b->seed;
+                if (dup || nseen >= 16384) continue;
+                seen[nseen++] = b->seed;
+                const int est = b->zone == ZONE_RESIDENTIAL;
+                if (est) { estates++; estBlk += city_estate_blocks(b); }
+                if (!city_block_homes(b)) continue;
+                const int n = city_block_plots(b, hp, HOME_MAX_PLOTS);
+                int any = 0;
+                for (int k = 0; k < n;) {
+                    int j = k + 1;
+                    while (j < n && hp[j].row == hp[k].row) j++;
+                    const HomePlot *p = &hp[k];
+                    if (!home_arch_block(p->arch)) { houses += j - k; k = j; continue; }
+                    any = 1;
+                    const int a = p->arch == HOME_FLATS;
+                    rows[est][a]++; secs[est][a] += j - k; storeys[est][a] += p->storeys;
+                    if (p->storeys > maxSt[est][a]) maxSt[est][a] = p->storeys;
+                    courtRows += p->court;
+                    const DVec2 t = dv(p->tx, p->tz), nn = dv(p->nx, p->nz), o = dv(p->ox, p->oz);
+                    const double x0 = p->u0, x1 = hp[j - 1].u1;
+                    if (!est) {
+                        CHECK(p->storeys <= 10, "block %08x: a suburb block of %d storeys", b->seed, p->storeys);
+                        const DVec2 mid = dadd(o, dscale(t, 0.5 * (x0 + x1)));
+                        if (a && force < 0 && plan_edge_depth(mid.x, mid.z) - plan_open_depth(mid.x, mid.z) < 1000.0) outerFlats++;
+                    }
+                    /* every section's plot: its corners (0.3 m in) in the lot, clear of every other row's plots */
+                    for (int q = k; q < j; ++q) {
+                        const HomePlot *s = &hp[q];
+                        for (int c = 0; c < 4; ++c) {
+                            const double u = c & 1 ? s->u1 - 0.3 : s->u0 + 0.3, v = c & 2 ? s->depth - 0.3 : 0.3;
+                            const DVec2 w = dadd(o, dadd(dscale(t, u), dscale(nn, v)));
+                            CHECK(poly_contains(&b->lot, w.x, w.z, 0.0), "block %08x: a %s section's corner (%.1f, %.1f) is out of the lot",
+                                  b->seed, a ? "flats" : "apartment", w.x, w.z);
+                        }
+                        const DVec2 c0 = dadd(o, dadd(dscale(t, 0.5 * (s->u0 + s->u1)), dscale(nn, 0.5 * s->depth)));
+                        for (int q2 = 0; q2 < n; ++q2) {
+                            if (q2 >= k && q2 < j) continue;
+                            const HomePlot *o2 = &hp[q2];
+                            const DVec2 t2 = dv(o2->tx, o2->tz), n2 = dv(o2->nx, o2->nz);
+                            const double zlo = o2->arch == HOME_LOCKUP ? o2->front : 0.0;
+                            const DVec2 c2 = dadd(dv(o2->ox, o2->oz), dadd(dscale(t2, 0.5 * (o2->u0 + o2->u1)), dscale(n2, 0.5 * (zlo + o2->depth))));
+                            CHECK(!lane_rect_overlap(c0, t, 0.5 * (s->u1 - s->u0) - 0.05, 0.5 * s->depth - 0.05, c2, t2, 0.5 * (o2->u1 - o2->u0) - 0.05,
+                                                     0.5 * (o2->depth - zlo) - 0.05),
+                                  "block %08x: a %s section (row %d) overlaps plot %d (row %d)", b->seed, a ? "flats" : "apartment", p->row, q2, o2->row);
+                        }
+                    }
+                    /* its graph */
+                    city_home_row(p, j - k, G);
+                    if (G->empty || !home_block(G)) { empty++; CHECK(0, "block %08x: a %s row of %d sections built nothing", b->seed, a ? "flats" : "apartment", j - k); }
+                    else {
+                        access[a][G->bk.access]++; ground[a][G->bk.ground]++;
+                        if (shells < 12) {
+                            LkFaces nf = { 0, 0 }, ff = { 0, 0 };
+                            home_shell(G, HSH_NEAR, NULL, lk_count_face, &nf, NULL);
+                            home_shell(G, HSH_FAR, NULL, lk_count_face, &ff, NULL);
+                            CHECK(nf.n > 100 && ff.n >= 5, "block %08x: a block shell has %d faces near, %d far", b->seed, nf.n, ff.n);
+                            shells++;
+                        }
+                    }
+                    if (!G->empty) {
+                        /* (blocks_acc_<kind>: 16 m out, square on, eye high, looking a third of the way up) */
+                        /* (blocks_stair_*: a walk-up's stair panes close, its lobby from 4 m and askew, a landing window from the
+                         * pavement; a lift block's lobby, both its core's panes) */
+                        const int sk = G->bk.access == BLKA_WALKUP && G->bk.ground == BLKG_FLATS ? (G->bk.lift ? 1 : 0) : -1;
+                        if (sk >= 0 && !shownStair[sk] && G->bk.storeys >= 4) {
+                            shownStair[sk] = 1;
+                            const HVol *m = &G->vol[0];
+                            const float cx = G->bk.cx[0];
+                            const double sh = home_block_floor(G, 2) - home_block_floor(G, 1);
+                            const struct { const char *nm; float ex, ez; double ly; } V[4] = {
+                                { "lobby", cx, m->z0 - 4.0f, home_block_floor(G, 0) + 1.3 },
+                                { "askew", cx - 3.5f, m->z0 - 2.5f, home_block_floor(G, 0) + 1.3 },
+                                { "landing", cx + 1.5f, m->z0 - 6.5f, home_block_floor(G, 2) + 0.5 * sh + 0.3 },
+                                { "lift", cx, m->z0 - 5.0f, home_block_floor(G, 0) + 1.3 } };
+                            for (int v = sk ? 3 : 0; v < (sk ? 4 : 3); ++v) {
+                                double ex, ez, tx, tz;
+                                home_to_world(G, V[v].ex, V[v].ez, &ex, &ez);
+                                home_to_world(G, cx, m->z0, &tx, &tz);
+                                const double gy = city_ground_y(tx, tz), ey = city_ground_y(ex, ez) + SIDEWALK_HEIGHT + 1.6, dd = hypot(tx - ex, tz - ez);
+                                printf("view blocks_stair_%s --cam %.2f %.2f %.1f %.1f %.2f   (block %08x)\n", V[v].nm, ex, ez, atan2(tx - ex, -(tz - ez)) * 57.2958,
+                                       atan2(gy + SIDEWALK_HEIGHT + V[v].ly - ey, dd) * 57.2958, ey, b->seed);
+                            }
+                        }
+                        const int kinds[3] = { G->bk.access, G->bk.ground == BLKG_VOID ? BLKA_COUNT : -1, G->bk.ground == BLKG_SHOPS ? BLKA_COUNT + 1 : -1 };
+                        for (int q = 0; q < 3; ++q) {
+                            const int kq = kinds[q];
+                            if (kq < 0 || shownAcc[kq]) continue;
+                            shownAcc[kq] = 1;
+                            const double h = home_block_floor(G, G->bk.storeys) + G->bk.parapet;
+                            const DVec2 fm = dadd(o, dadd(dscale(t, 0.5 * (x0 + x1)), dscale(nn, p->front)));
+                            const DVec2 eye = dsub(fm, dscale(nn, 16.0)), look = dsub(fm, eye);
+                            const double ey = city_ground_y(eye.x, eye.z) + SIDEWALK_HEIGHT + 1.7;
+                            char nm[32];
+                            snprintf(nm, sizeof(nm), "%s", kq == BLKA_COUNT ? "void" : kq == BLKA_COUNT + 1 ? "shops" : home_block_access_name(kq));
+                            for (char *c = nm; *c; ++c) if (*c == ' ' || *c == '-') *c = '_';
+                            printf("view blocks_acc_%s --cam %.2f %.2f %.1f %.1f %.2f   (%s %s, %d storeys, %s, %s)\n", nm, eye.x, eye.z, atan2(look.x, -look.z) * 57.2958,
+                                   atan2(city_ground_y(fm.x, fm.z) + 0.33 * h - ey, dlen(look)) * 57.2958, ey, est ? "estate" : "suburb", a ? "flats" : "apartment",
+                                   G->bk.storeys, home_block_access_name(G->bk.access), home_block_ground_name(G->bk.ground));
+                            if (kq == BLKA_LANDINGS) {
+                                /* (and B3's stair, on its end wall: from 10 m out past that end and 4 m out from the front) */
+                                const HVol *m = &G->vol[0];
+                                const float xe = G->bk.escEnd ? m->x1 : m->x0, sx = G->bk.escEnd ? 1.0f : -1.0f;
+                                double tx, tz, ex, ez;
+                                home_to_world(G, xe, 0.5f * (m->z0 + m->z1), &tx, &tz);
+                                home_to_world(G, xe + sx * 10.0f, m->z0 - 4.0f, &ex, &ez);
+                                const double ey2 = city_ground_y(ex, ez) + SIDEWALK_HEIGHT + 1.7, dd = hypot(tx - ex, tz - ez);
+                                printf("view blocks_acc_landings_end --cam %.2f %.2f %.1f %.1f %.2f   (B3's end wall)\n", ex, ez, atan2(tx - ex, -(tz - ez)) * 57.2958,
+                                       atan2(city_ground_y(tx, tz) + 0.4 * h - ey2, dd) * 57.2958, ey2);
+                            }
+                        }
+                    }
+                    if (shown[est][a] < views && !G->empty) {
+                        const double fz = p->front, h = home_block_floor(G, G->bk.storeys) + G->bk.parapet;
+                        const DVec2 fm = dadd(o, dadd(dscale(t, 0.5 * (x0 + x1)), dscale(nn, fz)));
+                        const double gy = city_ground_y(fm.x, fm.z);
+                        for (int s = 0; s < 2; ++s) {
+                            /* (n: 14 m out, square on; m: down the street, on the pavement 1.5 m out from the plot's line and 35 m
+                             * along from the block's middle, looking back at it) */
+                            const DVec2 eye = s ? dadd(dadd(o, dscale(t, 0.5 * (x0 + x1) + 35.0)), dscale(nn, -1.5)) : dsub(fm, dscale(nn, 14.0)),
+                                        look = dsub(fm, eye);
+                            const double ey = city_ground_y(eye.x, eye.z) + SIDEWALK_HEIGHT + 1.7, aim = s ? 0.45 * h : 0.3 * h;
+                            printf("view blocks_%s_%s_%d%s --cam %.2f %.2f %.1f %.1f %.2f   (%s, %d storeys, %s, %s, %d sections, front %.1f m%s)\n",
+                                   est ? "estate" : "suburb", a ? "flats" : "apartment", shown[est][a], s ? "m" : "n", eye.x, eye.z,
+                                   atan2(look.x, -look.z) * 57.2958, atan2(gy + aim - ey, dlen(look)) * 57.2958, ey,
+                                   est ? "estate" : "suburb", G->bk.storeys, home_block_access_name(G->bk.access), home_block_ground_name(G->bk.ground),
+                                   j - k, p->front, p->court ? ", a court" : "");
+                        }
+                        {
+                            const DVec2 eye = dsub(fm, dscale(nn, 110.0)), c = dadd(fm, dscale(nn, 0.5 * (p->depth - fz)));
+                            const DVec2 look = dsub(c, eye);
+                            const double ey = gy + 70.0;
+                            printf("view blocks_%s_%s_%da --cam %.2f %.2f %.1f %.1f %.2f   (from the air)\n", est ? "estate" : "suburb",
+                                   a ? "flats" : "apartment", shown[est][a], eye.x, eye.z, atan2(look.x, -look.z) * 57.2958,
+                                   atan2(city_ground_y(c.x, c.z) - ey, dlen(look)) * 57.2958, ey);
+                        }
+                        shown[est][a]++;
+                        if (tn < 8) { tcx[tn] = (int)floor(fm.x / CHUNK_SIZE); tcz[tn] = (int)floor(fm.z / CHUNK_SIZE); tkind[tn++] = est * 2 + a; }
+                    }
+                    k = j;
+                }
+                if (!est) { suburbs++; subBlk += any; }
+            }
+        }
+    }
+    static const char *const PL[2] = { "suburbs", "estates" }, *const AR[2] = { "apartment", "flats" };
+    printf("  estates %d, laid with blocks %d (%.2f; the rest the estates' slabs); suburb blocks %d, with a street side of blocks %d (%.2f); %ld houses beside\n",
+           estates, estBlk, estates ? (double)estBlk / estates : 0.0, suburbs, subBlk, suburbs ? (double)subBlk / suburbs : 0.0, houses);
+    for (int e = 0; e < 2; ++e)
+        for (int a = 0; a < 2; ++a)
+            if (rows[e][a])
+                printf("  %-8s %-9s %5ld blocks, %5ld sections (%.1f a block), storeys mean %.1f, most %ld\n", PL[e], AR[a], rows[e][a], secs[e][a],
+                       (double)secs[e][a] / rows[e][a], (double)storeys[e][a] / rows[e][a], maxSt[e][a]);
+    for (int a = 0; a < 2; ++a) {
+        long t = 0;
+        for (int k = 0; k < BLKA_COUNT; ++k) t += access[a][k];
+        if (!t) continue;
+        printf("  %-9s access:", AR[a]);
+        for (int k = 0; k < BLKA_COUNT; ++k) if (access[a][k]) printf(" %s %.1f%%", home_block_access_name(k), 100.0 * access[a][k] / t);
+        printf("; ground:");
+        for (int k = 0; k < BLKG_COUNT; ++k) if (ground[a][k]) printf(" %s %.1f%%", home_block_ground_name(k), 100.0 * ground[a][k] / t);
+        printf("\n");
+    }
+    const long nrow = rows[0][0] + rows[0][1] + rows[1][0] + rows[1][1];
+    printf("  blocks %ld, rows facing a court %ld; built nothing %ld; suburb flats in the ring's outer km %ld\n", nrow, courtRows, empty, outerFlats);
+    CHECK(outerFlats == 0, "%ld suburb blocks of flats in the ring's outer kilometre", outerFlats);
+    {   /* the views' chunks' near layers (city_build_homes: the shells and kit), built twice, the second timed; and the slice's */
+        const int sx = (int)floor(HOME_SLICE_X / CHUNK_SIZE), sz = (int)floor(HOME_SLICE_Z / CHUNK_SIZE);
+        if (tn < 8) { tcx[tn] = sx; tcz[tn] = sz; tkind[tn++] = -1; }
+        static const char *const KN[4] = { "suburb apartment", "suburb flats", "estate apartment", "estate flats" };
+        for (int i = 0; i < tn; ++i) {
+            Mesh m;
+            memset(&m, 0, sizeof(m));
+            city_build_homes(tcx[i], tcz[i], &m);
+            mesh_free(&m);
+            memset(&m, 0, sizeof(m));
+            const clock_t c0 = clock();
+            city_build_homes(tcx[i], tcz[i], &m);
+            const double ms = 1000.0 * (double)(clock() - c0) / CLOCKS_PER_SEC;
+            printf("  chunk (%d,%d) of a view's %s: near layer %u triangles, %u kit instances, built in %.0f ms\n", tcx[i], tcz[i],
+                   tkind[i] < 0 ? "slice (houses)" : KN[tkind[i]], m.count / 3, m.nkit, ms);
+            mesh_free(&m);
+        }
+    }
+    CHECK(force >= 0 || (estBlk > 0 && subBlk > 0), "no blocks laid (estates %d, suburbs %d)", estBlk, subBlk);
+    city_home_force_block(-1);
+    free(G); free(seen); free(hp); free(pa);
+    printf("%d failure(s)\n", g_failures);
+    return g_failures ? 1 : 0;
+}
+
 /* HM7b1b: what the suburbs' plots' backs face, by region (each forced over the home city's ring in turn): a lane, a row back
  * to back that this row draws the line with (shared) or that draws it (other), open ground; rows hard against the one before.
  * Checked: one line, one boundary: behind a plot that leaves its rear line to the row at its back, that row's rear line runs
@@ -1054,9 +1314,13 @@ static int home_at(double x, double z) {
     HGraph *g = (HGraph *)malloc(sizeof(HGraph));
     if (!pa || !hp || !g) fatal("out of memory");
     plan_area(x - 100.0, z - 100.0, x + 100.0, z + 100.0, pa);
+    for (int i = 0; i < pa->nblocks; ++i)   /* (HM8a: the block the point is in, and its zone) */
+        if (pa->blocks[i].lot.n >= 3 && poly_contains(&pa->blocks[i].lot, x, z, 0.0))
+            printf("block %08x: %s, lot %.0f m2%s\n", pa->blocks[i].seed, hm_zone(pa->blocks[i].zone), poly_area(&pa->blocks[i].lot),
+                   city_estate_blocks(&pa->blocks[i]) ? ", an estate of blocks" : "");
     for (int i = 0; i < pa->nblocks; ++i) {
         const Block *b = &pa->blocks[i];
-        if (b->zone != ZONE_SUBURB) continue;
+        if (!city_block_homes(b)) continue;
         const int n = city_block_plots(b, hp, HOME_MAX_PLOTS);
         for (int k = 0; k < n; ++k) {
             const HomePlot *p = &hp[k];
@@ -1065,7 +1329,10 @@ static int home_at(double x, double z) {
             const int r0 = k - p->unit;
             city_home_row(&hp[r0], p->units, g);
             printf("block %08x plot %d (row %d, unit %d of %d): %s %s, back %d nb %d nbFront %.2f; the point at row x %.2f z %.2f\n", b->seed, k, p->row,
-                   p->unit, p->units, HM_ARCH[p->arch], home_style_name(p->style), p->back, p->nb, p->nbFront, u - hp[r0].u0, v);
+                   p->unit, p->units, p->arch == HOME_APARTMENT ? "apartment" : p->arch == HOME_FLATS ? "flats" : p->arch < 3 ? HM_ARCH[p->arch] : "lock-up",
+                   home_style_name(p->style), p->back, p->nb, p->nbFront, u - hp[r0].u0, v);
+            if (home_block(g)) printf("  a block: %d storeys, %s, %s, %s, %s; front %.1f depth %.1f\n", g->bk.storeys, home_block_access_name(g->bk.access),
+                                      home_block_ground_name(g->bk.ground), home_block_finish_name(g->bk.finish), home_block_plan_name(g->bk.plan), p->front, p->depth);
             for (int j = 0; j < g->nbound; ++j) {
                 const HBound *bd = &g->bound[j];
                 float a0, c0, a1, c1;
@@ -1111,11 +1378,21 @@ static int home_cams(int argc, char **argv) {
         return home_at(atof(argv[3]), atof(argv[4]));
     }
     if (argc > 2 && strcmp(argv[2], "backland") == 0) return home_backland(argc > 3 ? atoi(argv[3]) : 12);   /* HM7b3 */
+    if (argc > 2 && strcmp(argv[2], "blocks") == 0) {   /* HM8a: [RAYS] [VIEWS] [apartment|flats] */
+        int force = -1, nums[2] = { 12, 2 }, nn = 0;
+        for (int i = 3; i < argc; ++i) {
+            if (strcmp(argv[i], "apartment") == 0) force = HOME_APARTMENT;
+            else if (strcmp(argv[i], "flats") == 0) force = HOME_FLATS;
+            else if (nn < 2) nums[nn++] = atoi(argv[i]);
+        }
+        return home_blocks_survey(nums[0], nums[1], force);
+    }
     if (argc > 2 && strcmp(argv[2], "lockups") == 0) return home_lockups_survey(argc > 3 ? atoi(argv[3]) : 12, argc > 4 ? atoi(argv[4]) : 2);
     if (argc > 2 && strcmp(argv[2], "backs") == 0) return home_backs(argc > 3 ? atoi(argv[3]) : 12);   /* HM7b1b */
     if (argc > 2 && strcmp(argv[2], "ring") == 0) return home_ring(argc > 3 ? atoi(argv[3]) : 24);
     if (argc > 2 && strcmp(argv[2], "rays") == 0) return home_rays(argc > 3 ? atoi(argv[3]) : 8);
     if (argc > 2 && strcmp(argv[2], "find") == 0) return home_find(argc > 4 ? atof(argv[3]) : 0.0, argc > 4 ? atof(argv[4]) : 0.0, argc > 4);
+    if (argc > 4 && strcmp(argv[2], "towers") == 0) return home_towers(atof(argv[3]), atof(argv[4]), argc > 5 ? atoi(argv[5]) : 4);   /* HM8a */
     if (argc > 2 && strcmp(argv[2], "regions") == 0) return home_regions();
     if (argc > 2 && strcmp(argv[2], "lanes") == 0) return home_lanes(argc > 3 ? atoi(argv[3]) : 12);   /* HM7b1a */
     if (argc > 2 && strcmp(argv[2], "gates") == 0) return home_gates(argc > 3 ? atoi(argv[3]) : 8);   /* HM7b1c */
@@ -1587,6 +1864,7 @@ typedef struct PlotStats {
     int    houses, levels[4], repairs, closeDetached;   /* HM2: the houses built on them */
     int    pads, cars, yards, surface[HY_COUNT];        /* HM2b: rows parking in their front yards, cars, the yards' surfaces */
     int    lockups, lockupRows;                         /* HM7b3: the lock-ups' bays and rows (not plots) */
+    int    blockSecs, blockRows;                        /* HM8a: blocks of flats' core sections and blocks (not plots) */
     double lotArea, plotArea, ms;
 } PlotStats;
 
@@ -1668,7 +1946,7 @@ static void check_block_houses(const Block *b, const HomePlot *P, int n, PlotSta
         const clock_t t0 = clock();
         home_build(&P[i], j - i, plan_affluence(c.x, c.z), &g, NULL);
         st->ms += 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC;
-        st->houses += j - i;
+        if (!home_arch_block(P[i].arch)) st->houses += j - i;   /* (HM8a: a block's sections are not houses) */
         st->levels[g.level & 3]++;
         st->repairs += g.repairs;
         for (int s = 0; s < g.nsite; ++s) {
@@ -1762,6 +2040,19 @@ static void check_block_plots(const Block *b, PlotStats *st) {
             }
             CHECK(!plots_overlap(p, &P[j]), "block %08x plots %d and %d overlap", b->seed, i, j);
         }
+        if (home_arch_block(p->arch)) {
+            /* HM8a: a block's core section: whole bays of 2.8-3.3 m, its storeys (10 at most in the suburbs), its forecourt
+             * (the rest is `--home blocks`') */
+            CHECK(p->bays >= 3 && w >= 2.8 * p->bays - 0.01 && w <= 3.3 * p->bays + 0.01, "block %08x plot %d (a block's section) is %.2f m wide for %d bays",
+                  b->seed, i, w, p->bays);
+            CHECK(p->storeys >= 3 && p->storeys <= (b->zone == ZONE_SUBURB ? 10 : 14), "block %08x plot %d (a block's section) has %d storeys", b->seed, i, p->storeys);
+            CHECK(p->front >= BLK_FRONT_MIN - 1e-3f && p->front + 8.0f < p->depth, "block %08x plot %d (a block's section): front %.1f of %.1f m",
+                  b->seed, i, p->front, p->depth);
+            CHECK(p->unit < p->units, "block %08x plot %d is section %d of %d", b->seed, i, p->unit, p->units);
+            if (p->row != lastRow) { st->blockRows++; lastRow = p->row; }
+            st->blockSecs++; st->plots--;
+            continue;
+        }
         /* the region's yards (HM2b): frontage and depth in its ranges, the front yard between its least and what
          * leaves a house and the least rear yard; a car pad a car's depth */
         const HomeYard *Y = home_yard(p->region);
@@ -1802,6 +2093,7 @@ static void print_plot_stats(const char *what, const PlotStats *st) {
            what, st->blocks, st->plots, st->rows, st->arch[HOME_DETACHED], st->arch[HOME_SEMI], st->arch[HOME_TERRACE],
            st->lotArea > 0.0 ? 100.0 * st->plotArea / st->lotArea : 0.0, st->blocks ? (double)st->plots / st->blocks : 0.0);
     if (st->lockupRows) printf("    lock-ups (HM7b3): %d rows of %d garages, %.2f rows a block\n", st->lockupRows, st->lockups, (double)st->lockupRows / st->blocks);
+    if (st->blockRows) printf("    blocks of flats (HM8a): %d of %d core sections\n", st->blockRows, st->blockSecs);
     /* HM2b: how tight (houses a hectare of the blocks' lots, the plots' mean area), who parks in front, the yards' surfaces */
     printf("    %.1f houses a hectare of lot, plots %.0f m2 on average; %d of %d rows park in the front yard, %d cars; yards %.0f%% paved, %.0f%% gravel, %.0f%% planted, %.0f%% soil\n",
            st->lotArea > 0.0 ? 1e4 * st->plots / st->lotArea : 0.0, st->plots ? st->plotArea / st->plots : 0.0, st->pads, st->rows, st->cars,
