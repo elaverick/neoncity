@@ -1131,7 +1131,8 @@ static void collect_face(void *ctx, const HShellFace *f) {
     L->f[L->n++] = *f;
 }
 
-/* A face's problems: corners not finite or far outside the row's plots, a normal not of unit length, or
+/* A face's problems: corners not finite or far outside the row's plots (down to 1.05 m: a block's lobby steps run their
+ * sides 0.9 m into the ground, home_shell_block.c lobby_steps), a normal not of unit length, or
  * corners not anticlockwise about it. */
 static int face_bad(const HGraph *g, const HShellFace *f, float top, const char **why) {
     const float X0 = g->unit[0].x0 - 3.0f, X1 = g->unit[g->nunit - 1].x1 + 3.0f, Z1 = g->unit[0].depth + 3.0f;
@@ -1142,7 +1143,7 @@ static int face_bad(const HGraph *g, const HShellFace *f, float top, const char 
     for (int q = 0; q < f->n; ++q) {
         const float *p = f->p[q];
         if (!isfinite(p[0]) || !isfinite(p[1]) || !isfinite(p[2])) { *why = "not finite"; return 1; }
-        if (p[0] < X0 || p[0] > X1 || p[2] < -3.0f || p[2] > Z1 || p[1] < -0.5f || p[1] > top + 4.0f) { *why = "off its plots"; return 1; }
+        if (p[0] < X0 || p[0] > X1 || p[2] < -3.0f || p[2] > Z1 || p[1] < -1.05f || p[1] > top + 4.0f) { *why = "off its plots"; return 1; }
         if (q >= 1 && q + 1 < f->n) {
             const float *a = f->p[0], *b = f->p[q], *c = f->p[q + 1];
             const double e1[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] }, e2[3] = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };

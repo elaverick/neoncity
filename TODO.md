@@ -1194,6 +1194,15 @@ The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the targe
     louvres, and the pergola roof pavilion; the concrete stack heavier (thick slab edges, darker concrete, planters); weathering.
     The glass stair tower's three faces each show a stair of their own (HM8a's traced stairwell, house.glsl `houseStairwell`, takes
     each face as a pane): one stair seen through all three wants the tower's box in its faces (its depth and which face it is).
+- **Revisit the sky-visibility denoising** (after HM8a's game test, 2026-12-13): the traced sky's dither hatch under
+  galleries, eaves and porches is now averaged out over each pixel's 3x3 on its surface (lighting.glsl `shadowsBegin`),
+  which took the high-pass noise on a shaded wall from 11.2% to 7.7%. Some grain is left. More taps and a slower blend in
+  shadow_denoise.comp `skyFilter` (12 taps, alpha 0.06) only reached 8.3% for +0.37 ms. Options: more bits for sky/AO in
+  vis.w, blue-noise or per-frame rotated rays, history validated by normal as well as depth, or a proper SVGF-style
+  variance-guided filter.
+- **Blocks on slopes** (HM8a's game test, 2026-12-13): a block stands level at its highest ground; its lobby doors now have
+  steps down to the ground before them (`lobby_steps`), but shops under on the low side still stand over the pavement by the
+  fall, with no step or ramp, and the exposed plinth is the wall's finish carried down.
 - **Stairwells as depth impostors** (the user, 2026-12-13, at HM8a's sign-off): the traced stairwell shader (house.glsl
   `houseStairwell`, frosted by a cone of rays) may be replaced by baked layered-depth impostors, as the offices' interiors
   (docs/interior-impostors.md), above all for the stair towers glazed on more than one side (S1's towers on two sides and

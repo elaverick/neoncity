@@ -468,12 +468,49 @@ static void add_entrances(Ctx *C, const BLay *L) {
             Solid *c = box(C, u, -1, cx - 0.5 * cs, 0.0, z0 + 0.05, cx + 0.5 * cs, top - 0.27, z0 + 0.05 + cs, ALL_WALL);
             frame_fin(C, c);
         }
-        if (L->F[0] > 0.1 && b->ground != BLKG_VOID) {
-            const int st[6] = { HF_STEP, HF_STEP, HF_STEP, NOFACE, HF_STEP, NOFACE };
-            box(C, u, -1, x0 + 0.1, 0.0, z0 + 0.4, x1 - 0.1, L->F[0], m->z0 + 0.02, st);
-            if (L->F[0] > 0.25) box(C, u, -1, x0 + 0.3, 0.0, z0 + 0.1, x1 - 0.3, 0.5 * L->F[0], z0 + 0.42, st);
-        }
     }
+}
+
+/* A lobby door's steps (after HM8a's game test, the user: a door a metre over the pavement on a slope, a block standing at
+ * its highest ground): a landing at the threshold F0 before the door, out to 1 m from the face, then risers of 0.175 m at
+ * most down to the ground before it, HUnit.fall under the unit's footing (src/city/homes.c measures it 2.2 m out from the
+ * door, as the houses' steps), their sides on down 0.9 m below it into the ground (the user: the path falls on past where
+ * the fall is measured, and the bottom step stood over it with no sides). axis 1: the face at z = face, out to -z; axis 0: at x = face, out the way sg says. xc, w:
+ * the steps' middle along the face and their width. */
+static void lobby_steps(Ctx *C, int u, int axis, double face, double sg, double xc, double w, double F0) {
+    const double fall = u >= 0 && u < C->g->nunit ? C->g->unit[u].fall : 0.0, total = F0 + fall;
+    if (total < 0.06 || w < 0.5) return;
+    const int nr = (int)fmax(1.0, ceil(total / 0.175 - 1e-6));
+    const double rise = total / nr, LD = nr == 1 ? 0.45 : 1.0, TR = 0.3;
+    for (int i = 0; i < nr; ++i) {
+        const double d0 = i == 0 ? -0.02 : LD + (i - 1) * TR, d1 = i == 0 ? LD : LD + i * TR, top = F0 - i * rise;
+        int sf[6] = { HF_STEP, HF_STEP, HF_STEP, HF_STEP, HF_STEP, NOFACE };
+        double x0, x1, z0, z1;
+        if (axis == 1) { x0 = xc - 0.5 * w; x1 = xc + 0.5 * w; z0 = face - d1; z1 = face - d0; sf[3] = NOFACE; }
+        else if (sg < 0.0) { z0 = xc - 0.5 * w; z1 = xc + 0.5 * w; x0 = face - d1; x1 = face - d0; sf[1] = NOFACE; }
+        else { z0 = xc - 0.5 * w; z1 = xc + 0.5 * w; x0 = face + d0; x1 = face + d1; sf[0] = NOFACE; }
+        box(C, u, -1, x0, -fall - 0.9, z0, x1, top, z1, sf);
+    }
+}
+static void add_lobby_steps(Ctx *C, const BLay *L) {
+    const HGraph *g = C->g;
+    const HBlock *b = &g->bk;
+    if (b->ground == BLKG_VOID) return;   /* (a void deck's lobbies stand in its open ground storey, on its floor) */
+    if (b->access == BLKA_TOWER) {
+        /* S1: the closed tower's glazed doors in its sides (add_towers), the tower's floor at its footing */
+        for (int vi = 1; vi < g->nvol; ++vi) {
+            const HVol *t = &g->vol[vi];
+            if (t->role != HV_WING || t->kind != HWING_STAIR) continue;
+            const int u = t->unit < g->nunit ? t->unit : 0;
+            const double za = t->z0 + TW + 0.35, zb = t->z1 - 0.35;
+            lobby_steps(C, u, 0, t->x0, -1.0, 0.5 * (za + zb), fmin(1.6, zb - za), 0.0);
+            lobby_steps(C, u, 0, t->x1, 1.0, 0.5 * (za + zb), fmin(1.6, zb - za), 0.0);
+        }
+        return;
+    }
+    /* the lobby's screen in each core's stair bay (hs_blocks' front: stair_window HG_STAIR_DOOR), its doors in its middle */
+    for (int i = 0; i < L->nb; ++i)
+        if (L->core[i] == 1) lobby_steps(C, L->unitOf[i], 1, L->m->z0, -1.0, bay_x0(L, b, i) + 0.5 * b->bay, b->bay - 0.3, L->F[0]);
 }
 
 /* the void deck: each core's lobby a box in the open ground storey, columns on the bay lines front and back (every other
@@ -761,6 +798,7 @@ void hs_shell_block(Ctx *C) {
     add_frame(C, &L);
     add_decks(C, &L);
     add_entrances(C, &L);
+    add_lobby_steps(C, &L);
     add_towers(C, &L);
     add_deck_towers(C, &L);
     add_end_stair(C, &L);

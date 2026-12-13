@@ -233,7 +233,24 @@ void shadowsBegin() {
     gSlotsOurs = (gSlotVis.w & SH_VALID) != 0u && (gSlotVis.w & 0xFFFFu) == vChunk && abs(uintBitsToFloat(gSlotVis.z) - fwd) < tol;
     if (gSlotsOurs) gSlotIds = texelFetch(shadowIdsTex, px, 0);
     // the sky by day: this pixel's, or (at an edge the prepass's sample 0 missed) a neighbour's on this surface
-    if (gSlotsOurs) skyFromVis(gSlotVis.w);
+    if (gSlotsOurs) {
+        skyFromVis(gSlotVis.w);
+        // ...averaged over the 3x3 round it on this surface: its share is stored in 8 bits and its near occlusion in 5,
+        // each rounded with a dither (shadow_denoise.comp skyFilter), which where little sky is seen (under a gallery,
+        // eaves, a porch) is a step of several percent: the dither's diagonal hatch crawled with the eye (the user,
+        // 2026-12-13). The dither balances over a 3x3, so the mean takes it out.
+        if (gShadowFade < 1.0 && skyTraceOn() && (gSlotVis.w & SH_SKY) != 0u) {
+            float so = gSkyOpen, sa = gSkyAo, sn = 1.0;
+            for (int j = -1; j <= 1; ++j)
+                for (int i = -1; i <= 1; ++i) {
+                    if (i == 0 && j == 0) continue;
+                    uvec4 v = texelFetch(shadowVisTex, px + ivec2(i, j), 0);
+                    if ((v.w & (SH_VALID | SH_SKY)) != (SH_VALID | SH_SKY) || (v.w & 0xFFFFu) != vChunk || abs(uintBitsToFloat(v.z) - fwd) >= tol * 2.0) continue;
+                    so += skyVisOf(v.w); sa += skyAoOf(v.w); sn += 1.0;
+                }
+            gSkyOpen = so / sn; gSkyAo = sa / sn;
+        }
+    }
     else if (gShadowFade < 1.0 && skyTraceOn()) {
         const ivec2 NB[4] = ivec2[](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
         for (int i = 0; i < 4 && gSkyOpen < 0.0; ++i) {

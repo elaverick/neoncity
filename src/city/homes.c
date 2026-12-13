@@ -289,16 +289,23 @@ static void emit_face(void *ctx, const HShellFace *f) {
         const vec3 o = v3_sub(p[0], v3_add(v3_scale(t, uv[0][0]), v3(0.0f, uv[0][1], 0.0f)));
         shop_light(E, f, u, o, n, t);
     }
+    /* a step's face reaches down to the ground by its foot alone (the user, after HM8a: a block's lobby steps on a slope,
+     * their lower steps' tops under the unit's ground, had their risers' and sides' tops pulled down to the path with the
+     * walls' footing, and stood as bare treads); everything else's foot as before, every corner at street level */
+    float ylo = 1e30f;
+    if (f->surf == HF_STEP) for (int q = 0; q < f->n; ++q) ylo = fminf(ylo, p[q].y);
     for (int t = 1; t + 1 < f->n; ++t) {
         int k[3] = { 0, t, t + 1 };
         if (v3_dot(v3_cross(v3_sub(p[k[1]], p[k[0]]), v3_sub(p[k[2]], p[k[0]])), n) < 0.0f) { k[1] = t + 1; k[2] = t; }
         for (int q = 0; q < 3; ++q) {
+            m->footing = f->surf != HF_STEP || p[k[q]].y <= ylo + 1e-3f;
             mesh_push(m, p[k[q]], n, uv[k[q]][0], uv[k[q]][1], seed, prm, f->aux);
             m->v[m->count - 1].nrm[3] = f->wgt[k[q]];   /* HM6d1: a stain face's weight, a tag's size (0 elsewhere) */
             /* HM6d1: a tag face carries its square's corner where its base would be (house.glsl finds its ground from uv) */
             if ((f->wear & (HOUSE_SURF_STAIN | HOUSE_SURF_STREET)) == (HOUSE_SURF_STAIN | HOUSE_SURF_STREET)) m->v[m->count - 1].base = (float)f->tag;
         }
     }
+    m->footing = 1;
 }
 
 static int g_homes = HOMES_NEAR;

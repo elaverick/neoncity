@@ -111,12 +111,30 @@ float houseBars(vec2 uv, vec2 s, uint pattern, float aa) {
         // a glazed wall's mullions about a metre apart (a pane under 1.4 m keeps its frame alone)
         float n = max(1.0, floor(s.x / 1.0 + 0.5)), cx = s.x / n;
         if (n > 1.0 && pattern != HG_STAIR_DOOR) m = max(m, 1.0 - smoothstep(0.022, 0.022 + aa, abs(fract(uv.x / cx + 0.5) - 0.5) * cx));
-        // HM5c2c1: a stair tower's door in the middle of its ground storey's front: its jambs and its head
+        // HM5c2c1: a stair tower's door in the middle of its ground storey's front. After HM8a's game test (the user: it
+        // did not look much like a door): an entrance screen, a pair of doors where the pane is 2.3 m and more (a lobby's)
+        // and one under, each leaf framed (stiles, a top rail, a solid kick rail) round its glass, pull handles by the
+        // meeting edge, a transom across the whole screen at the doors' head, the sidelights' mullions about a metre apart
         if (pattern == HG_STAIR_DOOR) {
-            float dx = abs(uv.x - 0.5 * s.x), head = min(2.1, s.y - 0.1);
-            m = max(m, (1.0 - smoothstep(0.035, 0.035 + aa, abs(dx - 0.45))) * step(uv.y, head));
-            m = max(m, (1.0 - smoothstep(0.035, 0.035 + aa, abs(uv.y - head))) * step(dx, 0.48));
-            m = max(m, (1.0 - smoothstep(0.02, 0.02 + aa, abs(uv.y - 1.0))) * step(dx, 0.42) * step(0.3, dx));   // a push bar's line
+            float dx = abs(uv.x - 0.5 * s.x), head = min(2.15, s.y - 0.12);
+            bool pair = s.x >= 2.3;
+            float dw = pair ? 1.7 : 0.95, hw = 0.5 * dw;
+            float inDoor = step(dx, hw) * step(uv.y, head);
+            // the jambs (the screen's mullions either side of the doors) and the transom
+            m = max(m, (1.0 - smoothstep(0.05, 0.05 + aa, abs(dx - hw))) * step(uv.y, head + 0.04));
+            m = max(m, 1.0 - smoothstep(0.045, 0.045 + aa, abs(uv.y - head)));
+            // a leaf's frame: its stiles (the meeting one at the middle of a pair), its top rail, its kick rail
+            float lx = pair ? abs(dx - 0.5 * hw) : dx, lh = pair ? 0.5 * hw : hw;   // across a leaf from its middle
+            float leaf = max(1.0 - smoothstep(0.08, 0.08 + aa, lh - lx), 1.0 - smoothstep(0.09, 0.09 + aa, head - uv.y));
+            leaf = max(leaf, 1.0 - smoothstep(0.28, 0.28 + aa, uv.y));
+            m = max(m, leaf * inDoor);
+            // the handles: upright bars by the meeting edge (a single leaf's by its far stile)
+            float hx = pair ? dx - 0.13 : dx - (hw - 0.16);
+            m = max(m, (1.0 - smoothstep(0.016, 0.016 + aa, abs(hx))) * smoothstep(0.8 - aa, 0.8, uv.y) * (1.0 - smoothstep(1.4, 1.4 + aa, uv.y)) * inDoor);
+            // the sidelights' mullions
+            float side = 0.5 * s.x - hw;
+            float ns = max(1.0, floor(side / 1.0 + 0.5)), cs = side / ns, sx = dx - hw;
+            if (sx > 0.0 && ns > 1.0) m = max(m, 1.0 - smoothstep(0.022, 0.022 + aa, abs(fract(sx / cs + 0.5) - 0.5) * cs));
         }
     } else if (pattern == HG_GRID) {
         float cx = s.x / max(2.0, floor(s.x / 0.4)), y0 = 0.6 * s.y;

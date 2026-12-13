@@ -2596,7 +2596,13 @@ stair towers (HM5c2c1) the flights across the glass, as the concept; S1's front 
 half landings at the glass, and its ground storey a glazed door each side (the user, at the game test: the tower closed
 rather than a stair built in it). The glass is frosted: a cone of rays from it (8 near, 4 in the street, 1 far, 0.075 rad
 on a disc turned by the pixel) blurs a thing the more the further back it stands, under a veil of the light inside; a
-ground storey's rails stop at its floor. A house tower's faces
+ground storey's rails stop at its floor. A lobby's door pane (`HG_STAIR_DOOR`) is an entrance screen
+(house.glsl `houseBars`): a pair of framed doors where it is 2.3 m wide and more, one under, stiles, top and kick rails,
+pull handles, a transom across the screen, the sidelights' mullions. Each lobby door has a landing and steps down to the
+ground before it (`lobby_steps`: risers of 0.175 m at most to `HUnit.fall` under the footing, as the houses' steps), S1's
+tower doors out of its sides; a void deck's lobbies stand on its floor. Their sides run 0.9 m into the ground, and a step's
+face is footed to the ground by its lowest corners alone (src/city/homes.c `emit_face`; walls keep every corner at
+street level footed), so a lower step's top is never pulled down to a falling path. A house tower's faces
 each show their own stair (TODO: one stair seen through all three). No glass pyramid roofs on slab or point blocks or
 anything on an estate (building.c): an office's, to be reworked there. The trace costs +0.01-0.07 ms against a plain pane with a lobby or a
 glass tower close (night, two runs each).
