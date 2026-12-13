@@ -130,3 +130,30 @@ Rear and party boundaries, back lanes, side passages, sheds, yard things and loc
 | back_af_1.jpg | af / backs: water tank on a stand | Kid Keen 47 | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:A_Tank.jpg |
 | back_lat_0.jpg | lat / backs: roof tinaco | Daniel Case | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:Tinaco_and_satellite_dish_in_Mexico_City.jpg |
 | walltop_spikes.jpg | all / wall tops: steel plate spikes set in mortar (in place of bottle glass) | supplied by the user (generated image) | - | - |
+| blocks_a4.jpg | eeu / panel walk-up, glazed-in balconies (Minsk) | Homoatrox | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Klumava_Street_social_housing.jpg |
+| blocks_a5.jpg | eeu / panel walk-up, gas main on the facade (Moscow region) | Artyom Svetlov | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Ashitkovo_2023-05_1683646702.jpg |
+| blocks_a6.jpg | mena / stone block, owner-boxed balconies, shops under (Yerevan) | Aschroet | CC0 | https://commons.wikimedia.org/wiki/File:Building_in_Yerevan_1.JPG |
+| blocks_a7.jpg | eeu / pastel panel blocks, balcony stacks (Sopot) | FunctioningMemberOfSociety | CC BY 4.0 | https://commons.wikimedia.org/wiki/File:Oskara_Kolberga_4_and_2,_Sopot,_Poland.jpg |
+| blocks_a14.jpg | sea / HDB slab, AC rows, laundry poles (Singapore) | This photo was taken by ProjectManhattan. You are free to us | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:HDB_flats_in_Singapore_2.jpg |
+| blocks_a16.jpg | eas / older danchi, bare concrete (Aizuwakamatsu) | BrianAdler | Public domain | https://commons.wikimedia.org/wiki/File:Danchi_building_in_Aizuwakamatsu.JPG |
+| blocks_a21.jpg | sea / tenement galleries round a court (Manila) | Patrickroque01 | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Punta_tenement_(Santa_Ana,_Manila)(2017-01-03)_2.jpg |
+| blocks_a22.jpg | sas / DDA flats, roof tanks, grilled balconies (Delhi) | Romil Lehakra | CC BY 3.0 | https://commons.wikimedia.org/wiki/File:View_of_DDA_Flats_from_Rooftop_-_panoramio.jpg |
+| blocks_a23.jpg | sas / walk-up, grilles, sunshades, cables (Kolkata) | Schwiki | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:A_building_in_Kolkata,_West_Bengal,_India_(2013)_2.jpg |
+| blocks_a30.jpg | mena / coloured render and tile blocks (Istanbul) | Ibrahim Husain Meraj | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Buildings_in_Istanbul_city_03.JPG |
+| blocks_a35.jpg | ssa / gallery-access public housing behind a wall (Accra) | jbdodane | CC BY 2.0 | https://commons.wikimedia.org/wiki/File:East_Ridge,_Accra_Public_Housing_Apartments.jpg |
+| blocks_b3.jpg | all / cantilevered stair landings, steel rails (Rotterdam) | Chris Booms | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Detail_achtergevel,_trappenhuis_-_Rotterdam_-_20422936_-_RCE.jpg |
+| blocks_b4.jpg | all / stair run diagonally across a face (Sukhumi) | Igor_S | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:Georgia,_Abkhasia,_Sukhumi,_Sokhumi,_%D1%83%D0%BB._%D0%90%D0%BA%D0%B8%D1%80%D1%82%D0%B0%D0%B2%D0%B0_-_Sanatorium_MVO_WMID1081750.jpg |
+| blocks_b9.jpg | all / deck access, end stair tower (Sheffield) | Ian S | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Park_Hill_Flats,_Sheffield_-_geograph.org.uk_-_3959958.jpg |
+| blocks_b11.jpg | all / entrance porch on square columns (Beijing) | 維基小霸王 | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Anhua_building_-_gate.jpg |
+| blocks_b12.jpg | all / void-deck canopy lit at night (Singapore) | Slivester. | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:HDB_flats_in_Woodlands,_Singapore.jpg |
+| blocks_c6.jpg | all / balcony strips, laundry, AC, plants (Hong Kong) | InSapphoWeTrust from Los Angeles, California, USA | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Wan_Chai_%E7%81%A3%E4%BB%94_(5380236728).jpg |
+| blocks_c8.jpg | all / balconies all round, awnings (Athens) | philip.mallis | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Typical_apartment_building_in_Athens,_Greece.jpg |
+| blocks_c10.jpg | all / painted balcony stack, sign on the first (Hong Kong) | VenLuMM | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:HK_CWB_%E4%BC%8A%E6%A6%AE%E8%A1%97_Irving_Street_tong_lau_residential_building_Feb-2015_facade.jpg |
+| blocks_c12.jpg | all / concrete window hoods and fins (Hong Kong) | See-ming Lee from Hong Kong SAR, China | CC BY 2.0 | https://commons.wikimedia.org/wiki/File:%E2%80%9CE%E2%80%9D_%E9%A6%99%E6%B8%AF%E5%85%AC%E5%85%B1%E5%B1%8B%E9%82%A8%E5%BB%BA%E7%AF%89%E4%B9%8B%E5%BD%A2_Hong_Kong_Public_Housing_Architecture_Forms_SML.20130219.7D.23244_(8489131608).jpg |
+| blocks_d7.jpg | all / grey render streaked by rain, shops under (Hong Kong) | Worakibanas | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:HK_Central_Saunton_Street_Tong_Lau_facade_Oct-2012.JPG |
+| blocks_d8.jpg | all / worn render, AC boxes and stains (Sao Paulo) | Wilfredo Rodríguez (Wilfredor) | CC0 | https://commons.wikimedia.org/wiki/File:Worn_facade_with_air_conditioners_in_central_Sao_Paulo.jpg |
+| blocks_e2.jpg | all / timber water towers on steel legs (New York) | Roy Googin | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:Rooftop_water_towers_on_New_York_apartment_buildings.jpg |
+| blocks_e3.jpg | all / fibre-cement tank on a steel frame | Jacopo Werther | Public domain | https://commons.wikimedia.org/wiki/File:Eternit_Water_Tank_-_September_2010_-_(3).jpg |
+| blocks_f3.jpg | all / parking courts between blocks (Lagos) | Olasunkanmiariyo | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:1004_Building_in_Lagos_Nigeria_-_0607.jpg |
+| blocks_g2.jpg | all / condenser clusters up a wall (Kuala Lumpur) | Tinou Bao from San Francisco, USA | CC BY 2.0 | https://commons.wikimedia.org/wiki/File:Kuala_Lumpur_air_conditioning.jpg |
+| blocks_g3.jpg | all / alley between blocks: pipes, cages, laundry (Fujian) | Lianguanlun | CC BY 4.0 | https://commons.wikimedia.org/wiki/File:Alley_apartments_with_laundry_Dehua_Fujian.jpg |
