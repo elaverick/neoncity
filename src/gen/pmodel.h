@@ -141,6 +141,10 @@ enum {
     PMAT_HYARD,        /* HM7b2: the yards' things: the vertex's piece 0 painted steel, 1 mineral felt, 2 rotomoulded plastic, 3 black
                           plastic and rubber, 4 a washing line's coated wire, 5 pegs; the paint's and plastic's colours the instance's
                           part (pmodel_retrofit.h HYARD_*, HYP_*) */
+    PMAT_HOWN,         /* HM8b2: the blocks' owners' things: the vertex's piece 0 a light's frame (uPVC, brown, aluminium, painted
+                          timber), 1 a sheet or board panel (profiled sheet, lap siding, boards, flat sheet; its colour), 2 the gas
+                          main's yellow paint, 3 fibre-cement, 4 a water tower's staves, 5 a condenser's or window unit's casing, 6 a
+                          fan's dark recess, 7 a water tower's roof; the instance's part the owner's kind and colour (HOWN_*) */
     PMAT_COUNT
 };
 
@@ -455,6 +459,11 @@ enum {
     PMK_R_BUTT, PMK_R_GAS_PIPE,
     /* HM7b3: a lock-up's padlock at an up-and-over door's foot (pmodel_yard.c) */
     PMK_R_LOCKUP_LOCK,
+    /* HM8b2: the blocks' regional kits (pmodel_block.c; frames in pmodel_retrofit.h "HM8b2"): an enclosed balcony's framed
+     * lights and its sheet or board panel, a bar panel (cages, grilles), the blocks' condenser, a window unit, a fibre-cement
+     * tank, a water tower's tank and its steel frame, the gas main's pipe and its bend, a cable bundle, poles out of a window */
+    PMK_R_ENC_LIGHTS, PMK_R_ENC_SHEET, PMK_R_BARS, PMK_R_AC_BLOCK, PMK_R_WINDOW_AC, PMK_R_TANK_FIBRE, PMK_R_WT_TANK,
+    PMK_R_WT_FRAME, PMK_R_GAS_MAIN, PMK_R_GAS_BEND, PMK_R_CABLES, PMK_R_POLES,
     PMK_COUNT
 };
 typedef struct PmModuleDef {

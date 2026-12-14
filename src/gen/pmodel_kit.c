@@ -1539,6 +1539,7 @@ const char *const PM_MAT_NAME[PMAT_COUNT] = {
     [PMAT_HBIN] = "h_bin", [PMAT_HUTIL] = "h_util", [PMAT_HTARP] = "h_tarp",
     [PMAT_HFENCE] = "h_fence", [PMAT_HSPIKE] = "h_spike", [PMAT_HCHAIN] = "h_chain",
     [PMAT_HYARD] = "h_yard",
+    [PMAT_HOWN] = "h_own",
 };
 /* Mirrored by kitSet in shaders/city/kit.glsl. Sets may serve two materials in different colours (the
  * rubber's grain under black plastic, the white paint's under red): the share check counts them together. */
@@ -1564,6 +1565,8 @@ const char *const PM_MAT_SET[PMAT_COUNT] = {
     [PMAT_HFENCE] = "vendor_planks", [PMAT_HSPIKE] = "kit_spike_steel", [PMAT_HCHAIN] = "kit_galv",
     /* HM7b2: the yards' paint the kit's paint (the felt and plastic their own grains in the shader) */
     [PMAT_HYARD] = "kit_paint",
+    /* HM8b2: the owners' paint and plastic the kit's paint (the staves' planks and the cement their own in the shader) */
+    [PMAT_HOWN] = "kit_paint",
 };
 
 /* --------------------------------------------------------------- table --- */
@@ -1971,6 +1974,19 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_R_BUTT] = { "r_butt", m_r_butt, { 500, 250, 120 }, 1 },
     [PMK_R_GAS_PIPE] = { "r_gas_pipe", m_r_gas_pipe, { 60, 40, 24 }, 0 },
     [PMK_R_LOCKUP_LOCK] = { "r_lockup_lock", m_r_lockup_lock, { 160, 80, 12 }, 1 },
+    /* HM8b2: the blocks' regional kits (pmodel_block.c) */
+    [PMK_R_ENC_LIGHTS] = { "r_enc_lights", m_r_enc_lights, { 200, 90, 40 }, 1 },
+    [PMK_R_ENC_SHEET] = { "r_enc_sheet", m_r_enc_sheet, { 80, 36, 12 }, 1 },
+    [PMK_R_BARS] = { "r_bars", m_r_bars, { 200, 110, 80 }, 1 },
+    [PMK_R_AC_BLOCK] = { "r_ac_block", m_r_ac_block, { 300, 120, 12 }, 1 },   /* (722 the street's glb: the fan's guard painted) */
+    [PMK_R_WINDOW_AC] = { "r_window_ac", m_r_window_ac, { 320, 130, 12 }, 1 },
+    [PMK_R_TANK_FIBRE] = { "r_tank_fibre", m_r_tank_fibre, { 340, 90, 40 }, 1 },
+    [PMK_R_WT_TANK] = { "r_wt_tank", m_r_wt_tank, { 360, 200, 90 }, 1 },
+    [PMK_R_WT_FRAME] = { "r_wt_frame", m_r_wt_frame, { 420, 220, 100 }, 1 },
+    [PMK_R_GAS_MAIN] = { "r_gas_main", m_r_gas_main, { 40, 24, 16 }, 0 },     /* (a tube's open ends) */
+    [PMK_R_GAS_BEND] = { "r_gas_bend", m_r_gas_bend, { 160, 70, 24 }, 0 },
+    [PMK_R_CABLES] = { "r_cables", m_r_cables, { 320, 100, 24 }, 0 },
+    [PMK_R_POLES] = { "r_poles", m_r_poles, { 260, 110, 40 }, 0 },
 };
 
 int pm_module_is_icon(int id) { return (id >= PMK_ICON_BOWL && id <= PMK_ICON_CUP) || (id >= PMK_ICON_SKEWER && id <= PMK_ICON_FLAME); }

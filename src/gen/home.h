@@ -654,6 +654,28 @@ int   home_block_upkeep(const HGraph *g);   /* HK_* (home_character.c home_upkee
 /* B4's stair up the front beside core u (BLKA_DIAGONAL): its run along x, x0..x1, and its lane's depth out from the face */
 void  home_block_zigzag(const HGraph *g, int u, float *x0, float *x1);
 #define BLK_STAIR_PITCH 0.62f   /* a flight's rise over its run (about 32 degrees) */
+/* HM8b2: the regions' kits on blocks (home_block_kit.c; ~/.claude/plans/residential-buildings.md "HM8b2"): a block's kit
+ * region (its plan region, Britain's split at 15 E: Central and Eastern Europe east of it), the harness's force (-1: by place),
+ * the kits' names (home_lab, city_test --kit, the game's --home-kit) */
+enum { BKIT_NW = 0, BKIT_CEE, BKIT_SEU, BKIT_MENA, BKIT_EAS, BKIT_SEA, BKIT_SAS, BKIT_SSA, BKIT_LAT, BKIT_NA, BKIT_COUNT };
+int   home_block_kit(const struct HGraph *g);
+void  home_block_force_kit(int kit);
+const char *home_block_kit_name(int kit);
+int   home_block_kit_code(const char *code);   /* -1 if none */
+/* bay i's flat: its section (returned), the side of its core (0 the low x) and its pair of bays counted out from the core */
+int   home_block_flat(const struct HGraph *g, int i, int *side, int *pair);
+/* an owner's change to the balcony of face f at storey k over bays i0..i1 (a strip's flat), BKC_*: a corner's turn keeps open */
+enum { BKC_NONE = 0, BKC_GLAZED, BKC_BOXED, BKC_CAGED, BKC_GRILLED, BKC_AWNING, BKC_COUNT };
+int   home_block_balc_change(const struct HGraph *g, int f, int k, int i0, int i1, int corner);
+/* whether bay i's first floor over its shop is the shop's, a neon board across it (East Asia, C10: no window there) */
+int   home_block_shop_board(const struct HGraph *g, int i);
+/* the kit's instances a section's bay a storey (its budget: home_character.c home_kit_budget) */
+float home_block_kit_rate(const struct HGraph *g);
+/* the lab's (home_lab --blocks; one thread): while set, the kit counts the flats' own windows it drew for (not French
+ * windows), the open ones (on a face with room in front: a cage's or a box's), each draw (none, cage, grille, ornamental
+ * grille, box cage, window unit) and each condenser by where it went (a row, a cluster, none for want of room) */
+typedef struct HBlockKitStats { long windows, open, wk[6], acRow, acCluster, acLost; } HBlockKitStats;
+void  home_block_kit_stats(HBlockKitStats *s);
 #define BLK_LANDING     1.15f   /* a landing's length along its flights */
 
 /* HM7b3: lock-ups (home_lockup.c). A region's bay (width, depth) and a leftover's chance of a row; the graph of a lock-up

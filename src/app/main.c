@@ -245,6 +245,9 @@ static bool parse_args(int argc, char **argv, Options *o) {
             city_home_force_region(r);
         }
         else if (strcmp(argv[i], "--home-storeys") == 0 && i + 1 < argc) city_home_force_storeys(atoi(argv[++i]));   /* HM5b2 */
+        else if (strcmp(argv[i], "--home-kit") == 0 && i + 1 < argc) {   /* HM8b2: every block's regional kit (nw cee seu mena eas sea sas ssa lat na) */
+            if (!city_home_force_kit(argv[++i])) return false;
+        }
         else if (strcmp(argv[i], "--home-block") == 0 && i + 1 < argc) {   /* HM8a: every suburb street side and estate row of blocks */
             const char *v = argv[++i];
             if (strcmp(v, "apartment") == 0) city_home_force_block(HOME_APARTMENT);

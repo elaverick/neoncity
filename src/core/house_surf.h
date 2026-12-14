@@ -31,7 +31,10 @@
 #define HF_STEP      11   /* steps, a stoop, a porch's floor */
 #define HF_TRIM      12   /* painted timber: a porch's posts and its pediment */
 #define HF_CEILING   13   /* a porch's ceiling, a recessed porch's */
-#define HF_COUNT     14
+#define HF_SIGN      14   /* HM8b2: a neon board's face over a block's shop or across its first floor: never drawn as MAT_HOUSE
+                             (src/city/homes.c emits it MAT_NEON with its light); its aux the tube's colour (low 3 bits), the
+                             lettering's style (bits 3-5) and a flicker (bit 6) */
+#define HF_COUNT     15
 /* HM6d1: params y carries more than the surface: its unit's upkeep (HK_KEPT, HK_TIRED, HK_RUNDOWN: src/gen/home_shell.h), a
  * vertical face looking at the street (graffiti's), and a stain face (a sill's streaks: the wall's own shading 8 mm proud of
  * it, a weight a vertex in the normal's w; never casts). Readers of the surface mask it. */

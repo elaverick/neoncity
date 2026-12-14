@@ -404,6 +404,7 @@ int      city_block_plots(const Block *bk, HomePlot *out, int max);
 int      city_estate_blocks(const Block *bk);
 int      city_block_homes(const Block *bk);
 void     city_home_force_block(int arch);   /* HM8a: the harness's: every suburb street side and estate row of HOME_APARTMENT or HOME_FLATS (-1 off; -2 no blocks anywhere) */
+int      city_home_force_kit(const char *code);   /* HM8b2: every block's kit (nw cee seu mena eas sea sas ssa lat na; "off" or NULL by place); 0 if unknown */
 /* HM7b1a: a suburb block's back lane (Block.back): a band down the block's middle between its rows' backs, square to the
  * plan's axis, from lot edge to lot edge; the long strips' plots run back to it, the end strips leave its mouths open. Its
  * surface by region and affluence; Britain's gated entries (a third of lanes) at its open mouths. 0 where the block has

@@ -254,6 +254,72 @@ enum { HYP_BLUE = 0, HYP_YELLOW, HYP_GREEN, HYP_BLACK, HYP_WHITE, HYP_RED, HYP_G
  *   sandbag       lying flat, centred, on y 0, long along x (HR_SANDBAG_*)
  *   block         a concrete block lying on its side, centred, on y 0, long along x (HR_BLOCK_*) */
 
+/* HM8b2: the blocks' regional kits (pmodel_block.c; ~/.claude/plans/residential-buildings.md "HM8b2", the picks A4, A5, A6,
+ * A14, A22, A23, C8, D8, E2, E3, G2, G3 in docs/reference/residential/blocks_*.jpg). Stretched pieces x 0..1 along and y 0..1
+ * up; their sizes in metres where they stand whole. Material PMAT_HOWN (the owners' things), its piece the vertex's and the
+ * owner's kind and colour the instance's part (HOWN_*):
+ *   enc lights    an enclosed balcony's framed lights (A4): x 0..1 (its width), y 0..1 (its height), centred on z 0, a frame
+ *                 HB_FRAME deep round two lights and their top lights over a transom; the frame's kind the part's low 2 bits
+ *                 (HOWN_FRAME_*), a painted timber frame's colour the next 3
+ *   enc sheet     its sheet or board panel: x 0..1, y 0..1, z 0..HB_SHEET (its face +z), a capping along its top; the kind
+ *                 the part's low 2 bits (HOWN_SHEET_*: the ribs, laps and boards drawn by the shader in the world's metres),
+ *                 its colour the next 4 (HOWN_COL_*)
+ *   bars          a bar panel (cages, grilles; PMAT_HYARD's painted steel, the part its paint): x 0..1, y 0..1, z 0..HB_BAR, a flat
+ *                 frame round it, uprights every HB_BAR_PITCH of a metre's panel, a rail across its middle
+ *   ac block      a condenser for blocks (the street's aircon.glb is the houses': 722 triangles): as the stand-in's frame
+ *                 (HR_AC_W, HR_AC_H, HR_AC_D; its back on z 0, its foot on y 0, centred on x), a bevelled casing, the fan's guard
+ *                 in its recess, the valves on its +x side
+ *   window ac     a window unit sitting on a sill at y 0 (HB_WAC_*): its body from z -HB_WAC_IN behind the glass's line (its
+ *                 face, z 0) out to HB_WAC_OUT, centred on x; louvres on its sides, a grille on its front, a bracket under it
+ *   tank fibre    E3's fibre-cement tank standing on two timber bearers on y 0, centred (HB_FIBRE_*)
+ *   wt tank       E2's water tower's tank standing on its floor at y 0, centred: staves, hoops, a cone roof with its hatch
+ *   wt frame      its steel frame: legs at the corners of HB_WT_FRAME square, centred, y 0..HB_WT_LEGS, braced, its
+ *                 beams at the top carrying the tank
+ *   gas main      A5's yellow pipe along x 0..1 (stretched), its axis the origin's (HB_GAS_R)
+ *   gas bend      a quarter bend in its plane: in along +x to (-HB_GAS_BEND, 0), round to (0, HB_GAS_BEND) heading +y (its
+ *                 corner, where the two straight axes meet, at the origin)
+ *   cables        a bundle of black cables x 0..1 (stretched) between their fixings at y 0, each sagging about HB_CABLE_SAG
+ *                 (scaled in y for its own), a few centimetres apart in z
+ *   poles         poles out of a window (A14; bare: the user, 2026-12-14): two brackets on the wall at z 0 under a sill at y 0,
+ *                 three poles in them HB_POLE_L out, rising a little */
+#define HB_FRAME       0.07f   /* an enclosure's frame: its depth */
+#define HB_SHEET       0.025f
+#define HB_BAR         0.03f
+#define HB_BAR_PITCH   0.11f   /* a bar panel's uprights (a metre's panel: nine) */
+#define HB_FAN_X      -0.09f   /* a blocks' condenser's fan: its middle on its front (the module's metres) and its radius */
+#define HB_FAN_Y       0.2665f
+#define HB_FAN_R       0.205f
+#define HB_WAC_W       0.56f
+#define HB_WAC_H       0.38f
+#define HB_WAC_IN      0.18f
+#define HB_WAC_OUT     0.34f
+#define HB_FIBRE_W     1.30f   /* along x */
+#define HB_FIBRE_D     0.90f
+#define HB_FIBRE_H     1.05f   /* with its bearers */
+#define HB_WT_R        1.80f   /* a water tower's tank at its foot (its top a twentieth narrower) */
+#define HB_WT_H        3.60f   /* its staves; its roof a cone of HB_WT_ROOF over them */
+#define HB_WT_ROOF     1.10f
+#define HB_WT_FRAME    3.20f   /* its steel frame's legs, square */
+#define HB_WT_LEGS     3.40f   /* and their height to the tank's floor */
+#define HB_GAS_R       0.045f
+#define HB_GAS_Z       0.14f   /* the gas main's axis off its wall (its brackets) */
+#define HB_GAS_BEND    0.20f
+#define HB_CABLE_SAG   0.10f
+#define HB_POLE_L      1.80f
+/* PMAT_HOWN's parts (the instance's): a light's frame (low 2 bits; a painted one's colour bits 2-4), a panel's kind (low 2
+ * bits) and its colour (bits 2-5) */
+enum { HOWN_FRAME_UPVC = 0, HOWN_FRAME_BROWN, HOWN_FRAME_ALU, HOWN_FRAME_TIMBER };
+enum { HOWN_SHEET_PROFILED = 0, HOWN_SHEET_LAP, HOWN_SHEET_BOARDS, HOWN_SHEET_FLAT };
+enum { HOWN_COL_WHITE = 0, HOWN_COL_CREAM, HOWN_COL_PALEBLUE, HOWN_COL_PALEGREEN, HOWN_COL_BEIGE, HOWN_COL_PALEYELLOW,
+       HOWN_COL_MINT, HOWN_COL_SALMON, HOWN_COL_BROWN, HOWN_COL_DKGREEN, HOWN_COL_BLUE, HOWN_COL_GREY, HOWN_COL_GALV,
+       HOWN_COL_RUST, HOWN_COL_RED, HOWN_COL_TIMBER };
+/* (a frame's byte: bits 5-7 its owner's, for whether the room behind its glass is lit: house.glsl) */
+static inline uint8_t hown_frame(int kind, int paint) { return (uint8_t)((kind & 3) | (paint & 7) << 2); }
+static inline uint8_t hown_sheet(int kind, int col) { return (uint8_t)((kind & 3) | (col & 15) << 2); }
+void m_r_enc_lights(Pm *pm);  void m_r_enc_sheet(Pm *pm);  void m_r_bars(Pm *pm);  void m_r_ac_block(Pm *pm);
+void m_r_window_ac(Pm *pm);  void m_r_tank_fibre(Pm *pm);  void m_r_wt_tank(Pm *pm);  void m_r_wt_frame(Pm *pm);
+void m_r_gas_main(Pm *pm);  void m_r_gas_bend(Pm *pm);  void m_r_cables(Pm *pm);  void m_r_poles(Pm *pm);
+
 /* ------------------------------------------------------------- assemblies --- */
 /* Each places modules (pm_place: instances, or built in) with the builder's current transform as its frame. */
 

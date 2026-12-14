@@ -68,6 +68,12 @@ void   hs_roof_wear(DC *d);
 
 /* home_retrofit.c: the shared retrofit kit set down on a unit's house (after the character layer) */
 void   hs_retrofit(DC *d);
+/* home_retrofit.c: the dishes' aim at the city's satellite (the row's frame; 0 where it is too low) and a dish set down at p
+ * (its clamp) aimed there (HM8b2: the blocks' kit's too) */
+int    hc_dish_aim(const HGraph *g, double aim[2], double *elev);
+void   hc_dish_place(DC *d, int u, const double p[3], const double aim[2], double el, float size);
+/* home_block_kit.c (HM8b2): the regions' kits on a block of flats (after its balconies' rails, home_shell_block.c hs_blocks) */
+void   hs_block_kit(DC *d);
 
 /* home_balcony.c (HM5e2): the balconies' rails, glazing, consoles and what owners put on them (before the retrofit layer,
  * which keeps out of them) */

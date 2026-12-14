@@ -1600,6 +1600,9 @@ static void dish_place(DC *d, int u, const double p[3], const double aim[2], dou
     hc_pop(d);
     hc_done(d);
 }
+/* HM8b2: the blocks' kit's (home_block_kit.c) */
+int  hc_dish_aim(const HGraph *g, double aim[2], double *elev) { return dish_aim(g, aim, elev); }
+void hc_dish_place(DC *d, int u, const double p[3], const double aim[2], double el, float size) { dish_place(d, u, p, aim, el, size); }
 static void dishes(RU *r) {
     DC *d = r->d;
     const HGraph *g = d->g;

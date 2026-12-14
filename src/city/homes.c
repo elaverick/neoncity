@@ -284,6 +284,29 @@ static void emit_face(void *ctx, const HShellFace *f) {
         const float w = (float)((f->aux >> HOUSE_AUX_W) & 1023u) * 0.01f;
         for (int q = 0; q < f->n; ++q) uv[q][0] = w - uv[q][0];
     }
+    if (f->surf == HF_SIGN) {
+        /* HM8b2: a neon board (a block's shop's fascia, East Asia's first floor): the city's sign over the face's bounds, its
+         * lettering running to the right as seen from in front (the city's faces' t = up x n), its light in the chunk's table */
+        if (f->n < 3 || n.y > 0.5f || n.y < -0.5f) return;
+        const vec3 t = v3(n.z, 0.0f, -n.x);
+        float u0 = 1e30f, u1 = -1e30f, y0 = 1e30f, y1 = -1e30f;
+        for (int q = 0; q < f->n; ++q) {
+            const float a = v3_dot(p[q], t);
+            u0 = fminf(u0, a); u1 = fmaxf(u1, a); y0 = fminf(y0, p[q].y); y1 = fmaxf(y1, p[q].y);
+        }
+        const float w = u1 - u0, h = y1 - y0;
+        if (w < 0.3f || h < 0.2f) return;
+        const float d = v3_dot(p[0], n);
+        const vec3 o = v3_add(v3_scale(n, d), v3_scale(t, u0));   /* the face's plane at u0 (y 0) */
+        const vec3 a = v3_add(o, v3(0.0f, y0, 0.0f)), b = v3_add(a, v3_scale(t, w));
+        const vec3 c = v3_add(b, v3(0.0f, h, 0.0f)), e = v3_add(a, v3(0.0f, h, 0.0f));
+        const float uv4[4][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
+        const uint32_t ns = hash_combine(seed, f->aux * 0x9E37u + (uint32_t)(int)floorf(u0 * 4.0f));
+        const Mat mt = mat(MAT_NEON, ns, (uint8_t)(f->aux & 0xFFu), q_half(w), q_half(h));
+        emit_quad(m, a, b, c, e, n, uv4, mt);
+        if (E->near) sign_lights(m, v3_add(v3_scale(v3_add(a, c), 0.5f), v3_scale(n, 0.05f)), n, w * h, mt);
+        return;
+    }
     if (f->surf == HF_GARAGE && ((f->aux >> HOUSE_AUX_PATTERN) & 15u) == 1u && f->n >= 3) {
         const vec3 t = v3(-n.z, 0.0f, n.x);
         const vec3 o = v3_sub(p[0], v3_add(v3_scale(t, uv[0][0]), v3(0.0f, uv[0][1], 0.0f)));

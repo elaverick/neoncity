@@ -851,7 +851,7 @@ void hr_rail(Pm *pm, float len) {
     if (n < 1) n = 1;
     const float seg = len / (float)n;
     for (int k = 0; k < n; ++k) place_at(pm, PMK_R_RAIL, seg * (float)k, 0.0f, 0.0f, seg, 1.0f, 1.0f);
-    place_at(pm, PMK_R_FRAME_POST, len - 0.02f, 0.0f, 0.0f, 0.5f, HR_RAIL_H, 0.5f);
+    place_at(pm, PMK_R_FRAME_POST, len - 0.015f, 0.0f, 0.0f, 0.5f, HR_RAIL_H, 0.5f);   /* (5 mm past the rails' ends: not in its face) */
 }
 
 void hr_razor(Pm *pm, float len) {
@@ -918,9 +918,10 @@ void m_r_ac_bracket(Pm *pm) {
     for (int s = -1; s <= 1; s += 2) {
         const float x = (float)s * (0.5f * HR_AC_W - 0.12f);
         bx(pm, x - 0.02f, -0.035f, 0.0f, x + 0.02f, 0.0f, depth, 0.0f);
-        bx(pm, x - 0.035f, -0.32f, 0.0f, x + 0.035f, 0.0f, 0.008f, 0.0f);   /* the plate on the wall */
+        /* the plate on the wall: 16 mm, proud of a drip's stain (8 mm) and a tag (12 mm) on the wall behind it (HM8b2) */
+        bx(pm, x - 0.035f, -0.32f, 0.0f, x + 0.035f, 0.0f, 0.016f, 0.0f);
         const float up[3] = { 1.0f, 0.0f, 0.0f };
-        beam(pm, x, -0.29f, 0.008f, x, -0.03f, depth * 0.85f, 0.025f, 0.025f, up);
+        beam(pm, x, -0.29f, 0.016f, x, -0.03f, depth * 0.85f, 0.025f, 0.025f, up);
     }
 }
 /* A cast concrete pad on the ground (x -0.5..0.5, y 0..HR_AC_PAD_H, z 0..HR_AC_PAD_D: its back to the wall). */

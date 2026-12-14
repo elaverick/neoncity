@@ -1407,6 +1407,9 @@ static int home_cams(int argc, char **argv) {
         for (int i = 3; i < argc; ++i) {
             if (strcmp(argv[i], "apartment") == 0) force = HOME_APARTMENT;
             else if (strcmp(argv[i], "flats") == 0) force = HOME_FLATS;
+            else if (strcmp(argv[i], "--kit") == 0 && i + 1 < argc) {   /* HM8b2: every block's kit */
+                if (!city_home_force_kit(argv[++i])) { printf("unknown kit %s\n", argv[i]); return 1; }
+            }
             else if (nn < 2) nums[nn++] = atoi(argv[i]);
         }
         return home_blocks_survey(nums[0], nums[1], force);

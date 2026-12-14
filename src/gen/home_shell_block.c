@@ -181,10 +181,24 @@ static void add_bodies(Ctx *C, BLay *L) {
     }
 }
 
-/* a window: an opening in host on the wall (m outward, e along it) from a0 along e, sill to head over the floor */
-static void window(Ctx *C, int host, int u, const double m[2], const double e[2], double ax, double az, double w, double y0, double y1, int pattern) {
+/* a window: an opening in host on the wall (m outward, e along it) from a0 along e, sill to head over the floor; HM8b2: recorded
+ * (Ctx.win: its kind HBW_*, its bay along the main or -1, its storey and floor) for the kit's owners and its condensers' drips */
+static void window(Ctx *C, int host, int u, const double m[2], const double e[2], double ax, double az, double w, double y0, double y1, int pattern,
+                   int bkind, int bay, int storey, double floorY) {
     if (host < 0 || w < 0.3 || y1 - y0 < 0.3) return;
-    hs_opening(C, host, u, m, e, ax, az, w, y0, y1, 0.12, HF_GLASS, hs_opening_aux(w, y1 - y0, pattern));
+    const int o = hs_opening(C, host, u, m, e, ax, az, w, y0, y1, 0.12, HF_GLASS, hs_opening_aux(w, y1 - y0, pattern));
+    if (o < 0 || !C->kit) return;
+    GROW(C->win, C->nwin, C->capwin);
+    HsWin *hw = &C->win[C->nwin++];
+    memset(hw, 0, sizeof(*hw));
+    const double dy = dyu(C, u);
+    hw->unit = (int8_t)u; hw->vol = 0; hw->storey = (uint8_t)storey; hw->balc = -1; hw->host = host;
+    hw->m[0] = m[0]; hw->m[1] = m[1]; hw->e[0] = e[0]; hw->e[1] = e[1];
+    hw->at = m[0] * ax + m[1] * az;
+    hw->a0 = e[0] * ax + e[1] * az; hw->w = w;
+    hw->s0 = hw->a0 - 0.5; hw->s1 = hw->a0 + w + 0.5;
+    hw->y0 = y0 + dy; hw->y1 = y1 + dy; hw->depth = 0.12; hw->floorY = floorY + dy;
+    hw->kind = HSW_WINDOW; hw->bkind = (uint8_t)bkind; hw->bbay = (int16_t)bay;
 }
 /* HM8a: a pane with a stairwell behind it (house_surf.h HOUSE_STAIR_*): its layout, its storey's floor fl and height sh */
 static void stair_window_d(Ctx *C, int host, int u, const double m[2], const double e[2], double ax, double az, double w, double y0, double y1,
@@ -256,19 +270,20 @@ static int block_bands(const HBlock *b) { return b->finish != BLKF_PANEL || b->c
 
 /* the French window behind a balcony on face f (0 the front, 1 the back) in the bay centred at mid, storey floor F: on the
  * wall, or at the back of a carved one; its threshold over the floor band where one crosses it */
-static void french(Ctx *C, const BLay *L, int f, int host, int u, double mid, double F) {
+static void french(Ctx *C, const BLay *L, int f, int host, int u, double mid, double F, int k) {
     const HBlock *b = &C->g->bk;
     const HVol *m = L->m;
     const int carved = home_block_balc_carved(b->balc);
     const double w = fmin(1.7, b->bay - 1.0), in = carved ? b->balcD : 0.0;
     const double sill = F + (carved ? 0.05 : block_bands(b) ? 0.16 : 0.03), head = F + b->head;
     const int pattern = (C->g->seed >> 7) % 3u == 0 ? HG_PLAIN : HG_CASEMENT;
+    const int bay = (int)floor((mid - m->x0) / b->bay);
     if (f == 0) {
         const double mm[2] = { 0.0, -1.0 }, e[2] = { 1.0, 0.0 };
-        window(C, host, u, mm, e, mid - 0.5 * w, m->z0 + in, w, sill, head, pattern);
+        window(C, host, u, mm, e, mid - 0.5 * w, m->z0 + in, w, sill, head, pattern, HBW_FRENCH, bay, k, F);
     } else {
         const double mm[2] = { 0.0, 1.0 }, e[2] = { -1.0, 0.0 };
-        window(C, host, u, mm, e, mid + 0.5 * w, m->z1 - in, w, sill, head, pattern);
+        window(C, host, u, mm, e, mid + 0.5 * w, m->z1 - in, w, sill, head, pattern, HBW_FRENCH, bay, k, F);
     }
 }
 
@@ -353,6 +368,20 @@ static void add_balconies(Ctx *C, const BLay *L) {
     }
 }
 
+/* HM8b2: a neon board on the front from x0 to x1, y0 to y1 (y1 its top), 0.14 out from the face at z (house_surf.h HF_SIGN:
+ * src/city/homes.c draws its face as the city's sign, its tubes' colour and lettering from its own hash, salt) */
+static void sign_board(Ctx *C, int u, double x0, double x1, double y1, double y0, double z, int salt) {
+    if (x1 - x0 < 0.6 || y1 - y0 < 0.3) return;
+    const uint32_t h = hash_combine(hash_combine(C->g->seed, 0x5160u), (uint32_t)salt);
+    const int sf[6] = { HF_WALL, HF_WALL, HF_SIGN, NOFACE, HF_COPING, HF_WALL };
+    Solid *s = box(C, u, -1, x0, y0, z - 0.14, x1, y1, z + 0.01, sf);
+    frame_fin(C, s);
+    s->wallFin = HW_RENDER; s->wallCol = (uint8_t)(h >> 8 & 7u);
+    /* the tubes: a colour, the lettering's style (the towers' signs' 1 mostly), one in ten flickering */
+    const uint32_t col = h & 7u, style = hash_float(hash_combine(h, 1u)) < 0.75f ? 1u : 2u, flick = hash_float(hash_combine(h, 2u)) < 0.1f;
+    s->aux = col | style << 3 | flick << 6;
+}
+
 /* The front's and back's openings, a bay a storey */
 static void add_faces(Ctx *C, BLay *L) {
     const HGraph *g = C->g;
@@ -389,25 +418,34 @@ static void add_faces(Ctx *C, BLay *L) {
                 }
             } else if (k == 0 && b->ground == BLKG_SHOPS) {
                 const double w = b->bay - 0.5;
+                const int hours = home_shop_hours(g->unit[u].seed ^ (uint32_t)i * 0x9E37u);
                 hs_opening(C, host, u, FN, FE, bx + 0.25, m->z0, w, F, F + fmin(3.0, sh - 0.6), 0.22, HF_GARAGE,
-                           hs_opening_aux(w, fmin(3.0, sh - 0.6), 1) | (uint32_t)home_shop_hours(g->unit[u].seed ^ (uint32_t)i * 0x9E37u) << HOUSE_AUX_HOURS);
+                           hs_opening_aux(w, fmin(3.0, sh - 0.6), 1) | (uint32_t)hours << HOUSE_AUX_HOURS);
+                /* HM8b2: its neon fascia between its head and the first floor's band (a let shop's) */
+                if (hours != HOUSE_SHOP_VACANT) {
+                    const double y0 = F + fmin(3.0, sh - 0.6) + 0.14, y1 = L->F[1] - (block_bands(b) ? 0.5 * BLK_BAND_H + 0.05 : 0.08);
+                    if (y1 - y0 >= 0.4) sign_board(C, u, bx + 0.18, bx + b->bay - 0.18, fmin(y1, y0 + 1.1), y0, m->z0, i);
+                }
+            } else if (k == 1 && b->ground == BLKG_SHOPS && !deck && !L->balcBay[0][i] && home_block_shop_board(g, i)) {
+                /* HM8b2: East Asia's first floor the shop's own, its board across it (C10), no window */
+                sign_board(C, u, bx + 0.12, bx + b->bay - 0.12, F + sh - 0.4, F + 0.3, m->z0, i + 0x100);
             } else if (deck && (i + 1 < L->nb && L->core[i + 1] == 1 || i > 0 && L->core[i - 1] && !L->core[i])) {
                 /* a flat's door onto the gallery beside the core, a small window beside it */
                 door(C, host, u, FN, FE, bx + 0.35, m->z0, 0.95, F, F + 2.1);
-                window(C, host, u, FN, FE, bx + 1.55, m->z0, fmax(0.5, b->bay - 1.95), F + 1.1, F + b->head, pattern);
+                window(C, host, u, FN, FE, bx + 1.55, m->z0, fmax(0.5, b->bay - 1.95), F + 1.1, F + b->head, pattern, HBW_GALLERY, i, k, F);
             } else if (k > 0 && L->balcBay[0][i]) {
-                french(C, L, 0, host, u, mid, F);   /* HM8b1 */
+                french(C, L, 0, host, u, mid, F, k);   /* HM8b1 */
             } else if (!zig_landing(g, k, mid - 0.5 * ww - 0.25, mid + 0.5 * ww + 0.25)) {
                 const double sill = deck ? 1.1 : b->sill;
-                window(C, host, u, FN, FE, mid - 0.5 * ww, m->z0, ww, F + sill, F + b->head, pattern);
+                window(C, host, u, FN, FE, mid - 0.5 * ww, m->z0, ww, F + sill, F + b->head, pattern, HBW_FLAT, i, k, F);
                 if (!deck && b->access != BLKA_DIAGONAL) hood(C, u, FN, FE, mid - 0.5 * ww, m->z0, ww, F + sill, F + b->head);   /* (B4: the flights pass) */
             }
             /* the back: windows, the cores blank (or the lift's) */
             if (!L->core[i] && k > 0 && L->balcBay[1][i]) {
-                french(C, L, 1, host, u, mid, F);   /* HM8b1 */
+                french(C, L, 1, host, u, mid, F, k);   /* HM8b1 */
             } else if (!L->core[i]) {
                 const double sill = k == 0 && b->ground == BLKG_SHOPS ? 1.4 : b->sill;
-                window(C, host, u, BN, BE, mid + 0.5 * ww, m->z1, ww, F + sill, F + b->head, pattern);
+                window(C, host, u, BN, BE, mid + 0.5 * ww, m->z1, ww, F + sill, F + b->head, pattern, HBW_FLAT, i, k, F);
                 hood(C, u, BN, BE, mid + 0.5 * ww, m->z1, ww, F + sill, F + b->head);
             } else if (L->core[i] == 1 && k > 0) {
                 stair_window(C, host, u, BN, BE, mid + 0.45, m->z1, 0.9, F + 0.5 * sh - 0.35, F + 0.5 * sh + 0.95, HG_STAIR, HSL_INTO, F, sh);
@@ -428,7 +466,7 @@ static void add_faces(Ctx *C, BLay *L) {
                 const double zm = m->z0 + (q + 0.5) * bz;
                 const double az = e ? zm - 0.5 * ww : zm + 0.5 * ww;
                 if (k == 0 && b->ground != BLKG_FLATS) continue;
-                window(C, host, u, EN, EE, mx, az, ww, F + b->sill, F + b->head, pattern);
+                window(C, host, u, EN, EE, mx, az, ww, F + b->sill, F + b->head, pattern, HBW_END, -1, k, F);
             }
         }
     }
@@ -461,7 +499,7 @@ static void add_arms(Ctx *C, const BLay *L) {
                     if (k == 0 && b->ground != BLKG_FLATS && sd == (atX0 ? 0 : 1)) continue;
                     const double N[2] = { sd ? 1.0 : -1.0, 0.0 }, E[2] = { 0.0, sd ? 1.0 : -1.0 };
                     const double ax = sd ? a->x1 : a->x0, az = sd ? zm - 0.5 * b->winW : zm + 0.5 * b->winW;
-                    window(C, host, u, N, E, ax, az, b->winW, F + b->sill, F + b->head, pattern);
+                    window(C, host, u, N, E, ax, az, b->winW, F + b->sill, F + b->head, pattern, HBW_ARM, -1, k, F);
                 }
             }
         }
@@ -943,7 +981,8 @@ static void balc_rail(DC *d, int rail, double x, double y, double z, double dx, 
     else {
         /* (a tube rail in 2 m lengths: a block has hundreds of metres of it) */
         hk_run(d->pm, PMK_R_RAIL, (float)len, 2.0f);
-        pm_push(d->pm); pm_translate(d->pm, (float)len - 0.02f, 0.0f, 0.0f); pm_scale(d->pm, 0.5f, HR_RAIL_H, 0.5f); pm_place(d->pm, PMK_R_FRAME_POST); pm_pop(d->pm);
+        /* (its end post 5 mm past the rail's end, so the rails' ends are inside it, not in its face) */
+        pm_push(d->pm); pm_translate(d->pm, (float)len - 0.015f, 0.0f, 0.0f); pm_scale(d->pm, 0.5f, HR_RAIL_H, 0.5f); pm_place(d->pm, PMK_R_FRAME_POST); pm_pop(d->pm);
     }
     hc_pop(d);
 }
@@ -970,6 +1009,9 @@ static void dress_balconies(DC *d) {
             for (int k = 1; k < b->storeys; ++k) {
                 const double F = home_block_floor(g, k) + dy, y1 = F - BALC_DROP;
                 const uint32_t h = hash_combine(hash_combine(g->seed, 0xBA1Bu + (uint32_t)f * 977u), (uint32_t)q * 131u + (uint32_t)k);
+                /* HM8b2: an owner who enclosed theirs (glazed, boxed, caged, grilled: home_block_kit.c) has no rail or trough */
+                const int ch = b->balc == BLKB_STRIP ? BKC_NONE : home_block_balc_change(g, f, k, B->i0, B->i1, B->corner);
+                if (ch != BKC_NONE && ch != BKC_AWNING) continue;
                 switch (b->balc) {
                 case BLKB_INSET:   /* S1's bars across each bay's mouth, behind the band */
                     for (int i = B->i0; i < B->i1; ++i) {
@@ -979,11 +1021,26 @@ static void dress_balconies(DC *d) {
                         balc_rail(d, b->balcRail, x0 + 0.03, F + 0.02, zw - out * 0.08, 1.0, 0.0, x1 - x0 - 0.06, 1.0);
                     }
                     break;
-                case BLKB_STRIP:   /* C6's tube rail over its upstand, along the front and back up each end */
-                    balc_rail(d, HBL_STEEL, B->x0 + 0.03, y1 + 0.45, zf - out * 0.06, 1.0, 0.0, B->x1 - B->x0 - 0.06, 0.6);
-                    balc_rail(d, HBL_STEEL, B->x0 + 0.06, y1 + 0.45, zf - out * 0.12, 0.0, -out, D - 0.15, 0.6);
-                    balc_rail(d, HBL_STEEL, B->x1 - 0.06, y1 + 0.45, zf - out * 0.12, 0.0, -out, D - 0.15, 0.6);
+                case BLKB_STRIP: {   /* C6's tube rail over its upstand, along the front and back up each end */
+                    /* HM8b2: a flat's length at a time, none along an enclosed one's (a closing panel there instead) */
+                    int i = B->i0;
+                    while (i < B->i1) {
+                        int s0, p0, s1, p1;
+                        const int u0 = home_block_flat(g, i, &s0, &p0);
+                        int j = i + 1;
+                        while (j < B->i1 && home_block_flat(g, j, &s1, &p1) == u0 && s1 == s0 && p1 == p0) j++;
+                        const int cs = home_block_balc_change(g, f, k, i, j, 0);
+                        if (cs == BKC_NONE || cs == BKC_AWNING) {
+                            const double xa = i == B->i0 ? B->x0 : m->x0 + i * b->bay, xb = j == B->i1 ? B->x1 : m->x0 + j * b->bay;
+                            balc_rail(d, HBL_STEEL, xa + (i == B->i0 ? 0.03 : 0.0), y1 + 0.45, zf - out * 0.06, 1.0, 0.0,
+                                      xb - xa - (i == B->i0 ? 0.03 : 0.0) - (j == B->i1 ? 0.03 : 0.0), 0.6);
+                            if (i == B->i0) balc_rail(d, HBL_STEEL, B->x0 + 0.06, y1 + 0.45, zf - out * 0.12, 0.0, -out, D - 0.15, 0.6);
+                            if (j == B->i1) balc_rail(d, HBL_STEEL, B->x1 - 0.06, y1 + 0.45, zf - out * 0.12, 0.0, -out, D - 0.15, 0.6);
+                        }
+                        i = j;
+                    }
                     break;
+                }
                 case BLKB_ROUND: {   /* C8's rail round the slab's edge, and round its turn onto the end wall */
                     balc_rail(d, b->balcRail, B->x0 + 0.04, y1, zf - out * 0.05, 1.0, 0.0, B->x1 - B->x0 - 0.08, 1.0);
                     for (int e = 0; e < 2; ++e) {
@@ -1034,6 +1091,7 @@ void hs_blocks(DC *d) {
     const HBlock *b = &g->bk;
     if (!g->nvol) return;
     dress_balconies(d);   /* HM8b1 */
+    hs_block_kit(d);      /* HM8b2: the regions' kits (home_block_kit.c) */
     const HVol *m = &g->vol[0];
     const double F1 = home_block_floor(g, 1), F0 = home_block_floor(g, 0);
     /* a lamp at each lobby: downlights under a canopy, a bulkhead over the door elsewhere */

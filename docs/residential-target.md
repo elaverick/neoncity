@@ -2652,6 +2652,83 @@ C8's rail round the slab and its turn; S2's troughs along the top of the front (
 a trailing plant over half of them. Tube rails go in 2 m lengths on blocks. A block's kit budget is 8 instances a bay a
 storey of a section (`home_kit_budget`).
 
+## The regions' kits on blocks (HM8b2)
+
+The shell stays one blended style worldwide (HM8a); what the owners did to it is regional. The picks: A4 (glazed-in
+patchwork), A5 (the gas main), A6 (boxed in), A14 (condenser rows, poles out of the windows), A22 (black tanks along the
+parapets), A23 (grilles, box cages under tin hoods, cables), C8 (awnings), C10 (a sign on the first floor), D8
+(condensers and their stains), E2 (water towers), E3 (fibre-cement tanks), G2 (condenser clusters), G3 (cages on every
+face, risers, cables), and the council estate sheet's S1 and S2 roofs. The user's answers (2026-12-14): laundry stays to
+come (poles and lines built bare); signs are the city's neon boards; G3's runs across the gaps between blocks and A35's
+wall round the block are HM8c's (they need its paths); one milestone.
+
+**Kits** (`BKIT_*`, home_block_kit.c `home_block_kit`: from the block's region and longitude): `nw` (Britain's coarse
+region west of 15 E, Australia, New Zealand), `cee` (east of 15 E, north of the equator), `seu`, `mena`, `eas`, `sea`,
+`sas`, `ssa`, `lat`, `na`. Forced by the game's `--home-kit CODE`, `city_test --home blocks ... --kit CODE` and `--zfight
+... --kit CODE`; home_lab cycles every kit.
+
+**Owners.** A flat is two bays of a face of a section counted out from its core, at a storey (`home_block_flat`); its
+owner draws from their own hash, so neighbours differ and a stack is no one owner's. Each kit's profile gives the chances
+at middling affluence, scaled by the row's (grilles and cages up the poorer, awnings and units up the richer):
+
+| Kit | Balconies an owner changed (apartments / flats) | The flats' windows | Condensers a flat | Roofs and faces | Instances a block |
+|---|---|---|---|---|---|
+| nw | glazed 5% / 4% | - | 0.09 / 0.12 | black tanks, 2.5 a section; a solar canopy on 43% / 50% of blocks | 127 / 253 |
+| cee | glazed 58% / 56% (A4); bare lines on 68% / 75% of blocks | - | 0.24 / 0.29 | aerials; the gas main on 34% / 27% of blocks (A5) | 154 / 355 |
+| seu | awning 45% / 46% (C8), glazed 14% | - | 0.67 / 0.81 | fibre-cement tanks on frames (E3) | 182 / 458 |
+| mena | boxed 44% / 43% (A6), glazed 10% / 9% | grilles 22% / 21% | 0.87 / 1.04 | fibre-cement and black tanks, half a flat; dishes 0.56 / 0.28 a flat | 240 / 585 |
+| eas | caged 44% / 42% (G3), glazed 19% / 18% | cages 17% / 16%, flush grilles 19% / 20% | 0.96 / 1.16 (clustered 0.38 / 1.01: G2) | steel tanks on stands; risers on 68% / 70% of blocks, cables 83% / 85% | 262 / 633 |
+| sea | caged 29% / 28% | cages 10% / 9%, grilles 11% | 1.25 / 1.51 (A14) | black tanks; poles on 79% / 88% of blocks | 219 / 560 |
+| sas | grilled 63% / 61% | grilles 37% / 36%, ornamental 37% / 36%, box cages 10% / 9% (A23) | 0.58 / 0.70 | tanks in rows, one a flat (A22); dishes 0.39 / 0.17 a flat | 339 / 794 |
+| ssa | grilled 49% / 47% | bars 71% / 64% | 0.29 / 0.35 | black tanks on stands | 211 / 471 |
+| lat | grilled 44% / 42% | grilles 56% / 53% | 0.58 / 0.70 (D8) | black tanks, a third of a flat | 214 / 520 |
+| na | - | window units 31% / 29% | 0.03 / 0.04 | water towers (E2) on 97% / 94% of blocks where they stand | 117 / 267 |
+
+(home_lab, 1,250 blocks of each archetype with each kit forced. Balconies: every balcony at every storey. A hood or a
+sunshade over a window turns its cage into a flush grille, so East and South-East Asia's cages read under their 35% and
+20%. 2 blocks in 25,000 over the kit budget.)
+
+**Balconies** (HM8b1's kinds, `home_block_balc_change`): glazed in (a sheet, siding or board panel to about a metre, framed
+lights over it to the slab above, white uPVC, brown, aluminium or painted timber; round an inset's or loggia's mouth, or a
+projecting slab's front and sides; a strip's by flat, a lean-to over the top storey's); boxed in (sheet and boards to the
+slab with one small window); caged and grilled (bar panels; a sheet over the top storey's cage); an awning (canvas from
+under a loggia's head, or the wall over the top storey; on a projecting balcony hung from the slab's edge above and
+falling steeply, its arms down on the rail; the rail kept). An enclosed, caged or grilled balcony loses HM8b1's rail and
+troughs there; a strip's rail runs a flat at a time. The enclosures' glass is dark, the sky in it, a room lit behind some
+(fewer and dimmer than a window's; each owner's own, the frame's top three bits).
+
+**Windows** (the flats' own, recorded by the shell as `HsWin` with their bay and kind): projecting cages (none under a
+hood or sunshade: a flush grille there), straight and South Asia's ornamental grilles, box cages under tin hoods, North
+America's window units on the sill. Galleries' and decks' faces get flush grilles only.
+
+**Condensers**: the kit's own `r_ac_block` (300 triangles, its fan guard painted; the street's 722-triangle aircon.glb
+would make a South-East Asian block's eighty-odd five times its shell) on `r_ac_bracket`s, in rows under or beside
+windows, or East Asia's clusters of two or three columns, two rows a storey, up the lift bay's blank walls (G2); line sets
+up from each (in the gaps of a cluster, one set a gap); each one's drip a stain face down the wall (HM6d2's `HsDrip`),
+stopping on the window head under it. The brackets' wall plates are 16 mm (they were 8, the drip's stain plane: houses'
+too). (HM8b1's steel rails' end posts now stand 5 mm past the rails' ends, which were in their faces: the z-fight scan.)
+
+**Roofs** (each section's deck inside its parapet, clear of the overruns and the plant): black plastic, steel tanks on
+stands, fibre-cement on frames (`r_tank_fibre`), South Asia's rows along the parapets; North-west Europe's solar canopy;
+Central Europe's aerials; MENA's and South Asia's dish groups; North America's water towers (`r_wt_tank` on `r_wt_frame`:
+staves and hoops painted on a lathe, a cone roof, a steel frame on legs; north of 37 N and east of 100 W, or forced).
+
+**Faces**: Central Europe's gas main (`r_gas_main`, `r_gas_bend`: yellow steel along the front over the ground floor's
+windows, looped over each entrance (entrances side by side under one loop; a loop rising at least 0.5 m, two bends and
+10 cm), down into the ground; under a gallery diving into the ground at each entrance; none over shops or a void deck); East and South Asia's and Latin
+America's risers (a soil stack and a steel supply up a pier between two flats, to over the roof); cable bundles
+(`r_cables`) sagging along the bands and one down a pier; poles out of the windows (`r_poles`, bare).
+
+**Neon boards** (`HF_SIGN`: a face the shell emits, src/city/homes.c draws as `MAT_NEON` with its lights): over each lit
+shop under a block, between its head and the first floor's band; in East Asia across the first floor over two shop bays in
+five (C10), its window not cut.
+
+**New kit** (src/gen/pmodel_block.c, material `PMAT_HOWN`: frames, sheet and boards, gas yellow, fibre-cement, staves, a
+condenser's casing and fan): twelve modules, three levels each; the library's cap raised to 535,000 triangles (529,000).
+
+**Budget** (`home_kit_budget`): a block's kit is (8 + its kit's rate) instances a bay a storey of a section, the rate
+about what each kit adds (2 north-west Europe to 12 East Asia). The near shell is unchanged but for the neon boards.
+
 
 ## Massing and parts
 
@@ -2737,6 +2814,7 @@ view is proxies.
 | A tenement close (HM5d2) | **1,700 triangles near, 115 far, a close** (10.5-13.5 m of frontage, four storeys, two capped bays); its kit instances 230 x its frontage over 5 m | a close is two or three houses' frontage at the terraces' 120 triangles a metre near |
 | Blocks of flats (HM8a) | **near 5,600 triangles a block of apartments, 12,100 of flats (about 220 and 195 a flat; the biggest 31,104 and 54,714); far 36 and 51; kit 16 and 6 instances; an estate chunk's near layer 25-36k triangles built in 15-20 ms** | home_lab 10,000 each and `city_test --home blocks`' timed chunks: under the suburbs' 30 ms a chunk |
 | Balconies on blocks (HM8b1) | **near +747 triangles an apartment block with balconies, +1,537 flats (6,053 and 13,688 against 5,306 and 12,151 without); far unchanged; kit 84 and 183 instances a block, a section's most 341 and 937 (11 blocks in 20,000 over the kit budget: round balconies on both faces of a one-section tower)** | home_lab 10,000 each |
+| The regions' kits on blocks (HM8b2) | **kit 117-339 instances an apartment block and 253-795 a block of flats by kit (North America's fewest, South Asia's most; 187 and 432 over the lab's mix of regions); a section's budget (8 + the kit's rate) instances a bay a storey, 2 blocks in 25,000 over it; near shells 5,908 and 13,336 triangles a block with the neon boards; estate chunks built in 19-26 ms (19-22 with Los Angeles' own), the worst suburb chunk 53 ms (39); the kit pass 0.05-0.22 ms in the board's views, whole frames within 0.26 ms of North America's (the barest kit)** | home_lab 10,000 each and 1,250 a kit; `city_test --home blocks 12 2 --kit K` |
 | Character kit (eaves parts, porches, bays, chimney pots, gutters, frames: instances of shared modules) | **150 instances a house** within 60 m; the module library under 20 MB over its levels, indexed | NB2's instancing; detail without the pool |
 | Far shell (base layer, to the 1.9 km view distance) | **60 triangles a house** (walls, a roof prism, chimney boxes); home_lab holds a detached house's average to 63 (62.5 before HM5n3b1's North American insertions) | ~900 chunks in view: 60 x 60 x 3 x 40 B = 0.43 MB a chunk |
 | A street of 40 houses | 34k merged triangles, 6,000 instances | the slice's street, HM5 |

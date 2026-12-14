@@ -77,7 +77,12 @@ typedef struct HsWin {
      * e) rising at tan t (rT 0: none) */
     uint8_t kind;
     double  rE, rT, rL, rR;
+    /* HM8b2: a block's window (home_shell_block.c): its kind (HBW_*: 0 a house's), its bay along the main (-1 an end's or an
+     * arm's) */
+    uint8_t bkind;
+    int16_t bbay;
 } HsWin;
+enum { HBW_NONE = 0, HBW_FLAT, HBW_FRENCH, HBW_GALLERY, HBW_END, HBW_ARM };
 enum { HSW_WINDOW = 0, HSW_WALL, HSW_CLERESTORY, HSW_RIBBON,    /* a window; the mid-century's window wall and clerestory band;
                                                                     the craftsman's ribbon of lights in its front gable */
        HSW_ROUND };   /* HM5n2b2: the Spanish's round-headed picture window (the kit's frame, PMK_H_WIN_ROUND, scaled whole) */

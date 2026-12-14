@@ -1546,7 +1546,8 @@ const uint PMAT_HTRIM = 49u, PMAT_HDOOR = 50u, PMAT_HSTONE = 51u, PMAT_HBRICK = 
            PMAT_HTARP = 84u,   // HM6d2: a roof's tarp, tyres, sandbags
            PMAT_HFENCE = 85u, PMAT_HSPIKE = 86u, PMAT_HCHAIN = 87u;   // HM7b1b: fence timber, wall-top spikes, chain-link
 const uint PMAT_HYARD = 88u;   // HM7b2: the yards' things
-bool kitIsHouse(uint m) { return m >= PMAT_HTRIM && m <= PMAT_HYARD; }
+const uint PMAT_HOWN = 89u;    // HM8b2: the blocks' owners' things
+bool kitIsHouse(uint m) { return m >= PMAT_HTRIM && m <= PMAT_HOWN; }
 
 /* HM5b1a: a character brushed on a couplet (c in 0..1 over its cell): four strokes, each across or down a span of the
  * character's box, from its own hash; blocky at a street's distance, which is all a couplet is seen from. */
@@ -2236,6 +2237,128 @@ vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, floa
             alb = mix(PG[uint(hf(seed + uint(floor(gWorld.x * 30.0)) * 7u, 0x4E69u) * 3.99)], vec3(0.4), 0.3);
             shin = 30.0; specK = 0.06;
         }
+    }
+    else if (m == PMAT_HOWN) {
+        // HM8b2: the blocks' owners' things (src/gen/pmodel_block.c; the picks A4, A5, A6, E2, E3, D8). The piece (aux): 0 a
+        // light's frame (part low 2 bits: white uPVC yellowing, brown, aluminium, painted timber its colour bits 2-4, flaking);
+        // 1 a sheet or board panel (part low 2 bits: profiled sheet's ribs, lap siding's laps, boards' joints, flat sheet,
+        // drawn in the world's metres; its colour bits 2-5, HOWN_COL_*); 2 the gas main's yellow, rust at its joints; 3 fibre-
+        // cement, rust weeping down it from its fittings (E3); 4 a water tower's staves, silvered; 5 a condenser's casing,
+        // yellowed and grimed from its foot; 6 a fan's dark recess; 7 a water tower's tarred roof; 8 an enclosure's
+        // glass (dark, a room lit behind some: the frame's bits 5-7 the owner's).
+        const vec3 OC[16] = vec3[16](vec3(0.62, 0.62, 0.59), vec3(0.60, 0.55, 0.42), vec3(0.32, 0.42, 0.50), vec3(0.34, 0.46, 0.34),
+                                     vec3(0.50, 0.44, 0.34), vec3(0.62, 0.55, 0.26), vec3(0.36, 0.52, 0.44), vec3(0.58, 0.34, 0.26),
+                                     vec3(0.16, 0.09, 0.05), vec3(0.06, 0.16, 0.08), vec3(0.05, 0.13, 0.30), vec3(0.30, 0.31, 0.31),
+                                     vec3(0.34, 0.35, 0.35), vec3(0.20, 0.09, 0.04), vec3(0.30, 0.05, 0.03), vec3(0.16, 0.11, 0.07));
+        if (aux == 8u) {
+            // an enclosure's glass: dark, the sky in it, the balcony's room lit behind some, dimmer and fewer than a window's;
+            // each owner's own draw (the frame's bits 5-7: a section's enclosures are one instance seed)
+            float F = glassFresnel(n, V);
+            uint k = hash_combine(seed, ((part >> 5u) & 7u) * 0x9E37u + 0x4F20u);
+            float lit = hf(k, 3u) < 0.55 * gHouseShare ? 1.0 : 0.0;
+            vec3 warm = mix(vec3(1.0, 0.66, 0.37), vec3(1.0, 0.80, 0.60), hf(k, 5u)) * mix(0.4, 0.9, hf(k, 6u));
+            vec3 inside = lit * warm * 0.03 * HOUSE_LAMP_POWER + ambientLight(n, gHouseH) * 0.025;
+            vec3 col = inside * (1.0 - F) + envReflection(reflect(-V, n)) * F;
+            if (gHouseDist < 150.0) col += paneSheen(gLocalHouse, n, V);
+            glassRefl(n, F);
+            return col;
+        }
+        if (aux == 0u) {
+            uint k = part & 3u;
+            alb = k == 0u ? vec3(0.66, 0.65, 0.60) : k == 1u ? vec3(0.09, 0.055, 0.035) : k == 2u ? vec3(0.40, 0.41, 0.42) : OC[(part >> 2u) & 7u];
+            if (k == 0u) alb = mix(alb, vec3(0.58, 0.54, 0.42), 0.35 * wear + 0.2 * vnoise(gWorld.xz * 2.0 + gWorld.y, 0x4F01u));   // yellowing
+            if (k == 3u) {
+                vec3 bare;
+                float fl = housePaintFlake(q, h, up, seed, alb, bare);
+                alb = mix(houseFade(alb, up, 1.0), vec3(0.13, 0.10, 0.07), fl);
+                set = PBR_KIT_PAINT; grainK = 0.4;
+            } else if (k == 2u) { set = PBR_KIT_GALV; grainK = 0.25; }
+            shin = k == 2u ? 50.0 : 30.0; specK = k == 2u ? 0.14 : 0.07;
+        } else if (aux == 1u) {
+            uint k = part & 3u, c = (part >> 2u) & 15u;
+            alb = houseFade(OC[c], up, 1.0);
+            bool vertical = abs(n.y) < 0.5;
+            // the run across the panel (horizontal on a wall): ribs and boards across it, laps up it
+            float u = q.x, v = q.y;
+            if (k == 0u) {   // profiled sheet: trapezoidal ribs every 0.2 m running up it
+                float f = fract(u / 0.2), w = fwidth(u / 0.2);
+                float rib = smoothstep(0.0, 0.12 + w, f) * (1.0 - smoothstep(0.30 - w, 0.42 + w, f));
+                float slope = (smoothstep(0.0, 0.12, f) - smoothstep(0.30, 0.42, f)) * (f < 0.2 ? 1.0 : -1.0);
+                if (vertical) { n = normalize(n + T * slope * 0.6); nn = n; }
+                alb *= mix(0.9, 1.06, rib);
+                if (c == 12u || c == 13u) set = c == 13u ? PBR_KIT_RUST_SHEET : PBR_KIT_GALV;
+                else set = PBR_KIT_PAINT;
+                grainK = 0.4; shin = 30.0; specK = 0.08;
+            } else if (k == 1u) {   // lap siding: 0.15 m laps, a shadow line under each
+                float f = fract(v / 0.15), w = fwidth(v / 0.15);
+                alb *= mix(0.62, 1.0, smoothstep(0.0, 0.06 + w, f)) * mix(0.96, 1.03, f);
+                if (vertical) { n = normalize(n + B * 0.25 * (1.0 - f)); nn = n; }
+                shin = 35.0; specK = 0.07;
+            } else if (k == 2u) {   // boards: 0.11 m wide, dark joints, each board a little its own
+                float bi = floor(u / 0.11), f = fract(u / 0.11), w = fwidth(u / 0.11);
+                alb *= mix(0.88, 1.08, hf(seed + uint(int(bi) & 0xFFFF), 0x4F02u));
+                alb *= mix(0.35, 1.0, smoothstep(0.0, 0.05 + w, f) * (1.0 - smoothstep(0.95 - w, 1.0, f)));
+                vec3 bare;
+                float fl = housePaintFlake(q, h, up, seed, alb, bare);
+                alb = mix(alb, vec3(0.12, 0.09, 0.06), fl);
+                set = PBR_VENDOR_PLANKS; grainK = 0.5; upright = true; shin = 14.0; specK = 0.04;
+            } else {   // flat sheet: plain, its fixings in rows
+                vec2 fx = abs(fract(vec2(u, v) / vec2(0.6, 0.5)) - 0.5);
+                alb *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.012, length(fx * vec2(0.6, 0.5) - vec2(0.29, 0.24))));
+                set = PBR_KIT_PAINT; grainK = 0.4; shin = 25.0; specK = 0.06;
+            }
+            // the rain's dirt run down it from its capping, worse the less kept
+            alb *= mix(1.0, 0.72, smoothstep(0.55, 0.9, vnoise(vec2(u * 3.0, v * 0.4), 0x4F03u)) * (0.3 + 0.5 * wear));
+        } else if (aux == 2u) {
+            alb = houseFade(vec3(0.62, 0.43, 0.02), up, 1.0);
+            float rust = smoothstep(0.7, 0.92, vnoise(vec2(dot(gWorld.xz, vec2(0.7, 0.7)) * 3.0, gWorld.y * 3.0), 0x4F04u)) * (0.3 + 0.6 * wear);
+            alb = mix(alb, vec3(0.17, 0.07, 0.03), rust);
+            alb = mix(alb, vec3(0.14, 0.12, 0.10), smoothstep(0.3, 0.9, n.y) * 0.4);   // soot settled on its top
+            set = PBR_KIT_PAINT; grainK = 0.4; shin = 40.0; specK = 0.1;
+        } else if (aux == 3u) {
+            alb = vec3(0.40, 0.40, 0.38) * mix(0.8, 1.1, vnoise(gWorld.xz * 1.5 + gWorld.y * 2.0, 0x4F05u));
+            float streak = smoothstep(0.62, 0.9, vnoise(vec2(dot(gWorld.xz, vec2(0.8, -0.6)) * 5.0, gWorld.y * 0.5), 0x4F06u));
+            alb = mix(alb, vec3(0.24, 0.12, 0.05), streak * (0.25 + 0.4 * wear));          // rust weeping from its fittings
+            alb = mix(alb, vec3(0.12, 0.14, 0.08), smoothstep(0.65, 0.9, vnoise(gWorld.xz * 4.0 + gWorld.y * 3.0, 0x4F07u)) * 0.5);   // lichen
+            alb *= mix(0.7, 1.0, smoothstep(0.0, 0.4, h));
+            set = PBR_CONCRETE; grainK = 0.7; shin = 8.0; specK = 0.03;
+        } else if (aux == 4u) {
+            // the staves in the lathe's uv (metres round, and up its profile: the side from the floor's radius, 1.8 m, on): their
+            // joints every 0.14 m, the hoops (dark steel) closer at the foot where the water presses hardest (E2)
+            float su = uv.x / 0.14, f = fract(su), w = fwidth(su), hy = uv.y - 1.80;
+            alb = vec3(0.20, 0.17, 0.14) * mix(0.85, 1.12, hf(seed + uint(int(floor(su)) & 0xFFFF), 0x4F08u));
+            alb *= mix(0.45, 1.0, smoothstep(0.0, 0.05 + w, f) * (1.0 - smoothstep(0.95 - w, 1.0, f)));
+            alb = mix(alb, vec3(0.08, 0.06, 0.04), smoothstep(0.5, 0.9, vnoise(vec2(uv.x * 2.0, uv.y * 0.3), 0x4F09u)) * 0.5);   // the wet's streaks
+            set = PBR_VENDOR_PLANKS; grainK = 0.6; upright = true; shin = 10.0; specK = 0.03;
+            const float HOOP[7] = float[7](0.22, 0.55, 0.92, 1.35, 1.85, 2.45, 3.15);
+            float hoop = 0.0, hw = 0.022 + fwidth(hy);
+            for (int i = 0; i < 7; ++i) hoop = max(hoop, 1.0 - smoothstep(0.022, hw + 0.004, abs(hy - HOOP[i])));
+            if (hy > 0.0 && hy < 3.6 && hoop > 0.0) {
+                alb = mix(alb, vec3(0.05, 0.04, 0.035) * mix(0.8, 1.6, vnoise(vec2(uv.x * 3.0, hy * 9.0), 0x4F0Du)), hoop);   // rusted steel
+                shin = mix(shin, 30.0, hoop); specK = mix(specK, 0.08, hoop); grainK *= 1.0 - hoop;
+            }
+        } else if (aux == 5u) {
+            alb = vec3(0.60, 0.59, 0.55) * mix(0.92, 1.03, hf(seed, 0x4F0Au));
+            alb = mix(alb, vec3(0.52, 0.48, 0.36), 0.4 * wear);                                  // yellowed
+            alb *= mix(1.0, 0.7, smoothstep(0.55, 0.9, vnoise(vec2(dot(gWorld.xz, vec2(0.8, 0.6)) * 6.0, gWorld.y * 1.2), 0x4F0Bu)) * (0.3 + 0.6 * wear));
+            shin = 30.0; specK = 0.07;
+        } else if (aux == 6u) {
+            // the fan in its recess (src/gen/pmodel_block.c m_r_ac_block: its middle HB_FAN_X, HB_FAN_Y on the recess's face, in
+            // the module's metres, radius HB_FAN_R): three dark blades turning, the guard's four rings and four spokes over them
+            // and its hub, in the casing's off-white
+            vec2 fq = uv - vec2(-0.09, 0.2665);
+            float r = length(fq) / 0.205, ang = atan(fq.y, fq.x), fw = max(fwidth(r), 1e-4);
+            float blade = 0.5 + 0.5 * sin(3.0 * ang + 2.2 * r);
+            alb = mix(vec3(0.012, 0.012, 0.014), vec3(0.05, 0.05, 0.055), smoothstep(0.55, 0.8, blade) * step(r, 0.96));
+            float guard = 0.0;
+            for (int i = 1; i <= 4; ++i) guard = max(guard, 1.0 - smoothstep(0.012, 0.012 + 1.5 * fw, abs(r - 0.25 * float(i) + 0.02)));
+            float sp = abs(sin(2.0 * ang)) * r * 0.205;   // the spokes: distance from the two diagonals in metres
+            guard = max(guard, (1.0 - smoothstep(0.0035, 0.0035 + 0.205 * 1.5 * fw, sp)) * step(r, 1.0));
+            guard = max(guard, 1.0 - smoothstep(0.17, 0.17 + 1.5 * fw, r));   // the hub
+            alb = mix(alb, vec3(0.50, 0.50, 0.47), guard);
+            shin = mix(10.0, 30.0, guard); specK = mix(0.02, 0.07, guard);
+        }
+        else { alb = vec3(0.045, 0.04, 0.035) * mix(0.7, 1.2, vnoise(gWorld.xz * 3.0, 0x4F0Cu)); shin = 12.0; specK = 0.04; }
     }
     else                        { alb = H_DOOR[door % 12u]; set = PBR_KIT_PAINT; grainK = 0.5; shin = 30.0; specK = 0.1; }   // PMAT_HDOOR
     alb *= vary;

@@ -1226,7 +1226,8 @@ static void face_colour(const HShellFace *f, float c[3]) {
     const float *s;
     static const float FASCIA[3] = { 0.92f, 0.92f, 0.90f }, SOFFIT[3] = { 0.70f, 0.70f, 0.68f }, GLASS[3] = { 0.12f, 0.18f, 0.28f },
                        DOOR[3] = { 0.55f, 0.12f, 0.10f }, GARAGE[3] = { 0.75f, 0.75f, 0.74f }, STEP[3] = { 0.66f, 0.64f, 0.60f },
-                       COPING[3] = { 0.78f, 0.76f, 0.72f }, CEIL[3] = { 0.85f, 0.85f, 0.82f }, REVEAL[3] = { 0.2f, 0.75f, 0.3f };
+                       COPING[3] = { 0.78f, 0.76f, 0.72f }, CEIL[3] = { 0.85f, 0.85f, 0.82f }, REVEAL[3] = { 0.2f, 0.75f, 0.3f },
+                       SIGN[3] = { 0.95f, 0.20f, 0.70f };   /* (HM8b2: a neon board, drawn by the city as MAT_NEON) */
     switch (f->surf) {
     case HF_ROOF: case HF_FLAT: s = ROOF[f->finish % HRM_COUNT]; break;
     case HF_SOFFIT: s = SOFFIT; break;
@@ -1238,6 +1239,7 @@ static void face_colour(const HShellFace *f, float c[3]) {
     case HF_STEP: s = STEP; break;
     case HF_CEILING: s = CEIL; break;
     case HF_REVEAL: s = REVEAL; break;
+    case HF_SIGN: s = SIGN; break;
     case HF_CHIMNEY: default: s = WALL[f->finish % HW_COUNT]; break;
     }
     memcpy(c, s, sizeof(float) * 3);
@@ -1827,6 +1829,80 @@ static void block_view(int argc, char **argv) {
     free(gb);
 }
 
+/* HM8b2: each region's kit forced on every block of an archetype in turn (home_block_force_kit), dressed: what it sets down
+ * against its profile (the kit-coverage rule): balconies changed by kind (the owners' draws over every balcony a storey),
+ * the windows' cages, grilles and units, condensers and dishes a flat, the roofs' tanks a section, the rest a block; the
+ * instances a block, a section's most and the blocks over a section's budget; the neon boards a block */
+static int block_kits(int arch, int seeds, HGraph *g, HDress *D1, PmInstances *I1) {
+    static const struct { int id; const char *name; } M[] = {
+        { PMK_R_ENC_LIGHTS, "lights" }, { PMK_R_ENC_SHEET, "sheet" }, { PMK_R_BARS, "bars" }, { PMK_H_CAGE, "cage" },
+        { PMK_H_GRILLE_ORN, "grille_orn" }, { PMK_H_AWNING, "awning" }, { PMK_H_AWNING_TIN, "tin_hood" }, { PMK_R_AC_BLOCK, "condenser" },
+        { PMK_R_WINDOW_AC, "window_unit" }, { PMK_R_DISH, "dish" }, { PMK_R_POLES, "poles" }, { PMK_R_LINE, "line" },
+        { PMK_R_TANK_POLY, "tank_poly" }, { PMK_R_TANK_STEEL, "tank_steel" }, { PMK_R_TANK_FIBRE, "tank_fibre" }, { PMK_R_WT_TANK, "water_tower" },
+        { PMK_R_SOLAR_ROW, "solar_row" }, { PMK_R_AERIAL_YAGI, "aerial" }, { PMK_R_GAS_MAIN, "gas_main" }, { PMK_H_DOWNPIPE, "riser" },
+        { PMK_R_CABLES, "cables" } };
+    enum { NM = (int)(sizeof(M) / sizeof(M[0])) };
+    int failures = 0;
+    HomePlot P[HG_MAX_UNITS];
+    float dy[HG_MAX_UNITS] = { 0 };
+    FaceList L = { 0 };
+    printf("  kits (%s, %d blocks each):\n", arch == HOME_FLATS ? "flats" : "apartment", seeds);
+    for (int kit = 0; kit < BKIT_COUNT; ++kit) {
+        home_block_force_kit(kit);
+        long cnt[NM] = { 0 }, blocksWith[NM] = { 0 }, inst = 0, flats = 0, signs = 0, sections = 0;
+        long balcN = 0, balcC[BKC_COUNT] = { 0 };
+        int blocks = 0, maxUnit = 0, over = 0;
+        HBlockKitStats ks;
+        memset(&ks, 0, sizeof(ks));
+        home_block_kit_stats(&ks);
+        for (int s = 0; s < seeds; ++s) {
+            const uint32_t seed = block_seed(arch == HOME_FLATS, s);
+            const int n = make_block(arch, seed, P);
+            if (!n) continue;
+            home_build(P, n, hash_float(hash_combine(seed, 0xAFFu)), g, NULL);
+            if (g->empty) continue;
+            blocks++;
+            sections += g->nunit;
+            flats += block_flats(g);
+            L.n = 0;
+            dress_row(g, dy, s & 1 ? -1.0f : 1.0f, I1, D1, &L, NULL);
+            inst += D1->st.instances;
+            if (D1->st.maxUnit > maxUnit) maxUnit = D1->st.maxUnit;
+            over += D1->st.repairs[HDR_BUDGET] > 0;
+            int has[NM] = { 0 };
+            for (uint32_t i = 0; i < I1->n; ++i)
+                for (int q = 0; q < NM; ++q) if ((int)I1->v[i].module == M[q].id) { cnt[q]++; has[q] = 1; }
+            for (int q = 0; q < NM; ++q) blocksWith[q] += has[q];
+            for (int i = 0; i < L.n; ++i) {
+                if (L.f[i].surf == HF_SIGN) signs++;
+            }
+            /* the owners' draws over every balcony a storey */
+            HBlkBalc bl[BLK_BALC_MAX];
+            for (int f = 0; f < 2; ++f) {
+                const int nb = home_block_balconies(g, f, bl, BLK_BALC_MAX);
+                for (int q = 0; q < nb; ++q)
+                    for (int k = 1; k < g->bk.storeys; ++k) { balcC[home_block_balc_change(g, f, k, bl[q].i0, bl[q].i1, bl[q].corner)]++; balcN++; }
+            }
+        }
+        home_block_kit_stats(NULL);
+        const double Bk = blocks ? blocks : 1, Fl = flats ? flats : 1, Bn = balcN ? balcN : 1, Wn = ks.windows ? (double)ks.windows : 1.0;
+        printf("    %-4s %6.0f instances a block (a section's most %d, %d of %d blocks over budget); balconies glazed %.0f%% boxed %.0f%% caged %.0f%% grilled %.0f%% awning %.0f%%; %.2f signs a block\n",
+               home_block_kit_name(kit), inst / Bk, maxUnit, over, blocks, 100.0 * balcC[BKC_GLAZED] / Bn, 100.0 * balcC[BKC_BOXED] / Bn,
+               100.0 * balcC[BKC_CAGED] / Bn, 100.0 * balcC[BKC_GRILLED] / Bn, 100.0 * balcC[BKC_AWNING] / Bn, signs / Bk);
+        printf("         a flat: condensers %.2f (rows %.2f, clusters %.2f, %.2f wanted with no room), dishes %.2f; a section: tanks %.1f\n",
+               cnt[7] / Fl, ks.acRow / Fl, ks.acCluster / Fl, ks.acLost / Fl, cnt[9] / Fl, (cnt[12] + cnt[13] + cnt[14] + cnt[15]) / (sections ? (double)sections : 1.0));
+        printf("         the flats' windows (%.0f a block, %.0f%% open): cages %.1f%%, grilles %.1f%%, ornamental %.1f%%, box cages %.1f%%, window units %.1f%%\n",
+               ks.windows / Bk, 100.0 * ks.open / Wn, 100.0 * ks.wk[1] / Wn, 100.0 * ks.wk[2] / Wn, 100.0 * ks.wk[3] / Wn, 100.0 * ks.wk[4] / Wn, 100.0 * ks.wk[5] / Wn);
+        printf("         blocks with:");
+        for (int q = 0; q < NM; ++q) if (blocksWith[q]) printf(" %s %.0f%%", M[q].name, 100.0 * blocksWith[q] / Bk);
+        printf("\n");
+        if (over * 20 > blocks) { printf("FAIL: kit %s: %d of %d blocks over a section's budget\n", home_block_kit_name(kit), over, blocks); failures++; }
+    }
+    home_block_force_kit(-1);
+    free(L.f);
+    return failures;
+}
+
 static int block_lab(int seeds, const char *out, int verbose) {
     HGraph *g = (HGraph *)malloc(sizeof(HGraph)), *g2 = (HGraph *)malloc(sizeof(HGraph));
     char *buf = (char *)malloc(1 << 16);
@@ -2016,6 +2092,7 @@ static int block_lab(int seeds, const char *out, int verbose) {
         }
         printf("  dressed: %.1f kit instances a block (a section's most %d; %d blocks over a section's budget), %.2f ms a block (shell and kit); %d improper\n",
                (double)inst / (dressed ? dressed : 1), maxUnit, overBudget, dms / (dressed ? dressed : 1), improper);
+        failures += block_kits(arch, seeds >= 400 ? seeds / 8 : seeds, g, &D1, &I1);   /* HM8b2 */
 
         if (out) {
             /* a sheet of twelve blocks each way: near shells from the street's corner, and from above */

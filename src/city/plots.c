@@ -232,6 +232,13 @@ static double lay_rows(PlotCtx *P, const Strip *s, uint32_t road, int arch, doub
 
 static int g_forceBlock = -1;   /* (-2: no blocks anywhere, the A/B's) */
 void city_home_force_block(int arch) { g_forceBlock = arch == HOME_APARTMENT || arch == HOME_FLATS || arch == -2 ? arch : -1; }
+int city_home_force_kit(const char *code) {   /* HM8b2 */
+    if (!code || !strcmp(code, "off")) { home_block_force_kit(-1); return 1; }
+    const int k = home_block_kit_code(code);
+    if (k < 0) return 0;
+    home_block_force_kit(k);
+    return 1;
+}
 
 int city_estate_blocks(const Block *bk) {
     if (bk->zone != ZONE_RESIDENTIAL || bk->lot.n < 3 || g_forceBlock == -2) return 0;

@@ -479,6 +479,7 @@ static int runs_meet(double a0, double a1, double b0, double b1) { return a0 < b
 
 static double stain_len(const Ctx *C, const HsWin *w, int up) {
     if (w->balc >= 0 || w->kind == HSW_WALL) return 0.0;
+    if (w->bkind) return 0.0;   /* HM8b2: a block's windows are recorded for its condensers' drips; their sills' streaks are HM8b3's */
     const double L0 = up == HK_KEPT ? 0.6 : up == HK_TIRED ? 1.1 : 1.7, ys = w->y0;
     const int wu = w->unit >= 0 && w->unit < C->g->nunit ? w->unit : 0;
     const uint32_t hw = hash_combine(hash_combine(C->g->unit[wu].seed, 0x5711u),
@@ -807,7 +808,7 @@ static void emit_piece(Ctx *C, const Solid *s, int surf, const SPoly *P, const d
     case HF_STEP:    f.finish = s->stepFin; break;
     default:         f.finish = s->wallFin; f.colour = s->wallCol; break;
     }
-    if (surf == HF_GLASS || surf == HF_DOOR || surf == HF_GARAGE) f.aux = s->aux;
+    if (surf == HF_GLASS || surf == HF_DOOR || surf == HF_GARAGE || surf == HF_SIGN) f.aux = s->aux;   /* (HM8b2: a sign's tubes) */
     /* the uv frame */
     double h[3] = { n[2], 0.0, -n[0] }, b[3];
     const int vertical = fabs(n[1]) < 0.05, flat = fabs(n[1]) > 0.95;
