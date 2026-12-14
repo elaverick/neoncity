@@ -497,9 +497,40 @@ void build_yards(Mesh *m, ChunkGen *g) {
 }
 
 
+/* the lamps along a block's roads (a crossover stops short of one) */
+static int block_posts(const ChunkGen *g, const Block *bk, DVec2 *post, int max) {
+    int np = 0;
+    for (int i = 0; i < bk->curb.n && np < max; ++i) {
+        const uint32_t id = bk->curb.e[i].id;
+        if (!id) continue;
+        int dup = 0;
+        for (int j = 0; j < i && !dup; ++j) dup = bk->curb.e[j].id == id;
+        if (dup) continue;
+        for (int ri = 0; ri < g->pa->nroads; ++ri) {
+            if (g->pa->roads[ri].at.id != id) continue;
+            Lamp L[32];
+            const int nl = city_road_lamps(g->pa, ri, bk->x0 - 1.0, bk->z0 - 1.0, bk->x1 + 1.0, bk->z1 + 1.0, L, 32);
+            for (int k = 0; k < nl && np < max; ++k) post[np++] = dv(L[k].x, L[k].z);
+            break;
+        }
+    }
+    return np;
+}
+
 int city_chunk_block_drops(ChunkGen *g, int bi, DropKerb *out, int max) {
     const Block *bk = &g->pa->blocks[bi];
     int nd = city_block_drops(g->pa, bk, out, max < MAX_BLOCK_DROPS ? max : MAX_BLOCK_DROPS);
+    if (bk->zone == ZONE_RESIDENTIAL && nd < max && city_homes_mode() != HOMES_OFF) {   /* HM8c: an estate's courts' mouths */
+        static _Thread_local EstateGround E;   /* (chunks build on worker threads) */
+        if (city_estate_ground(bk, &E)) {
+            DVec2 mouth[32][2], post[64];
+            uint8_t court[32];
+            const int nm = city_estate_mouths(bk, &E, mouth, 32);
+            for (int k = 0; k < nm; ++k) court[k] = 1;
+            const int np = block_posts(g, bk, post, 64);
+            nd += city_block_crossovers(bk, (const DVec2 (*)[2])mouth, court, nm, out, nd, post, np, out + nd, max - nd);
+        }
+    }
     if (bk->zone == ZONE_SUBURB && nd < max) {
         DVec2 mouth[96][2];
         uint8_t court[96] = { 0 };
@@ -511,21 +542,7 @@ int city_chunk_block_drops(ChunkGen *g, int bi, DropKerb *out, int max) {
                 if (L.open[e]) { mouth[nm][0] = L.m[e][0]; mouth[nm][1] = L.m[e][1]; nm++; }
         /* the lamps along its roads: a crossover stops short of one */
         DVec2 post[64];
-        int np = 0;
-        for (int i = 0; i < bk->curb.n && np < 64; ++i) {
-            const uint32_t id = bk->curb.e[i].id;
-            if (!id) continue;
-            int dup = 0;
-            for (int j = 0; j < i && !dup; ++j) dup = bk->curb.e[j].id == id;
-            if (dup) continue;
-            for (int ri = 0; ri < g->pa->nroads; ++ri) {
-                if (g->pa->roads[ri].at.id != id) continue;
-                Lamp L[32];
-                const int nl = city_road_lamps(g->pa, ri, bk->x0 - 1.0, bk->z0 - 1.0, bk->x1 + 1.0, bk->z1 + 1.0, L, 32);
-                for (int k = 0; k < nl && np < 64; ++k) post[np++] = dv(L[k].x, L[k].z);
-                break;
-            }
-        }
+        const int np = block_posts(g, bk, post, 64);
         nd += city_block_crossovers(bk, (const DVec2 (*)[2])mouth, court, nm, out, nd, post, np, out + nd, max - nd);
     }
     return nd;

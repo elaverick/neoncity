@@ -37,10 +37,11 @@ int home_block_kit_code(const char *c) {
     return -1;
 }
 
-int home_block_kit(const HGraph *g) {
+int home_block_kit(const HGraph *g) { return home_block_kit_at(g->region, g->lat, g->lon); }
+int home_block_kit_at(int region, float lat, float lon) {
     if (g_force_kit >= 0) return g_force_kit;
-    switch (g->region) {
-    case PLAN_REGION_UK:   return g->lon > 15.0f && g->lat > 0.0f ? BKIT_CEE : BKIT_NW;   /* (Australia's and New Zealand's NW) */
+    switch (region) {
+    case PLAN_REGION_UK:   return lon > 15.0f && lat > 0.0f ? BKIT_CEE : BKIT_NW;   /* (Australia's and New Zealand's NW) */
     case PLAN_REGION_SEU:  return BKIT_SEU;
     case PLAN_REGION_MENA: return BKIT_MENA;
     case PLAN_REGION_EAS:  return BKIT_EAS;

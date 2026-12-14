@@ -245,6 +245,13 @@ int  city_clip_chunk(const DVec2 *in, int n, DVec2 *out);
 /* HM7a (src/city/yards.c): the houses' yards, paths, drives, beds and drains, draped, each chunk its own part of every row
  * over it (the beds' edging the row's owner's); a row's whole plot (chunk-local), cut out of its block's lot (emit_lot) */
 void build_yards(Mesh *m, ChunkGen *g);
+void build_estates(Mesh *m, ChunkGen *g);   /* HM8c (estate.c) */
+void build_estate_walls(Mesh *m, ChunkGen *g);
+/* HM8c: Sub-Saharan Africa's wall round an estate (estate.c): its piers and panels the chunk owns (world: the line a to b
+ * along its middle, half its thickness, in towards the lot), each from y0 (its footing) to y1 (a panel's top under its
+ * coping; a pier's cap) */
+typedef struct EstWallPiece { double ax, az, bx, bz; float half, ix, iz, y0, y1; uint8_t pier, col; uint32_t seed; } EstWallPiece;
+int  city_estate_walls(ChunkGen *g, int bi, EstWallPiece *out, int max);
 int  city_yard_cut(const ChunkGen *g, int block, DVec2 (*q)[4], int max);
 int  city_lane_gate_recs(ChunkGen *g, HouseGate *out, int max);   /* HM7b1a/c: the gated entries the chunk owns (world), to open */
 /* ...and the ends of its rows' drives on the lot's edge (world), the crossovers' (city_block_crossovers) */

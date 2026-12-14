@@ -225,7 +225,7 @@ bool gullyAt(vec2 uv, float half_, float len, bool xing, out vec2 st) {
 const uint YARD_P = 2u;
 const uint YF_CONCRETE = 0u, YF_FLAGS = 1u, YF_BLOCK = 2u, YF_BRICK = 3u, YF_FLAGSTONE = 4u, YF_GRAVEL = 5u, YF_TERRACOTTA = 6u,
            YF_EARTH = 7u, YF_TARMAC = 8u, YF_SOIL = 9u, YF_MULCH = 10u, YF_GRATE = 12u, YF_SETTS = 13u;
-const uint YK_OIL = 1u, YK_WORN = 2u, YK_CHANNEL = 4u;
+const uint YK_OIL = 1u, YK_WORN = 2u, YK_CHANNEL = 4u, YK_BAYS = 8u;
 int yardMaterial(uint f) {
     return f == YF_FLAGS ? PBR_YARD_FLAGS : f == YF_BLOCK ? PBR_YARD_BLOCK : f == YF_BRICK ? PBR_YARD_BRICK :
            f == YF_FLAGSTONE ? PBR_YARD_FLAGSTONE : f == YF_GRAVEL ? PBR_YARD_GRAVEL : f == YF_TERRACOTTA ? PBR_YARD_TERRACOTTA :
@@ -335,6 +335,20 @@ void shadeYard(vec3 w, vec3 V, vec2 uv, uint seed, uvec4 prm, float aa, out vec3
             relH = 1.0; sink = -3.0; jointLevel = -1.0;
             return;
         }
+    }
+    // a run of parking bays (HM8c): white lines across it every 2.5 m from its start, out from the aisle's side (uv.y 0)
+    // to its back, thermoplastic worn through where the wheels turn over it and grimed with the court
+    if ((marks & YK_BAYS) != 0u && size.x > 0.0) {
+        float d = abs(uv.x - 2.5 * floor(uv.x / 2.5 + 0.5));   // metres to the nearest line
+        float fw = max(fwidth(d), 1e-4);
+        float line = 1.0 - smoothstep(0.05, 0.05 + fw + aa * 0.5, d);
+        line *= smoothstep(0.2, 0.25, uv.y) * (1.0 - smoothstep(size.y - 0.08, size.y - 0.03, uv.y));
+        float worn = smoothstep(0.35, 0.75, fbm(uv * vec2(3.0, 1.2), 0x7A4Au) + 0.45 * wear - 0.1);
+        worn = max(worn, (1.0 - smoothstep(0.4, 1.3, uv.y)) * 0.6 * (0.4 + 0.6 * wear));   // tyres over its aisle end
+        line *= 1.0 - 0.85 * worn;
+        alb = mix(alb, vec3(0.50, 0.49, 0.45) * (0.75 + 0.25 * fbm(w.xz * 0.6, 0x7A4Bu)), line);
+        rough = mix(rough, 0.55, line);
+        low *= 1.0 - line;
     }
     // earth: swept smooth in arcs, darker where trodden; soil and mulch dark and damp at the bed's edging
     if (fin == YF_EARTH) alb *= 0.85 + 0.25 * fbm(vec2(length(uv - size * 0.5) * 2.0, 0.0), 0x7A46u);

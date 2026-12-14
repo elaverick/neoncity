@@ -721,6 +721,144 @@ static int home_lockups_survey(int rays, int views) {
  * place and archetype (blocks_<place>_<arch>_<k>: 14 m out from the front, from the pavement down the street, and from the
  * air). */
 static void ct_no_face(void *ctx, const HShellFace *f) { (void)ctx; (void)f; }   /* (HM8b3: a dressing's kit only) */
+
+/* HM8c: an estate's ground: what it laid, by kit; checked: every piece but those cut to the lot inside it, none on a plot (a
+ * kerb may stand on a footway; a lock-up's plot is a court's), none overlapping another (but kerbs on their footways and bays,
+ * islands' own kerbs), every lamp and bollard in the lot and on no plot */
+typedef struct EstStats { long estates, courts, gapCourts, lockups, pieces[EP_COUNT], bays, lamps, bolls, gaps, worn; int densest; char dense[160]; } EstStats;
+static void est_piece_rect(const EstateGround *E, const EstPiece *p, double shrink, DVec2 *c, double *ha, double *hb) {
+    const double u = 0.5 * (p->u0 + p->u1), v = 0.5 * (p->v0 + p->v1);
+    double x, z;
+    city_estate_to_world(E, u, v, &x, &z);
+    *c = dv(x, z);
+    *ha = 0.5 * (p->u1 - p->u0) - shrink; *hb = 0.5 * (p->v1 - p->v0) - shrink;
+}
+static void est_survey(const Block *b, const HomePlot *hp, int n, EstStats *st) {
+    static EstateGround E;
+    if (!city_estate_ground(b, &E)) return;
+    st->estates++; st->courts += E.courts; st->gapCourts += E.gapCourts; st->lockups += E.lockups; st->lamps += E.nlamp; st->bolls += E.nboll;
+    st->gaps += E.ngap;
+    const DVec2 t = E.t;
+    for (int i = 0; i < E.np; ++i) {
+        const EstPiece *p = &E.p[i];
+        st->pieces[p->kind]++;
+        if (p->kind == EP_BAYS) st->bays += (long)floorf(((p->axis ? p->v1 - p->v0 : p->u1 - p->u0) + 0.01f) / EST_BAY_W);
+        if (p->kind == EP_WORN) st->worn++;
+        DVec2 c;
+        double ha, hb;
+        est_piece_rect(&E, p, 0.05, &c, &ha, &hb);
+        if (!p->clip)
+            for (int k = 0; k < 4; ++k) {
+                const double u = k & 1 ? p->u1 - 0.05 : p->u0 + 0.05, v = k & 2 ? p->v1 - 0.05 : p->v0 + 0.05;
+                double x, z;
+                city_estate_to_world(&E, u, v, &x, &z);
+                CHECK(poly_contains(&b->lot, x, z, 0.0), "estate %08x: a %d piece's corner (%.1f, %.1f) is out of the lot", b->seed, p->kind, x, z);
+            }
+        for (int q = 0; q < n; ++q) {
+            const HomePlot *o2 = &hp[q];
+            const DVec2 t2 = dv(o2->tx, o2->tz), n2 = dv(o2->nx, o2->nz);
+            const DVec2 c2 = dadd(dv(o2->ox, o2->oz), dadd(dscale(t2, 0.5 * (o2->u0 + o2->u1)), dscale(n2, 0.5 * o2->depth)));
+            CHECK(!lane_rect_overlap(c, t, ha, hb, c2, t2, 0.5 * (o2->u1 - o2->u0) - 0.05, 0.5 * o2->depth - 0.05),
+                  "estate %08x: a %d piece (%.1f..%.1f, %.1f..%.1f) stands on plot %d (row %d, %s)", b->seed, p->kind, p->u0, p->u1, p->v0, p->v1, q, o2->row,
+                  o2->arch == HOME_LOCKUP ? "lock-up" : "block");
+        }
+        if (p->kind == EP_KERB) continue;
+        for (int j = i + 1; j < E.np; ++j) {
+            const EstPiece *r = &E.p[j];
+            if (r->kind == EP_KERB) continue;
+            DVec2 c2;
+            double ha2, hb2;
+            est_piece_rect(&E, r, 0.05, &c2, &ha2, &hb2);
+            CHECK(!lane_rect_overlap(c, t, ha, hb, c2, t, ha2, hb2), "estate %08x: pieces %d (kind %d, %.1f..%.1f, %.1f..%.1f) and %d (kind %d, %.1f..%.1f, %.1f..%.1f) overlap",
+                  b->seed, i, p->kind, p->u0, p->u1, p->v0, p->v1, j, r->kind, r->u0, r->u1, r->v0, r->v1);
+        }
+    }
+    /* views: the first of each (a court both sides, one side, with lock-ups; a gap court; a spine; a desire line) */
+    static int shownEst[6];
+    double lku = 0.0;
+    for (int i = 0; i < E.np; ++i) {
+        const EstPiece *p = &E.p[i];
+        int kind = -1;
+        if (p->kind == EP_AISLE && p->axis == 0) {
+            int sides = 0;
+            for (int j = 0; j < E.np; ++j)
+                if (E.p[j].kind == EP_BAYS && E.p[j].axis == 0 && E.p[j].v1 > p->v0 - 5.0f && E.p[j].v0 < p->v1 + 5.0f) sides |= 1 << E.p[j].side;
+            kind = sides == 3 ? 0 : 1;
+            for (int q = 0; q < n && kind == 1; ++q)   /* (a court's lock-ups' frame stands on its aisle's near edge) */
+                if (hp[q].arch == HOME_LOCKUP && fabs(ddot(dsub(dv(hp[q].ox, hp[q].oz), E.o), E.n) - p->v0) < 0.1) {
+                    kind = 2;
+                    lku = ddot(dsub(dv(hp[q].ox, hp[q].oz), E.o), E.t) + 0.5 * (hp[q].u0 + hp[q].u1);
+                }
+        } else if (p->kind == EP_AISLE) kind = 3;
+        else if (p->kind == EP_PATH && p->clip && p->axis == 0) kind = 4;
+        else if (p->kind == EP_WORN) kind = 5;
+        if (kind < 0 || shownEst[kind] >= 1) continue;
+        shownEst[kind]++;
+        static const char *const NM[6] = { "court2", "court1", "courtlk", "gapcourt", "spine", "worn" };
+        const double um = 0.5 * (p->u0 + p->u1), vm = 0.5 * (p->v0 + p->v1);
+        double tu = um, tv = vm, eu, ev, h = 1.7, aim = 0.0;
+        if (kind == 2) { eu = lku - 9.0; ev = p->v1 - 0.5; tu = lku; tv = p->v0 - 3.0; aim = 1.2; }   /* (the lock-ups' doors from the aisle) */
+        else if (kind <= 2 || kind == 4) { eu = um - 18.0; ev = p->v1 + (kind == 4 ? 0.0 : 6.0); tu = um; tv = vm; }
+        else { eu = um; ev = p->v0 + (kind == 3 ? -1.0 : -2.0); tv = fminf(p->v1, p->v0 + 25.0f); }
+        for (int s = 0; s < 2; ++s) {
+            double ex, ez, tx, tz;
+            if (s) { eu = um - 30.0; ev = kind == 2 ? vm : vm - 30.0; h = kind == 2 ? 22.0 : 35.0; tu = um; tv = vm; aim = 0.0; }   /* (lock-ups: along the aisle, clear of the rows' roofs) */
+            city_estate_to_world(&E, eu, ev, &ex, &ez);
+            city_estate_to_world(&E, tu, tv, &tx, &tz);
+            const double ey = city_ground_y(ex, ez) + SIDEWALK_HEIGHT + h, dd = hypot(tx - ex, tz - ez);
+            printf("view est_%s%s --cam %.2f %.2f %.1f %.1f %.2f   (estate %08x, kit %d)\n", NM[kind], s ? "_a" : "", ex, ez, atan2(tx - ex, -(tz - ez)) * 57.2958,
+                   atan2(city_ground_y(tx, tz) + aim - ey, dd) * 57.2958, ey, b->seed, E.kit);
+        }
+    }
+    /* (est_gap: in the first gap, looking up between the end walls (EAS's cables); est_front: across the street from the
+     * estate's first row, its gap's way out (SSA's wall)) */
+    /* (est_dense: the estate with the most ground, from 30 m up over its first street, for the frame against HM8b3's) */
+    if (E.np + E.nlamp + E.nboll > st->densest) {
+        st->densest = E.np + E.nlamp + E.nboll;
+        double ex, ez, tx, tz, lo = 1e300, hi = -1e300;
+        for (int i = 0; i < E.np; ++i) { lo = fmin(lo, E.p[i].u0); hi = fmax(hi, E.p[i].u1); }
+        city_estate_to_world(&E, 0.5 * (lo + hi), -25.0, &ex, &ez);
+        city_estate_to_world(&E, 0.5 * (lo + hi), 30.0, &tx, &tz);
+        const double ey = city_ground_y(ex, ez) + 30.0;
+        snprintf(st->dense, sizeof(st->dense), "view est_dense --cam %.2f %.2f %.1f %.1f %.2f   (estate %08x, %d pieces, %d lamps, %d bollards)", ex, ez,
+                 atan2(tx - ex, -(tz - ez)) * 57.2958, atan2(city_ground_y(tx, tz) - ey, hypot(tx - ex, tz - ez)) * 57.2958, ey, b->seed, E.np, E.nlamp, E.nboll);
+    }
+    static int shownGap;
+    if (!shownGap && E.ngap > 0) {
+        shownGap = 1;
+        const EstGap *gp = &E.gap[0];
+        const double um = 0.5 * (gp->u0 + gp->u1);
+        const struct { const char *nm; double ev, tv, h, ty; } V[2] = { { "gap", gp->v0 - 1.0, gp->v0 + 8.0, 1.7, 9.0 }, { "front", -9.0, 6.0, 1.7, 1.5 } };
+        for (int s = 0; s < 2; ++s) {
+            double ex, ez, tx, tz;
+            city_estate_to_world(&E, um - (s ? 6.0 : 0.0), V[s].ev, &ex, &ez);
+            city_estate_to_world(&E, um, V[s].tv, &tx, &tz);
+            const double ey = city_ground_y(ex, ez) + SIDEWALK_HEIGHT + V[s].h, dd = hypot(tx - ex, tz - ez);
+            printf("view est_%s --cam %.2f %.2f %.1f %.1f %.2f   (estate %08x, kit %d)\n", V[s].nm, ex, ez, atan2(tx - ex, -(tz - ez)) * 57.2958,
+                   atan2(city_ground_y(tx, tz) + V[s].ty - ey, dd) * 57.2958, ey, b->seed, E.kit);
+        }
+    }
+    for (int i = 0; i < E.nlamp + E.nboll; ++i) {
+        const float *q = i < E.nlamp ? E.lamp[i] : E.boll[i - E.nlamp];
+        double x, z;
+        city_estate_to_world(&E, q[0], q[1], &x, &z);
+        CHECK(poly_contains(&b->lot, x, z, 0.0), "estate %08x: a %s at (%.1f, %.1f) is out of the lot", b->seed, i < E.nlamp ? "lamp" : "bollard", x, z);
+        for (int k = 0; k < n; ++k) {
+            const HomePlot *o2 = &hp[k];
+            const DVec2 t2 = dv(o2->tx, o2->tz), n2 = dv(o2->nx, o2->nz), d = dsub(dv(x, z), dv(o2->ox, o2->oz));
+            const double u = ddot(d, t2), v = ddot(d, n2);
+            CHECK(!(u > o2->u0 + 0.1 && u < o2->u1 - 0.1 && v > 0.1 && v < o2->depth - 0.1), "estate %08x: a %s at (%.1f, %.1f) stands on plot %d",
+                  b->seed, i < E.nlamp ? "lamp" : "bollard", x, z, k);
+        }
+    }
+    /* (no two lamps, or two bollards, in one place) */
+    for (int i = 0; i < E.nlamp; ++i)
+        for (int k = i + 1; k < E.nlamp; ++k)
+            CHECK(fabs(E.lamp[i][0] - E.lamp[k][0]) + fabs(E.lamp[i][1] - E.lamp[k][1]) > 0.5f, "estate %08x: lamps %d and %d at (%.1f, %.1f)", b->seed, i, k, E.lamp[i][0], E.lamp[i][1]);
+    for (int i = 0; i < E.nboll; ++i)
+        for (int k = i + 1; k < E.nboll; ++k)
+            CHECK(fabs(E.boll[i][0] - E.boll[k][0]) + fabs(E.boll[i][1] - E.boll[k][1]) > 0.3f, "estate %08x: bollards %d and %d at (%.1f, %.1f)", b->seed, i, k, E.boll[i][0], E.boll[i][1]);
+}
 static int home_blocks_survey(int rays, int views, int force) {
     PlanArea *pa = (PlanArea *)malloc(sizeof(PlanArea));
     HomePlot *hp = (HomePlot *)malloc(sizeof(HomePlot) * HOME_MAX_PLOTS);
@@ -730,7 +868,7 @@ static int home_blocks_survey(int rays, int views, int force) {
     city_home_force_block(force);
     const DVec2 home = plan_town_centre(0, 0);
     int nseen = 0, estates = 0, estBlk = 0, suburbs = 0, subBlk = 0, shown[2][2] = { { 0 } }, shells = 0;
-    long rows[2][2] = { { 0 } }, secs[2][2] = { { 0 } }, storeys[2][2] = { { 0 } }, maxSt[2][2] = { { 0 } }, empty = 0, courtRows = 0;
+    long rows[2][2] = { { 0 } }, secs[2][2] = { { 0 } }, storeys[2][2] = { { 0 } }, maxSt[2][2] = { { 0 } }, empty = 0, courtRows = 0, lobbyPaths = 0;
     long access[2][BLKA_COUNT] = { { 0 } }, ground[2][BLKG_COUNT] = { { 0 } }, houses = 0, outerFlats = 0;
     int tcx[8], tcz[8], tn = 0, tkind[8];   /* chunks to time (the views' blocks') */
     int shownAcc[BLKA_COUNT + 2] = { 0 };   /* a view of each access kind's first, and of a void deck's and shops' */
@@ -739,6 +877,8 @@ static int home_blocks_survey(int rays, int views, int force) {
     int shownStore[BST_COUNT] = { 0 };      /* HM8b3: and of each bin store make's */
     int shownBank = 0;                      /* HM8b3: and of the first letter-box banks */
     long balcs[2][BLKB_COUNT] = { { 0 } };
+    EstStats es;
+    memset(&es, 0, sizeof(es));
     printf("blocks of flats over the home city (%d rays, the ring's edge to 6 km in%s%s):\n", rays, force >= 0 ? ", forced " : "",
            force == HOME_APARTMENT ? "apartments" : force == HOME_FLATS ? "flats" : "");
     for (int ray = 0; ray < rays; ++ray) {
@@ -758,6 +898,7 @@ static int home_blocks_survey(int rays, int views, int force) {
                 if (est) { estates++; estBlk += city_estate_blocks(b); }
                 if (!city_block_homes(b)) continue;
                 const int n = city_block_plots(b, hp, HOME_MAX_PLOTS);
+                if (est) est_survey(b, hp, n, &es);   /* HM8c */
                 int any = 0;
                 for (int k = 0; k < n;) {
                     int j = k + 1;
@@ -801,6 +942,24 @@ static int home_blocks_survey(int rays, int views, int force) {
                     city_home_row(p, j - k, G);
                     if (G->empty || !home_block(G)) { empty++; CHECK(0, "block %08x: a %s row of %d sections built nothing", b->seed, a ? "flats" : "apartment", j - k); }
                     else {
+                        /* HM8c: every lobby's path reaches the street or the estate's ground (a path, footway, spine, aisle) */
+                        static EstateGround EP;
+                        if (est && city_estate_ground(b, &EP))
+                            for (int d = 0; d < G->ndoor; ++d) {
+                                if (G->door[d].path < 0 || G->bk.access == BLKA_TOWER) continue;
+                                const HSite *ps = &G->site[G->door[d].path];
+                                double wx, wz;
+                                home_to_world(G, 0.5f * (ps->x0 + ps->x1), ps->z0 - 0.4f, &wx, &wz);
+                                int ok = !poly_contains(&b->lot, wx, wz, 0.0);
+                                for (int i = 0; i < EP.np && !ok; ++i) {
+                                    const EstPiece *e = &EP.p[i];
+                                    if (e->kind == EP_KERB || e->kind == EP_BAYS || e->kind == EP_ISLAND) continue;
+                                    const double du = (wx - EP.o.x) * EP.t.x + (wz - EP.o.z) * EP.t.z, dvv = (wx - EP.o.x) * EP.n.x + (wz - EP.o.z) * EP.n.z;
+                                    ok = du > e->u0 - 0.05 && du < e->u1 + 0.05 && dvv > e->v0 - 0.05 && dvv < e->v1 + 0.05;
+                                }
+                                CHECK(ok, "block %08x: row %d's lobby path %d meets neither the street nor the estate's ground at (%.1f, %.1f)", b->seed, p->row, d, wx, wz);
+                                lobbyPaths++;
+                            }
                         access[a][G->bk.access]++; ground[a][G->bk.ground]++; balcs[a][G->bk.balc]++;
                         if (shells < 12) {
                             LkFaces nf = { 0, 0 }, ff = { 0, 0 };
@@ -985,6 +1144,12 @@ static int home_blocks_survey(int rays, int views, int force) {
     const long nrow = rows[0][0] + rows[0][1] + rows[1][0] + rows[1][1];
     printf("  blocks %ld, rows facing a court %ld; built nothing %ld; suburb flats in the ring's outer km %ld\n", nrow, courtRows, empty, outerFlats);
     CHECK(outerFlats == 0, "%ld suburb blocks of flats in the ring's outer kilometre", outerFlats);
+    printf("  HM8c ground: %ld estates; parking courts %ld (%.2f an estate), gap courts %ld, lock-ups in courts %ld; bays %ld; pieces: aisles %ld, bay runs %ld,"
+           " islands %ld, footways %ld, paths %ld, worn %ld, kerbs %ld; lamps %ld, bollards %ld; gaps %ld\n", es.estates, es.courts,
+           es.estates ? (double)es.courts / es.estates : 0.0, es.gapCourts, es.lockups, es.bays, es.pieces[EP_AISLE], es.pieces[EP_BAYS], es.pieces[EP_ISLAND],
+           es.pieces[EP_FOOT], es.pieces[EP_PATH], es.pieces[EP_WORN], es.pieces[EP_KERB], es.lamps, es.bolls, es.gaps);
+    printf("  HM8c lobby paths checked %ld\n", lobbyPaths);
+    if (es.dense[0]) printf("%s\n", es.dense);
     {   /* the views' chunks' near layers (city_build_homes: the shells and kit), built twice, the second timed; and the slice's */
         const int sx = (int)floor(HOME_SLICE_X / CHUNK_SIZE), sz = (int)floor(HOME_SLICE_Z / CHUNK_SIZE);
         if (tn < 8) { tcx[tn] = sx; tcz[tn] = sz; tkind[tn++] = -1; }

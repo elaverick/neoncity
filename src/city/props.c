@@ -2,6 +2,7 @@
 #include "building.h"
 #include "hash.h"
 #include "mathlib.h"
+#include "home.h"
 
 /* ===========================================================================
  * Street furniture: the fourth near-only layer of chunk meshes (src/render/
@@ -469,6 +470,66 @@ static void crossing(PGen *P, int bi, const DropKerb *d) {
     for (int k = 0; k < n; ++k) add(P, &list[k]);
 }
 
+/* ------------------------------------------------------- estates (HM8c) --- */
+
+static void bollard_at(PGen *P, double x, double z, double fx, double fz, uint32_t seed) {
+    if (!owned(P, x, z)) return;
+    for (int k = 0; k < P->n; ++k) if (P->out[k].kind == PROP_BOLLARD && fabs(P->out[k].x - x) < 0.5 && fabs(P->out[k].z - z) < 0.5) return;
+    Prop p;
+    memset(&p, 0, sizeof(p));
+    p.kind = PROP_BOLLARD; p.model = PM_BOLLARD;
+    p.x = x; p.z = z; p.ground = city_ground_y(x, z); p.y = p.ground + SIDEWALK_HEIGHT + 0.006f;
+    p.fx = (float)fx; p.fz = (float)fz;
+    p.seed = seed;
+    add(P, &p);
+}
+
+/* An estate's bollards: in its paths' mouths and at its courts' footways (city_estate_ground), and a row of two to four
+ * before each block's entrance canopy or porch (S1, S2), 1 m out from its front, either side of the door's way */
+static void estate_bollards(PGen *P, int bi) {
+    const Block *bk = &P->g->pa->blocks[bi];
+    static _Thread_local EstateGround E;
+    if (!have(PM_BOLLARD) || bk->zone != ZONE_RESIDENTIAL || !city_estate_ground(bk, &E)) return;
+    for (int i = 0; i < E.nboll; ++i) {
+        double x, z;
+        city_estate_to_world(&E, E.boll[i][0], E.boll[i][1], &x, &z);
+        bollard_at(P, x, z, E.n.x, E.n.z, hash_combine(E.seed, 0xB011u + (uint32_t)i));
+    }
+}
+static void entrance_bollards(PGen *P) {
+    ChunkGen *g = P->g;
+    if (!have(PM_BOLLARD) || city_homes_mode() == HOMES_OFF) return;
+    chunk_gen_homes(g);
+    for (int ri = 0; ri < g->nhrow; ++ri) {
+        const HGraph *G = chunk_gen_home(g, ri);
+        if (G->empty || !home_block(G)) continue;
+        const HBlock *b = &G->bk;
+        if (b->access != BLKA_WALKUP || b->ground == BLKG_VOID || G->nvol <= 0) continue;
+        const float z0 = G->vol[0].z0, zb = z0 - b->canopyD - (b->entrance == BLKE_PORCH ? 1.0f : 0.0f) - 1.0f;
+        if (zb < 0.8f) continue;   /* (no room before it: the street's own pavement) */
+        for (int d = 0; d < G->ndoor; ++d) {
+            const HDoor *dr = &G->door[d];
+            const uint32_t h = hash_combine(G->unit[dr->unit >= 0 ? dr->unit : 0].seed, 0xB012u);
+            if (hash_float(h) < 0.35f) continue;   /* (not every scheme put them in) */
+            /* across the door's path (its lobby's HE_PATH), where it leaves the street's pavement: one at each edge, more
+             * between where they would stand over 1.8 m apart (a pram and a wheelchair pass, a car does not) */
+            const HSite *ps = NULL;
+            for (int q = 0; q < G->nsite && !ps; ++q)
+                if (G->site[q].kind == HE_PATH && G->site[q].door == d && G->site[q].z1 - G->site[q].z0 > 2.0f) ps = &G->site[q];
+            if (!ps || ps->x1 - ps->x0 < 1.6f) continue;
+            const float zr = fmaxf(ps->z0 + 0.6f, fminf(zb, ps->z1 - 0.8f)), xa = ps->x0 + 0.22f, xb = ps->x1 - 0.22f;
+            const int gaps = (int)ceilf((xb - xa) / 1.8f);
+            for (int k = 0; k <= gaps; ++k) {
+                const float x = xa + (xb - xa) * (float)k / (float)gaps;
+                double wx, wz, fx, fz;
+                home_to_world(G, x, zr, &wx, &wz);
+                home_to_world(G, x, zr - 1.0f, &fx, &fz);
+                bollard_at(P, wx, wz, fx - wx, fz - wz, hash_combine(h, (uint32_t)k));
+            }
+        }
+    }
+}
+
 /* ------------------------------------------------------------ buildings --- */
 
 /* Face k of a section's outline in the building frame: its start, unit
@@ -682,6 +743,7 @@ int city_props(ChunkGen *g, double x0, double z0, double x1, double z1, int mask
                 if (fmax(a.x, b.x) < x0 - pad || fmin(a.x, b.x) > x1 + pad || fmax(a.z, b.z) < z0 - pad || fmin(a.z, b.z) > z1 + pad) continue;
                 kerb_edge(P, bi, i);
             }
+            if (city_homes_mode() != HOMES_OFF) estate_bollards(P, bi);   /* HM8c */
             const DropKerb *dk;
             int nd = block_drops(P, bi, &dk);
             for (int d = 0; d < nd; ++d) {
@@ -695,6 +757,7 @@ int city_props(ChunkGen *g, double x0, double z0, double x1, double z1, int mask
             }
         }
     }
+    if (mask & PROPS_GROUND) entrance_bollards(P);   /* HM8c */
     for (int i = 0; i < g->nb; ++i) {
         const Building *b = &g->bld[i];
         double r = 0.5 * sqrt((double)(b->foot.x1 - b->foot.x0) * (b->foot.x1 - b->foot.x0) + (double)(b->foot.z1 - b->foot.z0) * (b->foot.z1 - b->foot.z0)) + pad;

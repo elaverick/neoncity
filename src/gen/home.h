@@ -317,7 +317,8 @@ enum { YF_CONCRETE = 0, YF_FLAGS, YF_BLOCK, YF_BRICK, YF_FLAGSTONE, YF_GRAVEL, Y
        YF_COUNT };
 enum { YK_OIL = 1,      /* a drive's or pad's: oil and tyre marks */
        YK_WORN = 2,     /* a path's or passage's: worn along its middle */
-       YK_CHANNEL = 4 };   /* HM7b1a: a back lane's: a dished channel down its middle, gully grates in it */
+       YK_CHANNEL = 4,     /* HM7b1a: a back lane's: a dished channel down its middle, gully grates in it */
+       YK_BAYS = 8 };      /* HM8c: a run of parking bays: white lines across it every EST_BAY_W, the aisle on one side */
 
 /* Balconies (HM5e2, the sheets' panel 1; docs/residential-target.md "Balconies"): on a unit's slice of the main's front
  * wall (its face at z, facing the street), at a storey over the ground, across x0..x1 (whole bays of the front's window
@@ -587,6 +588,7 @@ static inline int home_block_balc_carved(int k) { return k == BLKB_INSET || k ==
 #define BLK_DEPTH_MAX  15.0f   /* section 13.5: daylight in a double-loaded corridor */
 #define BLK_FRONT_MIN  3.0f    /* the forecourt (section 13.5's front garden) */
 #define BLK_BACK_MIN   4.0f    /* behind a block (a megacity's: the houses' 8 m garden is theirs) */
+#define BLK_APRON      1.5f    /* HM8c: the paved apron along a block's front (the estates' EST_FRONTAP) */
 #define BLK_BAND_H     0.28f   /* a floor band's height, centred on the floor's line */
 #define BLK_BAND_OUT   0.05f   /* ...and how far proud */
 #define BLK_PIER_W     0.30f   /* a pier of the frame between bays (brick infill), its face proud by BLK_BAND_OUT */
@@ -665,6 +667,7 @@ void  home_block_zigzag(const HGraph *g, int u, float *x0, float *x1);
  * the kits' names (home_lab, city_test --kit, the game's --home-kit) */
 enum { BKIT_NW = 0, BKIT_CEE, BKIT_SEU, BKIT_MENA, BKIT_EAS, BKIT_SEA, BKIT_SAS, BKIT_SSA, BKIT_LAT, BKIT_NA, BKIT_COUNT };
 int   home_block_kit(const struct HGraph *g);
+int   home_block_kit_at(int region, float lat, float lon);   /* HM8c: the same from a place (an estate's ground) */
 /* HM8b3: a kit's bin store's make (BST_*); a store's size for n bins (along its front W, deep D, its walls' or roof's height H) */
 int   home_block_bin_make(int kit);
 void  home_block_bin_size(int make, int n, float *W, float *D, float *H);

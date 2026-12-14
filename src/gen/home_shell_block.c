@@ -669,6 +669,10 @@ static void add_lobby_steps(Ctx *C, const BLay *L) {
     /* the lobby's screen in each core's stair bay (hs_blocks' front: stair_window HG_STAIR_DOOR), its doors in its middle */
     for (int i = 0; i < L->nb; ++i)
         if (L->core[i] == 1) lobby_steps(C, L->unitOf[i], 1, L->m->z0, -1.0, bay_x0(L, b, i) + 0.5 * b->bay, b->bay - 0.3, L->F[0]);
+        /* HM8c (TODO's "Blocks on slopes"): a shop under the block takes the same steps across its front where the block stands
+         * over the pavement before it (the opening's width, its floor the threshold) */
+        else if (!L->core[i] && b->ground == BLKG_SHOPS && L->host[i] >= 0)
+            lobby_steps(C, L->unitOf[i], 1, L->m->z0, -1.0, bay_x0(L, b, i) + 0.5 * b->bay, b->bay - 0.5, L->F[0]);
 }
 
 /* the void deck: each core's lobby a box in the open ground storey, columns on the bay lines front and back (every other

@@ -429,6 +429,56 @@ typedef struct CityLane {
 int      city_block_lane(const Block *bk, CityLane *L);
 void     city_home_force_region(int region);
 int      city_lane_lamps(const Block *bk, const CityLane *L, Lamp *out, int max);   /* the harness's: every plot and lane laid as a region's (-1: the city's) */
+/* HM8c: an estate's ground between its blocks (src/city/estate.c draws it; plots.c's lay_estate lays it with the rows, as a
+ * parking court needs its width between them): pieces in the estate's frame (o on its first street's edge, t along it, n in
+ * from it: u, v metres), each the rectangle u0..u1 x v0..v1 (a piece marked `clip` runs out over the lot's edge and is cut to
+ * it: an aisle's mouth, a footway's or a path's end on the pavement); the courts' lamp columns and the bollards (u, v); the gaps
+ * between neighbouring blocks (East Asia's cables). */
+enum { EP_AISLE = 0,   /* a court's aisle (tarmac or concrete), its channel and gullies down it */
+       EP_BAYS,        /* a run of parking bays, white lines across it every EST_BAY_W from its start */
+       EP_ISLAND,      /* a kerbed grass island in a run of bays, raised to its kerb */
+       EP_FOOT,        /* a court's footway */
+       EP_PATH,        /* a path, an apron, a spine across a green court */
+       EP_WORN,        /* a desire line: trodden earth across the grass */
+       EP_KERB,        /* a kerb standing EST_KERB_H over the court (its long way the piece's long side) */
+       EP_COUNT };
+typedef struct EstPiece {
+    float    u0, v0, u1, v1;
+    uint8_t  kind, fin, marks;   /* EP_*; YF_*, YK_* (src/gen/home.h) */
+    uint8_t  axis;               /* its length along u (0) or v (1): an aisle's channel, a run of bays (the lines across it) */
+    uint8_t  side;               /* bays: the aisle on its low (0) or high (1) side across the axis */
+    uint8_t  clip;
+    int8_t   reg;                /* the region it was laid in (its lawn the region's less its pieces), or -1: cut from the lot */
+} EstPiece;
+typedef struct EstRegion { float u0, v0, u1, v1; uint8_t clip; } EstRegion;   /* a court's band, a gap */
+typedef struct EstGap { float u0, u1, v0, v1; uint8_t storeys[2]; } EstGap;   /* between two blocks of a row: its blocks' storeys */
+#define EST_MAX_PIECES 320
+#define EST_MAX_LAMPS  48
+#define EST_MAX_BOLL   160
+#define EST_MAX_GAPS   48
+#define EST_MAX_REGS   64
+#define EST_BAY_W      2.5f
+#define EST_KERB_W     0.15f
+#define EST_KERB_H     0.12f
+typedef struct EstateGround {
+    DVec2    o, t, n;
+    int      np, nlamp, nboll, ngap, nreg, cur, courts, gapCourts, lockups;
+    EstPiece p[EST_MAX_PIECES];
+    EstRegion reg[EST_MAX_REGS];
+    float    lamp[EST_MAX_LAMPS][3];   /* u, v, the arm's way along n (+1 or -1) */
+    float    boll[EST_MAX_BOLL][2];
+    EstGap   gap[EST_MAX_GAPS];
+    uint8_t  kit, region;
+    float    affluence;
+    uint32_t seed;
+} EstateGround;
+int      city_estate_ground(const Block *bk, EstateGround *out);   /* 0 where the block is no estate laid with blocks */
+void     city_estate_to_world(const EstateGround *E, double u, double v, double *x, double *z);
+int      city_estate_lamps(const Block *bk, const EstateGround *E, Lamp *out, int max);
+/* a piece's or region's outline (world; cut to the lot where it runs out over it): its corners' count, 0 if none */
+int      city_estate_poly(const Block *bk, const EstateGround *E, float u0, float v0, float u1, float v1, int clip, DVec2 *out);
+/* the courts' mouths on the streets (their aisles' ends on the lot's street edges, world) */
+int      city_estate_mouths(const Block *bk, const EstateGround *E, DVec2 (*out)[2], int max);
 /* A plot's house's planned height to its ridge (m): a rough figure (the houses' own: home_top). */
 float    city_home_height(const HomePlot *p);
 /* A row's house graph (src/gen/home.h): home_build over its n plots, at the affluence of the row's middle. The

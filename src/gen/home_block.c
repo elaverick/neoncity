@@ -490,6 +490,10 @@ static void lay(BCtx *c) {
         memset(d, 0, sizeof(*d));
         d->unit = (int8_t)u; d->vol = (int8_t)mi; d->side = HSIDE_S; d->path = -1;
         d->x = b->cx[u]; d->z = z0;
+        /* (HM8c: the lobby's doors stand in the middle of its core's stair bay, the core's first (home_shell_block.c's
+         * stair_window and its steps), so the path meets them there; a tower's and a void deck's lobbies are the core's whole) */
+        if (b->access != BLKA_TOWER && b->ground != BLKG_VOID && home_block_core_w(b) > b->bay + 0.01f)
+            d->x = b->cx[u] - 0.5f * home_block_core_w(b) + 0.5f * b->bay;
         d->width = fminf(home_block_core_w(b) - 0.6f, 1.6f + 0.3f * pickr(c, 40u));
         d->height = 2.3f;
         g->unit[u].door = (int8_t)g->ndoor++;
@@ -500,9 +504,18 @@ static void lay(BCtx *c) {
             g->site[si].surface = HY_PAVED; g->site[si].fin = pickr(c, 42u) < 0.6f ? YF_FLAGS : YF_CONCRETE;
         }
     }
+    /* HM8c: a paved apron the whole front long (the lobbies' paths cross it; the estate's ground carries it on round the
+     * ends and joins the neighbours'), the lobby paths' finish */
+    const int paved = b->ground == BLKG_SHOPS || (!c->P[0].court && pickr(c, 43u) < 0.4f);
+    if (!paved && z0 > 2.5f) {
+        const int afin = g->ndoor > 0 && g->door[0].path >= 0 ? g->site[g->door[0].path].fin : YF_CONCRETE;
+        for (int u = 0; u < n; ++u) {
+            const int ai = add_site(g, HE_PATH, u, g->unit[u].x0, z0 - BLK_APRON, g->unit[u].x1, z0);
+            if (ai >= 0) { g->site[ai].surface = HY_PAVED; g->site[ai].fin = (uint8_t)afin; g->site[ai].door = -1; }
+        }
+    }
     /* the forecourt and the ground behind (HM7a's yards lay them): a court's grass, a street front's grass or flags (paved
      * where shops stand under), grass behind */
-    const int paved = b->ground == BLKG_SHOPS || (!c->P[0].court && pickr(c, 43u) < 0.4f);
     for (int u = 0; u < n; ++u) {
         const HUnit *un = &g->unit[u];
         int yi = add_site(g, HE_FRONT, u, un->x0, 0.0f, un->x1, z0);

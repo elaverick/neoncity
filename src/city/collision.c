@@ -112,6 +112,25 @@ void city_layout(int cx, int cz, BlockLayout *L) {
                 for (int c = 0; c < 4; ++c) { L->collv[L->ncollv][0] = px + C[c][0] * r; L->collv[L->ncollv][1] = pz + C[c][1] * r; L->ncollv++; }
             }
     }
+    {   /* HM8c: Sub-Saharan Africa's walls round its estates: each pier and panel a box */
+        EstWallPiece *w = (EstWallPiece *)malloc(sizeof(EstWallPiece) * 256);
+        if (!w) fatal("out of memory colliding walls");
+        for (int bi = 0; bi < g.pa->nblocks; ++bi) {
+            const Block *bk = &g.pa->blocks[bi];
+            if (bk->zone != ZONE_RESIDENTIAL || bk->x1 < g.ox || bk->x0 > g.ox + P || bk->z1 < g.oz || bk->z0 > g.oz + P) continue;
+            const int n = city_estate_walls(&g, bi, w, 256);
+            for (int i = 0; i < n && coll_begin(L, 4); ++i) {
+                double ox = -(w[i].bz - w[i].az), oz = w[i].bx - w[i].ax;
+                const double l = hypot(ox, oz);
+                if (l < 1e-6) continue;
+                ox *= w[i].half / l; oz *= w[i].half / l;
+                if ((w[i].bx - w[i].ax) * oz - (w[i].bz - w[i].az) * ox < 0.0) { ox = -ox; oz = -oz; }   /* (a negative turn, like every outer loop) */
+                const double C[4][2] = { { w[i].ax + ox, w[i].az + oz }, { w[i].bx + ox, w[i].bz + oz }, { w[i].bx - ox, w[i].bz - oz }, { w[i].ax - ox, w[i].az - oz } };
+                for (int c = 0; c < 4; ++c) { L->collv[L->ncollv][0] = C[c][0]; L->collv[L->ncollv][1] = C[c][1]; L->ncollv++; }
+            }
+        }
+        free(w);
+    }
     {   /* HM6c2: the street's poles, standing in the walker's way as a lamp's column does */
         double pz[64][3];
         const int np = city_home_poles(cx, cz, pz, 64);

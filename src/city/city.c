@@ -170,11 +170,13 @@ void city_build_mesh(int cx, int cz, Mesh *m) {
     build_roads(m, &g);
     build_channels(m, &g);
     build_yards(m, &g);   /* HM7a: before the blocks, whose lots they are cut out of */
+    build_estates(m, &g);   /* HM8c: an estate's ground between its blocks */
     build_blocks(m, &g);
     m->drape = 0;
     city_grass_collect(m, &g, streets, m->count);   /* the grass the blades grow on, from the streets' own triangles */
     build_road_bridges(m, &g);
     build_vents(m, &g);
+    build_estate_walls(m, &g);   /* HM8c: SSA's walls round its estates (off the streets' range) */
     for (int i = 0; i < g.nl; ++i)
         if (chunk_gen_owns(&g, g.lamp[i].x, g.lamp[i].z)) build_lamp(m, &g, &g.lamp[i], (uint32_t)i);
     for (int i = 0; i < g.nb; ++i) {

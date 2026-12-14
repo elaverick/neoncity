@@ -680,7 +680,11 @@ static void emit_lot(Mesh *m, const ChunkGen *g, const BlockFrame *F, int bi) {
     DVec2 lane[LANE_MAX_V];
     const int nlane = bk->zone == ZONE_SUBURB && city_block_lane(bk, &BL) ? BL.n : 0;
     for (int i = 0; i < nlane; ++i) lane[i] = dv(BL.v[i].x - g->ox, BL.v[i].z - g->oz);
-    if (!paved && !ncut && !nlane) { emit_flat(m, cl, k, SIDEWALK_HEIGHT + 0.006f, (const float (*)[2])uv, mat(MAT_LOT, 0, green, F->sq, blades)); return; }
+    /* HM8c: an estate's ground (estate.c lays its pieces): its regions (a court's band, a gap between blocks) and its loose
+     * pieces cut out of the lot, each region's grass laid round its own pieces after */
+    static _Thread_local EstateGround EG;   /* (chunks build on worker threads) */
+    const int est = bk->zone == ZONE_RESIDENTIAL && city_estate_ground(bk, &EG);
+    if (!paved && !ncut && !nlane && !est) { emit_flat(m, cl, k, SIDEWALK_HEIGHT + 0.006f, (const float (*)[2])uv, mat(MAT_LOT, 0, green, F->sq, blades)); return; }
     Shard *sh = (Shard *)malloc(sizeof(Shard) * MAX_SHARDS * 2);
     if (!sh) fatal("out of memory paving a lot");
     int ns = 1;
@@ -688,6 +692,20 @@ static void emit_lot(Mesh *m, const ChunkGen *g, const BlockFrame *F, int bi) {
     memcpy(sh[0].v, cl, sizeof(DVec2) * (size_t)k);
     for (int i = 0; i < ncut && ns; ++i) shards_minus(sh, &ns, sh + MAX_SHARDS, cut[i], 4);
     if (nlane && ns) shards_minus(sh, &ns, sh + MAX_SHARDS, lane, nlane);
+    DVec2 ep[PLAN_MAX_PV + 8];
+    for (int i = 0; est && i < EG.nreg && ns; ++i) {
+        const EstRegion *R = &EG.reg[i];
+        const int n = city_estate_poly(bk, &EG, R->u0, R->v0, R->u1, R->v1, R->clip, ep);
+        for (int j = 0; j < n; ++j) ep[j] = dv(ep[j].x - g->ox, ep[j].z - g->oz);
+        if (n) shards_minus(sh, &ns, sh + MAX_SHARDS, ep, n);
+    }
+    for (int i = 0; est && i < EG.np && ns; ++i) {
+        const EstPiece *p = &EG.p[i];
+        if (p->reg >= 0 || p->kind == EP_KERB) continue;
+        const int n = city_estate_poly(bk, &EG, p->u0, p->v0, p->u1, p->v1, p->clip, ep);
+        for (int j = 0; j < n; ++j) ep[j] = dv(ep[j].x - g->ox, ep[j].z - g->oz);
+        if (n) shards_minus(sh, &ns, sh + MAX_SHARDS, ep, n);
+    }
     for (int i = 0; i < nsp; ++i) {
         const CitySpace *s = &sp[i];
         if (!city_space_paved(s->kind)) continue;
@@ -712,6 +730,29 @@ static void emit_lot(Mesh *m, const ChunkGen *g, const BlockFrame *F, int bi) {
         float suv[48][2];
         pave_uv(F, sh[i].v, sh[i].n, suv);
         emit_flat(m, sh[i].v, sh[i].n, SIDEWALK_HEIGHT + 0.006f, (const float (*)[2])suv, mat(MAT_LOT, 0, green, F->sq, blades));
+    }
+    /* HM8c: each region's grass, less every piece that lies in it (a way through a gap runs on into the court's band) */
+    for (int r = 0; est && r < EG.nreg; ++r) {
+        const EstRegion *R = &EG.reg[r];
+        int n = city_estate_poly(bk, &EG, R->u0, R->v0, R->u1, R->v1, R->clip, ep);
+        for (int j = 0; j < n; ++j) ep[j] = dv(ep[j].x - g->ox, ep[j].z - g->oz);
+        const int kc = n ? city_clip_chunk(ep, n, cl) : 0;
+        if (!kc) continue;
+        ns = 1;
+        sh[0].n = kc;
+        memcpy(sh[0].v, cl, sizeof(DVec2) * (size_t)kc);
+        for (int i = 0; i < EG.np && ns; ++i) {
+            const EstPiece *p = &EG.p[i];
+            if (p->kind == EP_KERB || p->u1 <= R->u0 || p->u0 >= R->u1 || p->v1 <= R->v0 || p->v0 >= R->v1) continue;
+            n = city_estate_poly(bk, &EG, p->u0, p->v0, p->u1, p->v1, p->clip, ep);
+            for (int j = 0; j < n; ++j) ep[j] = dv(ep[j].x - g->ox, ep[j].z - g->oz);
+            if (n) shards_minus(sh, &ns, sh + MAX_SHARDS, ep, n);
+        }
+        for (int i = 0; i < ns; ++i) {
+            float suv[48][2];
+            pave_uv(F, sh[i].v, sh[i].n, suv);
+            emit_flat(m, sh[i].v, sh[i].n, SIDEWALK_HEIGHT + 0.006f, (const float (*)[2])suv, mat(MAT_LOT, 0, green, F->sq, blades));
+        }
     }
     free(sh);
 }

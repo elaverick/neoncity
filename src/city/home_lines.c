@@ -2,6 +2,7 @@
 #include "home_shell.h"
 #include "pmodel_retrofit.h"
 #include "noodle_bar.h"
+#include "home.h"
 
 /* ===========================================================================
  * The suburbs' overhead lines (residential roadmap HM6c2, ~/.claude/plans/residential-buildings.md "HM6c2: the street's";
@@ -682,6 +683,85 @@ static void terrace_lines(Lines *L) {
 }
 
 /* ---------------------------------------------------------------------------
+ * HM8c: East Asia's cables across the gaps between blocks (G3): in each gap of an estate of the EAS kit, 3-7 cables strung
+ * from end wall to end wall between the first floor and the fifth, sagging, a hook at each end; in one gap in two a grey
+ * duct across at the first floor, nearly taut. The chunk the gap's middle lies in draws it.
+ * ------------------------------------------------------------------------- */
+
+/* the block whose main stands at world (x, z): its row, its graph, the point in its frame */
+static int block_at(ChunkGen *g, double x, double z, const HGraph **out, float *fx, float *fz) {
+    for (int ri = 0; ri < g->nhrow; ++ri) {
+        const HomeRow *r = &g->hrow[ri];
+        if (x < r->x0 - 1.0 || x > r->x1 + 1.0 || z < r->z0 - 1.0 || z > r->z1 + 1.0) continue;
+        const HGraph *G = chunk_gen_home(g, ri);
+        if (G->empty || !home_block(G) || G->nvol <= 0) continue;
+        const HVol *m = &G->vol[0];
+        to_row(G, x, z, fx, fz);
+        if (*fx > m->x0 - 0.01f && *fx < m->x1 + 0.01f && *fz > m->z0 && *fz < m->z1) { *out = G; return ri; }
+    }
+    return -1;
+}
+
+static void gap_lines(Lines *L) {
+    ChunkGen *g = &L->g;
+    static _Thread_local EstateGround E;
+    for (int bi = 0; bi < g->pa->nblocks; ++bi) {
+        const Block *bk = &g->pa->blocks[bi];
+        if (bk->zone != ZONE_RESIDENTIAL || bk->x1 < g->ox - 20.0 || bk->x0 > g->ox + CHUNK_SIZE + 20.0 || bk->z1 < g->oz - 20.0 ||
+            bk->z0 > g->oz + CHUNK_SIZE + 20.0)
+            continue;
+        if (!city_estate_ground(bk, &E) || E.kit != BKIT_EAS) continue;
+        for (int q = 0; q < E.ngap; ++q) {
+            const EstGap *gp = &E.gap[q];
+            double mx, mz;
+            city_estate_to_world(&E, 0.5 * (gp->u0 + gp->u1), 0.5 * (gp->v0 + gp->v1), &mx, &mz);
+            if (!chunk_gen_owns(g, mx, mz)) continue;
+            /* the two end walls, and the length of them both stand along */
+            const HGraph *GA = NULL, *GB = NULL;
+            float ax, az, bx, bz;
+            double wx, wz;
+            city_estate_to_world(&E, gp->u0 - 0.3, gp->v0 + 4.0, &wx, &wz);
+            const int ra = block_at(g, wx, wz, &GA, &ax, &az);
+            city_estate_to_world(&E, gp->u1 + 0.3, gp->v0 + 4.0, &wx, &wz);
+            const int rb = block_at(g, wx, wz, &GB, &bx, &bz);
+            if (ra < 0 || rb < 0) continue;
+            const float depth = fminf(GA->vol[0].z1 - GA->vol[0].z0, GB->vol[0].z1 - GB->vol[0].z0);
+            const int top = (GA->bk.storeys < GB->bk.storeys ? GA->bk.storeys : GB->bk.storeys) - 1;
+            if (depth < 4.0f || top < 1) continue;
+            const float baseA = g->hrow[ra].base + g->hrow[ra].dy[0] + SIDEWALK_HEIGHT, baseB = g->hrow[rb].base + g->hrow[rb].dy[0] + SIDEWALK_HEIGHT;
+            const uint32_t h = hash_combine(E.seed, 0x63A9u + (uint32_t)q);
+            /* (G3: five to eleven, in two or three bundles, each crossing from one storey to the next or the same, a grey conduit
+             * with one gap in two) */
+            const int n = 5 + (int)(h % 7u), nb = 2 + (int)(h >> 4 & 1u);
+            const double v0 = gp->v0 + 4.0 - (az - GA->vol[0].z0);   /* (the walls' front, in the estate's v) */
+            for (int k = 0; k <= n; ++k) {
+                const uint32_t c = hash_combine(h, (uint32_t)k), cb = hash_combine(h, 0xB0u + (uint32_t)(k % nb));
+                const int duct = k == n;
+                if (duct && (h & 0x100u)) continue;
+                const int sa = duct ? 1 : 1 + (int)(hash_float(cb) * (float)(top < 5 ? top : 5));
+                const int sb = duct ? 1 : sa + (int)(hash_combine(cb, 11u) >> 31) > top ? top : sa + (int)(hash_combine(cb, 11u) >> 31);
+                const double v = v0 + 1.0 + (depth - 2.0) * hash_float(hash_combine(cb, 7u)) + 0.3 * (hash_float(hash_combine(c, 7u)) - 0.5);
+                const float ya = baseA + home_block_floor(GA, sa) - (duct ? 0.6f : 0.4f + 0.5f * hash_float(hash_combine(cb, 13u)) + 0.25f * hash_float(hash_combine(c, 13u)));
+                const float yb = baseB + home_block_floor(GB, sb) - (duct ? 0.6f : 0.4f + 0.5f * hash_float(hash_combine(cb, 17u)) + 0.25f * hash_float(hash_combine(c, 17u)));
+                double pax, paz, pbx, pbz;
+                city_estate_to_world(&E, gp->u0 + HR_HOOK_Z, v, &pax, &paz);
+                const double vb = v + (duct ? 0.0 : 2.0 * (hash_float(hash_combine(cb, 21u)) - 0.5) + 0.2 * (hash_float(hash_combine(c, 21u)) - 0.5));
+                city_estate_to_world(&E, gp->u1 - HR_HOOK_Z, vb, &pbx, &pbz);
+                const float span = (float)hypot(pbx - pax, pbz - paz);
+                const float sag = span * (duct ? 0.01f : 0.03f + 0.03f * hash_float(hash_combine(c, 9u)));
+                const Mat mt = duct ? mat(MAT_METAL, c, 4, 0, 0) : mat(MAT_METAL, c, 3, 0, 0);
+                line(L, pax, paz, ya, pbx, pbz, yb, sag, duct ? 0.045f : 0.01f + 0.008f * hash_float(hash_combine(c, 3u)), mt);
+                double hx, hz;
+                city_estate_to_world(&E, gp->u0, v, &hx, &hz);
+                set_hook(L, hx, hz, ya, (float)E.t.x, (float)E.t.z, c);
+                city_estate_to_world(&E, gp->u1, vb, &hx, &hz);
+                set_hook(L, hx, hz, yb, (float)-E.t.x, (float)-E.t.z, c ^ 0x5Au);
+            }
+        }
+    }
+}
+
+/* ---------------------------------------------------------------------------
  * The chunk's lines
  * ------------------------------------------------------------------------- */
 
@@ -707,7 +787,7 @@ void city_home_lines(Mesh *m, int cx, int cz, int near) {
         if (n) pole_lines(&L, ri, P, n);
     }
     free(P);
-    if (near) terrace_lines(&L);
+    if (near) { terrace_lines(&L); gap_lines(&L); }   /* (HM8c: the estates' gaps) */
     /* the far level counts the poles as houses: the near layer streams where they stand */
     else if (city_homes_mode() == HOMES_NEAR || city_homes_mode() == HOMES_BARE) m->nhome += (uint32_t)L.owned;
     chunk_gen_free(&L.g);

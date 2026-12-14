@@ -2799,6 +2799,58 @@ skips too), and `r_louvre_door` (PMAT_HYARD painted); the shader's bin colours g
 to 545,000 triangles (535,000).
 
 
+## The estates' ground (HM8c)
+
+What lies between an estate's blocks. Serves F3 (courts of bays between the blocks, islands), the council estate sheet's
+panels 3 and 4 (S1's and S2's paths, aprons and bollards), A35 (Sub-Saharan Africa's wall and railing round the estate) and
+G3 (East Asia's cables across the gaps). The user's answers (2026-12-14): empty bays, no cars; the new blocks only (the old
+slabs and points keep their ground); lock-up rows in some courts, every region; one milestone.
+
+**The ground** (src/city/plots.c `lay_estate`, `city_estate_ground`; `EstateGround` in city.h): the estate laid again with a
+sink, as rectangles in its frame (u along its first street, v in from it), drawn by src/city/estate.c (`build_estates`):
+`MAT_LOT` yard pieces (YARD_P) for aisles, bays, footways, paths and worn lines, kerbs (`MAT_CURB`, 0.15 by 0.12 m, set
+0.04 into the ground, drawn by the chunk owning their middle), grass islands raised behind their kerbs. streets.c's
+`emit_lot` cuts the pieces and the courts' regions out of the lot's lawn and lays each region's lawn round them; the courts'
+mouths drop the kerb (`city_chunk_block_drops`); the lamps join the chunk's (chunk_gen.c), the bollards the props layer.
+
+**Parking courts**: in a band between two rows with streets at both ends and 30 m or more inside, 0.6 of bands (0.51 an
+estate in Los Angeles: many have no such band): a 6 m aisle with its channel (`YK_CHANNEL`), open to the street at each end
+or ending in a turning head; bays 2.5 by 4.8 m (`YK_BAYS`: white lines, worn by the aisle's end) on one or both sides by the
+kit's ratio (bays a flat: North America 1.0; north-west Europe, Southern Europe, MENA 0.5; Central Europe, Latin America 0.4;
+East Asia, South-East Asia, Sub-Saharan Africa 0.3; South Asia 0.2); an island every six to eight bays carrying a lamp
+column (the streets' kind of lamp, its arm across the aisle; alternate sides); a 1.5 m footway along each row's front
+(both, a court of two sides), a kerb between it and the bays, bollards where it meets the street; kerbs along the aisle's
+open edges. A quarter of courts give one side to lock-ups (HM7b3's rows, at most two a court, their doors onto the aisle).
+
+**Gap courts**: between two blocks of the first row 12.6 m apart or more, 0.35 take a court in from the street (bays along
+one side, a lamp at its head); the rest a 1.8 m path from the street with a bollard, and a link across behind the fronts.
+14 of 309 gaps in Los Angeles.
+
+**Green courts**: a band without a court stays lawn, crossed by a 1.8 m spine with bollards at the street ends and links to
+each lobby; behind the last row, where a street lies within 30 m, a worn line across the lawn (`YF_EARTH`, worn through).
+
+**Aprons and entrances** (home_block.c `lay`): a 1.5 m paved apron the length of a walk-up block's front (`BLK_APRON`, the
+lobby path's finish; none where the forecourt is paved or the block stands on the street line). Two schemes in three put
+bollards across the lobby's path (props.c `entrance_bollards`): one at each edge, more between where they would stand over
+1.8 m apart. A walk-up's lobby door (and its path) stands in the middle of its core's stair bay, where the shell draws the
+doors and steps (it was the core's middle, half a bay over, since HM8a). Shops under a block standing above the pavement
+take the lobbies' steps across their fronts.
+
+**Sub-Saharan Africa's wall** (estate.c `city_estate_walls`, A35): on every street edge of the lot, 0.15 m in: rendered block
+1.4 m high on a footing (the houses' `HW_RENDER`, one colour an estate, some panels tired), piers 0.36 m every 3 m at most
+with caps, a coping, HM5e3's painted steel fence panel 1.0 m over it in 1.2 m lengths. Open at every path, footway, aisle
+and lobby path reaching the edge and along a front with shops under; each panel at its own ground. It collides
+(collision.c).
+
+**East Asia's cables** (home_lines.c `gap_lines`, G3): across every gap between two blocks, five to eleven cables in two or
+three sagging bundles, each from a storey to the same or the next, hooked into both end walls; a grey conduit across one
+gap in two. The chunk owning the gap's middle draws them.
+
+**Checks** (`city_test --home blocks`): pieces inside the lot, clear of every plot and of each other; lamps and bollards in
+the lot off the plots, none doubled; every lobby's path meets the street or the estate's ground (1,568). Views `est_*`
+(tools/estate_capture.py). Los Angeles: 270 estates, 137 courts, 9,698 bays, 609 lock-ups in courts, 723 lamps, 842
+bollards. The z-fight scan over a court, a gap court and the wall: clean but for the bollard model's own base plate.
+
 ## Massing and parts
 
 | Part | Size | Notes |
@@ -2885,6 +2937,7 @@ view is proxies.
 | Balconies on blocks (HM8b1) | **near +747 triangles an apartment block with balconies, +1,537 flats (6,053 and 13,688 against 5,306 and 12,151 without); far unchanged; kit 84 and 183 instances a block, a section's most 341 and 937 (11 blocks in 20,000 over the kit budget: round balconies on both faces of a one-section tower)** | home_lab 10,000 each |
 | The regions' kits on blocks (HM8b2) | **kit 117-339 instances an apartment block and 253-795 a block of flats by kit (North America's fewest, South Asia's most; 187 and 432 over the lab's mix of regions); a section's budget (8 + the kit's rate) instances a bay a storey, 2 blocks in 25,000 over it; near shells 5,908 and 13,336 triangles a block with the neon boards; estate chunks built in 19-26 ms (19-22 with Los Angeles' own), the worst suburb chunk 53 ms (39); the kit pass 0.05-0.22 ms in the board's views, whole frames within 0.26 ms of North America's (the barest kit)** | home_lab 10,000 each and 1,250 a kit; `city_test --home blocks 12 2 --kit K` |
 | Lived-in blocks (HM8b3) | **kit 209 instances an apartment block and 404 a block of flats (the lab's mix, 600 a kind); near shells 6,273 and 14,328 triangles a block with the bin stores; at most 4 lamps a section lit (10 a void deck's), the rest glow; the library 545,000 triangles; frames +0.16 ms at a gallery block (3.61 ms), +0.20 at a void deck (4.97), -0.15 among the stores (6.25) against HM8b2's** | home_lab --blocks 600; `city_test --home blocks`; the board's night views, two runs each |
+| The estates' ground (HM8c) | **the densest estate (129 pieces, 16 lamps, 11 bollards) +0.1 to 0.3 ms at night in the rain (5.30 and 5.50 ms against 5.20 and 5.17 with the ground off); the courts' surfaces in the streets' layer, the wall's piers and panels in the base layer, its railing kit instances** | `city_test --home blocks`; the densest estate's view, two runs each |
 | Character kit (eaves parts, porches, bays, chimney pots, gutters, frames: instances of shared modules) | **150 instances a house** within 60 m; the module library under 20 MB over its levels, indexed | NB2's instancing; detail without the pool |
 | Far shell (base layer, to the 1.9 km view distance) | **60 triangles a house** (walls, a roof prism, chimney boxes); home_lab holds a detached house's average to 63 (62.5 before HM5n3b1's North American insertions) | ~900 chunks in view: 60 x 60 x 3 x 40 B = 0.43 MB a chunk |
 | A street of 40 houses | 34k merged triangles, 6,000 instances | the slice's street, HM5 |

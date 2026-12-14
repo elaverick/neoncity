@@ -115,6 +115,7 @@ typedef struct PlotCtx {
     int          n, max, rows, region;
     double       lat, lon;
     int          prewar;   /* HM7b1a: the strip backs onto a British back lane: its rows the pre-war terraces' */
+    EstateGround *E;       /* HM8c: an estate's ground, laid with its rows (NULL: not wanted) */
 } PlotCtx;
 
 /* The harness's forcing (city_home_force): an archetype for every street, a style for every row. */
@@ -309,52 +310,6 @@ static double lay_blocks(PlotCtx *P, const Strip *s, uint32_t road, const BLine 
         P->rows++;
     }
     return x;
-}
-
-/* An estate laid with blocks: rows along its longest street, the first facing it, the rest each facing the court before it;
- * section 13.9's estate weights over the two archetypes built so far (apartments 0.375, flats 0.625) a row */
-static void lay_estate(PlotCtx *P) {
-    const Block *bk = P->bk;
-    const Poly *lot = &bk->lot;
-    int best = -1;
-    double bl = 0.0;
-    for (int i = 0; i < lot->n; ++i) {
-        const RoadAttr *e = &lot->e[i];
-        const double len = dlen(dsub(lot->v[(i + 1) % lot->n], lot->v[i]));
-        if (e->cls == ROAD_NONE || e->bank || len < 30.0) continue;
-        if (len > bl) { bl = len; best = i; }
-    }
-    if (best < 0) return;
-    Strip s;
-    s.o = lot->v[best];
-    s.t = dnorm(dsub(lot->v[(best + 1) % lot->n], s.o));
-    s.n = dv(-s.t.z, s.t.x);
-    if (ddot(dsub(poly_centroid(lot), s.o), s.n) < 0.0) s.n = dv(-s.n.x, -s.n.z);
-    s.back = HPB_OPEN;
-    double vmax = 0.0;
-    for (int v = 0; v < lot->n; ++v) vmax = fmax(vmax, ddot(dsub(lot->v[v], s.o), s.n));
-    Rng r = rng_make(bk->seed ^ 0xE57Bu);
-    const uint32_t scheme = hash_combine(bk->seed, 0xE57Cu), road = lot->e[best].id;
-    double v = 0.0;
-    for (int row = 0; P->n < P->max; ++row) {
-        const uint32_t h = hash_combine(scheme, (uint32_t)row + 1u);
-        const int arch = g_forceBlock >= 0 ? g_forceBlock : hash_float(h) < 0.375f ? HOME_APARTMENT : HOME_FLATS;
-        BLine L;
-        block_line(&L, arch, h, 0, (uint8_t)(row > 0), scheme);
-        /* (a row behind the first: its front the court's far half, the court 14-24 m between the blocks with the row before's back) */
-        if (row > 0) { const float f = rng_range(&r, 9.0f, 16.0f); L.depth += f - L.front; L.front = f; }
-        if (v + L.depth > vmax - 3.0) break;
-        Strip q = s;
-        q.depth = L.depth;
-        double l0, h0, l1, h1;
-        if (slice(lot, s.o, s.t, s.n, v + 0.02, &l0, &h0) && slice(lot, s.o, s.t, s.n, v + L.depth, &l1, &h1)) {
-            /* (the row's plots from the row's own line: the strip's origin moved in to it) */
-            q.o = dadd(s.o, dscale(s.n, v));
-            const double ul = fmax(l0, l1) + 4.0, ur = fmin(h0, h1) - 4.0;
-            if (ur - ul >= 16.0) lay_blocks(P, &q, road, &L, ul, ur, &r);
-        }
-        v += L.depth;
-    }
 }
 
 /* ---------------------------------------------------------------------------
@@ -674,6 +629,497 @@ static void lay_lockups(PlotCtx *P, const ORect *strips, int nstrips, int lane) 
     }
 }
 
+/* ---------------------------------------------------------------------------
+ * Estates laid with blocks (HM8a) and their ground (HM8c, ~/.claude/plans/residential-buildings.md "HM8c: the design")
+ *
+ * Rows of blocks along the estate's longest street, the first facing it, each after it facing the court before it. A court
+ * between two rows is green (a spine path along it, lot side to lot side) or, on the scheme's chance, a parking court: a
+ * footway, bays, the aisle, bays (or a row of lock-ups, or nothing), a footway, the aisle running out to the lot's sides
+ * where they are streets. In the first row a wide gap between two blocks may be a court from the street. The gaps between
+ * blocks take an apron along each end wall and a path through to the court behind; neighbours' front aprons are joined
+ * across them. Everything here is in the estate's frame (the strip's o, t, n: u along the first street, v in from it).
+ * ------------------------------------------------------------------------- */
+
+#define EST_FOOT     1.5
+#define EST_BAY_D    4.8
+#define EST_AISLE    6.0
+#define EST_SPINE    1.8
+#define EST_APRON    1.2
+#define EST_GAPPATH  1.8
+#define EST_FRONTAP  1.5    /* a block's front apron (its own graph's: home_block.c) */
+#define EST_GAPCOURT 12.6   /* the least gap that takes a court: an apron, the aisle, a bay's depth and 0.6 m */
+#define EST_PARK     0.6f   /* a court between rows parked */
+#define EST_LOCKS    0.25f  /* a parked court with lock-ups on its near side */
+#define EST_GAPPARK  0.35f  /* a wide gap in the first row a court */
+#define EST_MAXBLK   32
+
+typedef struct EBlk { double u0, u1; int storeys, sections; } EBlk;
+typedef struct EWay { double u0, u1; int piece, court; } EWay;   /* a way through a gap to the court behind: a path or an aisle */
+typedef struct ELine { double v, depth, front; int nb, nw, arch, storeys; EBlk b[EST_MAXBLK]; EWay w[EST_MAXBLK]; } ELine;
+
+static int est_add(EstateGround *E, int kind, double u0, double v0, double u1, double v1, int fin, int marks, int axis, int side, int clip) {
+    if (!E || E->np >= EST_MAX_PIECES || u1 - u0 < 0.05 || v1 - v0 < 0.05) return -1;
+    EstPiece *p = &E->p[E->np];
+    memset(p, 0, sizeof(*p));
+    p->u0 = (float)u0; p->v0 = (float)v0; p->u1 = (float)u1; p->v1 = (float)v1;
+    p->kind = (uint8_t)kind; p->fin = (uint8_t)fin; p->marks = (uint8_t)marks;
+    p->axis = (uint8_t)axis; p->side = (uint8_t)side; p->clip = (uint8_t)clip;
+    p->reg = (int8_t)E->cur;
+    return E->np++;
+}
+/* opens a region (the pieces laid after it are its own) */
+static void est_region(EstateGround *E, double u0, double v0, double u1, double v1, int clip) {
+    if (!E) return;
+    if (E->nreg >= EST_MAX_REGS) { E->cur = -1; return; }
+    EstRegion *R = &E->reg[E->nreg];
+    R->u0 = (float)u0; R->v0 = (float)v0; R->u1 = (float)u1; R->v1 = (float)v1; R->clip = (uint8_t)clip;
+    E->cur = E->nreg++;
+}
+static void est_boll(EstateGround *E, double u, double v) {
+    if (E && E->nboll < EST_MAX_BOLL) { E->boll[E->nboll][0] = (float)u; E->boll[E->nboll][1] = (float)v; E->nboll++; }
+}
+static void est_lamp(EstateGround *E, double u, double v, float dir) {
+    if (E && E->nlamp < EST_MAX_LAMPS) { E->lamp[E->nlamp][0] = (float)u; E->lamp[E->nlamp][1] = (float)v; E->lamp[E->nlamp][2] = dir; E->nlamp++; }
+}
+
+/* the bays a flat by kit (a megacity's: few own a car; North America's most) */
+static float est_bays_a_flat(int kit) {
+    static const float R[BKIT_COUNT] = { 0.5f, 0.4f, 0.5f, 0.5f, 0.3f, 0.3f, 0.2f, 0.3f, 0.4f, 1.0f };
+    return kit >= 0 && kit < BKIT_COUNT ? R[kit] : 0.5f;
+}
+
+/* whether the lot's edge at p (on it) is a street */
+static int est_street(const Poly *lot, DVec2 p) {
+    const int e = lot_edge_at(lot, p);
+    return e >= 0 && lot->e[e].cls != ROAD_NONE && !lot->e[e].bank;
+}
+
+/* the lot's extent along u over v0..v1: the outer (either line's widest) and the inner (both lines' narrowest) */
+static int est_span(const Poly *lot, const Strip *s, double v0, double v1, double *olo, double *ohi, double *ilo, double *ihi) {
+    double l0, h0, l1, h1;
+    if (!slice(lot, s->o, s->t, s->n, v0 + 0.02, &l0, &h0) || !slice(lot, s->o, s->t, s->n, v1 - 0.02, &l1, &h1)) return 0;
+    *olo = fmin(l0, l1); *ohi = fmax(h0, h1); *ilo = fmax(l0, l1); *ihi = fmin(h0, h1);
+    return *ihi - *ilo > 1.0;
+}
+
+/* [a, b] less the ways' u-ranges (padded): its pieces, at most max */
+static int est_less(double a, double b, const double (*cut)[2], int nc, double pad, double (*out)[2], int max) {
+    double c[EST_MAXBLK + 2][2];
+    int m = 0;
+    for (int i = 0; i < nc; ++i)
+        if (cut[i][1] + pad > a && cut[i][0] - pad < b && m < EST_MAXBLK + 2) {
+            int at = m++;
+            while (at > 0 && c[at - 1][0] > cut[i][0] - pad) { c[at][0] = c[at - 1][0]; c[at][1] = c[at - 1][1]; --at; }
+            c[at][0] = cut[i][0] - pad; c[at][1] = cut[i][1] + pad;
+        }
+    int n = 0;
+    double x = a;
+    for (int i = 0; i < m; ++i) {
+        if (c[i][0] > x + 0.05 && n < max) { out[n][0] = x; out[n][1] = fmin(c[i][0], b); n++; }
+        x = fmax(x, c[i][1]);
+    }
+    if (b > x + 0.05 && n < max) { out[n][0] = x; out[n][1] = b; n++; }
+    return n;
+}
+
+/* The lines of the parking court between `prev` and the row after it, from v: its pieces, lamps, bollards and lock-ups.
+ * lock: its near side (row prev's) a row of lock-ups; two: bays on both sides (else the far side's only). */
+static void est_court(PlotCtx *P, const Strip *s, ELine *prev, double v, int lock, int two, int open[2], double lkD, float lkW,
+                      uint32_t h, int aisleFin, int bayFin, int pathFin) {
+    EstateGround *E = P->E;
+    const Poly *lot = &P->bk->lot;
+    const double W = (lock ? lkD + LK_APRON : two ? EST_FOOT + EST_BAY_D : 0.0) + EST_AISLE + EST_BAY_D + EST_FOOT;
+    double olo, ohi, ilo, ihi;
+    if (!est_span(lot, s, v, v + W, &olo, &ohi, &ilo, &ihi)) return;
+    const double va0 = v + (lock ? lkD + LK_APRON : two ? EST_FOOT + EST_BAY_D : 0.0), va1 = va0 + EST_AISLE;
+    est_region(E, olo - 1.0, v, ohi + 1.0, v + W, 1);
+    const double bu0 = ilo + 2.5, bu1 = ihi - 2.5;
+    /* the ways from the row before through its gaps: each runs on to the aisle where the near side has bays or lock-ups */
+    double cut[EST_MAXBLK][2], ways[EST_MAXBLK][2];
+    int nc = 0, nw = 0;
+    for (int i = 0; i < prev->nw; ++i) {
+        const EWay *w = &prev->w[i];
+        ways[nw][0] = w->u0; ways[nw][1] = w->u1; nw++;
+        if ((lock || (two && w->court)) && w->piece >= 0 && E) E->p[w->piece].v1 = (float)va0;   /* (a path ends on the near footway) */
+        if ((lock || two) && (w->court || lock)) { cut[nc][0] = w->u0; cut[nc][1] = w->u1; nc++; }   /* (a path crosses bays as people do) */
+    }
+    /* the aisle: out to the lot's edge where a side is a street, else a turning head 1.5 m past the bays */
+    const double au0 = open[0] ? olo - 1.0 : bu0 - 1.5, au1 = open[1] ? ohi + 1.0 : bu1 + 1.5;
+    est_add(E, EP_AISLE, au0, va0, au1, va1, aisleFin, YK_CHANNEL, 0, 0, 1);
+    /* the far footway (the next row's lobby paths reach it), and the near one */
+    const double vf0 = va1 + EST_BAY_D;
+    est_add(E, EP_FOOT, olo - 1.0, vf0, ohi + 1.0, vf0 + EST_FOOT, pathFin, YK_WORN, 0, 0, 1);
+    if (!lock && two) {
+        double seg[EST_MAXBLK + 1][2];
+        const int ns = est_less(olo - 1.0, ohi + 1.0, (const double (*)[2])cut, nc, 0.0, seg, EST_MAXBLK + 1);
+        for (int i = 0; i < ns; ++i) est_add(E, EP_FOOT, seg[i][0], v, seg[i][1], v + EST_FOOT, pathFin, YK_WORN, 0, 0, 1);
+    }
+    /* bollards where the footways meet the pavement */
+    for (int e = 0; e < 2; ++e) {
+        if (!open[e]) continue;
+        double lo, hi;
+        if (slice(lot, s->o, s->t, s->n, vf0 + 0.5 * EST_FOOT, &lo, &hi)) est_boll(E, e ? hi - 0.6 : lo + 0.6, vf0 + 0.5 * EST_FOOT);
+        if (!lock && two && slice(lot, s->o, s->t, s->n, v + 0.5 * EST_FOOT, &lo, &hi)) est_boll(E, e ? hi - 0.6 : lo + 0.6, v + 0.5 * EST_FOOT);
+    }
+    /* the runs of bays: on the far side always, the near side too where two; an island a bay wide every K, a lamp in every
+     * other island (the sides by turns) */
+    const int K = 6 + (int)(hash_combine(h, 0x15Au) % 3u);
+    const int ns = bu1 - bu0 >= EST_BAY_W ? (int)floor((bu1 - bu0) / EST_BAY_W) : 0;
+    const double b0 = bu0 + 0.5 * ((bu1 - bu0) - ns * EST_BAY_W);
+    for (int sd = 1; sd >= 0; --sd) {
+        if (sd == 0 && (lock || !two)) break;
+        const double y0 = sd ? va1 : va0 - EST_BAY_D, y1 = y0 + EST_BAY_D;
+        const double kb = sd ? y1 : y0 - EST_KERB_W;   /* the kerb at the bays' back, on the footway's edge */
+        int run = -1, isl = 0;
+        double span0 = -1.0;
+        for (int i = 0; i <= ns; ++i) {
+            const double x0 = b0 + i * EST_BAY_W, x1 = x0 + EST_BAY_W;
+            int blocked = i == ns;
+            for (int c = 0; c < nc && !blocked && sd == 0; ++c) blocked = x1 > cut[c][0] - 0.3 && x0 < cut[c][1] + 0.3;
+            const int isIsl = !blocked && i > 0 && i < ns - 1 && (i % (K + 1)) == K;
+            if ((blocked || isIsl) && run >= 0) {
+                est_add(E, EP_BAYS, b0 + run * EST_BAY_W, y0, x0, y1, bayFin, YK_BAYS, 0, (uint8_t)sd, 0);   /* (side: the aisle's) */
+                run = -1;
+            }
+            if (blocked) {
+                if (span0 >= 0.0) {
+                    /* the span's back kerb and its two end kerbs (bays meeting the verge) */
+                    est_add(E, EP_KERB, span0, kb, x0, kb + EST_KERB_W, 0, 0, 0, 0, 0);
+                    est_add(E, EP_KERB, span0 - EST_KERB_W, y0, span0, y1, 0, 0, 1, 0, 0);
+                    est_add(E, EP_KERB, x0, y0, x0 + EST_KERB_W, y1, 0, 0, 1, 0, 0);
+                    span0 = -1.0;
+                }
+                continue;
+            }
+            if (span0 < 0.0) span0 = x0;
+            if (isIsl) {
+                est_add(E, EP_ISLAND, x0, y0, x1, y1, 0, 0, 0, (uint8_t)sd, 0);
+                if (!two || lock || ((i / (K + 1)) & 1) == (sd ? 0 : 1)) est_lamp(E, 0.5 * (x0 + x1), sd ? y1 - 0.6 : y0 + 0.6, sd ? -1.0f : 1.0f);
+                isl++;
+            } else if (run < 0) run = i;
+        }
+        if (sd == 1 && isl == 0 && ns > 0) est_lamp(E, 0.5 * (bu0 + bu1), y1 + 0.3, -1.0f);   /* (a short court's one lamp) */
+    }
+    /* the lock-ups on the near side: two rows at most (LK_MIN..LK_MAX garages each), in the longest stretches between the ways
+     * through, doors on the aisle (HM7b3's garages: the plot's frame from the aisle's near edge back into the court, its apron
+     * the row's own court) */
+    double lk[2][2];
+    int nlk = 0;
+    if (lock) {
+        double seg[EST_MAXBLK + 1][2];
+        const int nsg = est_less(bu0, bu1, (const double (*)[2])cut, nc, 0.3, seg, EST_MAXBLK + 1);
+        const DVec2 o = dadd(s->o, dscale(s->n, va0));
+        uint32_t built;
+        P->prewar = 0;
+        uint8_t used[EST_MAXBLK + 1] = { 0 };
+        for (int row = 0; row < 2; ++row) {
+            int bi = -1;
+            for (int i = 0; i < nsg; ++i)
+                if (!used[i] && (bi < 0 || seg[i][1] - seg[i][0] > seg[bi][1] - seg[bi][0])) bi = i;
+            if (bi < 0) break;
+            used[bi] = 1;
+            int nb = (int)floor((seg[bi][1] - seg[bi][0]) / lkW);
+            if (nb > LK_MAX) nb = LK_MAX;
+            if (nb < LK_MIN || P->n + nb > P->max || P->rows >= 0xFFF0) break;
+            const double x = 0.5 * (seg[bi][0] + seg[bi][1]) - 0.5 * nb * lkW;
+            const uint32_t rowSeed = hash_combine(P->bk->seed ^ 0x10C70u, (uint32_t)P->rows * 2654435761u);
+            const int style = row_style(P, 0u, HOME_TERRACE, rowSeed, &built);
+            for (int b = 0; b < nb; ++b) {
+                HomePlot *p = &P->out[P->n++];
+                memset(p, 0, sizeof(*p));
+                p->ox = o.x; p->oz = o.z;
+                p->tx = (float)s->t.x; p->tz = (float)s->t.z;
+                p->nx = (float)-s->n.x; p->nz = (float)-s->n.z;
+                p->u0 = (float)(x + b * lkW); p->u1 = (float)(x + (b + 1) * lkW);
+                p->depth = (float)(lkD + LK_APRON - LK_GAP);
+                p->front = (float)LK_APRON;
+                p->seed = hash_combine(rowSeed, (uint32_t)b + 1u);
+                p->row = (uint16_t)P->rows;
+                p->arch = HOME_LOCKUP;
+                p->unit = (uint8_t)b; p->units = (uint8_t)nb;
+                p->storeys = 1;
+                p->region = (uint8_t)P->region;
+                p->style = (uint8_t)style;
+                p->back = HPB_OPEN;
+            }
+            P->rows++;
+            lk[nlk][0] = x; lk[nlk][1] = x + nb * lkW; nlk++;
+            if (E) E->lockups += nb;
+        }
+    }
+    /* the aisle's edges where no bays or lock-ups stand beside it: a kerb on the verge, dropped across the ways through */
+    for (int sd = 0; sd < 2; ++sd) {
+        /* (on the verge's side of the aisle's edge; on the aisle's own where the row before's plot meets it) */
+        const double ke = sd ? va1 : two || lock ? va0 - EST_KERB_W : va0;
+        double kl = olo, kh = ohi;
+        if (!slice(lot, s->o, s->t, s->n, ke + 0.5 * EST_KERB_W, &kl, &kh)) continue;
+        const double x0 = (open[0] ? kl - 0.2 : au0) + 0.5, x1 = (open[1] ? kh + 0.2 : au1) - 0.5;   /* (0.5 m in from the lot's edge) */
+        double skip[EST_MAXBLK + 3][2], seg[EST_MAXBLK + 4][2];
+        int nsk = 0;
+        if (sd == 1 || two) { if (ns) { skip[nsk][0] = b0; skip[nsk][1] = b0 + ns * EST_BAY_W; nsk++; } }
+        else {
+            for (int i = 0; i < nw; ++i) { skip[nsk][0] = ways[i][0]; skip[nsk][1] = ways[i][1]; nsk++; }
+            for (int i = 0; i < nlk; ++i) { skip[nsk][0] = lk[i][0]; skip[nsk][1] = lk[i][1]; nsk++; }
+        }
+        if (sd == 0 && two)   /* (the near bays' span is cut by the aisles from the gaps: those run on through) */
+            for (int i = 0; i < nc && nsk < EST_MAXBLK + 3; ++i) { skip[nsk][0] = cut[i][0]; skip[nsk][1] = cut[i][1]; nsk++; }
+        const int nsg = est_less(x0, x1, (const double (*)[2])skip, nsk, 0.0, seg, EST_MAXBLK + 4);
+        for (int k = 0; k < nsg; ++k)
+            if (seg[k][1] - seg[k][0] > 0.3) est_add(E, EP_KERB, seg[k][0], ke, seg[k][1], ke + EST_KERB_W, 0, 0, 0, 0, 0);
+    }
+    if (E) { E->courts++; E->cur = -1; }
+}
+
+/* A line's gaps (between its blocks) and ends: aprons, paths through, links; a court in a wide gap of the first line */
+static void est_gaps(PlotCtx *P, const Strip *s, ELine *Ln, int first, uint32_t scheme, int row, int aisleFin, int bayFin, int pathFin) {
+    EstateGround *E = P->E;
+    const double v = Ln->v, vf = v + Ln->front, vb = v + Ln->depth, vw = v + Ln->depth - BLK_BACK_MIN;
+    Ln->nw = 0;
+    if (E) E->cur = -1;
+    if (!Ln->nb) return;
+    /* the line's two ends: an apron along each end wall */
+    est_add(E, EP_PATH, Ln->b[0].u0 - EST_APRON, vf - EST_FRONTAP, Ln->b[0].u0, vw, pathFin, 0, 1, 0, 0);
+    est_add(E, EP_PATH, Ln->b[Ln->nb - 1].u1, vf - EST_FRONTAP, Ln->b[Ln->nb - 1].u1 + EST_APRON, vw, pathFin, 0, 1, 0, 0);
+    for (int q = 0; q + 1 < Ln->nb; ++q) {
+        const double g0 = Ln->b[q].u1, g1 = Ln->b[q + 1].u0, w = g1 - g0;
+        const uint32_t h = hash_combine(scheme, 0x6A90u + (uint32_t)row * 64u + (uint32_t)q);
+        if (E && E->ngap < EST_MAX_GAPS) {
+            EstGap *G = &E->gap[E->ngap++];
+            G->u0 = (float)g0; G->u1 = (float)g1; G->v0 = (float)vf; G->v1 = (float)vw;
+            G->storeys[0] = (uint8_t)Ln->b[q].storeys; G->storeys[1] = (uint8_t)Ln->b[q + 1].storeys;
+        }
+        const int flip = hash_combine(h, 7u) & 1u;   /* which end the aisle or the path runs beside */
+        est_region(E, g0, first ? v - 1.0 : v, g1, vb, first);
+        if (first && w >= EST_GAPCOURT && hash_float(h) < EST_GAPPARK) {
+            /* a court from the street: an apron along one end, the aisle, a run of bays along the other end's apron */
+            const double a0 = flip ? g1 - EST_APRON - EST_AISLE : g0 + EST_APRON, a1 = a0 + EST_AISLE;
+            const double c0 = flip ? a0 - EST_BAY_D : a1, c1 = c0 + EST_BAY_D;
+            const double bv0 = v + 1.5, nb = floor((vb - 0.5 - bv0) / EST_BAY_W), bv1 = bv0 + nb * EST_BAY_W;
+            est_add(E, EP_PATH, flip ? g1 - EST_APRON : g0, vf - EST_FRONTAP, flip ? g1 : g0 + EST_APRON, vw, pathFin, 0, 1, 0, 0);
+            est_add(E, EP_PATH, flip ? g0 : c1, vf - EST_FRONTAP, flip ? c0 : g1, vw, pathFin, 0, 1, 0, 0);
+            const int ai = est_add(E, EP_AISLE, a0, v - 1.0, a1, vb, aisleFin, YK_CHANNEL, 1, 0, 1);
+            if (nb >= 2) {
+                est_add(E, EP_BAYS, c0, bv0, c1, bv1, bayFin, YK_BAYS, 1, (uint8_t)(flip ? 1 : 0), 0);
+                const double kx = flip ? c0 - EST_KERB_W : c1;
+                est_add(E, EP_KERB, kx, bv0, kx + EST_KERB_W, bv1, 0, 0, 1, 0, 0);
+                est_add(E, EP_KERB, c0, bv0 - EST_KERB_W, c1, bv0, 0, 0, 0, 0, 0);
+                est_add(E, EP_KERB, c0, bv1, c1, bv1 + EST_KERB_W, 0, 0, 0, 0, 0);
+                est_lamp(E, flip ? c0 - 0.4 : c1 + 0.4, 0.5 * (bv0 + bv1), flip ? 2.0f : -2.0f);   /* (2: the arm along t) */
+            }
+            if (Ln->nw < EST_MAXBLK) { EWay *wy = &Ln->w[Ln->nw++]; wy->u0 = a0; wy->u1 = a1; wy->piece = ai; wy->court = 1; }
+            if (E) E->gapCourts++;
+            continue;
+        }
+        /* an apron along one end, a path the row's depth along the other (from the street in the first line), and the two
+         * blocks' front aprons joined across between them */
+        const double p0 = flip ? g0 : g1 - EST_GAPPATH, p1 = p0 + EST_GAPPATH;
+        est_add(E, EP_PATH, flip ? g1 - EST_APRON : g0, vf - EST_FRONTAP, flip ? g1 : g0 + EST_APRON, vw, pathFin, 0, 1, 0, 0);
+        const int pi = est_add(E, EP_PATH, p0, first ? v - 1.0 : v, p1, vb, pathFin, YK_WORN, 1, 0, first);
+        est_add(E, EP_PATH, flip ? p1 : g0 + EST_APRON, vf - EST_FRONTAP, flip ? g1 - EST_APRON : p0, vf, pathFin, 0, 0, 0, 0);
+        if (first) est_boll(E, 0.5 * (p0 + p1), v + 0.45);
+        if (Ln->nw < EST_MAXBLK) { EWay *wy = &Ln->w[Ln->nw++]; wy->u0 = p0; wy->u1 = p1; wy->piece = pi; wy->court = 0; }
+    }
+    if (E) E->cur = -1;
+}
+
+/* An estate laid with blocks: rows along its longest street, the first facing it, the rest each facing the court before it;
+ * section 13.9's estate weights over the two archetypes built so far (apartments 0.375, flats 0.625) a row */
+static void lay_estate(PlotCtx *P) {
+    const Block *bk = P->bk;
+    const Poly *lot = &bk->lot;
+    EstateGround *E = P->E;
+    if (E) memset(E, 0, sizeof(*E));
+    int best = -1;
+    double bl = 0.0;
+    for (int i = 0; i < lot->n; ++i) {
+        const RoadAttr *e = &lot->e[i];
+        const double len = dlen(dsub(lot->v[(i + 1) % lot->n], lot->v[i]));
+        if (e->cls == ROAD_NONE || e->bank || len < 30.0) continue;
+        if (len > bl) { bl = len; best = i; }
+    }
+    if (best < 0) return;
+    Strip s;
+    s.o = lot->v[best];
+    s.t = dnorm(dsub(lot->v[(best + 1) % lot->n], s.o));
+    s.n = dv(-s.t.z, s.t.x);
+    if (ddot(dsub(poly_centroid(lot), s.o), s.n) < 0.0) s.n = dv(-s.n.x, -s.n.z);
+    s.back = HPB_OPEN;
+    double vmax = 0.0;
+    for (int v = 0; v < lot->n; ++v) vmax = fmax(vmax, ddot(dsub(lot->v[v], s.o), s.n));
+    Rng r = rng_make(bk->seed ^ 0xE57Bu);
+    const uint32_t scheme = hash_combine(bk->seed, 0xE57Cu), road = lot->e[best].id;
+    /* HM8c: the ground's finishes (the scheme's): paths flags or concrete, courts tarmac (concrete on some; the bays block
+     * paving on some of Britain's and Europe's) */
+    const int kit = home_block_kit_at(P->region, (float)P->lat, (float)P->lon);
+    const float fh = hash_float(hash_combine(scheme, 0xE5A0u)), ch = hash_float(hash_combine(scheme, 0xE5A1u));
+    const int pathFin = kit == BKIT_NA ? YF_CONCRETE : fh < 0.55f ? YF_FLAGS : YF_CONCRETE;
+    const int aisleFin = ch < 0.75f ? YF_TARMAC : YF_CONCRETE;
+    const int bayFin = aisleFin == YF_TARMAC && (kit == BKIT_NW || kit == BKIT_SEU || kit == BKIT_CEE) && hash_float(hash_combine(scheme, 0xE5A2u)) < 0.4f
+                       ? YF_BLOCK : aisleFin;
+    if (E) {
+        E->cur = -1;
+        E->o = s.o; E->t = s.t; E->n = s.n;
+        E->kit = (uint8_t)kit; E->region = (uint8_t)P->region; E->seed = scheme;
+        const DVec2 c = poly_centroid(lot);
+        E->affluence = plan_affluence(c.x, c.z);
+    }
+    ELine line[2];
+    int cur = 0, have = 0;
+    double v = 0.0;
+    for (int row = 0; P->n < P->max; ++row) {
+        const uint32_t h = hash_combine(scheme, (uint32_t)row + 1u);
+        const int arch = g_forceBlock >= 0 ? g_forceBlock : hash_float(h) < 0.375f ? HOME_APARTMENT : HOME_FLATS;
+        BLine L;
+        block_line(&L, arch, h, 0, (uint8_t)(row > 0), scheme);
+        /* the court before a row after the first: green (a spine along it, the row's front the court's far half: the court
+         * 14-24 m between the blocks with the row before's back) or parked (the court's own width, the row's front a
+         * forecourt) */
+        double W = 0.0, lkD = 0.0;
+        float lkW = 0.0f;
+        int band = 0, lock = 0, two = 0, open[2] = { 0, 0 };
+        if (row > 0) {
+            const float f = rng_range(&r, 9.0f, 16.0f);
+            band = 1;
+            const uint32_t hc = hash_combine(scheme, 0xC0A7u + (uint32_t)row);
+            if (have && hash_float(hc) < EST_PARK) {
+                const ELine *pv = &line[1 - cur];
+                lock = hash_float(hash_combine(hc, 1u)) < EST_LOCKS;
+                float gd;
+                home_lockup_bay(P->region, hash_combine(hc, 2u), &lkW, &gd);
+                lkD = LK_GAP + gd;
+                /* both sides' bays where the two rows' flats want more than one side holds (about two flats a core a floor) */
+                long flats = 0;
+                for (int b = 0; b < pv->nb; ++b) flats += 2L * pv->b[b].storeys * pv->b[b].sections;
+                double olo, ohi, ilo, ihi;
+                const double W1 = EST_AISLE + EST_BAY_D + EST_FOOT;
+                if (est_span(lot, &s, v, v + W1 + EST_FOOT + EST_BAY_D, &olo, &ohi, &ilo, &ihi)) {
+                    const double side = floor((ihi - ilo - 5.0) / EST_BAY_W) * 0.86;
+                    two = !lock && est_bays_a_flat(kit) * 2.0 * (double)flats > side;
+                    W = (lock ? lkD + LK_APRON : two ? EST_FOOT + EST_BAY_D : 0.0) + W1;
+                    double lo, hi;
+                    if (slice(lot, s.o, s.t, s.n, v + 0.5 * W, &lo, &hi)) {
+                        open[0] = est_street(lot, dadd(s.o, dadd(dscale(s.t, lo), dscale(s.n, v + 0.5 * W))));
+                        open[1] = est_street(lot, dadd(s.o, dadd(dscale(s.t, hi), dscale(s.n, v + 0.5 * W))));
+                    }
+                    if ((open[0] || open[1]) && ihi - ilo >= 30.0) band = 2;
+                }
+            }
+            if (band == 2) {
+                const float front = 3.5f + 2.0f * hash_float(hash_combine(hc, 3u));
+                L.depth += front - L.front; L.front = front;
+            } else {
+                W = EST_SPINE;
+                L.depth += (f - (float)EST_SPINE) - L.front; L.front = f - (float)EST_SPINE;
+                lock = two = 0;
+            }
+        }
+        if (v + W + L.depth > vmax - 3.0) break;
+        if (band == 2) est_court(P, &s, &line[1 - cur], v, lock, two, open, lkD, lkW, hash_combine(scheme, 0xC0A8u + (uint32_t)row), aisleFin, bayFin, pathFin);
+        else if (band == 1) {
+            /* the spine: a path along the green court, lot side to lot side, the row before's ways through ending on it */
+            double olo, ohi, ilo, ihi;
+            if (est_span(lot, &s, v, v + W, &olo, &ohi, &ilo, &ihi)) {
+                est_add(E, EP_PATH, olo - 1.0, v, ohi + 1.0, v + W, pathFin, YK_WORN, 0, 0, 1);
+                for (int e = 0; e < 2; ++e) {
+                    double lo, hi;
+                    if (!slice(lot, s.o, s.t, s.n, v + 0.5 * W, &lo, &hi)) continue;
+                    const DVec2 p = dadd(s.o, dadd(dscale(s.t, e ? hi : lo), dscale(s.n, v + 0.5 * W)));
+                    if (est_street(lot, p)) est_boll(E, e ? hi - 0.6 : lo + 0.6, v + 0.5 * W);
+                }
+                /* a court's aisle from the street in the row before ends on it: two bollards across its end */
+                if (have)
+                    for (int i = 0; i < line[1 - cur].nw; ++i)
+                        if (line[1 - cur].w[i].court) { est_boll(E, line[1 - cur].w[i].u0 + 1.5, v - 0.4); est_boll(E, line[1 - cur].w[i].u1 - 1.5, v - 0.4); }
+            }
+        }
+        v += W;
+        Strip q = s;
+        q.depth = L.depth;
+        double l0, h0, l1, h1;
+        ELine *Ln = &line[cur];
+        memset(Ln, 0, sizeof(*Ln));
+        Ln->v = v; Ln->depth = L.depth; Ln->front = L.front; Ln->arch = arch; Ln->storeys = L.storeys;
+        if (slice(lot, s.o, s.t, s.n, v + 0.02, &l0, &h0) && slice(lot, s.o, s.t, s.n, v + L.depth, &l1, &h1)) {
+            /* (the row's plots from the row's own line: the strip's origin moved in to it) */
+            q.o = dadd(s.o, dscale(s.n, v));
+            const double ul = fmax(l0, l1) + 4.0, ur = fmin(h0, h1) - 4.0;
+            const int n0 = P->n;
+            if (ur - ul >= 16.0) lay_blocks(P, &q, road, &L, ul, ur, &r);
+            /* its blocks (each a run of plots of one row) */
+            for (int k = n0; k < P->n && Ln->nb < EST_MAXBLK;) {
+                int j = k + 1;
+                while (j < P->n && P->out[j].row == P->out[k].row) j++;
+                EBlk *b = &Ln->b[Ln->nb++];
+                b->u0 = P->out[k].u0; b->u1 = P->out[j - 1].u1; b->storeys = P->out[k].storeys; b->sections = j - k;
+                k = j;
+            }
+        }
+        est_gaps(P, &s, Ln, row == 0, scheme, row, aisleFin, bayFin, pathFin);
+        have = Ln->nb > 0;
+        if (!have) { v += L.depth; cur = 1 - cur; continue; }
+        v += L.depth;
+        cur = 1 - cur;
+    }
+    /* behind the last row: where a street runs within 30 m of its back, its ways through wear on across the grass to it */
+    if (have && E) {
+        const ELine *Ln = &line[1 - cur];
+        const double vb = Ln->v + Ln->depth;
+        for (int i = 0; i < Ln->nw; ++i) {
+            if (Ln->w[i].court) continue;
+            const double um = 0.5 * (Ln->w[i].u0 + Ln->w[i].u1);
+            const DVec2 p = dadd(s.o, dadd(dscale(s.t, um), dscale(s.n, vb + 0.05)));
+            int edge;
+            const double t = lot_exit(lot, p, s.n, &edge);
+            if (t < 0.0 || t > 30.0 || lot->e[edge].cls == ROAD_NONE || lot->e[edge].bank) continue;
+            if (t < 1.0) continue;
+            est_add(E, EP_WORN, um - 0.45, vb, um + 0.45, vb + t + 1.0, YF_EARTH, YK_WORN, 1, 0, 1);
+        }
+    }
+}
+
+int city_estate_ground(const Block *bk, EstateGround *out) {
+    if (!out) return 0;
+    memset(out, 0, sizeof(*out));
+    if (!city_estate_blocks(bk)) return 0;
+    HomePlot *hp = (HomePlot *)malloc(sizeof(HomePlot) * HOME_MAX_PLOTS);
+    if (!hp) fatal("out of memory laying an estate's ground");
+    PlotCtx P;
+    memset(&P, 0, sizeof(P));
+    double lat, lon;
+    P.bk = bk; P.out = hp; P.max = HOME_MAX_PLOTS; P.E = out;
+    P.region = city_region(&lat, &lon);
+    if (g_forceStyle >= 0) P.region = home_style_region(g_forceStyle);
+    if (g_forceRegion >= 0) P.region = g_forceRegion;
+    P.lat = lat; P.lon = lon;
+    lay_estate(&P);
+    free(hp);
+    return out->np > 0 || out->nlamp > 0;
+}
+
+void city_estate_to_world(const EstateGround *E, double u, double v, double *x, double *z) {
+    *x = E->o.x + E->t.x * u + E->n.x * v;
+    *z = E->o.z + E->t.z * u + E->n.z * v;
+}
+
+/* the courts' lamp columns: the streets' kind of lamp, its arm across the aisle */
+int city_estate_lamps(const Block *bk, const EstateGround *E, Lamp *out, int max) {
+    int type = 0;
+    for (int i = 0; i < bk->lot.n; ++i) if (bk->lot.e[i].id) { type = bk->lot.e[i].lamp; break; }
+    int k = 0;
+    for (int i = 0; i < E->nlamp && k < max; ++i) {
+        double x, z;
+        city_estate_to_world(E, E->lamp[i][0], E->lamp[i][1], &x, &z);
+        Lamp *lp = &out[k++];
+        memset(lp, 0, sizeof(*lp));
+        lp->x = x; lp->z = z;
+        const float d = E->lamp[i][2];   /* (+-1: the arm along n; +-2 along t) */
+        const DVec2 ax = fabsf(d) > 1.5f ? dscale(E->t, d > 0.0f ? 1.0 : -1.0) : dscale(E->n, d > 0.0f ? 1.0 : -1.0);
+        lp->dx = (float)ax.x; lp->dz = (float)ax.z;
+        lp->type = type;
+    }
+    return k;
+}
+
 int city_block_plots(const Block *bk, HomePlot *out, int max) {
     if (!city_block_homes(bk) || bk->lot.n < 3) return 0;
     const Poly *lot = &bk->lot;
@@ -682,7 +1128,7 @@ int city_block_plots(const Block *bk, HomePlot *out, int max) {
     double lat, lon;
     plan_settlement_latlon(k, &lat, &lon);
     PlotCtx P;
-    P.bk = bk; P.out = out; P.n = 0; P.max = max; P.rows = 0; P.prewar = 0;
+    P.bk = bk; P.out = out; P.n = 0; P.max = max; P.rows = 0; P.prewar = 0; P.E = NULL;
     P.region = plan_region_of(lat, lon);
     /* a style the harness forces into another region's city lays its plots as its own region does (its frontages, depths,
      * yards and pads), and its rows are its region's (owners, flat roofs, yards' rules): as in a city of its own (HM5b2a) */
