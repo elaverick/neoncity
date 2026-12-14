@@ -2699,14 +2699,20 @@ troughs there; a strip's rail runs a flat at a time. The enclosures' glass is da
 
 **Windows** (the flats' own, recorded by the shell as `HsWin` with their bay and kind): projecting cages (none under a
 hood or sunshade: a flush grille there), straight and South Asia's ornamental grilles, box cages under tin hoods, North
-America's window units on the sill. Galleries' and decks' faces get flush grilles only.
+America's window units on the sill (since 2026-12-14 a condenser under the sill: see below). Galleries' and decks' faces get flush
+grilles only.
 
-**Condensers**: the kit's own `r_ac_block` (300 triangles, its fan guard painted; the street's 722-triangle aircon.glb
-would make a South-East Asian block's eighty-odd five times its shell) on `r_ac_bracket`s, in rows under or beside
+**Condensers**: the street's aircon.glb (homes.c swaps the kit's `r_aircon` for it, as on the houses) on `r_ac_bracket`s, in rows under or beside
 windows, or East Asia's clusters of two or three columns, two rows a storey, up the lift bay's blank walls (G2); line sets
 up from each (in the gaps of a cluster, one set a gap); each one's drip a stain face down the wall (HM6d2's `HsDrip`),
 stopping on the window head under it. The brackets' wall plates are 16 mm (they were 8, the drip's stain plane: houses'
 too). (HM8b1's steel rails' end posts now stand 5 mm past the rails' ends, which were in their faces: the z-fight scan.)
+At HM8c's sign-off (2026-12-14) the user rejected the kit's own condenser `r_ac_block` and North America's window unit
+`r_window_ac` ("they look awful"; the set has no window unit): the blocks hang the street's model, and the window units'
+owners a condenser under the sill (or none where the wall below is too short). Its cost, night in the rain, the kit
+forced: a South-East Asian block face 5.82 ms against 5.68, the pool 4,091 of 4,300 pages against 3,704; the densest
+estate 6.08-6.32 ms against 5.63-5.68 (South-East Asia), 6.15-6.21 against 5.70-5.72 (East Asia); Los Angeles' own 5.50-5.58
+(5.30-5.50 before). A cheaper far level for the model is in TODO.
 
 **Roofs** (each section's deck inside its parapet, clear of the overruns and the plant): black plastic, steel tanks on
 stands, fibre-cement on frames (`r_tank_fibre`), South Asia's rows along the parapets; North-west Europe's solar canopy;

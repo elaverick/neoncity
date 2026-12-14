@@ -499,10 +499,13 @@ static void window_draws(KLay *K) {
         if (r < pc) K->wk[wi] = WK_CAGE;
         else if (r < pc + pb) K->wk[wi] = WK_BOX;
         else if (r < pc + pb + pg) K->wk[wi] = K->kit == BKIT_SAS && kf(hw, 0x3102u) < 0.5f ? WK_ORN : WK_GRILLE;
-        else if (r < pc + pb + pg + pa) K->wk[wi] = WK_WAC;
-        if (g_stats) { g_stats->windows++; g_stats->open += open && !gallery; g_stats->wk[K->wk[wi]]++; }
-        /* a condenser: a flat's share at this window (two a flat); none on a gallery's face, the ground's, or by a window unit */
-        if (open && !gallery && k >= 1 && K->wk[wi] != WK_WAC && kf(hw, 0x3103u) < 0.5f * P->ac * K->rich) {
+        /* (the user, 2026-12-14: no window units, the aircon set has none: that owner hangs the set's condenser under the sill
+         * instead; still counted as WK_WAC's owners) */
+        const int wac = r >= pc + pb + pg && r < pc + pb + pg + pa;
+        if (g_stats) { g_stats->windows++; g_stats->open += open && !gallery; g_stats->wk[wac ? WK_WAC : K->wk[wi]]++; }
+        if (wac && k >= 1) K->ac[wi] = w->y0 - w->floorY >= 0.75 ? AC_UNDER : AC_WANT;
+        /* a condenser: a flat's share at this window (two a flat); none on a gallery's face or the ground's */
+        else if (open && !gallery && k >= 1 && !wac && kf(hw, 0x3103u) < 0.5f * P->ac * K->rich) {
             const double room = 0.5 * (b->bay - w->w);
             if (f < 2 && b->hoods == BLKH_NONE && room >= HR_AC_W + 0.25) K->ac[wi] = kf(hw, 0x3104u) < 0.5f ? AC_LEFT : AC_RIGHT;
             else if (w->y0 - w->floorY >= 0.75) K->ac[wi] = AC_UNDER;
@@ -520,7 +523,7 @@ static void condenser(KLay *K, int u, const double m[2], const double e[2], doub
     push_face(d, x, y, z, m[0], m[1]);
     place(d, PMK_R_AC_BRACKET, 0);
     pm_translate(d->pm, 0.0f, 0.0f, HR_AC_GAP);
-    place(d, PMK_R_AC_BLOCK, 0);
+    place(d, PMK_R_AIRCON, 0);   /* (the street's aircon.glb in the city, as on the houses: homes.c; the user, 2026-12-14) */
     hc_pop(d);
     if (lines > 0.3 && !K->lean) {
         const double ls = s + side * (lo > 0.0 ? lo : 0.5 * HR_AC_W + 0.07);
@@ -621,12 +624,6 @@ static void windows(KLay *K) {
             pm_translate(d->pm, 0.0f, -0.04f, 0.0f);
             pm_scale(d->pm, (float)(w->w + 0.08), (float)(gh + 0.08), 1.0f);
             place(d, PMK_H_GRILLE_ORN, d->part[u]);
-            hc_pop(d);
-            break;
-        case WK_WAC:
-            push_face(d, x, w->y0, z, w->m[0], w->m[1]);
-            pm_translate(d->pm, (float)((kf(hw, 0x3201u) - 0.5f) * fmax(0.0, w->w - HB_WAC_W - 0.5)), 0.0f, 0.0f);
-            place(d, PMK_R_WINDOW_AC, 0);
             hc_pop(d);
             break;
         default: break;
