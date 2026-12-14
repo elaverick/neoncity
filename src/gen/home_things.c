@@ -51,6 +51,7 @@ const char *home_thing_name(int kind, int thing) {
     case HE_LINE:   return thing < HLN_COUNT ? LN[thing] : "line";
     case HE_DRYER:  return thing < HDY_COUNT ? DR[thing] : "dryer";
     case HE_THING:  return thing < HTH_COUNT ? TH[thing] : "thing";
+    case HE_BINS:   return home_block_bin_name(thing);
     default:        return "?";
     }
 }
@@ -61,7 +62,7 @@ int home_thing_solids(const HSite *s, float (*r)[4], int max) {
     int n = 0;
 #define RECT(a, b, c, d) do { if (n < max) { r[n][0] = (a); r[n][1] = (b); r[n][2] = (c); r[n][3] = (d); n++; } } while (0)
     switch (s->kind) {
-    case HE_SHED: case HE_STORE: case HE_THING:
+    case HE_SHED: case HE_STORE: case HE_THING: case HE_BINS:   /* (HM8b3: a block's bin store whole) */
         RECT(s->x0, s->z0, s->x1, s->z1);
         break;
     case HE_LEANTO: {   /* its posts along its front: at its ends, and every 3 m between */

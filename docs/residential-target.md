@@ -2730,6 +2730,75 @@ condenser's casing and fan): twelve modules, three levels each; the library's ca
 about what each kit adds (2 north-west Europe to 12 East Asia). The near shell is unchanged but for the neon boards.
 
 
+## Lived-in blocks (HM8b3)
+
+The blocks as people live in them, at the estates' scale. Serves the council estate sheet's panels 3 and 4 (S1's lit
+landings, S2's downlights under the balconies and its letter-box bank beside the entrance), B12 (the void deck lit at
+night), D7 (render streaked from the sills and the parapet), G3 and A23 (the ground storey tagged), F3 and the sheets'
+bins. The user's answers (2026-12-14): one milestone; bin stores as enclosures by region (HM6c2's bin table the guide);
+the bollards are HM8c's, with its paths and courts; no owners' plants and no pots (HM8b1's planted troughs stay).
+
+**Lamps** (src/gen/home_block_lived.c `hs_block_lamps`, from `hs_blocks`; the lobbies' as HM8a left them): a bulkhead
+on the flats' wall every second bay of each storey a gallery or deck serves, under the slab over it (the ground storey's
+under the first gallery), clear of the cores; a void deck's a bulkhead high on the inner face of each column, front row and
+back, lighting the columns and the ceiling (ceiling downlights, tried first, left the floor dark 3.5 m below); a downlight in the soffit over about a third of the balconies as built (open, unchanged by
+HM8b2's owners; one owner two bays), on and off with its flat (`HOUSE_KIT_OWNLAMP`: the instance's own seed, no light
+record). B3's and B4's landings stay unlit (HM8a). Light records (src/city/homes.c `row_lamps`): a block's shared lamps
+always on when dark, ranked lowest first, at most `LAMPS_A_BLOCK` (4) a section, `LAMPS_A_VOID` (10) a void deck's
+(B12: lit through); the rest glow only.
+
+**Streaks** (home_shell.c `stain_len`, `drip_l0`): the blocks' windows' sills streak as the houses' do (French windows and
+the galleries' not); the parapets streak from under the coping down every face of the main and its arms (`HsDrip` kind
+`HSD_PARAPET`: the sills' look, positive weight), one at each corner and every 1.5-5 m between by upkeep (kept 0.3, tired
+0.55, run-down 0.8 of the places), 0.12-0.57 m wide, kept ~1 m long, tired ~2.5, run-down ~5, stopping on a window head.
+About 24 a block.
+
+**Graffiti**: `wall_tags` on every face of a block's ground storey (front, back, ends; the houses' street fronts only),
+the same share by upkeep and district.
+
+**Letter-box banks** (the kit's `h_mailbox`, six boxes a module): for the flats a core serves, by kit (north-west Europe
+every core, North America and East Asia half, Southern Europe and Latin America a third, South-East Asia two in five,
+the rest a few; Central Europe's inside; South-East Asia's every void deck), on the lobby's wall beside its door at the
+first place the wall holds them (clear of the door, windows and piers); at most two modules high and four across (48
+flats), a bigger block's inside its lobby (not built); void decks' along the cores' walls, up to three high. A walk-up's
+one-bay core leaves no wall beside its door, so most walk-ups have none outside (kept at the board, the user 2026-12-14: the rule makes sense).
+
+**Bin stores** (`HE_BINS`, a site of the block's graph: home_block.c `place_bins`; collision `home_thing_solids`; the
+shell's walls `add_binstores`, the dressing `hs_block_bins`): one a block, two at three sections or more, one at each end:
+in the forecourt where it is deep enough (the store, then 1.5 m to whatever stands out from the block's front: steps,
+canopies, towers, galleries, flights), 0.5 m clear of the paths and 1.5 m of the block; else behind at that end, against
+the plot's back (HM8c's paths reach it). The estates' forecourts are shallow, so most stand behind. By kit:
+
+| Kit | Store | Bins |
+|---|---|---|
+| nw | brick (the block's, or stock), a slab roof, louvred steel doors shut | 1100 l, grey, steel, black, green; a blue lid for recycling |
+| cee | a three-sided concrete pen | galvanised 1100 l bins with domed lids |
+| seu | a rendered screen, three sides | street containers: green, yellow, blue, brown |
+| mena | a rendered pen | a skip, sacks |
+| eas | a steel shelter: posts, mesh back and sides, a sheet roof | four sorting bins: grey, blue, red, green |
+| sea | the bin centre: a rendered room, slab roof, roller shutter shut | a green 660 l bin beside it |
+| sas | a rendered pen | dustbins, sacks |
+| ssa | a bare block pen | drums or a skip, sacks |
+| lat | the lixeira: a raised bar cage on four legs (front only) | sacks in it |
+| na | a block corral, two sheet gates shut | a dumpster |
+
+The stores' bins and sacks stand on their pads (a block's are not dropped to the ground as the houses' are). Sacks by upkeep (none kept, a few tired, more run-down). Measured (home_lab, 600 blocks of each archetype a kit): 1.59
+stores an apartment block and 1.33 a block of flats (South-East Asia's room 1.40 / 1.21, Latin America's cage, front
+only, 0.92 / 0.73).
+
+**The outside stairs** (HM8a's, the user's note at this board): each stair's own first flight runs on down to the ground (the
+lowest under its section: the unit's fall), B3's at the stair's pitch with its foot further towards the front (`b3_foot`), B4's
+from the same place, a little steeper. B3's balustrade (`stair_rail`): the kit's rail module sheared, not turned, fixed to the
+sides of the flights and landings, posts and balusters upright, rails along the pitch, a 1.0 m handrail, round every open edge
+(the well's two sides, the outer edge, the landings' open ends, the top landing's edge), one post at each corner. The kit's
+vertex shader turns normals by the instance's cofactors (sheared and unevenly scaled modules shade true).
+
+**New kit** (pmodel_block.c, PMAT_HBIN): `r_eurobin` and `r_eurobin_dome` (the 1100 l bin: a lathed body on castors,
+side pins, a comb bar; flat or domed lid), `r_container` (Southern Europe's side-loader), `r_dumpster` (front-load, the
+skips too), and `r_louvre_door` (PMAT_HYARD painted); the shader's bin colours gain yellow (15). The library's cap raised
+to 545,000 triangles (535,000).
+
+
 ## Massing and parts
 
 | Part | Size | Notes |
@@ -2815,6 +2884,7 @@ view is proxies.
 | Blocks of flats (HM8a) | **near 5,600 triangles a block of apartments, 12,100 of flats (about 220 and 195 a flat; the biggest 31,104 and 54,714); far 36 and 51; kit 16 and 6 instances; an estate chunk's near layer 25-36k triangles built in 15-20 ms** | home_lab 10,000 each and `city_test --home blocks`' timed chunks: under the suburbs' 30 ms a chunk |
 | Balconies on blocks (HM8b1) | **near +747 triangles an apartment block with balconies, +1,537 flats (6,053 and 13,688 against 5,306 and 12,151 without); far unchanged; kit 84 and 183 instances a block, a section's most 341 and 937 (11 blocks in 20,000 over the kit budget: round balconies on both faces of a one-section tower)** | home_lab 10,000 each |
 | The regions' kits on blocks (HM8b2) | **kit 117-339 instances an apartment block and 253-795 a block of flats by kit (North America's fewest, South Asia's most; 187 and 432 over the lab's mix of regions); a section's budget (8 + the kit's rate) instances a bay a storey, 2 blocks in 25,000 over it; near shells 5,908 and 13,336 triangles a block with the neon boards; estate chunks built in 19-26 ms (19-22 with Los Angeles' own), the worst suburb chunk 53 ms (39); the kit pass 0.05-0.22 ms in the board's views, whole frames within 0.26 ms of North America's (the barest kit)** | home_lab 10,000 each and 1,250 a kit; `city_test --home blocks 12 2 --kit K` |
+| Lived-in blocks (HM8b3) | **kit 209 instances an apartment block and 404 a block of flats (the lab's mix, 600 a kind); near shells 6,273 and 14,328 triangles a block with the bin stores; at most 4 lamps a section lit (10 a void deck's), the rest glow; the library 545,000 triangles; frames +0.16 ms at a gallery block (3.61 ms), +0.20 at a void deck (4.97), -0.15 among the stores (6.25) against HM8b2's** | home_lab --blocks 600; `city_test --home blocks`; the board's night views, two runs each |
 | Character kit (eaves parts, porches, bays, chimney pots, gutters, frames: instances of shared modules) | **150 instances a house** within 60 m; the module library under 20 MB over its levels, indexed | NB2's instancing; detail without the pool |
 | Far shell (base layer, to the 1.9 km view distance) | **60 triangles a house** (walls, a roof prism, chimney boxes); home_lab holds a detached house's average to 63 (62.5 before HM5n3b1's North American insertions) | ~900 chunks in view: 60 x 60 x 3 x 40 B = 0.43 MB a chunk |
 | A street of 40 houses | 34k merged triangles, 6,000 instances | the slice's street, HM5 |

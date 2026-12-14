@@ -319,6 +319,20 @@ static inline uint8_t hown_sheet(int kind, int col) { return (uint8_t)((kind & 3
 void m_r_enc_lights(Pm *pm);  void m_r_enc_sheet(Pm *pm);  void m_r_bars(Pm *pm);  void m_r_ac_block(Pm *pm);
 void m_r_window_ac(Pm *pm);  void m_r_tank_fibre(Pm *pm);  void m_r_wt_tank(Pm *pm);  void m_r_wt_frame(Pm *pm);
 void m_r_gas_main(Pm *pm);  void m_r_gas_bend(Pm *pm);  void m_r_cables(Pm *pm);  void m_r_poles(Pm *pm);
+/* HM8b3: the blocks' bin stores (pmodel_block.c): an 1100 l bin (flat lid; Central Europe's domed), Southern Europe's street
+ * container, a front-load dumpster or skip (PMAT_HBIN: standing on y 0 centred, fronts +z; HB_EURO_*, HB_CONT_*, HB_DUMP_*), a
+ * louvred steel leaf (x 0..1, y 0..1 stretched, its face +z, HB_LOUVRE_T thick; PMAT_HYARD painted) */
+#define HB_EURO_W      1.37f
+#define HB_EURO_D      1.07f
+#define HB_EURO_H      1.40f   /* its lid's top */
+#define HB_CONT_W      1.85f
+#define HB_CONT_D      1.15f
+#define HB_CONT_H      1.65f
+#define HB_DUMP_W      1.95f
+#define HB_DUMP_D      1.25f
+#define HB_DUMP_H      1.20f
+#define HB_LOUVRE_T    0.05f
+void m_r_eurobin(Pm *pm);  void m_r_eurobin_dome(Pm *pm);  void m_r_container(Pm *pm);  void m_r_dumpster(Pm *pm);  void m_r_louvre_door(Pm *pm);
 
 /* ------------------------------------------------------------- assemblies --- */
 /* Each places modules (pm_place: instances, or built in) with the builder's current transform as its frame. */

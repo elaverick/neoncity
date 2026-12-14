@@ -1987,6 +1987,12 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_R_GAS_BEND] = { "r_gas_bend", m_r_gas_bend, { 160, 70, 24 }, 0 },
     [PMK_R_CABLES] = { "r_cables", m_r_cables, { 320, 100, 24 }, 0 },
     [PMK_R_POLES] = { "r_poles", m_r_poles, { 260, 110, 40 }, 0 },
+    /* HM8b3: the blocks' bin stores (pmodel_block.c) */
+    [PMK_R_EUROBIN] = { "r_eurobin", m_r_eurobin, { 860, 520, 230 }, 1 },
+    [PMK_R_EUROBIN_DOME] = { "r_eurobin_dome", m_r_eurobin_dome, { 900, 540, 250 }, 1 },
+    [PMK_R_CONTAINER] = { "r_container", m_r_container, { 500, 380, 220 }, 1 },
+    [PMK_R_DUMPSTER] = { "r_dumpster", m_r_dumpster, { 440, 370, 100 }, 1 },
+    [PMK_R_LOUVRE_DOOR] = { "r_louvre_door", m_r_louvre_door, { 260, 190, 60 }, 1 },
 };
 
 int pm_module_is_icon(int id) { return (id >= PMK_ICON_BOWL && id <= PMK_ICON_CUP) || (id >= PMK_ICON_SKEWER && id <= PMK_ICON_FLAME); }

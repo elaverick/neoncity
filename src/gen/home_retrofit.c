@@ -1523,7 +1523,7 @@ static int ac_at(RU *r, const Wall *w, double s, double y, int pad, double room,
     Ctx *C = d->C;
     GROW(C->drip, C->ndrip, C->capdrip);
     HsDrip *dr = &C->drip[C->ndrip++];
-    dr->unit = (int8_t)r->u;
+    dr->unit = (int8_t)r->u; dr->kind = HSD_AC; dr->w = DRIP_W;
     dr->m[0] = w->m[0]; dr->m[1] = w->m[1]; dr->e[0] = w->e[0]; dr->e[1] = w->e[1]; dr->at = w->at;
     dr->a0 = s - side * (0.5 * HR_AC_W - 0.12) - 0.5 * DRIP_W;
     dr->y = y;

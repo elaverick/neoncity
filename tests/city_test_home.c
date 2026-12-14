@@ -720,6 +720,7 @@ static int home_lockups_survey(int rays, int views) {
  * ring's outer kilometre (unforced). ARCH forces every suburb street side and estate row (apartment, flats). Views: VIEWS a
  * place and archetype (blocks_<place>_<arch>_<k>: 14 m out from the front, from the pavement down the street, and from the
  * air). */
+static void ct_no_face(void *ctx, const HShellFace *f) { (void)ctx; (void)f; }   /* (HM8b3: a dressing's kit only) */
 static int home_blocks_survey(int rays, int views, int force) {
     PlanArea *pa = (PlanArea *)malloc(sizeof(PlanArea));
     HomePlot *hp = (HomePlot *)malloc(sizeof(HomePlot) * HOME_MAX_PLOTS);
@@ -735,6 +736,8 @@ static int home_blocks_survey(int rays, int views, int force) {
     int shownAcc[BLKA_COUNT + 2] = { 0 };   /* a view of each access kind's first, and of a void deck's and shops' */
     int shownStair[2] = { 0 };              /* HM8a: close views of a walk-up's stair panes, and of a lift lobby */
     int shownBalc[BLKB_COUNT] = { 0 };      /* HM8b1: a view of each balcony kind's first */
+    int shownStore[BST_COUNT] = { 0 };      /* HM8b3: and of each bin store make's */
+    int shownBank = 0;                      /* HM8b3: and of the first letter-box banks */
     long balcs[2][BLKB_COUNT] = { { 0 } };
     printf("blocks of flats over the home city (%d rays, the ring's edge to 6 km in%s%s):\n", rays, force >= 0 ? ", forced " : "",
            force == HOME_APARTMENT ? "apartments" : force == HOME_FLATS ? "flats" : "");
@@ -850,6 +853,53 @@ static int home_blocks_survey(int rays, int views, int force) {
                                        ex, ez, atan2(tx - ex, -(tz - ez)) * 57.2958, atan2(city_ground_y(tx, tz) + V[v].aim - ey, dd) * 57.2958, ey,
                                        est ? "estate" : "suburb", a ? "flats" : "apartment", G->bk.storeys, back ? "back" : "front", home_block_access_name(G->bk.access));
                             }
+                        }
+                        if (shownBank < 3 && a) {   /* HM8b3: views of the first letter-box banks outside, from in front */
+                            static PmInstances I;
+                            static HDress D;
+                            static float dy0[HG_MAX_UNITS];
+                            const HVol *m = &G->vol[0];
+                            Pm pm;
+                            I.n = 0;
+                            pm_begin(&pm, NULL, &I, PM_LOD1);
+                            uint8_t *keep = D.unit;
+                            uint16_t *keepLeaf = D.leaf;
+                            const uint32_t cap = D.capUnit;
+                            memset(&D, 0, sizeof(D));
+                            D.unit = keep; D.leaf = keepLeaf; D.capUnit = cap;
+                            D.pm = &pm; D.sx = 1.0f;
+                            home_shell_kit(G, dy0, ct_no_face, NULL, NULL, &D);
+                            for (uint32_t i = 0; i < I.n; ++i) {
+                                const PmInstance *pi = &I.v[i];
+                                if (pi->module != PMK_H_MAILBOX) continue;   /* (on the lobby's front, or a void deck's core) */
+                                double ex, ez, tx, tz;
+                                const float nx = pi->xf[2], nz = pi->xf[10], nl = sqrtf(nx * nx + nz * nz) > 1e-3f ? sqrtf(nx * nx + nz * nz) : 1.0f;   /* (out of its face) */
+                                home_to_world(G, pi->xf[3] + 3.5f * nx / nl, pi->xf[11] + 3.5f * nz / nl, &ex, &ez);
+                                home_to_world(G, pi->xf[3], pi->xf[11], &tx, &tz);
+                                const double ey = city_ground_y(ex, ez) + SIDEWALK_HEIGHT + 1.6, dd = hypot(tx - ex, tz - ez);
+                                printf("view blocks_bank_%d --cam %.2f %.2f %.1f %.1f %.2f   (%s %s, %s, %s, kit %d)\n", shownBank, ex, ez,
+                                       atan2(tx - ex, -(tz - ez)) * 57.2958, atan2(city_ground_y(tx, tz) + 1.2 - ey, dd) * 57.2958, ey,
+                                       est ? "estate" : "suburb", "flats", pi->xf[11] < m->z0 + 0.5f ? "the front" : "a void deck", home_block_access_name(G->bk.access), (int)home_block_kit(G));
+                                shownBank++;
+                                break;
+                            }
+                        }
+                        for (int q = 0; q < G->nsite; ++q) {   /* HM8b3: a view of each bin store make's first */
+                            const HSite *k = &G->site[q];
+                            if (k->kind != HE_BINS || k->thing >= BST_COUNT || shownStore[k->thing]) continue;
+                            shownStore[k->thing] = 1;
+                            const float xm = 0.5f * (k->x0 + k->x1);
+                            double ex, ez, tx, tz;
+                            home_to_world(G, k->x0 - 4.5f, k->z0 - 2.0f, &ex, &ez);   /* (from beside it and a little out: one behind its block too) */
+                            home_to_world(G, xm, 0.5f * (k->z0 + k->z1), &tx, &tz);
+                            const double ey = city_ground_y(ex, ez) + SIDEWALK_HEIGHT + 2.4, dd = hypot(tx - ex, tz - ez);
+                            printf("view blocks_store_%s --cam %.2f %.2f %.1f %.1f %.2f   (%s %s, %d bins, %s)\n", home_block_bin_name(k->thing), ex, ez,
+                                   atan2(tx - ex, -(tz - ez)) * 57.2958, atan2(city_ground_y(tx, tz) + 0.8 - ey, dd) * 57.2958, ey,
+                                   est ? "estate" : "suburb", a ? "flats" : "apartment", k->n, k->z0 > G->vol[0].z1 ? "back" : "front");
+                            home_to_world(G, xm, k->z0 - 2.5f, &ex, &ez);   /* (and from over its mouth, to see in) */
+                            const double ey2 = city_ground_y(ex, ez) + SIDEWALK_HEIGHT + 4.5, dd2 = hypot(tx - ex, tz - ez);
+                            printf("view blocks_storein_%s --cam %.2f %.2f %.1f %.1f %.2f\n", home_block_bin_name(k->thing), ex, ez,
+                                   atan2(tx - ex, -(tz - ez)) * 57.2958, atan2(city_ground_y(tx, tz) + 0.5 - ey2, dd2) * 57.2958, ey2);
                         }
                         const int kinds[3] = { G->bk.access, G->bk.ground == BLKG_VOID ? BLKA_COUNT : -1, G->bk.ground == BLKG_SHOPS ? BLKA_COUNT + 1 : -1 };
                         for (int q = 0; q < 3; ++q) {

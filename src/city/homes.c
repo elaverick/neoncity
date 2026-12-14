@@ -344,6 +344,8 @@ int  city_homes_mode(void) { return g_homes; }
  * ------------------------------------------------------------------------- */
 
 #define LAMPS_A_UNIT 3
+#define LAMPS_A_BLOCK 4   /* HM8b3: a block's section's (its lowest) */
+#define LAMPS_A_VOID  10  /* (a void deck's section's: its columns' lamps, B12) */
 #define LAMP_MERGE   1.2f   /* m */
 
 typedef struct HLamp { int u, prio, kind, colour, n; float p[3], ux, uz, len; } HLamp;
@@ -367,6 +369,16 @@ static int lamp_of(int id, int *kind, int *colour, int *prio, float off[3]) {
  * houseLightOn takes it. */
 static uint8_t home_lamp_byte(uint32_t unitSeed) { return (uint8_t)(hash_combine(hash_combine(unitSeed, 0x11D7u), 0x11D8u) >> 24); }
 
+/* HM8b3: a block's lamps are the landlord's, on whenever it is dark (a kit seed whose lamp byte is under every hour's share:
+ * common.glsl houseLampOn's 0.35 at least), but for an owner's (its instance's part HOUSE_KIT_OWNLAMP: a balcony's), on and off
+ * by its own seed */
+#define BLOCK_LAMP_BYTE 40u
+static uint32_t block_lamp_seed(uint32_t unitSeed) {
+    uint32_t s = hash_combine(unitSeed, 0x11D7u);
+    while ((hash_combine(s, 0x11D8u) >> 24) >= BLOCK_LAMP_BYTE) s = hash_combine(s, 0x5EEDu);
+    return s;
+}
+
 static int cmp_lamp(const void *a, const void *b) {
     const HLamp *x = (const HLamp *)a, *y = (const HLamp *)b;
     return x->u != y->u ? x->u - y->u : x->prio - y->prio;
@@ -382,10 +394,13 @@ static void row_lamps(Mesh *m, const HGraph *G, uint32_t first, const uint8_t *u
         int kind, colour, prio;
         float o[3];
         if (!lamp_of(k->module, &kind, &colour, &prio, o)) continue;
+        if (home_block(G) && (k->part & HOUSE_KIT_OWNLAMP)) continue;   /* (HM8b3: an owner's lamp glows, lights nothing) */
         HLamp *l = &L[nl];
         l->u = unitOf[i] < G->nunit ? unitOf[i] : 0;
         l->prio = prio; l->kind = kind; l->colour = colour; l->n = 1;
         for (int a = 0; a < 3; ++a) l->p[a] = k->xf[a * 4] * o[0] + k->xf[a * 4 + 1] * o[1] + k->xf[a * 4 + 2] * o[2] + k->xf[a * 4 + 3];
+        /* HM8b3: a block's lowest first (the ground storey's light its paths and its door), whatever their kind */
+        if (home_block(G)) l->prio = (int)floorf((l->p[1] - k->base) / 2.0f);
         l->len = 0.0f; l->ux = 1.0f; l->uz = 0.0f;
         if (kind == NB_LIGHT_TUBE) {   /* its x column: along it, as long as it is stretched */
             const float ax = k->xf[0], az = k->xf[8];
@@ -414,9 +429,10 @@ static void row_lamps(Mesh *m, const HGraph *G, uint32_t first, const uint8_t *u
                 L[j].n = 0;
             }
         }
-        const uint8_t byte = home_lamp_byte(G->unit[L[a].u].seed);
+        const uint8_t byte = home_block(G) ? (uint8_t)(hash_combine(block_lamp_seed(G->unit[L[a].u].seed), 0x11D8u) >> 24)
+                                           : home_lamp_byte(G->unit[L[a].u].seed);
         int kept = 0;
-        for (int i = a; i < b && kept < LAMPS_A_UNIT; ++i) {
+        for (int i = a; i < b && kept < (home_block(G) ? (G->bk.ground == BLKG_VOID ? LAMPS_A_VOID : LAMPS_A_BLOCK) : LAMPS_A_UNIT); ++i) {
             if (!L[i].n) continue;
             const float w = 1.0f / (float)L[i].n;
             city_home_light(m, L[i].kind, L[i].p[0] * w, L[i].p[1] * w, L[i].p[2] * w, L[i].ux, L[i].uz, L[i].len, L[i].colour, byte);
@@ -480,12 +496,15 @@ static void push_kit(Mesh *m, const HGraph *G, const HomeRow *r, const PmInstanc
         /* HM5c1: a house's lights (its LEDs, downlights, lantern) share their unit's seed, so they are on or off together
          * (house.glsl houseLightOn) */
         k->seed = home_kit_light(pi->module) ? hash_combine(G->unit[u].seed, 0x11D7u) : hash_combine(G->unit[u].seed, i + 0x484Bu);
+        if (home_block(G) && home_kit_light(pi->module))   /* HM8b3: the landlord's always, an owner's its own */
+            k->seed = (pi->part & HOUSE_KIT_OWNLAMP) ? hash_combine(G->unit[u].seed, i + 0x484Bu) : block_lamp_seed(G->unit[u].seed);
         /* HM6c1: a number's plate carries its number and its kind (house_surf.h HOUSE_NUM_*) */
         if (pi->module == PMK_R_NUMBER)
             k->seed = (uint32_t)home_unit_number(G, u) | (uint32_t)home_number_kind(G, u) << HOUSE_NUM_KIND | (k->seed & 0xFFFFE000u);
         k->base = r->base + r->dy[u];
         /* HM6c2: a bin or a sack stands on the ground where it is (the yard's, the pavement's), not at its unit's footing */
-        if (pi->module == PMK_R_WHEELIE || pi->module == PMK_R_DUSTBIN || pi->module == PMK_R_SACK || pi->module == PMK_R_BASKET) {
+        /* (HM8b3: not a block's: its bin stores' bins and sacks stand on their pads, a cage's in it) */
+        if (!home_block(G) && (pi->module == PMK_R_WHEELIE || pi->module == PMK_R_DUSTBIN || pi->module == PMK_R_SACK || pi->module == PMK_R_BASKET)) {
             k->xf[7] = city_ground_y(m->ox + k->xf[3], m->oz + k->xf[11]) + SIDEWALK_HEIGHT;
             k->base = k->xf[7];
         }
@@ -685,6 +704,12 @@ static int block_outlines(const HGraph *G, double (*v)[4][2], int max, int walk)
             const float a = b->escEnd ? xs : xe - L, e = b->escEnd ? xs + L : xe;
             n = outline_rect(G, a, m->z0 - 0.05f - b->escW, e, m->z0 - 0.05f, v, n, max);
         }
+    }
+    /* HM8b3: its bin stores (whole) */
+    for (int i = 0; i < G->nsite && n < max; ++i) {
+        float R[HOME_THING_SOLIDS][4];
+        const int nr = home_thing_solids(&G->site[i], R, HOME_THING_SOLIDS);
+        for (int k = 0; k < nr; ++k) n = outline_rect(G, R[k][0], R[k][1], R[k][2], R[k][3], v, n, max);
     }
     return n;
 }

@@ -40,7 +40,11 @@ void main() {
     vec4 p = vec4(inPos, 1.0);
     vec3 rel = vec3(dot(inRow0, p), dot(inRow1, p), dot(inRow2, p));
     vec3 n = inNrm.xyz;
-    vec3 nrm = vec3(dot(inRow0.xyz, n), dot(inRow1.xyz, n), dot(inRow2.xyz, n));
+    // (HM8b3) the normal by the matrix's cofactors (its inverse transpose times its determinant, the determinant's sign kept so
+    // a mirrored row's stay outward): right for a sheared frame (a stair's balustrade) and an unevenly scaled one, not only turns
+    vec3 c0 = vec3(inRow0.x, inRow1.x, inRow2.x), c1 = vec3(inRow0.y, inRow1.y, inRow2.y), c2 = vec3(inRow0.z, inRow1.z, inRow2.z);
+    vec3 x12 = cross(c1, c2);
+    vec3 nrm = (n.x * x12 + n.y * cross(c2, c0) + n.z * cross(c0, c1)) * (dot(c0, x12) < 0.0 ? -1.0 : 1.0);
     uint rec = inInst.y & 0x7FFFFFFFu;   // the chunk record; the top bit: its vendor shut (kit_gpu.h KIT_INST_SHUT, SF4)
     ChunkGPU c = chunks[rec];
     vRel = rel;

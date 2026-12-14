@@ -319,6 +319,111 @@ static void choose(BCtx *c) {
     }
 }
 
+/* ---------------------------------------------------------------------------
+ * HM8b3: the bin stores (an HE_BINS site each: the walker's collision, the shell's walls, the dressing's bins)
+ * ------------------------------------------------------------------------- */
+
+#define BIN_EURO_PITCH 1.45f   /* an 1100 l bin's room along a store's front (pmodel_retrofit.h HB_EURO_W and a gap) */
+
+int home_block_bin_make(int kit) {
+    static const uint8_t M[BKIT_COUNT] = { BST_BRICK, BST_PEN, BST_SCREEN, BST_PEN_RENDER, BST_SHELTER, BST_ROOM, BST_PEN_RENDER,
+                                           BST_PEN_BLOCK, BST_CAGE, BST_CORRAL };
+    return kit >= 0 && kit < BKIT_COUNT ? M[kit] : BST_BRICK;
+}
+const char *home_block_bin_name(int make) {
+    static const char *const N[BST_COUNT] = { "brick store", "concrete pen", "rendered screen", "rendered pen", "block pen", "steel shelter",
+                                              "bin centre", "raised cage", "corral" };
+    return make >= 0 && make < BST_COUNT ? N[make] : "?";
+}
+void home_block_bin_size(int make, int n, float *W, float *D, float *H) {
+    switch (make) {
+    case BST_BRICK:      *W = (float)n * BIN_EURO_PITCH + 0.45f; *D = 1.55f; *H = 2.05f; break;
+    case BST_PEN:        *W = (float)n * BIN_EURO_PITCH + 0.35f; *D = 1.45f; *H = 1.60f; break;
+    case BST_SCREEN:     *W = (float)n * 2.05f + 0.35f;          *D = 1.45f; *H = 1.40f; break;
+    case BST_PEN_RENDER:
+    case BST_PEN_BLOCK:  *W = 2.90f; *D = 1.70f; *H = 1.50f; break;
+    case BST_SHELTER:    *W = 3.40f; *D = 1.30f; *H = 2.20f; break;
+    case BST_ROOM:       *W = 4.30f; *D = 2.60f; *H = 2.70f; break;   /* (the room 3.2 m, its green bin beside it) */
+    case BST_CAGE:       *W = 1.70f; *D = 0.80f; *H = 1.55f; break;
+    default:             *W = 2.90f; *D = 2.20f; *H = 1.80f; break;   /* the corral */
+    }
+}
+
+static int unit_of(const HGraph *g, float x) {
+    int u = 0;
+    while (u + 1 < g->nunit && x >= g->unit[u + 1].x0) u++;
+    return u;
+}
+
+/* whether x0..x1 (z0..z1) is clear of every path and store */
+static int bins_clear(const HGraph *g, float x0, float z0, float x1, float z1) {
+    for (int i = 0; i < g->nsite; ++i) {
+        const HSite *t = &g->site[i];
+        if (t->kind != HE_PATH && t->kind != HE_BINS) continue;
+        if (x0 < t->x1 + 0.5f && t->x0 - 0.5f < x1 && z0 < t->z1 + 0.5f && t->z0 - 0.5f < z1) return 0;
+    }
+    for (int i = 0; i < g->nvol; ++i) {   /* (and 1.5 m clear of the block itself: an L's or a U's arms, the towers) */
+        const HVol *v = &g->vol[i];
+        if (x0 < v->x1 + 1.5f && v->x0 - 1.5f < x1 && z0 < v->z1 + 1.5f && v->z0 - 1.5f < z1) return 0;
+    }
+    return 1;
+}
+
+/* one store a block, two at three sections or more (one at each end): in the forecourt at its end where it is deep enough (the
+ * store, then 1.5 m to whatever stands out from the block's front), sliding in from the end past the paths; else behind it,
+ * against the plot's back at that end (HM8c's paths reach it) */
+static void place_bins(BCtx *c) {
+    HGraph *g = c->g;
+    const HBlock *b = &g->bk;
+    const HVol *m = &g->vol[0];
+    const int n = g->nunit;
+    const int make = home_block_bin_make(home_block_kit(g));
+    const int stores = n >= 3 ? 2 : 1;
+    const int nb = (int)floorf((m->x1 - m->x0) / b->bay + 1e-3f);
+    const int flats = (b->storeys - (b->ground != BLKG_FLATS)) * (nb - n * b->coreBays);
+    int bins = (int)lroundf((float)flats / (float)stores / 10.0f);
+    const int most = make == BST_SCREEN ? 3 : 4;
+    bins = bins < 2 ? 2 : bins > most ? most : bins;
+    float W, D, H;
+    home_block_bin_size(make, bins, &W, &D, &H);
+    /* what stands out from the block's front: lobby steps, a canopy or porch, towers, galleries and decks, B4's flights */
+    float reach = 1.2f;
+    if (b->access == BLKA_TOWER || b->access == BLKA_DECK) reach = fmaxf(reach, b->towerD);
+    if (b->access == BLKA_GALLERY || b->access == BLKA_DECK) reach = fmaxf(reach, b->galW);
+    if (b->access == BLKA_DIAGONAL) reach = fmaxf(reach, b->escW + 0.1f);
+    if (b->access != BLKA_TOWER && b->access != BLKA_GALLERY && b->access != BLKA_DIAGONAL)
+        reach = fmaxf(reach, b->entrance == BLKE_PORCH ? b->canopyD + 1.0f : b->canopyD);
+    const float zMost = m->z0 - reach - 1.5f;
+    const int first = pickr(c, 50u) < 0.5f ? 0 : 1;
+    for (int k = 0; k < stores; ++k) {
+        const int e = k ? 1 - first : first, u = e ? n - 1 : 0;
+        int si = -1;
+        if (b->ground != BLKG_SHOPS) {
+            const float z0 = make == BST_CAGE ? 0.15f : 0.3f, z1 = z0 + D;
+            for (float off = 0.3f; z1 <= zMost && off < 14.0f && si < 0; off += 0.5f) {
+                const float x0 = e ? g->unit[n - 1].x1 - off - W : g->unit[0].x0 + off, x1 = x0 + W;
+                if (x0 < g->unit[0].x0 + 0.25f || x1 > g->unit[n - 1].x1 - 0.25f) break;
+                if (!bins_clear(g, x0, z0, x1, z1)) continue;
+                si = add_site(g, HE_BINS, unit_of(g, 0.5f * (x0 + x1)), x0, z0, x1, z1);
+            }
+        }
+        if (si < 0 && make != BST_CAGE) {
+            const HSite *r = NULL;
+            for (int i = 0; i < g->nsite; ++i) if (g->site[i].kind == HE_REAR && g->site[i].unit == u) r = &g->site[i];
+            if (r) {
+                const float z1 = r->z1 - 0.3f, z0 = z1 - D;
+                const float x0 = e ? r->x1 - 0.3f - W : r->x0 + 0.3f, x1 = x0 + W;
+                if (z0 >= r->z0 + 1.5f && x0 >= g->unit[0].x0 + 0.25f && x1 <= g->unit[n - 1].x1 - 0.25f && bins_clear(g, x0, z0, x1, z1))
+                    si = add_site(g, HE_BINS, u, x0, z0, x1, z1);
+            }
+        }
+        if (si < 0) { blog_printf(c->log, " no room for a %s at end %d\n", home_block_bin_name(make), e); continue; }
+        HSite *s = &g->site[si];
+        s->thing = (uint8_t)make; s->n = (uint8_t)bins; s->turn = HSIDE_S;
+        s->var = (uint8_t)(hash_combine(c->own, 0xB175u + (uint32_t)k) & 255u);
+    }
+}
+
 /* the volumes, doors and the site from the choices */
 static void lay(BCtx *c) {
     HGraph *g = c->g;
@@ -408,6 +513,7 @@ static void lay(BCtx *c) {
         yi = add_site(g, HE_REAR, u, un->x0, zb, un->x1, depth);
         if (yi >= 0) { g->site[yi].surface = HY_PLANTED; g->site[yi].fin = YF_LAWN; }
     }
+    place_bins(c);   /* HM8b3 */
 }
 
 /* Repairs before the rules (section 13.10's): too deep, too few bays across (deeper, else lower), a gallery or tower over

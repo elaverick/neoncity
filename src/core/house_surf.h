@@ -201,6 +201,7 @@
 /* ...and in its part byte (the fragment's params z): */
 #define HOUSE_KIT_ROOF      0     /* 4 bits: the roof's covering (HRM_*) */
 #define HOUSE_KIT_ROOFCOL   4     /* 3 bits: its colour */
+#define HOUSE_KIT_OWNLAMP   0x80u /* HM8b3: a block's lamp that is an owner's (a balcony's): its own seed, no light record */
 /* Rainwater goods */
 #define HKR_IRON     0    /* black painted cast iron */
 #define HKR_WHITE    1    /* white plastic */

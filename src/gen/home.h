@@ -130,6 +130,7 @@ enum { HE_FRONT = 0, HE_REAR, HE_PATH, HE_DRIVE, HE_SHED, HE_CAR, HE_TREE, HE_KI
        HE_LINE,     /* a washing line along the rectangle's long way, between two fixings (HLN_*) */
        HE_DRYER,    /* a rotary dryer: the square its arms open over, its pole in the middle (HDY_*) */
        HE_THING,    /* something set down against a wall (HTH_*), `n` of them, its back to the wall `turn` faces away from */
+       HE_BINS,     /* HM8b3: a block's bin store (BST_*), `n` bins, its front (open, doors or gates) facing `turn` */
        HE_COUNT };   /* HE_KIOSK: a walled
                                                     compound's gate kiosk (HM5e3), its front in the front wall's line */
 /* HM7b2: the makes (HSite.thing). A shed: timber apex (feather-edge boards, felt), North America's gambrel, a steel shed (Japan's
@@ -143,6 +144,11 @@ enum { HLT_TIN = 0, HLT_POLY, HLT_COUNT };
 enum { HLN_TPOST = 0, HLN_POSTS, HLN_WALL, HLN_COUNT };
 enum { HDY_FOLDED = 0, HDY_OPEN, HDY_COUNT };
 enum { HTH_GAS_TALL = 0, HTH_GAS_SQUAT, HTH_DRUM_POLY, HTH_DRUM_STEEL, HTH_JERRY, HTH_BUTT, HTH_TANK, HTH_COUNT };
+/* HM8b3: a block's bin store, by its kit: Britain's brick store with louvred steel doors (1100 l bins inside), Central Europe's
+ * concrete pen (galvanised domed bins), Southern Europe's rendered screen (street containers), a rendered pen (the Middle East's
+ * skip, South Asia's dustbins), a bare block pen (Africa's drums and skip), East Asia's steel shelter (sorting bins), South-East
+ * Asia's bin centre (a room, a shutter), Latin America's raised cage (the lixeira), North America's corral (a dumpster, gates) */
+enum { BST_BRICK = 0, BST_PEN, BST_SCREEN, BST_PEN_RENDER, BST_PEN_BLOCK, BST_SHELTER, BST_ROOM, BST_CAGE, BST_CORRAL, BST_COUNT };
 /* their usual sizes (m) */
 #define THING_DOOR_CLEAR 0.9f   /* kept clear in front of a shed's or a store's door */
 #define LEANTO_POST      0.08f  /* a lean-to's posts (square half sides 0.04 m), in from its front edge */
@@ -659,6 +665,10 @@ void  home_block_zigzag(const HGraph *g, int u, float *x0, float *x1);
  * the kits' names (home_lab, city_test --kit, the game's --home-kit) */
 enum { BKIT_NW = 0, BKIT_CEE, BKIT_SEU, BKIT_MENA, BKIT_EAS, BKIT_SEA, BKIT_SAS, BKIT_SSA, BKIT_LAT, BKIT_NA, BKIT_COUNT };
 int   home_block_kit(const struct HGraph *g);
+/* HM8b3: a kit's bin store's make (BST_*); a store's size for n bins (along its front W, deep D, its walls' or roof's height H) */
+int   home_block_bin_make(int kit);
+void  home_block_bin_size(int make, int n, float *W, float *D, float *H);
+const char *home_block_bin_name(int make);
 void  home_block_force_kit(int kit);
 const char *home_block_kit_name(int kit);
 int   home_block_kit_code(const char *code);   /* -1 if none */
@@ -676,6 +686,10 @@ float home_block_kit_rate(const struct HGraph *g);
  * grille, box cage, window unit) and each condenser by where it went (a row, a cluster, none for want of room) */
 typedef struct HBlockKitStats { long windows, open, wk[6], acRow, acCluster, acLost; } HBlockKitStats;
 void  home_block_kit_stats(HBlockKitStats *s);
+/* HM8b3: what home_block_lived.c set down (the lab's): parapet streaks, gallery and deck lamps, a void deck's, balconies' (the
+ * owners'), letter-box banks and their modules, cores whose bank found no room by the door (or wanted more than eight) */
+typedef struct HBlockLivedStats { long streaks, galleryLamps, voidLamps, balcLamps, banks, bankMods, bankNoRoom, bankInside, stores; } HBlockLivedStats;
+void  home_block_lived_stats(HBlockLivedStats *s);
 #define BLK_LANDING     1.15f   /* a landing's length along its flights */
 
 /* HM7b3: lock-ups (home_lockup.c). A region's bay (width, depth) and a leftover's chance of a row; the graph of a lock-up

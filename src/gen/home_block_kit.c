@@ -533,7 +533,7 @@ static void condenser(KLay *K, int u, const double m[2], const double e[2], doub
     Ctx *C = d->C;
     GROW(C->drip, C->ndrip, C->capdrip);
     HsDrip *dr = &C->drip[C->ndrip++];
-    dr->unit = (int8_t)u;
+    dr->unit = (int8_t)u; dr->kind = HSD_AC; dr->w = DRIP_W;
     dr->m[0] = m[0]; dr->m[1] = m[1]; dr->e[0] = e[0]; dr->e[1] = e[1]; dr->at = at;
     dr->a0 = s - side * (0.5 * HR_AC_W - 0.12) - 0.5 * DRIP_W;
     dr->y = y;

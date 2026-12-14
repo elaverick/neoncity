@@ -464,6 +464,8 @@ enum {
      * tank, a water tower's tank and its steel frame, the gas main's pipe and its bend, a cable bundle, poles out of a window */
     PMK_R_ENC_LIGHTS, PMK_R_ENC_SHEET, PMK_R_BARS, PMK_R_AC_BLOCK, PMK_R_WINDOW_AC, PMK_R_TANK_FIBRE, PMK_R_WT_TANK,
     PMK_R_WT_FRAME, PMK_R_GAS_MAIN, PMK_R_GAS_BEND, PMK_R_CABLES, PMK_R_POLES,
+    /* HM8b3: the blocks' bin stores (pmodel_block.c): bins, a container, a dumpster, a louvred leaf */
+    PMK_R_EUROBIN, PMK_R_EUROBIN_DOME, PMK_R_CONTAINER, PMK_R_DUMPSTER, PMK_R_LOUVRE_DOOR,
     PMK_COUNT
 };
 typedef struct PmModuleDef {

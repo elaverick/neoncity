@@ -365,3 +365,164 @@ void m_r_poles(Pm *pm) {
         pm_path_free(&pa);
     }
 }
+
+/* ===========================================================================
+ * HM8b3: the blocks' bin stores' bins and doors (~/.claude/plans/residential-buildings.md "HM8b3"). Bins in PMAT_HBIN (the
+ * vertex's piece: 0 the body, 1 the lid, 2 a tyre, 3 dark steel; the body's and lid's colours the instance's part, BC_* as
+ * HM6c2's), standing on y 0 centred, their fronts +z, their lids' hinges at -z.
+ * ========================================================================= */
+
+/* the castors under a big bin: a swivel's plate and fork (dark steel) and its wheel (a tyre) at each corner */
+static void castors(Pm *pm, float hx, float hz, float top) {
+    for (int sx = -1; sx <= 1; sx += 2)
+        for (int sz = -1; sz <= 1; sz += 2) {
+            const float x = (float)sx * hx, z = (float)sz * hz;
+            pm->part = 3;
+            bx(pm, x - 0.06f, top - 0.02f, z - 0.06f, x + 0.06f, top, z + 0.06f, 0.0f);
+            if (L0) {
+                bx(pm, x - 0.035f, 0.07f, z - 0.012f, x - 0.025f, top - 0.02f, z + 0.012f, 0.0f);
+                bx(pm, x + 0.025f, 0.07f, z - 0.012f, x + 0.035f, top - 0.02f, z + 0.012f, 0.0f);
+            }
+            pm->part = 2;
+            if (L2) bx(pm, x - 0.022f, 0.0f, z - 0.07f, x + 0.022f, 0.15f, z + 0.07f, 0.0f);
+            else cyl_x(pm, x - 0.022f, x + 0.022f, 0.075f, z, 0.075f, sg(pm, 10, 6));
+        }
+}
+
+/* An 1100 litre bin (Britain's, Europe's): a moulded or steel body flaring from its castors to its rim, side pins for the lorry's
+ * arms, handles at its ends, a comb bar across its front; its lid flat (dome 0) or Central Europe's domed steel one. */
+static void eurobin(Pm *pm, int dome) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HBIN);
+    const float hx = 0.5f * HB_EURO_W - 0.12f, hz = 0.5f * HB_EURO_D - 0.12f, y0 = 0.2f, ry = HB_EURO_H - 0.08f;
+    const int s = sg(pm, 16, 4);
+    pm->part = 0;
+    {
+        const PmProf p[6] = { { 0.0f, y0, 0 }, { 0.05f, y0, 1 }, { 0.10f, ry - 0.03f, 0 }, { 0.12f, ry, 1 }, { 0.12f, ry + 0.035f, 1 },
+                              { 0.0f, ry + 0.035f, 0 } };
+        const PmProf q[4] = { { 0.0f, y0, 0 }, { 0.06f, y0, 1 }, { 0.12f, ry + 0.035f, 1 }, { 0.0f, ry + 0.035f, 0 } };
+        pm_lathe(pm, L2 ? q : p, L2 ? 4 : 6, s, hx, hz);
+    }
+    pm->part = 1;
+    {
+        const float t = ry + 0.035f;
+        if (dome) {
+            const PmProf p[5] = { { 0.0f, t, 0 }, { 0.13f, t, 1 }, { 0.12f, t + 0.08f, 0 }, { 0.07f, t + 0.17f, 0 }, { 0.0f, t + 0.20f, 0 } };
+            pm_lathe(pm, p, 5, s, hx, hz);
+        } else {
+            const PmProf p[4] = { { 0.0f, t, 0 }, { 0.135f, t, 1 }, { 0.13f, t + 0.05f, 1 }, { 0.0f, t + 0.05f, 0 } };
+            pm_lathe(pm, p, 4, s, hx, hz);
+        }
+    }
+    if (!L2) bx(pm, -0.18f, ry - 0.02f, hz + 0.12f, 0.18f, ry + 0.05f, hz + 0.16f, 0.006f);   /* the lid's front grip */
+    pm->part = 3;
+    const float pin = hx + 0.12f;
+    cyl_x(pm, -pin - 0.07f, -pin + 0.01f, ry - 0.42f, 0.0f, 0.035f, sg(pm, 10, 4));   /* the side pins */
+    cyl_x(pm, pin - 0.01f, pin + 0.07f, ry - 0.42f, 0.0f, 0.035f, sg(pm, 10, 4));
+    if (!L2) {
+        bx(pm, -0.45f, ry - 0.30f, hz + 0.11f, 0.45f, ry - 0.24f, hz + 0.15f, 0.006f);   /* the comb bar */
+        for (int k = -1; k <= 1; k += 2) {   /* handles on its ends */
+            const float x = (float)k * (hx + 0.12f);
+            bx(pm, x - 0.02f, ry - 0.2f, -0.25f, x + 0.02f, ry - 0.16f, 0.25f, 0.004f);
+        }
+    }
+    castors(pm, hx - 0.02f, hz - 0.02f, y0);
+    pm->part = 0;
+}
+void m_r_eurobin(Pm *pm) { eurobin(pm, 0); }
+void m_r_eurobin_dome(Pm *pm) { eurobin(pm, 1); }
+
+/* Southern Europe's street container (a side-loader's 2400 litres): a tall moulded body on four feet, its curved lid in two halves,
+ * a foot pedal at its front, the lifting pin on its top. */
+void m_r_container(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HBIN);
+    const float hx = 0.5f * HB_CONT_W - 0.1f, hz = 0.5f * HB_CONT_D - 0.1f, y0 = 0.1f, ry = HB_CONT_H - 0.2f;
+    const int s = sg(pm, 20, 8);
+    pm->part = 0;
+    {
+        const PmProf p[5] = { { 0.0f, y0, 0 }, { 0.06f, y0, 1 }, { 0.10f, ry, 0 }, { 0.10f, ry + 0.03f, 1 }, { 0.0f, ry + 0.03f, 0 } };
+        pm_lathe(pm, p, 5, s, hx, hz);
+    }
+    pm->part = 1;
+    {
+        const float t = ry + 0.03f;
+        const PmProf p[5] = { { 0.0f, t, 0 }, { 0.11f, t, 1 }, { 0.09f, t + 0.08f, 0 }, { 0.04f, t + 0.15f, 0 }, { 0.0f, t + 0.17f, 0 } };
+        pm_lathe(pm, p, 5, s, hx, hz * 0.9f);
+        if (!L2) bx(pm, -0.006f, t + 0.02f, -hz, 0.006f, t + 0.18f, hz, 0.0f);   /* the halves' joint */
+    }
+    pm->part = 3;
+    for (int sx = -1; sx <= 1; sx += 2)
+        for (int sz = -1; sz <= 1; sz += 2)
+            bx(pm, (float)sx * (hx - 0.05f) - 0.06f, 0.0f, (float)sz * (hz - 0.05f) - 0.06f, (float)sx * (hx - 0.05f) + 0.06f, y0 + 0.01f,
+               (float)sz * (hz - 0.05f) + 0.06f, 0.0f);
+    bx(pm, -0.16f, 0.12f, hz + 0.08f, 0.16f, 0.16f, hz + 0.3f, 0.006f);   /* the pedal */
+    if (!L2) {
+        bx(pm, -0.03f, 0.16f, hz + 0.08f, 0.03f, ry - 0.1f, hz + 0.12f, 0.0f);   /* its rod up to the lid */
+        cyl_x(pm, -0.18f, 0.18f, HB_CONT_H + 0.02f, 0.0f, 0.04f, sg(pm, 10, 4));   /* the lifting pin */
+        bx(pm, -0.04f, ry + 0.15f, -0.04f, 0.04f, HB_CONT_H, 0.04f, 0.0f);
+    }
+    pm->part = 0;
+}
+
+/* A front-load dumpster (North America's; the Middle East's and Africa's skips): a steel box on skids, its front raked back at the
+ * foot, fork pockets along its sides, two plastic lids. */
+void m_r_dumpster(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HBIN);
+    const float hx = 0.5f * HB_DUMP_W, hz = 0.5f * HB_DUMP_D, H = HB_DUMP_H;
+    pm->part = 0;
+    bx(pm, -hx, 0.1f, -hz, hx, H, hz - 0.25f, 0.01f);   /* the box */
+    {   /* the front raked from its foot: a wedge as a box turned about x */
+        pm_push(pm);
+        pm_translate(pm, 0.0f, 0.1f, hz - 0.25f);
+        pm_rotate_x(pm, -0.2f);
+        bx(pm, -hx, 0.0f, -0.25f, hx, H - 0.05f, 0.0f, 0.01f);
+        pm_pop(pm);
+    }
+    if (!L2) bx(pm, -hx - 0.03f, H - 0.06f, -hz - 0.03f, hx + 0.03f, H, hz + 0.03f, 0.005f);   /* the top's rim */
+    if (L0) {   /* the ribs down its sides */
+        for (int k = -1; k <= 1; ++k)
+            for (int sd = -1; sd <= 1; sd += 2)
+                bx(pm, (float)sd * hx - 0.02f, 0.15f, (float)k * 0.35f - 0.03f, (float)sd * hx + 0.02f, H - 0.06f, (float)k * 0.35f + 0.03f, 0.0f);
+    }
+    pm->part = 3;
+    for (int sd = -1; sd <= 1; sd += 2) {
+        bx(pm, (float)sd * (hx - 0.25f) - 0.05f, 0.0f, -hz, (float)sd * (hx - 0.25f) + 0.05f, 0.1f, hz - 0.1f, 0.0f);   /* skids */
+        bx(pm, (float)sd * hx - 0.02f + (float)sd * 0.02f, 0.75f, -hz + 0.1f, (float)sd * hx + (float)sd * 0.14f, 0.92f, hz - 0.2f, 0.006f);   /* fork pockets */
+    }
+    pm->part = 1;
+    for (int k = 0; k < 2; ++k) {   /* the lids, each half its length, hinged at the back, lying a little up from it */
+        const float x0 = k ? 0.01f : -hx - 0.02f, x1 = k ? hx + 0.02f : -0.01f;
+        pm_push(pm);
+        pm_translate(pm, 0.0f, H + 0.005f, -hz - 0.04f);
+        pm_rotate_x(pm, 0.03f);
+        bx(pm, x0, 0.0f, 0.0f, x1, 0.05f, 2.0f * hz + 0.08f, 0.008f);
+        pm_pop(pm);
+    }
+    pm->part = 0;
+}
+
+/* A louvred steel door leaf (Britain's bin stores): x 0..1 (its width), y 0..1 (its height), its face +z from z 0 to HB_LOUVRE_T; a
+ * frame of stiles and rails, slats raked down and out between them, a locking handle on its free edge (x 1); PMAT_HYARD painted
+ * (the part its paint) */
+void m_r_louvre_door(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HYARD);
+    const float T = HB_LOUVRE_T, st = 0.06f, rl = 0.07f;
+    bx(pm, 0.0f, 0.0f, 0.0f, st, 1.0f, T, 0.0f);
+    bx(pm, 1.0f - st, 0.0f, 0.0f, 1.0f, 1.0f, T, 0.0f);
+    bx(pm, st, 0.0f, 0.0f, 1.0f - st, rl, T, 0.0f);
+    bx(pm, st, 1.0f - rl, 0.0f, 1.0f - st, 1.0f, T, 0.0f);
+    const int n = L0 ? 16 : L1 ? 10 : 0;
+    if (!n) { bx(pm, st, rl, 0.3f * T, 1.0f - st, 1.0f - rl, 0.7f * T, 0.0f); return; }
+    const float span = 1.0f - 2.0f * rl, step = span / (float)n;
+    for (int k = 0; k < n; ++k) {
+        pm_push(pm);
+        pm_translate(pm, 0.0f, rl + step * ((float)k + 0.5f), 0.5f * T);
+        pm_rotate_x(pm, -0.7f);
+        bx(pm, st, -0.5f * step * 1.15f, -0.004f, 1.0f - st, 0.5f * step * 1.15f, 0.004f, 0.0f);
+        pm_pop(pm);
+    }
+    if (!L2) bx(pm, 1.0f - st - 0.02f, 0.47f, T, 1.0f - st + 0.01f, 0.53f, T + 0.04f, 0.0f);   /* the handle */
+}

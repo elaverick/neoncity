@@ -479,7 +479,8 @@ static int runs_meet(double a0, double a1, double b0, double b1) { return a0 < b
 
 static double stain_len(const Ctx *C, const HsWin *w, int up) {
     if (w->balc >= 0 || w->kind == HSW_WALL) return 0.0;
-    if (w->bkind) return 0.0;   /* HM8b2: a block's windows are recorded for its condensers' drips; their sills' streaks are HM8b3's */
+    if (w->bkind == HBW_FRENCH || w->bkind == HBW_GALLERY) return 0.0;   /* HM8b3: a block's sills streak (not a French window's,
+                                                                          nor a gallery's, sheltered) */
     const double L0 = up == HK_KEPT ? 0.6 : up == HK_TIRED ? 1.1 : 1.7, ys = w->y0;
     const int wu = w->unit >= 0 && w->unit < C->g->nunit ? w->unit : 0;
     const uint32_t hw = hash_combine(hash_combine(C->g->unit[wu].seed, 0x5711u),
@@ -489,20 +490,25 @@ static double stain_len(const Ctx *C, const HsWin *w, int up) {
     for (int di = 0; di < C->ndrip; ++di) {
         const HsDrip *r = &C->drip[di];
         if (!same_wall(r->m, r->at, w->m, w->at)) continue;
-        if (!runs_meet(w->a0 - STAIN_WEDGE, w->a0 + w->w + STAIN_WEDGE, fmin(r->c0, r->a0 - DRIP_WEDGE), fmax(r->c1, r->a0 + DRIP_W + DRIP_WEDGE)))
+        if (!runs_meet(w->a0 - STAIN_WEDGE, w->a0 + w->w + STAIN_WEDGE, fmin(r->c0, r->a0 - DRIP_WEDGE), fmax(r->c1, r->a0 + r->w + DRIP_WEDGE)))
             continue;
         if (r->top <= ys + 0.01 && r->top > ys - L) L = ys - r->top;
     }
     return L < 0.2 ? 0.0 : L;
 }
 
-/* HM6d2: how far a condenser's drip runs down the wall under it (to just over the ground at most), its unit's upkeep up */
+/* HM6d2: how far a condenser's drip runs down the wall under it (to just over the ground at most), its unit's upkeep up;
+ * HM8b3: a parapet's streak from under its coping, longer (D7) */
+static double drip_l0(const HsDrip *r, int up) {
+    if (r->kind == HSD_PARAPET) return up == HK_KEPT ? 1.0 : up == HK_TIRED ? 2.5 : 5.0;
+    return up == HK_KEPT ? 1.0 : up == HK_TIRED ? 1.8 : 2.8;
+}
 static double drip_len(const Ctx *C, const HsDrip *r, int up) {
     const int u = r->unit >= 0 && r->unit < C->g->nunit ? r->unit : 0;
-    const double L0 = up == HK_KEPT ? 1.0 : up == HK_TIRED ? 1.8 : 2.8;
+    const double L0 = drip_l0(r, up);
     const uint32_t hw = hash_combine(hash_combine(C->g->unit[u].seed, 0x5712u), (uint32_t)(int)floor(r->a0 * 10.0) * 977u + (uint32_t)(int)floor(r->y * 10.0));
     double L = fmin(L0 * (0.75 + 0.5 * hash_float(hw)), r->y - (C->dy ? C->dy[u] : 0.0) - 0.05);
-    const double d0 = r->a0 - DRIP_WEDGE, d1 = r->a0 + DRIP_W + DRIP_WEDGE;
+    const double d0 = r->a0 - DRIP_WEDGE, d1 = r->a0 + r->w + DRIP_WEDGE;
     /* it runs onto a window's head below it, or a condenser's top, and stops there */
     for (int wi = 0; wi < C->nwin; ++wi) {
         const HsWin *w = &C->win[wi];
@@ -511,7 +517,7 @@ static double drip_len(const Ctx *C, const HsDrip *r, int up) {
     }
     for (int di = 0; di < C->ndrip; ++di) {
         const HsDrip *o = &C->drip[di];
-        if (o == r || !same_wall(o->m, o->at, r->m, r->at) || !runs_meet(d0, d1, fmin(o->c0, o->a0 - DRIP_WEDGE), fmax(o->c1, o->a0 + DRIP_W + DRIP_WEDGE)))
+        if (o == r || !same_wall(o->m, o->at, r->m, r->at) || !runs_meet(d0, d1, fmin(o->c0, o->a0 - DRIP_WEDGE), fmax(o->c1, o->a0 + o->w + DRIP_WEDGE)))
             continue;
         if (o->top <= r->y + 0.01 && o->top > r->y - L) L = r->y - o->top;
     }
@@ -525,8 +531,8 @@ static double drip_len(const Ctx *C, const HsDrip *r, int up) {
         if (Ls > 0.0 && runs_meet(r->y - L, r->y, w->y0 - Ls, w->y0)) return 0.0;
     }
     for (const HsDrip *o = C->drip; o < r; ++o) {
-        if (!same_wall(o->m, o->at, r->m, r->at) || !runs_meet(d0, d1, o->a0 - DRIP_WEDGE, o->a0 + DRIP_W + DRIP_WEDGE)) continue;
-        if (runs_meet(r->y - L, r->y, o->y - 2.8 * 1.25, o->y)) return 0.0;
+        if (!same_wall(o->m, o->at, r->m, r->at) || !runs_meet(d0, d1, o->a0 - DRIP_WEDGE, o->a0 + o->w + DRIP_WEDGE)) continue;
+        if (runs_meet(r->y - L, r->y, o->y - drip_l0(o, up) * 1.25, o->y)) return 0.0;
     }
     return L;
 }
@@ -619,7 +625,7 @@ static void sill_stains(Ctx *C, const HShellFace *f, const SPoly *P, const doubl
         if (r->y <= ymin + 0.05 || r->y - 0.05 > ymax) continue;
         const double L = drip_len(C, r, up);
         if (L <= 0.0) continue;
-        stain_emit(C, f, P, n, h, u0, dy, c, faceAt, r->e, r->a0, r->a0 + DRIP_W, r->y, L, DRIP_WEDGE, -1.0);
+        stain_emit(C, f, P, n, h, u0, dy, c, faceAt, r->e, r->a0, r->a0 + r->w, r->y, L, DRIP_WEDGE, r->kind == HSD_PARAPET ? 1.0 : -1.0);
     }
 }
 
@@ -709,7 +715,7 @@ static void wall_tags(Ctx *C, int si, const HShellFace *tmpl, const SPoly *F, co
                 if (fabs(r->m[0] - n[0]) + fabs(r->m[1] - n[2]) > 0.02 || fabs(r->at - at) > 0.02) continue;
                 const double L = drip_len(C, r, up);
                 if (L <= 0.0) continue;
-                const double w0 = -(r->a0 + DRIP_W) - DRIP_WEDGE, w1 = -r->a0 + DRIP_WEDGE;
+                const double w0 = -(r->a0 + r->w) - DRIP_WEDGE, w1 = -r->a0 + DRIP_WEDGE;
                 ok = A + S <= w0 || A >= w1 || Y + S <= r->y - L || Y >= r->y;
             }
             if (!ok) continue;
@@ -931,7 +937,7 @@ static void emit_all(Ctx *C) {
             /* HM6d2: a roof's patches, on the slope they were placed on whole */
             if (np > 0 && C->kit && C->npatch && s->surf[i] == HF_ROOF && !s->neg) roof_patches(C, s, &s->pl[i], &tmpl);
             /* HM6d1: graffiti on a street-facing wall, placed whole (wall_tags) */
-            if (np > 0 && C->kit && s->surf[i] == HF_WALL && !s->neg && fabs(n[1]) < 0.05 && (n[2] < -0.7 || home_lockup(C->g)))
+            if (np > 0 && C->kit && s->surf[i] == HF_WALL && !s->neg && fabs(n[1]) < 0.05 && (n[2] < -0.7 || home_lockup(C->g) || home_block(C->g)))
                 wall_tags(C, si, &tmpl, &face, n, h, u0);
         }
     }

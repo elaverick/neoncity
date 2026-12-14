@@ -857,6 +857,16 @@ static void add_deck_towers(Ctx *C, const BLay *L) {
     }
 }
 
+/* HM8b3: B3's first flight runs on down to the ground (the lowest under its end's section: its unit's fall) at the stair's
+ * pitch, its foot out past za towards the front (to 0.1 m in from it, steeper if it must): the foot's z, *yg the ground's y */
+static double b3_foot(const HGraph *g, double za, double zmin, double *yg) {
+    const int u = g->bk.escEnd ? g->nunit - 1 : 0;
+    const double F0 = home_block_floor(g, 0);
+    *yg = -(double)g->unit[u].fall;
+    if (F0 - *yg < 0.03) { *yg = F0; return za; }
+    return fmax(za - (F0 - *yg) / STAIR_PITCH, zmin + 0.1);
+}
+
 /* B3 (landings): a dog-leg up the end wall at escEnd, in the bays the main gave up there: two lanes out from the wall, a floor
  * landing and a half landing a storey (the kit's steel rails along them: hs_blocks); a door from each floor's landing */
 static void add_end_stair(Ctx *C, const BLay *L) {
@@ -878,7 +888,9 @@ static void add_end_stair(Ctx *C, const BLay *L) {
         if (k + 1 < L->S) {
             landing(C, u, fmin(xa, xb), zb, fmax(xa, xb), zb + LAND, F + 0.5 * H);
             const double c0 = wx + sg * out0, c1 = wx + sg * o1, d0 = wx + sg * o2, d1 = wx + sg * o3;
-            flight(C, u, 1, za, F, zb, F + 0.5 * H, fmin(c0, c1), fmax(c0, c1), 3);
+            double yf = F, zf = za;
+            if (k == 0) zf = b3_foot(g, za, m->z0, &yf);   /* (HM8b3: the first from the ground) */
+            flight(C, u, 1, zf, yf, zb, F + 0.5 * H, fmin(c0, c1), fmax(c0, c1), 3);
             flight(C, u, 1, zb, F + 0.5 * H, za, F + H, fmin(d0, d1), fmax(d0, d1), 3);
         }
         if (k > 0) {
@@ -932,8 +944,10 @@ static void add_zigzag(Ctx *C, const BLay *L) {
             }
             if (k + 1 >= L->S) continue;
             const double a0 = from + fsg * (k > 0 ? LAND : 0.0), a1 = (even ? far : near) - fsg * LAND;
-            flight(C, u, 0, a0, F, a1, F + H, za + T - 0.01, zb, 0);
-            slope_box(C, u, 0, a0, F, a1, F + H, za, za + T, BLK_UPSTAND, HF_COPING, HF_WALL);
+            /* (HM8b3: the first flight from the ground, its unit's fall below the footing, not the ground floor's level) */
+            const double y0 = k == 0 ? fmin(F, -(double)g->unit[u].fall) : F;
+            flight(C, u, 0, a0, y0, a1, F + H, za + T - 0.01, zb, 0);
+            slope_box(C, u, 0, a0, y0, a1, F + H, za, za + T, BLK_UPSTAND, HF_COPING, HF_WALL);
         }
     }
 }
@@ -942,10 +956,109 @@ static void add_zigzag(Ctx *C, const BLay *L) {
  * The shell
  * ------------------------------------------------------------------------- */
 
+/* ---------------------------------------------------------------------------
+ * HM8b3: the bin stores (HE_BINS sites: home_block.c place_bins). Each on a concrete pad (down into the ground where it falls),
+ * its walls by its make (BST_*): Britain's brick store under a slab, its louvred doors the kit's (a lintel over them);
+ * Central Europe's concrete pen; Southern Europe's rendered screen; the rendered and bare block pens; South-East Asia's bin centre
+ * (a rendered room, a shutter shut, a slab roof); North America's block corral (its gates the kit's). East Asia's steel shelter
+ * is the kit's posts and mesh under a sheet roof (the shell's); Latin America's cage the kit's on its pad. Far: the walls' box.
+ * ------------------------------------------------------------------------- */
+
+#define BIN_PAD_DOWN 0.8   /* how far a pad runs down into the ground (a store stands at its block's level) */
+
+void hs_bin_room(const HSite *k, double *x1) { *x1 = k->thing == BST_ROOM ? k->x0 + 3.2 : k->x1; }
+
+static void bin_wall_fin(const Ctx *C, const HSite *k, Solid *s) {
+    const HGraph *g = C->g;
+    const HBlock *b = &g->bk;
+    const uint32_t h = hash_combine(g->seed, 0xB1D0u + k->var);
+    switch (k->thing) {
+    case BST_BRICK:
+        s->wallFin = HW_BRICK;
+        s->wallCol = b->fin == HW_BRICK ? b->col : (uint8_t)(h % 5u);
+        break;
+    case BST_PEN: case BST_SHELTER: frame_fin(C, s); break;
+    case BST_PEN_BLOCK: case BST_CORRAL: s->wallFin = HW_BLOCK; s->wallCol = (uint8_t)(k->thing == BST_CORRAL ? h % 3u : 0u); break;
+    default:   /* rendered: a pale palette entry (the block's accent where it has one) */
+        s->wallFin = HW_RENDER;
+        s->wallCol = b->colour != BLKC_NONE && (h & 1u) ? b->accCol : (uint8_t)(h % 4u);
+        break;
+    }
+}
+
+static void add_binstores(Ctx *C) {
+    const HGraph *g = C->g;
+    static const int PADF[6] = { HF_WALL, HF_WALL, HF_WALL, HF_WALL, HF_STEP, NOFACE };
+    static const int WALL[6] = { HF_WALL, HF_WALL, HF_WALL, HF_WALL, HF_COPING, NOFACE };
+    for (int i = 0; i < g->nsite; ++i) {
+        const HSite *k = &g->site[i];
+        if (k->kind != HE_BINS) continue;
+        const int u = k->unit >= 0 && k->unit < g->nunit ? k->unit : 0;
+        float Wf, Df, Hf;
+        home_block_bin_size(k->thing, k->n, &Wf, &Df, &Hf);
+        const double H = Hf, x0 = k->x0, x1 = k->x1, z0 = k->z0, z1 = k->z1;
+        const int mk = k->thing;
+        const int masonry = mk != BST_SHELTER && mk != BST_CAGE;
+        if (C->lod != HSH_NEAR) {
+            if (!masonry) continue;
+            double xr;
+            hs_bin_room(k, &xr);
+            const int sf[6] = { HF_WALL, HF_WALL, HF_WALL, HF_WALL, mk == BST_BRICK || mk == BST_ROOM ? HF_FLAT : HF_COPING, NOFACE };
+            Solid *s = box(C, u, -1, x0, -BIN_PAD_DOWN, z0, xr, H, z1, sf);
+            bin_wall_fin(C, k, s);
+            continue;
+        }
+        /* the pad: 6 cm over the ground, 10 cm round the store (more in front of an open one) */
+        {
+            Solid *p = box(C, u, -1, x0 - 0.1, -BIN_PAD_DOWN, z0 - (masonry ? 0.35 : 0.1), x1 + 0.1, 0.06, z1 + 0.1, PADF);
+            frame_fin(C, p);
+            p->stepFin = HST_CONCRETE;
+        }
+        if (!masonry) {
+            if (mk == BST_SHELTER) {   /* the sheet roof over the posts, falling to the back */
+                Solid *r = hs_solid_new(C, u, -1, 0);
+                const double fall = 0.18 / (z1 - z0 + 0.3);
+                hs_plane(r, 0, 1, fall, x0, H, z0 - 0.15, HF_ROOF);
+                hs_plane(r, 0, -1, -fall, x0, H - 0.05, z0 - 0.15, HF_SOFFIT);
+                hs_plane(r, -1, 0, 0, x0 - 0.12, 0, 0, HF_FASCIA); hs_plane(r, 1, 0, 0, x1 + 0.12, 0, 0, HF_FASCIA);
+                hs_plane(r, 0, 0, -1, 0, 0, z0 - 0.15, HF_FASCIA); hs_plane(r, 0, 0, 1, 0, 0, z1 + 0.15, HF_FASCIA);
+                hs_lift(r, dyu(C, u));
+                r->roofFin = HRM_METAL; r->roofCol = 0;
+            }
+            continue;
+        }
+        double xr;
+        hs_bin_room(k, &xr);
+        const double t = mk == BST_PEN ? 0.15 : mk == BST_BRICK ? 0.215 : 0.2;
+        const double top = mk == BST_BRICK || mk == BST_ROOM ? H : H;
+        /* the back and the sides */
+        Solid *w;
+        w = box(C, u, -1, x0, 0.0, z1 - t, xr, top, z1, WALL); bin_wall_fin(C, k, w);
+        w = box(C, u, -1, x0, 0.0, z0, x0 + t, top, z1 - t, WALL); bin_wall_fin(C, k, w);
+        w = box(C, u, -1, xr - t, 0.0, z0, xr, top, z1 - t, WALL); bin_wall_fin(C, k, w);
+        if (mk == BST_BRICK) {   /* a lintel over the doors */
+            w = box(C, u, -1, x0 + t, top - 0.25, z0, xr - t, top, z0 + t, WALL); bin_wall_fin(C, k, w);
+        }
+        if (mk == BST_ROOM) {   /* its front, a shutter in it (shut) */
+            w = box(C, u, -1, x0 + t, 0.0, z0, xr - t, top, z0 + t, WALL); bin_wall_fin(C, k, w);
+            w->kind = SK_BODY;
+            const double FN[2] = { 0.0, -1.0 }, FE[2] = { 1.0, 0.0 };
+            const double sw = fmin(2.2, xr - x0 - 2.0 * t - 0.5);
+            const uint32_t aux = hs_opening_aux(sw, 2.1, 1) | HOUSE_SHOP_VACANT << HOUSE_AUX_HOURS;
+            hs_opening(C, (int)(w - C->s), u, FN, FE, 0.5 * (x0 + xr) - 0.5 * sw, z0, sw, 0.0, 2.1, 0.1, HF_GARAGE, aux);
+        }
+        if (mk == BST_BRICK || mk == BST_ROOM) {   /* a slab roof, a little over the walls */
+            const int sf[6] = { HF_WALL, HF_WALL, HF_WALL, HF_WALL, HF_FLAT, HF_CEILING };
+            Solid *r = box(C, u, -1, x0 - 0.08, top, z0 - 0.12, xr + 0.08, top + 0.14, z1 + 0.06, sf);
+            frame_fin(C, r);
+        }
+    }
+}
+
 void hs_shell_block(Ctx *C) {
     const HGraph *g = C->g;
     if (!g->nvol) return;
-    if (C->lod != HSH_NEAR) { far_block(C); return; }
+    if (C->lod != HSH_NEAR) { far_block(C); add_binstores(C); return; }
     BLay L;
     memset(&L, 0, sizeof(L));
     for (int e = 0; e < 2; ++e) for (int k = 0; k < 16; ++k) L.endHost[e][k] = -1;
@@ -962,6 +1075,7 @@ void hs_shell_block(Ctx *C) {
     add_end_stair(C, &L);
     add_zigzag(C, &L);
     add_balconies(C, &L);   /* HM8b1 */
+    add_binstores(C);       /* HM8b3 */
     /* the openings last, once every solid knows its bounds */
     add_faces(C, &L);
     free(L.unitOf); free(L.core); free(L.host); free(L.balcBay[0]); free(L.balcBay[1]);
@@ -983,6 +1097,35 @@ static void balc_rail(DC *d, int rail, double x, double y, double z, double dx, 
         hk_run(d->pm, PMK_R_RAIL, (float)len, 2.0f);
         /* (its end post 5 mm past the rail's end, so the rails' ends are inside it, not in its face) */
         pm_push(d->pm); pm_translate(d->pm, (float)len - 0.015f, 0.0f, 0.0f); pm_scale(d->pm, 0.5f, HR_RAIL_H, 0.5f); pm_place(d->pm, PMK_R_FRAME_POST); pm_pop(d->pm);
+    }
+    hc_pop(d);
+}
+
+/* HM8b3: a stair's balustrade along a..b (the rows' frame, before the unit's lift dy): its foot 0.15 m under the line, the
+ * handrail 1.0 m over it; the kit's rail module sheared, not turned, so its posts and balusters stand upright and its rails
+ * follow the pitch; a post at a (the module's), and at b if cap (else the next run's first post ends it) */
+#define STAIR_RAIL_FOOT 0.15
+static void stair_rail(DC *d, double dy, const double a[3], const double b[3], int cap) {
+    double h[3] = { b[0] - a[0], 0.0, b[2] - a[2] };
+    const double L = hypot(h[0], h[2]);
+    if (L < 0.12) return;
+    h[0] /= L; h[2] /= L;
+    const double p[3] = { a[0], a[1] + dy - STAIR_RAIL_FOOT, a[2] };
+    hc_push_along(d, p, h);
+    const float o[3] = { 0.0f, 0.0f, 0.0f }, ex[3] = { 1.0f, (float)((b[1] - a[1]) / L), 0.0f };
+    const float ey[3] = { 0.0f, (float)((1.0 + STAIR_RAIL_FOOT) / HR_RAIL_H), 0.0f }, ez[3] = { 0.0f, 0.0f, 1.0f };
+    pm_frame(d->pm, o, ex, ey, ez);
+    const int n = L > 0.6 ? (int)floor(L + 0.5) : 1;
+    const float seg = (float)L / (float)(n > 0 ? n : 1);
+    for (int k = 0; k < n; ++k) {
+        pm_push(d->pm); pm_translate(d->pm, seg * (float)k, 0.0f, 0.0f); pm_scale(d->pm, seg, 1.0f, 1.0f);
+        pm_place(d->pm, PMK_R_RAIL);
+        pm_pop(d->pm);
+    }
+    if (cap) {
+        pm_push(d->pm); pm_translate(d->pm, (float)L - 0.015f, 0.0f, 0.0f); pm_scale(d->pm, 0.5f, HR_RAIL_H, 0.5f);
+        pm_place(d->pm, PMK_R_FRAME_POST);
+        pm_pop(d->pm);
     }
     hc_pop(d);
 }
@@ -1092,6 +1235,10 @@ void hs_blocks(DC *d) {
     if (!g->nvol) return;
     dress_balconies(d);   /* HM8b1 */
     hs_block_kit(d);      /* HM8b2: the regions' kits (home_block_kit.c) */
+    hs_block_streaks(d);  /* HM8b3 (home_block_lived.c) */
+    hs_block_lamps(d);
+    hs_block_letters(d);
+    hs_block_bins(d);
     const HVol *m = &g->vol[0];
     const double F1 = home_block_floor(g, 1), F0 = home_block_floor(g, 0);
     /* a lamp at each lobby: downlights under a canopy, a bulkhead over the door elsewhere */
@@ -1130,38 +1277,55 @@ void hs_blocks(DC *d) {
             hc_pop(d);
             hc_done(d);
         }
-    /* B3's steel rails along its landings' and flights' outer edges */
+    /* B3's balustrade (HM8b3, the user's): fixed to the sides of the flights and landings, 0.03 m out from their edges, posts and
+     * balusters upright and the rails along the pitch (stair_rail); round every open edge: the well's two sides, the outer
+     * edge, the landings' open ends, the top landing's edge over the drop; a post at each corner, once */
     if (b->access == BLKA_LANDINGS) {
         const int e = b->escEnd, u = e ? g->nunit - 1 : 0;
         const double dy = d->C->dy ? d->C->dy[u] : 0.0;
         const double wx = e ? m->x1 : m->x0, sg = e ? 1.0 : -1.0, zc = 0.5 * (m->z0 + m->z1);
-        const double xo = wx + sg * (0.05 + 2.0 * b->escW + GAP - 0.04);
+        const double o1 = 0.05 + b->escW, o2 = o1 + GAP, o3 = o2 + b->escW;
+        const double XW = wx + sg * 0.03, X1 = wx + sg * (o1 + 0.03), X2 = wx + sg * (o2 - 0.03), XO = wx + sg * (o3 + 0.03);
         hc_begin(d, u);
         for (int k = 0; k < b->storeys; ++k) {
-            const double F = home_block_floor(g, k), H = home_block_floor(g, k + 1) - F;
+            const double F = home_block_floor(g, k), H = home_block_floor(g, k + 1) - F, half = F + 0.5 * H;
             const double run = 0.5 * H / STAIR_PITCH, za = zc - 0.5 * run, zb = zc + 0.5 * run;
-            /* the half landing's three sides, the floor landing's, each flight's outer lane */
-            const double half = F + 0.5 * H;
-            const double dir[3] = { 0.0, 0.0, 1.0 };
-            if (k + 1 < b->storeys) {
-                const double p0[3] = { xo, half + dy, zb };
-                hc_push_along(d, p0, dir);
-                hr_rail(d->pm, (float)LAND);
-                hc_pop(d);
+            const double zL = za - LAND - 0.03, zE = zb + LAND + 0.03;   /* the landings' ends' rails */
+            if (k > 0) {   /* the floor landing: its outer edge from the flight's top, its end to the wall */
+                const double p0[3] = { XO, F, za }, p1[3] = { XO, F, zL }, p2[3] = { XW, F, zL };
+                stair_rail(d, dy, p0, p1, 0);
+                stair_rail(d, dy, p1, p2, 1);
             }
-            if (k > 0) {
-                const double p1[3] = { xo, F + dy, za - LAND };
-                hc_push_along(d, p1, dir);
-                hr_rail(d->pm, (float)LAND);
-                hc_pop(d);
+            if (k + 1 >= b->storeys) {   /* the top landing's edge over the drop to the half landing below, to the last well rail */
+                if (k > 0) {
+                    const double p0[3] = { XW, F, za + 0.03 }, p1[3] = { X2 - sg * 0.07, F, za + 0.03 };
+                    stair_rail(d, dy, p0, p1, 1);
+                }
+                continue;
             }
-            if (k + 1 >= b->storeys) continue;
-            const double p2[3] = { xo, half + dy, zb }, d2[3] = { 0.0, 0.5 * H, za - zb };
-            const double l2 = sqrt(d2[1] * d2[1] + d2[2] * d2[2]);
-            const double dn[3] = { 0.0, d2[1] / l2, d2[2] / l2 };
-            hc_push_along(d, p2, dn);
-            hr_rail(d->pm, (float)l2);
-            hc_pop(d);
+            /* the half landing: its end from the wall, its outer edge to the outer flight's foot */
+            {
+                const double p0[3] = { XW, half, zE }, p1[3] = { XO, half, zE }, p2[3] = { XO, half, zb };
+                stair_rail(d, dy, p0, p1, 0);
+                stair_rail(d, dy, p1, p2, 0);
+            }
+            /* the outer flight's outer edge, up to the next floor's landing (whose rail's first post ends it) */
+            {
+                const double p0[3] = { XO, half, zb }, p1[3] = { XO, F + H, za };
+                stair_rail(d, dy, p0, p1, 0);
+            }
+            /* the well: the inner flight's side (from the ground, the first) and the outer flight's, each short of the landings */
+            {
+                double yf = F, zf = za;
+                if (k == 0) zf = b3_foot(g, za, m->z0, &yf);
+                const double t0 = k == 0 ? 0.0 : 0.05;
+                const double sl = (half - yf) / (zb - zf);
+                const double p0[3] = { X1, yf + sl * t0, zf + t0 }, p1[3] = { X1, half - sl * 0.05, zb - 0.05 };
+                stair_rail(d, dy, p0, p1, 1);
+                const double sl2 = 0.5 * H / (zb - za);
+                const double q0[3] = { X2, half + sl2 * 0.05, zb - 0.05 }, q1[3] = { X2, F + H - sl2 * 0.05, za + 0.05 };
+                stair_rail(d, dy, q0, q1, 1);
+            }
         }
         hc_done(d);
     }

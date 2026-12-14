@@ -103,7 +103,10 @@ typedef struct HsRoof { int8_t vol, unit; double dy; Roof R; } HsRoof;
 /* HM6d2: a condenser's drip (home_retrofit.c ac_at): on the wall m.(x, z) = at, its drain's run along e from a0 (DRIP_W
  * wide: home_shell.c), from y down; the condenser's own run along e c0..c1 and its top (a sill's streak above it stops
  * on it) */
-typedef struct HsDrip { int8_t unit; double m[2], e[2], at, a0, y, c0, c1, top; } HsDrip;
+typedef struct HsDrip { int8_t unit; uint8_t kind; double m[2], e[2], at, a0, w, y, c0, c1, top; } HsDrip;
+/* HM8b3: its kind: a condenser's drip (w DRIP_W, its weights negative), or a streak from a parapet's coping (w its own; the sills'
+ * look, its weights positive; c0..c1 its own run, top its y) */
+enum { HSD_AC = 0, HSD_PARAPET };
 #define DRIP_W     0.16   /* a drip's run across, and its wedge each side */
 #define DRIP_WEDGE 0.14
 /* HM6d2: a patch on a roof's slope (home_roof_wear.c): newer tiles, or a slipped tile, faces of their own over the covering,
@@ -187,6 +190,8 @@ void hs_lockups(struct DC *d);
 /* HM8a: a block of flats' shell and its dressing (home_shell_block.c) */
 void hs_shell_block(Ctx *C);
 void hs_blocks(struct DC *d);
+/* HM8b3: a bin store's walled part along x (x0 to *x1: South-East Asia's room, its bin beside it; the rest the whole site) */
+void hs_bin_room(const HSite *k, double *x1);
 /* The frame (HK_FRAME_*) a unit's window takes: the street's or the rest's, a mid-century low house's picture window only in a
  * wide light on the street's ground floor. */
 int  home_char_frame(const HCharSet *cs, int front, int storey, double w);

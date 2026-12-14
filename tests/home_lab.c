@@ -1840,7 +1840,8 @@ static int block_kits(int arch, int seeds, HGraph *g, HDress *D1, PmInstances *I
         { PMK_R_WINDOW_AC, "window_unit" }, { PMK_R_DISH, "dish" }, { PMK_R_POLES, "poles" }, { PMK_R_LINE, "line" },
         { PMK_R_TANK_POLY, "tank_poly" }, { PMK_R_TANK_STEEL, "tank_steel" }, { PMK_R_TANK_FIBRE, "tank_fibre" }, { PMK_R_WT_TANK, "water_tower" },
         { PMK_R_SOLAR_ROW, "solar_row" }, { PMK_R_AERIAL_YAGI, "aerial" }, { PMK_R_GAS_MAIN, "gas_main" }, { PMK_H_DOWNPIPE, "riser" },
-        { PMK_R_CABLES, "cables" } };
+        { PMK_R_CABLES, "cables" }, { PMK_R_EUROBIN, "eurobin" }, { PMK_R_EUROBIN_DOME, "domed_bin" }, { PMK_R_CONTAINER, "container" },
+        { PMK_R_DUMPSTER, "dumpster" }, { PMK_R_LOUVRE_DOOR, "louvre" }, { PMK_H_MAILBOX, "mailbox" }, { PMK_R_SACK, "sack" } };
     enum { NM = (int)(sizeof(M) / sizeof(M[0])) };
     int failures = 0;
     HomePlot P[HG_MAX_UNITS];
@@ -1855,6 +1856,9 @@ static int block_kits(int arch, int seeds, HGraph *g, HDress *D1, PmInstances *I
         HBlockKitStats ks;
         memset(&ks, 0, sizeof(ks));
         home_block_kit_stats(&ks);
+        HBlockLivedStats ls;   /* HM8b3 */
+        memset(&ls, 0, sizeof(ls));
+        home_block_lived_stats(&ls);
         for (int s = 0; s < seeds; ++s) {
             const uint32_t seed = block_seed(arch == HOME_FLATS, s);
             const int n = make_block(arch, seed, P);
@@ -1885,6 +1889,7 @@ static int block_kits(int arch, int seeds, HGraph *g, HDress *D1, PmInstances *I
             }
         }
         home_block_kit_stats(NULL);
+        home_block_lived_stats(NULL);
         const double Bk = blocks ? blocks : 1, Fl = flats ? flats : 1, Bn = balcN ? balcN : 1, Wn = ks.windows ? (double)ks.windows : 1.0;
         printf("    %-4s %6.0f instances a block (a section's most %d, %d of %d blocks over budget); balconies glazed %.0f%% boxed %.0f%% caged %.0f%% grilled %.0f%% awning %.0f%%; %.2f signs a block\n",
                home_block_kit_name(kit), inst / Bk, maxUnit, over, blocks, 100.0 * balcC[BKC_GLAZED] / Bn, 100.0 * balcC[BKC_BOXED] / Bn,
@@ -1893,6 +1898,9 @@ static int block_kits(int arch, int seeds, HGraph *g, HDress *D1, PmInstances *I
                cnt[7] / Fl, ks.acRow / Fl, ks.acCluster / Fl, ks.acLost / Fl, cnt[9] / Fl, (cnt[12] + cnt[13] + cnt[14] + cnt[15]) / (sections ? (double)sections : 1.0));
         printf("         the flats' windows (%.0f a block, %.0f%% open): cages %.1f%%, grilles %.1f%%, ornamental %.1f%%, box cages %.1f%%, window units %.1f%%\n",
                ks.windows / Bk, 100.0 * ks.open / Wn, 100.0 * ks.wk[1] / Wn, 100.0 * ks.wk[2] / Wn, 100.0 * ks.wk[3] / Wn, 100.0 * ks.wk[4] / Wn, 100.0 * ks.wk[5] / Wn);
+        printf("         lived in: %.1f parapet streaks, %.1f gallery lamps, %.1f void deck lamps, %.1f balcony lamps a block; banks %.2f a block (%.1f modules each), cores %.2f no room, %.2f inside; stores %.2f a block\n",
+               ls.streaks / Bk, ls.galleryLamps / Bk, ls.voidLamps / Bk, ls.balcLamps / Bk, ls.banks / Bk, ls.banks ? (double)ls.bankMods / ls.banks : 0.0,
+               ls.bankNoRoom / Bk, ls.bankInside / Bk, ls.stores / Bk);
         printf("         blocks with:");
         for (int q = 0; q < NM; ++q) if (blocksWith[q]) printf(" %s %.0f%%", M[q].name, 100.0 * blocksWith[q] / Bk);
         printf("\n");

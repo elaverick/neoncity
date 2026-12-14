@@ -2034,12 +2034,13 @@ vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, floa
     else if (m == PMAT_HBIN) {
         // HM6c2: bin plastic and sack film. The piece (aux) says what: 0 the body, 1 the lid (their colours in the instance's
         // part: src/gen/home_retrofit.c BIN_*), 2 a tyre, 3 dark steel (an axle, a hinge bar, a drum's hoops)
-        const vec3 BC[15] = vec3[15](vec3(0.018, 0.018, 0.02), vec3(0.055, 0.058, 0.06), vec3(0.02, 0.065, 0.03), vec3(0.02, 0.055, 0.17),
+        const vec3 BC[16] = vec3[16](vec3(0.018, 0.018, 0.02), vec3(0.055, 0.058, 0.06), vec3(0.02, 0.065, 0.03), vec3(0.02, 0.055, 0.17),
                                      vec3(0.075, 0.04, 0.02), vec3(0.24, 0.24, 0.23), vec3(0.30, 0.31, 0.31), vec3(0.06, 0.10, 0.20),
                                      vec3(0.04, 0.20, 0.06), vec3(0.45, 0.20, 0.02), vec3(0.012, 0.012, 0.014), vec3(0.42, 0.42, 0.40),
-                                     vec3(0.03, 0.08, 0.25), vec3(0.15, 0.02, 0.025), vec3(0.09, 0.03, 0.13));
+                                     vec3(0.03, 0.08, 0.25), vec3(0.15, 0.02, 0.025), vec3(0.09, 0.03, 0.13),
+                                     vec3(0.42, 0.30, 0.02));   // (HM8b3: 15 Southern Europe's containers' yellow)
         uint c = aux == 1u ? (part >> 4) & 15u : part & 15u;
-        c = min(c, 14u);
+        c = min(c, 15u);
         if (aux == 2u)      { alb = vec3(0.02); shin = 12.0; specK = 0.04; }
         else if (aux == 3u) { alb = vec3(0.05, 0.05, 0.055); shin = 40.0; specK = 0.1; }
         else {
