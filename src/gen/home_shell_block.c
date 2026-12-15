@@ -88,7 +88,8 @@ static void far_brut(Ctx *C) {
         const double a = u == 0 ? m->x0 : fmax(m->x0, g->unit[u].x0), e = u == g->nunit - 1 ? m->x1 : fmin(m->x1, g->unit[u].x1);
         if (e - a < 0.05) continue;
         const int top = b->secS[u];
-        const int openL = u == 0 || b->secS[u - 1] < top, openR = u == g->nunit - 1 || b->secS[u + 1] < top;
+        /* (HM9a2b: a butted end runs on into its knuckle tower) */
+        const int openL = (u == 0 && !(b->butt & 1u)) || (u > 0 && b->secS[u - 1] < top), openR = (u == g->nunit - 1 && !(b->butt & 2u)) || (u < g->nunit - 1 && b->secS[u + 1] < top);
         const uint32_t rh = far_rhythm(g, top);
         const double roof = home_block_floor(g, top) + b->parapet;
         if (b->setback > 0.0f) {
@@ -99,6 +100,27 @@ static void far_brut(Ctx *C) {
                 const int sf[6] = { openL ? HF_WALL : NOFACE, openR ? HF_WALL : NOFACE, HF_WALL, HF_WALL, HF_FLAT, NOFACE };
                 Solid *s = box(C, u, 0, a, y0, m->z0, e, y1, zb, sf);
                 s->kind = SK_BODY; s->aux = rh; s->noWin[0] = s->noWin[1] = 1;
+            }
+        } else if (b->gateK && b->gateX0 < e - 0.05 && b->gateX1 > a + 0.05) {
+            /* HM9a2b: a ring side's section over its gate: the passage open, walled either side, its soffit */
+            const double g0 = fmax(a, b->gateX0), g1 = fmin(e, b->gateX1), yg = home_block_floor(g, b->gateK);
+            const double xs[4] = { a, g0, g1, e };
+            for (int q = 0; q < 3; ++q) {
+                if (xs[q + 1] - xs[q] < 0.05) continue;
+                const int mid = q == 1;
+                const int sf[6] = { q == 0 ? (openL ? HF_WALL : NOFACE) : q == 2 ? HF_WALL : NOFACE,
+                                    q == 2 ? (openR ? HF_WALL : NOFACE) : q == 0 ? HF_WALL : NOFACE,
+                                    HF_WALL, HF_WALL, HF_FLAT, mid ? HF_CEILING : NOFACE };
+                int sfx[6];
+                for (int f = 0; f < 6; ++f) sfx[f] = sf[f];
+                /* (the walls at the passage only as tall as it: over it the bodies meet) */
+                Solid *s = box(C, u, 0, xs[q], mid ? yg : 0.0, m->z0, xs[q + 1], mid ? roof : yg, m->z1, sfx);
+                s->kind = SK_BODY; s->aux = rh; s->noWin[0] = s->noWin[1] = 1;
+                if (!mid) {
+                    const int su[6] = { q == 0 ? (openL ? HF_WALL : NOFACE) : NOFACE, q == 2 ? (openR ? HF_WALL : NOFACE) : NOFACE, HF_WALL, HF_WALL, HF_FLAT, NOFACE };
+                    Solid *t = box(C, u, 0, xs[q], yg, m->z0, xs[q + 1], roof, m->z1, su);
+                    t->kind = SK_BODY; t->aux = rh; t->noWin[0] = t->noWin[1] = 1;
+                }
             }
         } else {
             const double y0 = b->ground == BLKG_VOID ? home_block_floor(g, 1) : 0.0;
@@ -203,6 +225,12 @@ static void lay_bays(const Ctx *C, BLay *L) {
 }
 
 static double bay_x0(const BLay *L, const HBlock *b, int i) { return L->m->x0 + i * b->bay; }
+/* HM9a2b: whether bay i lies in a ring side's gate */
+static int gate_bay(const BLay *L, const HBlock *b, int i) {
+    if (!b->gateK) return 0;
+    const double mid = L->m->x0 + (i + 0.5) * b->bay;
+    return mid > b->gateX0 && mid < b->gateX1;
+}
 /* HM9a1: a bay's storeys (its section's: stepped wings), and the back face's z at storey k (a terraced section's set in a storey
  * at a time from setFrom) */
 static int bay_top(const BLay *L, const HBlock *b, int i) { return b->secS[L->unitOf[i < 0 ? 0 : i >= L->nb ? L->nb - 1 : i]]; }
@@ -225,17 +253,20 @@ static void add_bodies(Ctx *C, BLay *L) {
         int i = 0;
         while (i < L->nb) {
             int j = i + 1;
-            while (j < L->nb && L->unitOf[j] == L->unitOf[i] && accent_bay(b, j) == accent_bay(b, i)) j++;
+            while (j < L->nb && L->unitOf[j] == L->unitOf[i] && accent_bay(b, j) == accent_bay(b, i) && gate_bay(L, b, j) == gate_bay(L, b, i)) j++;
             const int u = L->unitOf[i], top = b->secS[u];
             if (k >= top) { i = j; continue; }   /* (HM9a1: a lower wing) */
+            if (k < b->gateK && gate_bay(L, b, i)) { i = j; continue; }   /* (HM9a2b: the gate's passage) */
             const double x0 = i == 0 ? m->x0 : bay_x0(L, b, i), x1 = j == L->nb ? m->x1 : bay_x0(L, b, j);
             /* (an end, or a step down to a lower wing beside, shows its wall) */
-            const int openL = i == 0 || bay_top(L, b, i - 1) <= k, openR = j == L->nb || bay_top(L, b, j) <= k;
+            /* (HM9a2b: a butted end runs on into its knuckle tower; the gate's passage walled either side) */
+            const int openL = (i == 0 && !(b->butt & 1u)) || (i > 0 && bay_top(L, b, i - 1) <= k) || (i > 0 && k < b->gateK && gate_bay(L, b, i - 1)),
+                      openR = (j == L->nb && !(b->butt & 2u)) || (j < L->nb && bay_top(L, b, j) <= k) || (j < L->nb && k < b->gateK && gate_bay(L, b, j));
             const int step = k + 1 < top && zn < zb - 0.01, pod = k == 0 && b->podium;
             /* (HM9a2a: the podium's ends round the slab's: its end walls theirs) */
             const int podL = pod && b->podE > 0.3f && i == 0, podR = pod && b->podE > 0.3f && j == L->nb;
             const int sf[6] = { openL && !podL ? HF_WALL : NOFACE, openR && !podR ? HF_WALL : NOFACE, pod ? NOFACE : HF_WALL, step || pod ? NOFACE : HF_WALL,
-                                k == top - 1 ? HF_FLAT : NOFACE, k == 1 && b->ground == BLKG_VOID ? HF_CEILING : NOFACE };
+                                k == top - 1 ? HF_FLAT : NOFACE, (k == 1 && b->ground == BLKG_VOID) || (b->gateK && k == b->gateK && gate_bay(L, b, i)) ? HF_CEILING : NOFACE };
             Solid *s = box(C, u, 0, x0, y0, m->z0, x1, y1, step ? zn : zb, sf);
             s->kind = SK_BODY;
             if (accent_bay(b, i)) { s->wallFin = HW_RENDER; s->wallCol = b->accCol; }
@@ -279,7 +310,7 @@ static void add_bodies(Ctx *C, BLay *L) {
  * wall's never at a joined end); every block's that is no facet */
 static int on_run(const Ctx *C, const double m[2], const double e[2], double ax, double az, double w, double in) {
     const HGraph *g = C->g;
-    if (!g->bk.facet) return 1;
+    if (!g->bk.facet || C->offRun) return 1;
     if (fabs(m[0]) > 0.5) return !home_block_joined(&g->bk, m[0] > 0.0);
     const double xa = ax, xb = ax + e[0] * w;
     return home_block_in_run(g, az, fmin(xa, xb), fmax(xa, xb), in);
@@ -1099,7 +1130,7 @@ static void add_towers(Ctx *C, const BLay *L) {
 static void add_deck_towers(Ctx *C, const BLay *L) {
     const HGraph *g = C->g;
     const HBlock *b = &g->bk;
-    if (b->access != BLKA_DECK) return;
+    if (b->access != BLKA_DECK || b->knK > 0.0f) return;   /* (HM9a2b: a ring's are its knuckles) */
     const double FN[2] = { 0.0, -1.0 }, FE[2] = { 1.0, 0.0 };
     for (int vi = 1; vi < g->nvol; ++vi) {
         const HVol *t = &g->vol[vi];
@@ -1117,6 +1148,57 @@ static void add_deck_towers(Ctx *C, const BLay *L) {
             else stair_window(C, host, u, FN, FE, xm - 0.35, t->z0, 0.7, F + 0.5 * H - 0.6, F + 0.5 * H + 1.1, HG_STAIR, HSL_ACROSS, F, H);
         }
     }
+}
+
+/* HM9a2b: a ring's knuckle tower (A13's): closed raw concrete the sides' height and BLK_KN_OVER over, its inner corner the
+ * court's at the decks' edge; a door from each deck (this side's on its -x face, the next side's on its -z face) and onto the
+ * court at the foot; a slit a storey up each outer face (+x, +z); a coping round its roof */
+static void add_knuckle(Ctx *C, const BLay *L) {
+    const HGraph *g = C->g;
+    const HBlock *b = &g->bk;
+    if (b->knK <= 0.0f) return;
+    const HVol *m = L->m;
+    const uint32_t decks = home_block_decks(b);
+    C->offRun = 1;   /* (its faces are past the main's run) */
+    for (int vi = 1; vi < g->nvol; ++vi) {
+        const HVol *t = &g->vol[vi];
+        if (t->role != HV_WING || t->kind != HWING_STAIR) continue;
+        const int u = t->unit < g->nunit ? t->unit : 0;
+        const int sf[6] = { HF_WALL, HF_WALL, HF_WALL, HF_WALL, HF_FLAT, NOFACE };
+        Solid *s = box(C, u, vi, t->x0, 0.0, t->z0, t->x1, t->top, t->z1, sf);
+        s->kind = SK_BODY;
+        frame_fin(C, s);
+        const int host = (int)(s - C->s);
+        const double WN[2] = { -1.0, 0.0 }, WE[2] = { 0.0, -1.0 }, FN[2] = { 0.0, -1.0 }, FE[2] = { 1.0, 0.0 };
+        const double EN[2] = { 1.0, 0.0 }, EE[2] = { 0.0, 1.0 }, BN[2] = { 0.0, 1.0 }, BE[2] = { -1.0, 0.0 };
+        const double gw = m->z0 - t->z0;   /* (the decks' band before the main) */
+        for (int k = 0; k < L->S; ++k) {
+            const double F = L->F[k], H = L->F[k + 1] - F;
+            if (k == 0 || ((decks >> k) & 1u)) {
+                const double dw = fmin(1.2, gw - 0.5);
+                if (dw >= 0.9) {
+                    door(C, host, u, WN, WE, t->x0, m->z0 - 0.25, dw, F, F + 2.2);
+                    door(C, host, u, FN, FE, t->x0 + 0.25, t->z0, dw, F, F + 2.2);
+                }
+            }
+            if (k == 0) continue;
+            const double zm = 0.5 * (t->z0 + t->z1), xm = 0.5 * (t->x0 + t->x1);
+            stair_window(C, host, u, EN, EE, t->x1, zm - 0.35, 0.7, F + 0.5 * H - 0.6, F + 0.5 * H + 1.1, HG_STAIR, HSL_ACROSS, F, H);
+            stair_window(C, host, u, BN, BE, xm + 0.35, t->z1, 0.7, F + 0.5 * H - 0.6, F + 0.5 * H + 1.1, HG_STAIR, HSL_ACROSS, F, H);
+        }
+        /* a fin either side of each outer face's slits, from the first floor to the coping (D6's ribbed shafts) */
+        {
+            const double zm = 0.5 * (t->z0 + t->z1), xm = 0.5 * (t->x0 + t->x1), fw = 0.35, fo = 0.45, y0 = L->F[1];
+            for (int sd = -1; sd <= 1; sd += 2) {
+                const double c = 1.05 * sd;
+                const int fx[6] = { HF_WALL, HF_WALL, HF_WALL, HF_WALL, HF_COPING, HF_SOFFIT };
+                frame_fin(C, box(C, u, -1, t->x1 - 0.02, y0, zm + c - 0.5 * fw, t->x1 + fo, t->top, zm + c + 0.5 * fw, fx));
+                frame_fin(C, box(C, u, -1, xm + c - 0.5 * fw, y0, t->z1 - 0.02, xm + c + 0.5 * fw, t->top, t->z1 + fo, fx));
+            }
+        }
+        ring(C, u, t->x0, t->z0, t->x1, t->z1, t->top - 0.01, t->top + 0.45, 0.2, 0.0, 1, 1);
+    }
+    C->offRun = 0;
 }
 
 /* HM8b3: B3's first flight runs on down to the ground (the lowest under its end's section: its unit's fall) at the stair's
@@ -1324,7 +1406,7 @@ static void add_shaft(Ctx *C, const BLay *L) {
     const HBlock *b = &g->bk;
     for (int vi = 1; vi < g->nvol; ++vi) {
         const HVol *t = &g->vol[vi];
-        if (t->role != HV_WING || t->kind != HWING_SHAFT) continue;
+        if (t->role != HV_WING || t->kind != HWING_SHAFT || b->form == BRF_RING) continue;   /* (a ring's: add_ring_shafts) */
         const int u = t->unit < g->nunit ? t->unit : 0, e = b->shaftEnd;
         const int sf[6] = { e ? NOFACE : HF_WALL, e ? HF_WALL : NOFACE, HF_WALL, HF_WALL, HF_FLAT, NOFACE };
         /* (into the main's end 2 cm, so no seam shows) */
@@ -1342,6 +1424,34 @@ static void add_shaft(Ctx *C, const BLay *L) {
     }
 }
 
+/* HM9a2b board: a ring's service shafts (A13's) up its outer face at the cores: blank concrete, open into the main below its
+ * parapet and closed over it, a steel door at the foot, a coping round the top */
+static void add_ring_shafts(Ctx *C, const BLay *L) {
+    const HGraph *g = C->g;
+    const HBlock *b = &g->bk;
+    if (b->form != BRF_RING || !g->nvol) return;
+    const HVol *m = L->m;
+    C->offRun = 1;
+    for (int vi = 1; vi < g->nvol; ++vi) {
+        const HVol *t = &g->vol[vi];
+        if (t->role != HV_WING || t->kind != HWING_SHAFT) continue;
+        const int u = t->unit < g->nunit ? t->unit : 0;
+        const int lo[6] = { HF_WALL, HF_WALL, NOFACE, HF_WALL, NOFACE, NOFACE };
+        const int hi[6] = { HF_WALL, HF_WALL, HF_WALL, HF_WALL, HF_FLAT, NOFACE };
+        Solid *s = box(C, u, vi, t->x0, 0.0, t->z0 - 0.02, t->x1, m->top, t->z1, lo);
+        s->kind = SK_BODY;
+        frame_fin(C, s);
+        const int host = (int)(s - C->s);
+        Solid *h = box(C, u, vi, t->x0, m->top, t->z0 - 0.02, t->x1, t->top, t->z1, hi);
+        h->kind = SK_BODY;
+        frame_fin(C, h);
+        const double BN[2] = { 0.0, 1.0 }, BE[2] = { -1.0, 0.0 }, xm = 0.5 * (t->x0 + t->x1);
+        door(C, host, u, BN, BE, xm + 0.55, t->z1, 1.1, L->F[0], L->F[0] + 2.2);
+        ring(C, u, t->x0, t->z0 - 0.02, t->x1, t->z1, t->top - 0.01, t->top + 0.3, 0.15, 0.0, 1, 1);
+    }
+    C->offRun = 0;
+}
+
 /* HM9a2a: a facet's joined ends (the plan's "HM9a2a"). Each joined end's mitre is the plane through its long face's corner on
  * the bisector of the chain's angle there, which the neighbour's shares. A solid that ends at a joined end (its end plane, +-x,
  * within a band's reach of the main's end) ends on the mitre instead, so bodies, bands, piers, galleries, parapets and roofs
@@ -1354,7 +1464,7 @@ static void mitre_solids(Ctx *C) {
     const HVol *m = &g->vol[0];
     const double zp = b->mitBack ? m->z1 : m->z0;
     for (int e = 0; e < 2; ++e) {
-        if (!home_block_joined(b, e)) continue;
+        if (!home_block_joined(b, e) || (b->butt >> e & 1u)) continue;   /* (HM9a2b: a butted end needs none) */
         const double sx = e ? 1.0 : -1.0, X = e ? m->x1 : m->x0, t = b->mit[e], l = sqrt(1.0 + t * t);
         /* sx (x - X) + t c(z) <= 0, c the depth in from the long face */
         const double n[3] = { sx / l, 0.0, (b->mitBack ? -t : t) / l };
@@ -1401,7 +1511,9 @@ void hs_shell_block(Ctx *C) {
     add_lobby_steps(C, &L);
     add_towers(C, &L);
     add_deck_towers(C, &L);
+    add_knuckle(C, &L);     /* HM9a2b */
     add_shaft(C, &L);       /* HM9a1 */
+    add_ring_shafts(C, &L); /* HM9a2b board */
     add_end_stair(C, &L);
     add_zigzag(C, &L);
     add_balconies(C, &L);   /* HM8b1 */

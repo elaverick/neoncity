@@ -33,7 +33,7 @@ const char *home_block_finish_name(int f) {
     return f >= 0 && f < BLKF_COUNT ? N[f] : "?";
 }
 const char *home_block_form_name(int f) {
-    static const char *const N[BRF_COUNT] = { "deck slab", "pilotis", "terraced", "point", "horseshoe" };
+    static const char *const N[BRF_COUNT] = { "deck slab", "pilotis", "terraced", "point", "horseshoe", "ring" };
     return f >= 0 && f < BRF_COUNT ? N[f] : "?";
 }
 const char *home_block_plan_name(int p) {
@@ -197,6 +197,67 @@ int home_block_horseshoe(uint32_t h, int cap, double cx, double cz, double beta,
         return n;
     }
     return 0;
+}
+
+/* HM9a2b: A13's ring (the plan's "HM9a2b"): four sides round a rectangular court, side k's outer face toward beta + k quarter
+ * turns. Side k's frame: x along it anticlockwise, z out from the court (its front, the decks, on the court; its back the outer
+ * face); its main runs 0..L_k, the knuckle tower past it (L_k .. L_k + K, from the court's corner at the decks' edge to knOut
+ * proud of both outer faces), its ends butted. The long sides (0 the first, on beta's side, and 2) two sections with a gate
+ * between, the short one or two; sections of six or eight bays. The rules: the court (between the decks' edges) at least
+ * RING_COURT_MIN across both ways and 0.8 of the height. 0 if none fits. */
+#define RING_COURT_MIN 24.0
+float home_block_ring_galw(uint32_t chain) { return 2.4f + 0.6f * bh(chain, 0x6A1u); }
+int home_block_ring(uint32_t h, int cap, double cx, double cz, double beta, HomePlot *P, int max, int ns[4]) {
+    if (cap > 0 && cap < 8) return 0;
+    const float bay = home_block_bay(hash_combine(h, 6u));
+    const int nb = bh(h, 0x41B0u) < 0.6f ? 8 : 6;
+    const double W = nb * (double)bay;
+    int storeys = 8 + (int)floorf(6.0f * bh(h, 0x5701u));
+    if (storeys > 13) storeys = 13;
+    if (cap > 0 && storeys > cap) storeys = cap;
+    const float body = fminf(BLK_DEPTH_MAX, fmaxf(11.0f + 2.0f * bh(h, 0xDE91u), 4.0f * bay));
+    const float galW = home_block_ring_galw(h);
+    const float front = galW + 1.5f, out = 1.2f + 0.8f * bh(h, 0x0C70u);
+    const float back = out + BLK_BACK_MIN + 1.0f * bh(h, 0xBAC4u);
+    const double K = galW + body + out;
+    const double court = fmax(RING_COURT_MIN, 0.8 * 2.95 * storeys);
+    int n1 = 2, n2 = bh(h, 0x41B1u) < 0.35f ? 1 : 2;
+    if (n2 * W < court - 1e-3) n2 = 2;
+    if (n1 * W < court - 1e-3 || n2 * W < court - 1e-3 || n1 * W > BLK_DECK_RUN + 1e-3) return 0;
+    if (2 * (n1 + n2) > max) return 0;
+    const double half[2] = { 0.5 * n1 * W, 0.5 * n2 * W };   /* (the long sides' half-run, the short's) */
+    const double zc = front - galW;
+    int np = 0;
+    for (int k = 0; k < 4; ++k) {
+        const double a = beta + k * 1.5707963267948966, nx = cos(a), nz = sin(a), tx = -nz, tz = nx;
+        const double hk = half[k & 1], dk = half[(k & 1) ^ 1];
+        const int n = k & 1 ? n2 : n1;
+        ns[k] = n;
+        const double ox = cx + nx * (dk - zc) - tx * hk, oz = cz + nz * (dk - zc) - tz * hk;
+        for (int s = 0; s < n; ++s) {
+            HomePlot *p = &P[np++];
+            memset(p, 0, sizeof(*p));
+            p->nx = (float)nx; p->nz = (float)nz; p->tx = (float)tx; p->tz = (float)tz;
+            p->ox = ox; p->oz = oz;
+            p->u0 = (float)(s * W); p->u1 = (float)((s + 1) * W + (s == n - 1 ? K : 0.0));
+            p->front = front; p->body = body; p->depth = front + body + back;
+            p->seed = hash_combine(h, 0xFAC0u + (uint32_t)(k * 8 + s));
+            p->arch = HOME_BRUTALIST; p->unit = (uint8_t)s; p->units = (uint8_t)n;
+            p->storeys = (uint8_t)storeys; p->bays = (uint8_t)nb;
+            p->form = BRF_RING; p->podium = 0;
+            p->facet = (uint8_t)(k + 1); p->nfacet = 4; p->mitBack = 0;
+            p->butt = 3u;
+            p->gate = (uint8_t)(!(k & 1) && n >= 2);
+            p->knuckle = s == n - 1 ? (float)K : 0.0f;
+            p->knOut = out;
+            p->chain = h;
+            p->ccx = cx; p->ccz = cz;
+            p->cr0 = 0.0f; p->cr1 = (float)(fmax(half[0], half[1]) + K);
+            p->ca0 = 0.0f; p->cspan = 6.2831853f;
+            p->back = HPB_OPEN;
+        }
+    }
+    return np;
 }
 
 /* ---------------------------------------------------------------------------
@@ -368,6 +429,17 @@ static void choose_brut(BCtx *c) {
         b->tower = L == 0 && P[0].facet % 2u == 0u;
         if (L >= 1) { b->balc = BLKB_NONE; b->balcFace = 0; }
         break;
+    case BRF_RING:      /* HM9a2b, A13: a side of the ring: decks every second storey on its court side (its front), ending on the
+                           knuckle towers; the flats out, deep loggias under sunshades; its depth and decks' width the chain's */
+        b->access = BLKA_DECK;
+        b->depth = P[0].body > 1.0f ? P[0].body : 12.0f;
+        b->galW = home_block_ring_galw(P[0].chain);
+        b->balc = BLKB_LOGGIA; b->balcFace = 2; b->balcAt = BLKBA_ALL; b->balcSpan = 1;
+        b->balcD = 1.4f + 0.6f * rd; b->balcRail = HBL_NONE;
+        b->hoods = BLKH_SUNSHADE;
+        b->crown = 0;
+        if (L >= 1) { b->balc = BLKB_NONE; b->balcFace = 0; }
+        break;
     default:            /* BRF_POINT, S6 and A33: a lift and a scissor stair, balconies turning the corners, the shaft up an end */
         b->access = BLKA_WALKUP;
         b->depth = 14.0f + pickr(c, 26u);
@@ -391,7 +463,7 @@ static void choose_brut(BCtx *c) {
         g->plinth = 0.15f;
     } else if (b->ground != BLKG_FLATS) g->plinth = 0.15f;
     /* (a terrace or pilotis turned deck slab at levels 1-2 past section 13.6's 60 m: its cores serve it, walk-up) */
-    if (b->access == BLKA_DECK && g->unit[n - 1].x1 - g->unit[0].x0 > BLK_DECK_RUN + 1e-3f) { b->access = BLKA_WALKUP; b->balc = BLKB_NONE; b->balcFace = 0; }
+    if (b->access == BLKA_DECK && g->unit[n - 1].x1 - g->unit[0].x0 - b->knK > BLK_DECK_RUN + 1e-3f) { b->access = BLKA_WALKUP; b->balc = BLKB_NONE; b->balcFace = 0; }
     const int linked = b->access == BLKA_DECK && n >= 2;
     b->scissor = !linked;
     /* the terraced section: set in from the third or fourth storey, leaving BLK_TERRACE_TOP at the top */
@@ -431,10 +503,13 @@ static void choose(BCtx *c) {
         b->mit[0] = P[0].mit[0]; b->mit[1] = P[0].mit[1];
         b->look = P[0].chain;
         b->ccx = P[0].ccx; b->ccz = P[0].ccz; b->cr0 = P[0].cr0; b->cr1 = P[0].cr1; b->ca0 = P[0].ca0; b->cspan = P[0].cspan;
+        /* HM9a2b: a ring's side: butted on its knuckle towers, its own past its last section */
+        b->butt = P[0].butt;
+        b->knK = P[g->nunit - 1].knuckle; b->knOut = P[0].knOut;
     }
     const int most = g->arch == HOME_BRUTALIST ? BLK_MAX_STOREYS : 14;   /* (HM9a1: 20) */
     b->storeys = (uint8_t)(P[0].storeys < 2 ? 2 : P[0].storeys > most ? most : P[0].storeys);
-    const float W = g->unit[0].x1 - g->unit[0].x0;
+    const float W = g->unit[0].x1 - g->unit[0].x0 - (g->nunit == 1 ? b->knK : 0.0f);   /* (HM9a2b: less a lone section's knuckle) */
     const int nb = P[0].bays > 0 ? P[0].bays : (int)floorf(W / 3.0f + 0.5f);
     b->bay = W / (float)(nb > 0 ? nb : 1);
     b->lift = b->storeys >= 5;
@@ -671,12 +746,14 @@ static void lay(BCtx *c) {
     }
     /* HM9a1: a point block's shaft stands beyond the end it climbs, so the main gives up its depth there */
     if (b->brut && b->form == BRF_POINT && b->shaftD > 0.0f) { if (b->shaftEnd) x1 -= b->shaftD; else x0 += b->shaftD; }
+    /* HM9a2b: a ring's side gives its knuckle tower the room past its main */
+    if (b->knK > 0.0f) x1 -= b->knK;
     const float z0 = front, z1 = front + b->depth;
     const float zf = z0 - (b->podium ? b->podF : 0.0f);   /* (the street face of the block's foot: the podium's) */
     for (int u = 0; u < n; ++u) {
         const HUnit *un = &g->unit[u];
         float a = fmaxf(un->x0, x0), e = fminf(un->x1, x1);
-        b->cx[u] = b->brut && b->form == BRF_POINT ? 0.5f * (a + e) : 0.5f * (un->x0 + un->x1);   /* (HM9a1: a point's mid its main, past the shaft) */
+        b->cx[u] = b->brut && (b->form == BRF_POINT || b->knK > 0.0f) ? 0.5f * (a + e) : 0.5f * (un->x0 + un->x1);   /* (HM9a1: a point's mid its main, past the shaft) */
         if (b->cx[u] - 0.5f * home_block_core_w(b) < a) b->cx[u] = a + 0.5f * home_block_core_w(b);
         if (b->cx[u] + 0.5f * home_block_core_w(b) > e) b->cx[u] = e - 0.5f * home_block_core_w(b);
         /* (a core sits on the bay lines: its first bay's edge a whole number of bays from the main's end) */
@@ -729,6 +806,26 @@ static void lay(BCtx *c) {
         const float st = home_block_floor(g, b->storeys) + (b->crown ? BLK_CROWN_H : g->storeyH + b->parapet);
         if (si >= 0) { g->vol[si].eaves = st; g->vol[si].top = st; }
     }
+    /* HM9a2b: the knuckle tower past the main's x1: from the court's corner at the decks' edge to knOut proud of the outer
+     * faces, a service tower BLK_KN_OVER over the parapet (A13's); the gate through the foot between the long side's sections */
+    if (b->knK > 0.0f) {
+        const int ki = add_vol(g, HV_WING, HWING_STAIR, n - 1, x1, z0 - b->galW, x1 + b->knK, z1 + b->knOut, b->storeys);
+        if (ki >= 0) { g->vol[ki].eaves = m->eaves; g->vol[ki].top = m->top + BLK_KN_OVER; }
+    }
+    if (b->brut && b->form == BRF_RING && c->P[0].gate && n >= 2) {
+        const float gx = g->unit[0].x1;
+        b->gateX0 = gx - b->bay; b->gateX1 = gx + b->bay; b->gateK = 2;
+        b->gateRoad = c->P[0].gate == 2;
+    }
+    /* HM9a2b board (the user: A13's service shafts): a shaft up the outer face at each core, the core's width at most, as
+     * proud as the knuckles and BLK_RS_OVER over the parapet (the near shell's 2 cm into the main, so no face lies on the main's) */
+    if (b->brut && b->form == BRF_RING && b->knK > 0.0f) {
+        const float sw = fminf(home_block_core_w(b), 2.6f + 0.8f * pickr(c, 0x5AF7u));
+        for (int u = 0; u < n; ++u) {
+            const int si = add_vol(g, HV_WING, HWING_SHAFT, u, b->cx[u] - 0.5f * sw, z1, b->cx[u] + 0.5f * sw, z1 + b->knOut, b->storeys);
+            if (si >= 0) { g->vol[si].eaves = m->eaves; g->vol[si].top = m->top + BLK_RS_OVER; }
+        }
+    }
     if (b->podium) {
         /* (HM9a2a: round the ends too, podE past each) */
         const int pi = add_vol(g, HV_WING, HWING_PODIUM, HG_ROW_WIDE, x0 - b->podE, zf, x1 + b->podE, z1 + b->podB, 1);
@@ -779,6 +876,13 @@ static void lay(BCtx *c) {
             if (b->arm[e] > 0.0f && ((e == 0 && u == 0) || (e == 1 && u == n - 1))) zb = fmaxf(zb, z1 + b->arm[e]);
         yi = add_site(g, HE_REAR, u, UX0(u), zb, UX1(u), depth);
         if (yi >= 0) { g->site[yi].surface = HY_PLANTED; g->site[yi].fin = YF_LAWN; }
+    }
+    /* HM9a2b: the gate's path on out through the yard behind to the plot's back (the street, or the court behind) */
+    /* (a site a section: the yards cut each section's ground by its own) */
+    for (int h = 0; h < 2 && b->gateK && !b->gateRoad; ++h) {   /* (a road's gate: the estate's aisle) */
+        const float gx = 0.5f * (b->gateX0 + b->gateX1);
+        const int pi = add_site(g, HE_PATH, unit_of(g, h ? gx + 0.1f : gx - 0.1f), h ? gx : b->gateX0 + 0.5f, z1, h ? b->gateX1 - 0.5f : gx, depth);
+        if (pi >= 0) { g->site[pi].surface = HY_PAVED; g->site[pi].fin = YF_FLAGS; g->site[pi].door = -1; }
     }
 #undef UX0
 #undef UX1
@@ -934,7 +1038,13 @@ int home_block_balconies(const HGraph *g, int face, HBlkBalc *out, int max) {
             }
             for (int q = 0; q < nr && n < max; ++q) {
                 const int p = run[q][0], sp = run[q][1];
-                const int i0 = sd ? a + p : e - p - sp, i1 = i0 + sp;
+                int i0 = sd ? a + p : e - p - sp, i1 = i0 + sp;
+                /* HM9a2b: none over a ring's gate (its bays from the first floor up the face's own) */
+                if (b->gateK) {
+                    const int g0 = (int)floorf((b->gateX0 - m->x0) / b->bay + 0.5f), g1 = (int)floorf((b->gateX1 - m->x0) / b->bay + 0.5f);
+                    if (i0 < g1 && i1 > g0) { if (i0 < g0) i1 = g0; else i0 = g1; }
+                    if (i1 <= i0) continue;
+                }
                 const int turn = q == corner;
                 float x0 = m->x0 + (float)i0 * b->bay, x1 = m->x0 + (float)i1 * b->bay;
                 if (carved) { x0 += 0.3f; x1 -= 0.3f; }
@@ -1109,6 +1219,12 @@ int home_block_validate(const HGraph *g, BLog *log) {
             double ra, re;
             home_block_run(g, zs, &ra, &re);
             if (re - ra < cw + b->bay - 1e-3) ok = reject(log, "mitre", "the short face %.1f m long (at least %.1f)", re - ra, cw + b->bay);
+            /* HM9a2b: a ring's gate clear of the cores, a bay of flats between */
+            for (int u = 0; u < g->nunit && b->gateK; ++u)
+                if (home_block_in_gate(b, b->cx[u] - 0.5f * cw - b->bay + 0.01f, b->cx[u] + 0.5f * cw + b->bay - 0.01f, 0))
+                    ok = reject(log, "gate", "core %g beside the gate (x %.1f)", u, b->cx[u]);
+            if (b->gateK && (b->gateX0 < m->x0 + b->bay - 1e-3f || b->gateX1 > m->x1 - b->bay + 1e-3f))
+                ok = reject(log, "gate", "the gate %.1f .. %.1f at the side's end", b->gateX0, b->gateX1);
         }
     }
     if (b->access == BLKA_DIAGONAL)
@@ -1195,8 +1311,8 @@ void home_block_build(const HomePlot *row, int n, float affluence, int first, HG
             b->hoods = BLKH_NONE; b->plant = 0;
             b->scissor = b->storeys > 6;
             b->podium = 0; b->crown = 0; b->balc = BLKB_NONE; b->balcFace = 0; b->setback = 0.0f;
-            if (b->brut && b->form != BRF_POINT && b->form != BRF_HORSESHOE) b->form = BRF_DECK;   /* (a point keeps its shaft's bay) */
-            if (b->facet) { b->access = BLKA_GALLERY; b->depth = c.P[0].body > 1.0f ? c.P[0].body : b->depth; b->tower = 0; }   /* (HM9a2a: the chain's) */
+            if (b->brut && b->form != BRF_POINT && b->form != BRF_HORSESHOE && b->form != BRF_RING) b->form = BRF_DECK;   /* (a point keeps its shaft's bay) */
+            if (b->facet) { b->access = b->form == BRF_RING ? BLKA_DECK : BLKA_GALLERY; b->depth = c.P[0].body > 1.0f ? c.P[0].body : b->depth; b->tower = 0; }   /* (HM9a2a: the chain's) */
             for (int u = 0; u < HG_MAX_UNITS; ++u) b->secS[u] = b->storeys;
             if (!b->facet) b->depth = fmaxf(10.0f, (float)(b->storeys >= 5 ? 4 : 3) * b->bay);
         }

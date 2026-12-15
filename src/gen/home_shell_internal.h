@@ -126,6 +126,7 @@ typedef struct Ctx {
     const HGraph *g;
     int     lod;
     int     kit;              /* a near shell the character kit dresses (home_shell_kit) */
+    int     offRun;           /* HM9a2b: openings past a facet's main allowed (a ring's knuckle tower) */
     const float *dy;
     Solid  *s;
     int     ns, cap;

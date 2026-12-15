@@ -2914,7 +2914,7 @@ sections, 11.4 storeys on average, 20 at most; forms deck 37%, pilotis 25%, terr
 A faceted block is a chain of **facets**, each a brutalist block of one section in a row and frame of its own, so every
 layer already handles it; neighbours meet on the bisector of their angle. Serves A27 (Pearl Bank: flats facing out,
 corridors facing the court, lift towers over the roof) and the HM9a1 board's podium round the ends. The user's answers
-(2026-12-15): HM9a2 split by form (this the horseshoe, HM9a2b the ring with knuckle towers); access in the court; rare,
+(2026-12-15): HM9a2 split by form (this the horseshoe, HM9a2b the ring with knuckle towers, below); access in the court; rare,
 about one brutalist estate in twenty. Board signed off as built (2026-12-15): seven broad facets rather than a round drum,
 always seven, the far shell's 196 triangles a facet, the mouth's facets end-on to the street.
 
@@ -2967,6 +2967,64 @@ closed, every lobby opening into the court, every facet's proxy corners (a C cop
 5 cm. `--horseshoe` forces every estate's first brutalist row (as the game's `--home-horseshoe`): 443 horseshoes, all
 passing. `city_test --home at X Z` lists the estate pieces and regions over a point; the z-fight scan skips slivers under a
 millimetre wide. Frame (RTX 4080 SUPER, 1600x900): 2.7-5.4 ms in the street and the court, 7.7-9.0 ms from 60 m up.
+
+## Brutalist blocks: the ring with knuckle towers (HM9a2b)
+
+Serves A13 (Rozzol Melara: a quadrilateral of deck-access slabs round a large court, stair and service towers proud of the
+outer faces and over the roof, tall openings through its foot). The user's answers (2026-12-15, at HM9a2's start): knuckle
+towers at the ring's angles, doubling as A13's service towers; the ring shares the horseshoe's draw (about one brutalist
+estate in twenty between them). At the board (2026-12-15): one height all round, as built; A13's service shafts up the outer
+faces; the gates as built; more in the court: a car park in its middle with grass round it, a road in through the street gate.
+
+**The ring** (home_block.c `home_block_ring`, form `BRF_RING`): four sides round a rectangular court, square to the estate's
+row, each its own graph and frame as a horseshoe's facet (x along it anticlockwise, z out from the court; `facet` 1-4,
+`nfacet` 4, the chain's seed for every choice). The long sides (the street's and the back) two sections, the short one or
+two; sections of six or eight bays (the chain's); 8-13 storeys; 11-13 m deep. The court side is each side's front: decks
+every second storey (section 13.6's deck slab), a lobby at each core; the outer face the flats' (deep loggias, sunshades); no
+crown. Rules: the court (between the decks' edges) at least 24 m across both ways and 0.8 of the height; a side's deck run
+at most 60 m (so the long sides are two sections). Levels 1-2 drop the loggias.
+
+**Knuckle towers**: a side's last plot carries its tower past its main (`HomePlot.knuckle`, `HBlock.knK`): an `HWING_STAIR`
+volume from the court's corner at the decks' edge to `knOut` (1.2-2.0 m) proud of both slabs' outer faces, so K = decks +
+depth + knOut square (15-17 m), `BLK_KN_OVER` (4.2 m) over the parapet. Closed raw concrete (home_shell_block.c
+`add_knuckle`): a door from each deck on the two faces the decks end on and onto the court at the foot; a slit a storey up
+each outer face between two fins from the first floor to the coping; a coping round the roof. The sides' ends **butt** on
+the towers (`HBlock.butt`; `home_block_joined` counts a butt as joined): no end wall, windows, bands or parapet across them,
+and `mitre_solids` leaves them be. Its openings stand past the main's run (`Ctx.offRun`). Far: the tower whole, as B9's.
+
+**Service shafts** (the board's): an `HWING_SHAFT` volume up the outer face at each core (home_block.c, after the knuckle),
+2.6-3.4 m wide (the core's width at most, so no balcony meets it), as proud as the knuckles (`knOut`), `BLK_RS_OVER` (2.4 m)
+over the parapet. Blank concrete (home_shell_block.c `add_ring_shafts`): open into the main below the parapet (its box 2 cm
+into the main, the volume flush), closed over it, a steel door at the foot, a coping round the top. Far: the generic wing box.
+
+**Gates**: each long side opens a gate between its two sections (`gateX0..gateX1`, two bays, `gateK` two storeys): the
+bodies' ground and first storeys left out over it (near and far), a soffit under the second floor, the passage walled either
+side; balconies kept off its bays; the walker's outline split round it. The back gate a flagged path (`HE_PATH`, a site a
+section) from the outer face out through the yard to the plot's back; the street gate a road's (`HomePlot.gate` 2,
+`HBlock.gateRoad`): no path of its own, its span behind the side left bare by the yards (yards.c), the estate's aisle there.
+
+**Siting** (plots.c `lay_ring`): when an estate's first brutalist row draws a faceted block (`EST_HORSE`), a ring or a
+horseshoe half and half, the other tried where the first does not fit; a ring only where that row is the estate's first, on
+the street (its road comes in through the street gate), a horseshoe otherwise. The ring is centred along the row, its street
+side's plot 1.4 m in from the row's front, 4 m clear of the lot's sides; each side its own row, rows after it continue
+behind. Its ground: an apron (`EP_PATH`) along each court face (the decks' band and 1.5 m past), the street side's either
+side of the road; the road an `EP_AISLE` the gate's width from over the lot's edge (its mouth a crossover, `city_estate_mouths`)
+through the yard and the gate into the court; a car park on it in the court's middle, 4 m of grass at either end and 2.5 m
+at least either side: bays (`EP_BAYS`) both sides of the aisle, an island a bay long every 7-9 with a lamp in every other
+(the sides by turns; a short one a lamp a side on the grass), kerbed at their backs and ends and along the aisle's grass
+edges, a 1.5 m turning head; a worn path on from the aisle's end to the far gate, its passage paved. The rest of the court the
+estate's lawn; the sides lay no forecourts of their own, their yards behind.
+
+**Checks**: `home_lab --ring [SEEDS] [OUT]` (sides alike, validate, each corner closed at the decks' edge and the outer face,
+the towers knOut proud, gates on the long sides only, z-fighting within sides and across corners, determinism, triangles)
+and `--ringview SEED OUT YAW [PITCH [kit|far]]`: 200 rings, all sides at level 0, 2x2 sections 185, 2x1 15; 132 near triangles
+a flat (141 at most), 670 far a ring. `city_test --home blocks` (12 rays): 0 failures; 12 rings and 31 horseshoes in 788
+estates (one in 18); `--ring` forces every estate's first row a ring where it fits (the game's `--home-ring`, with
+`--home-block brutalist`): 178 rings, every corner closed, every lobby on an apron, every gate open (the street gate's aisle
+out over the lot's edge, the back gate's path), a shaft at every core (1,400), 19.3 bays a ring. `city_test --zfight X Z R
+brutalist ring` and `--home at X Z brutalist ring` force them too; the scan over two rings found only the litter on the lots
+and the lamp columns' own coplanar caps, both older than the ring. Frame (RTX 4080 SUPER, 1600x900): 3.9-6.6 ms at the gates,
+in the courts and the car park, round the corners; 5.6 ms from the first board's aerial, as before the shafts.
 
 ## Massing and parts
 

@@ -2378,7 +2378,231 @@ static int horseshoe_lab(int seeds, const char *out) {
     return failures ? 1 : 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * HM9a2b: rings (A13's: home_block_ring's four sides, each its own graph, butted on knuckle towers at the corners)
+ *
+ *   home_lab --ring [seeds] [out.png]                rings: built, alike, their corners closed on the towers, gates on the long
+ *                                                    sides clear of the cores, z-fighting none (within a side and across each
+ *                                                    corner), triangles a flat; one drawn whole
+ *   home_lab --ringview SEED OUT.png YAW [PITCH [kit|far]]   one ring, large, in the world's frame
+ * ------------------------------------------------------------------------- */
+
+static uint32_t ring_seed(int s) { return hash_combine(0x41B6u, (uint32_t)s); }
+
+/* ring s's sides built into g[0..3]; their faces (lod; kit: dressed) into L in the world's frame, each side's from at[k] */
+static int build_ring(int s, HGraph *g, HomePlot *P, int *ns, int lod, int kit, FaceList *L, int *at, HShellStats *hs, char *buf) {
+    const uint32_t h = ring_seed(s);
+    const int np = home_block_ring(h, 0, 0.0, 0.0, -1.5707963, P, 16, ns);
+    if (!np) return 0;
+    const uint32_t scheme = hash_combine(h, 4u);
+    for (int i = 0; i < np; ++i) {
+        P[i].style = (uint8_t)(hash_combine(h, 9u) % HS_COUNT);
+        P[i].region = (uint8_t)home_style_region(P[i].style);
+        P[i].road = hash_combine(h, 5u); P[i].scheme = scheme; P[i].court = 1;
+    }
+    for (int k = 0, off = 0; k < 4; off += ns[k], ++k) {
+        BLog log = { buf, 1 << 16, 0 };
+        if (buf) buf[0] = 0;
+        home_build(&P[off], ns[k], 0.5f, &g[k], buf ? &log : NULL);
+        if (!L) continue;
+        float dy[HG_MAX_UNITS] = { 0 };
+        at[k] = L->n;
+        HShellStats one;
+        memset(&one, 0, sizeof(one));
+        if (kit) {
+            PmMesh M = { 0 };
+            Pm pm;
+            pm_begin(&pm, &M, NULL, PM_LOD0);
+            HDress D;
+            memset(&D, 0, sizeof(D));
+            D.pm = &pm; D.sx = 1.0f;
+            home_shell_kit(&g[k], dy, collect_face, L, &one, &D);
+            kit_faces(&M, L);
+        } else home_shell(&g[k], lod, dy, collect_face, L, &one);
+        if (hs) { hs->tris += one.tris; hs->solids += one.solids; hs->openings += one.openings; hs->windows += one.windows; }
+        facet_to_world(&g[k], L, at[k]);
+    }
+    if (L) at[4] = L->n;
+    return 4;
+}
+
+/* the knuckle tower of side g (its HWING_STAIR past the main), or NULL */
+static const HVol *ring_knuckle(const HGraph *g) {
+    for (int i = 1; i < g->nvol; ++i)
+        if (g->vol[i].role == HV_WING && g->vol[i].kind == HWING_STAIR && g->vol[i].x0 >= g->vol[0].x1 - 1e-3f) return &g->vol[i];
+    return NULL;
+}
+
+static void ring_view(int argc, char **argv) {
+    HGraph *g = (HGraph *)malloc(sizeof(HGraph) * 4);
+    HomePlot P[16];
+    int ns[4];
+    char *buf = (char *)malloc(1 << 16);
+    FaceList L = { 0 };
+    int at[5];
+    HShellStats hs;
+    memset(&hs, 0, sizeof(hs));
+    const int kit = argc > 6 && strcmp(argv[6], "kit") == 0, lod = argc > 6 && strcmp(argv[6], "far") == 0 ? HSH_FAR : HSH_NEAR;
+    if (!build_ring(atoi(argv[2]), g, P, ns, lod, kit, &L, at, &hs, buf)) { printf("no ring fits\n"); return; }
+    const HBlock *b = &g[0].bk;
+    printf("sections %d %d %d %d, %d storeys, bay %.2f, depth %.1f, decks %.1f, knuckle %.1f (%.1f proud), gate %.1f..%.1f; levels",
+           ns[0], ns[1], ns[2], ns[3], b->storeys, b->bay, b->depth, b->galW, g[0].bk.knK, b->knOut, b->gateX0, b->gateX1);
+    for (int k = 0; k < 4; ++k) {
+        HBlkBalc bl[BLK_BALC_MAX];
+        printf(" %d (balc %d, %d stacks out)", g[k].level, g[k].bk.balc, home_block_balconies(&g[k], 1, bl, BLK_BALC_MAX));
+    }
+    printf("\n");
+    Image im = { 1600, 1200, NULL };
+    im.p = (unsigned char *)malloc((size_t)im.w * im.h * 3);
+    for (int i = 0; i < im.w * im.h; ++i) { im.p[i * 3] = 30; im.p[i * 3 + 1] = 34; im.p[i * 3 + 2] = 40; }
+    draw_shell(&im, 0, 0, im.w, im.h, &L, (float)atof(argv[4]), argc > 5 ? (float)atof(argv[5]) : 25.0f);
+    stbi_write_png(argv[3], im.w, im.h, 3, im.p, im.w * 3);
+    printf("%d faces, %d triangles\n", L.n, hs.tris);
+    free(im.p); free(L.f); free(g); free(buf);
+}
+
+static int ring_lab(int seeds, const char *out) {
+    HGraph *g = (HGraph *)malloc(sizeof(HGraph) * 4), *g2 = (HGraph *)malloc(sizeof(HGraph) * 4);
+    HomePlot P[16], P2[16];
+    int ns[4], ns2[4];
+    char *buf = (char *)malloc(1 << 16);
+    int failures = 0, rings = 0, none = 0, shown = 0, levels[4] = { 0 }, sides = 0, gates = 0, shapes[3][3] = { { 0 } };
+    double nearTris = 0.0, farTris = 0.0, flats = 0.0;
+    int nearMax = 0;
+    printf("home_lab --ring: %d rings\n", seeds);
+    FaceList L = { 0 }, L2 = { 0 };
+    int at[5], at2[5];
+    for (int s = 0; s < seeds; ++s) {
+        HShellStats hs;
+        memset(&hs, 0, sizeof(hs));
+        L.n = 0;
+        if (!build_ring(s, g, P, ns, HSH_NEAR, 0, &L, at, &hs, buf)) { none++; continue; }
+        rings++;
+        shapes[ns[0]][ns[1]]++;
+        int bad = 0;
+        for (int k = 0; k < 4; ++k) {
+            const HBlock *b = &g[k].bk, *b0 = &g[0].bk;
+            sides++;
+            levels[g[k].level & 3]++;
+            if (g[k].empty) {
+                if (shown++ < 6) {
+                    char *bb = (char *)malloc(1 << 16);
+                    int off = 0;
+                    for (int q = 0; q < k; ++q) off += ns[q];
+                    BLog log = { bb, 1 << 16, 0 };
+                    bb[0] = 0;
+                    HGraph *t = (HGraph *)malloc(sizeof(HGraph));
+                    home_build(&P[off], ns[k], 0.5f, t, &log);
+                    printf("FAIL: ring %d side %d left empty\n%s", s, k, bb);
+                    free(t); free(bb);
+                }
+                bad++; continue;
+            }
+            if (!b->facet || b->form != BRF_RING || b->access != BLKA_DECK || b->butt != 3u) { if (shown++ < 6) printf("FAIL: ring %d side %d not a ring's (form %d access %d)\n", s, k, b->form, b->access); bad++; }
+            if (fabsf(b->depth - b0->depth) > 1e-3f || b->storeys != b0->storeys || fabsf(b->bay - b0->bay) > 1e-4f ||
+                fabsf(g[k].storeyH - g[0].storeyH) > 1e-4f || fabsf(g[k].plinth - g[0].plinth) > 1e-4f || fabsf(b->galW - b0->galW) > 1e-4f ||
+                b->balc != b0->balc || b->finish != b0->finish || b->colour != b0->colour) {
+                if (shown++ < 6) printf("FAIL: ring %d side %d unlike the first (depth %.2f/%.2f storeys %d/%d)\n", s, k, b->depth, b0->depth, b->storeys, b0->storeys);
+                bad++;
+            }
+            if (!home_validate(&g[k], NULL)) { if (shown++ < 6) printf("FAIL: ring %d side %d breaks its rules\n", s, k); bad++; }
+            const int wantGate = !(k & 1) && ns[k] >= 2;
+            gates += b->gateK > 0;
+            if ((b->gateK > 0) != wantGate) { if (shown++ < 6) printf("FAIL: ring %d side %d gate %d (want %d)\n", s, k, b->gateK, wantGate); bad++; }
+            /* the corner: this side's knuckle's inner corner the next's decks' edge at its start, its outer the next's outer face,
+             * both knOut proud */
+            const HVol *t = ring_knuckle(&g[k]);
+            if (!t) { if (shown++ < 6) printf("FAIL: ring %d side %d has no knuckle\n", s, k); bad++; continue; }
+            const HGraph *n1 = &g[(k + 1) & 3];
+            const HVol *m = &g[k].vol[0], *mn = &n1->vol[0];
+            double ax, az, bx, bz;
+            home_to_world(&g[k], t->x0, t->z0, &ax, &az);
+            home_to_world(n1, mn->x0, mn->z0 - n1->bk.galW, &bx, &bz);
+            const double e0 = hypot(ax - bx, az - bz);
+            home_to_world(&g[k], t->x1 - b->knOut, t->z0, &ax, &az);
+            home_to_world(n1, mn->x0, mn->z1, &bx, &bz);
+            const double e1 = hypot(ax - bx, az - bz);
+            if (e0 > 5e-3 || e1 > 5e-3 || fabsf(t->z1 - m->z1 - b->knOut) > 1e-3f) {
+                if (shown++ < 6) printf("FAIL: ring %d corner %d-%d open %.3f / %.3f m\n", s, k, (k + 1) & 3, e0, e1);
+                bad++;
+            }
+        }
+        /* z-fighting: within each side (every fourth ring), and across each corner (faces within 25 m of it) */
+        for (int k = 0; k < 4 && s % 4 == 0; ++k)
+            for (int i = at[k]; i < at[k + 1]; ++i)
+                for (int j = i + 1; j < at[k + 1]; ++j) {
+                    const double ov = coplanar_overlap(&L.f[i], &L.f[j]);
+                    if (ov < 2e-3) continue;
+                    if (shown++ < 6) printf("FAIL: ring %d side %d: surfaces %d and %d share %.4f m2\n", s, k, L.f[i].surf, L.f[j].surf, ov);
+                    bad++;
+                    i = at[k + 1]; break;
+                }
+        for (int k = 0; k < 4; ++k) {
+            const int k1 = (k + 1) & 3;
+            const HVol *t = ring_knuckle(&g[k]);
+            if (!t) continue;
+            double cx, cz;
+            home_to_world(&g[k], 0.5f * (t->x0 + t->x1), 0.5f * (t->z0 + t->z1), &cx, &cz);
+            for (int i = at[k]; i < at[k + 1]; ++i) {
+                const HShellFace *a = &L.f[i];
+                double d = 1e9;
+                for (int q = 0; q < a->n; ++q) d = fmin(d, hypot(a->p[q][0] - cx, a->p[q][2] - cz));
+                if (d > 25.0) continue;
+                for (int j = at[k1]; j < at[k1 + 1]; ++j) {
+                    const double ov = coplanar_overlap(a, &L.f[j]);
+                    if (ov < 2e-3) continue;
+                    if (shown++ < 6) printf("FAIL: ring %d corner %d-%d: surfaces %d and %d share %.4f m2\n", s, k, k1, a->surf, L.f[j].surf, ov);
+                    bad++;
+                    i = at[k + 1]; break;
+                }
+            }
+        }
+        if (s % 8 == 0) {
+            L2.n = 0;
+            build_ring(s, g2, P2, ns2, HSH_NEAR, 0, &L2, at2, NULL, NULL);
+            if (L2.n != L.n || faces_hash(&L2) != faces_hash(&L)) { if (shown++ < 6) printf("FAIL: ring %d not the same twice\n", s); bad++; }
+        }
+        int fl = 0;
+        for (int k = 0; k < 4; ++k) fl += block_flats(&g[k]);
+        nearTris += hs.tris; flats += fl;
+        const int per = hs.tris / (fl ? fl : 1);
+        nearMax = per > nearMax ? per : nearMax;
+        HShellStats hf;
+        memset(&hf, 0, sizeof(hf));
+        for (int k = 0; k < 4; ++k) {
+            float dy[HG_MAX_UNITS] = { 0 };
+            HShellStats one;
+            memset(&one, 0, sizeof(one));
+            L2.n = 0;
+            home_shell(&g[k], HSH_FAR, dy, collect_face, &L2, &one);
+            hf.tris += one.tris;
+        }
+        farTris += hf.tris;
+        if (bad) failures++;
+        if (out && s == 0) {
+            Image im = { 2400, 900, NULL };
+            im.p = (unsigned char *)malloc((size_t)im.w * im.h * 3);
+            for (int i = 0; i < im.w * im.h; ++i) { im.p[i * 3] = 30; im.p[i * 3 + 1] = 34; im.p[i * 3 + 2] = 40; }
+            draw_shell(&im, 0, 0, 800, 900, &L, 0.0f, 89.0f);
+            draw_shell(&im, 800, 0, 800, 900, &L, 200.0f, 25.0f);
+            draw_shell(&im, 1600, 0, 800, 900, &L, 20.0f, 20.0f);
+            stbi_write_png(out, im.w, im.h, 3, im.p, im.w * 3);
+            free(im.p);
+        }
+    }
+    printf("  %d rings (%d fit none); sections long x short: 2x1 %d, 2x2 %d; gates %d; levels %d %d %d %d\n", rings, none,
+           shapes[2][1], shapes[2][2], gates, levels[0], levels[1], levels[2], levels[3]);
+    printf("  near %.0f triangles a flat (most %d), far %.0f a ring\n", nearTris / (flats > 0 ? flats : 1), nearMax, farTris / (rings ? rings : 1));
+    free(L.f); free(L2.f); free(g); free(g2); free(buf);
+    printf(failures ? "home_lab --ring: %d failures\n" : "home_lab --ring: ok\n", failures);
+    (void)sides;
+    return failures ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc > 1 && strcmp(argv[1], "--ring") == 0)   /* HM9a2b */
+        return ring_lab(argc > 2 ? atoi(argv[2]) : 200, argc > 3 ? argv[3] : NULL);
+    if (argc > 4 && strcmp(argv[1], "--ringview") == 0) { ring_view(argc, argv); return 0; }
     if (argc > 1 && strcmp(argv[1], "--horseshoe") == 0)   /* HM9a2a */
         return horseshoe_lab(argc > 2 ? atoi(argv[2]) : 200, argc > 3 ? argv[3] : NULL);
     if (argc > 4 && strcmp(argv[1], "--horseshoeview") == 0) { horseshoe_view(argc, argv); return 0; }

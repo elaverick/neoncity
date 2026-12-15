@@ -544,6 +544,7 @@ enum { BLKE_CANOPY = 0, BLKE_PORCH, BLKE_COUNT };
  * pilotis, a terraced section (its back set in a storey at a time), a point block (S6's shaft and crown) */
 enum { BRF_DECK = 0, BRF_PILOTIS, BRF_TERRACE, BRF_POINT,
        BRF_HORSESHOE,   /* HM9a2a: a facet of A27's horseshoe (plots.c lays the chain; never a line's own draw) */
+       BRF_RING,        /* HM9a2b: a side of A13's ring (plots.c lays the four; never a line's own draw) */
        BRF_COUNT };
 /* HM8b1: balconies as built, one kind a block (the blend's, never by region): S1's inset a bay into the body with bar rails,
  * S2's projecting with solid fronts and planter troughs, C6's strip along a section's flats each storey (a low upstand, a
@@ -609,9 +610,20 @@ typedef struct HBlock {
     /* HM9a2a: the chain's centre (world) and the annulus its ground is sampled over (HomePlot's) */
     double  ccx, ccz;
     float   cr0, cr1, ca0, cspan;
+    /* HM9a2b: a ring's side (BRF_RING): its ends butted on knuckle towers (bit 0 x0's, bit 1 x1's: square, no mitre), the
+     * knuckle tower past its main's x1 (knK along x, knOut proud of the outer faces), the gate through its foot (x0..x1 along
+     * the main, gateK storeys tall; gateK 0 none) */
+    uint8_t butt, gateK;
+    uint8_t gateRoad;           /* HM9a2b: the gate a road into the court's car park (the estate's aisle; no path or yard of its own) */
+    float   knK, knOut, gateX0, gateX1;
 } HBlock;
-/* HM9a2a: whether a block's end e is joined to a neighbouring facet (a mitre, never a free end wall) */
-static inline int home_block_joined(const HBlock *b, int e) { return b->mit[e] > 1e-4f; }
+/* HM9a2a: whether a block's end e is joined to a neighbouring facet (a mitre, never a free end wall; HM9a2b: or butted square
+ * on a ring's knuckle tower) */
+static inline int home_block_joined(const HBlock *b, int e) { return b->mit[e] > 1e-4f || (b->butt >> e & 1u); }
+/* HM9a2b: whether x0..x1 (along the main) at storey k meets a ring side's gate (its passage through the foot) */
+static inline int home_block_in_gate(const HBlock *b, double x0, double x1, int k) {
+    return b->gateK && k < b->gateK && x0 < b->gateX1 - 1e-3 && x1 > b->gateX0 + 1e-3;
+}
 /* ...the main's run along x at depth z (the graph's frame), its mitres cutting the short face; and the same for a face (0 the
  * front at the main's z0, 1 the back at z1, the back's at a terraced storey's set-in where z is given past it) */
 struct HGraph;
@@ -708,7 +720,7 @@ int   home_block_brut_line(uint32_t h, int cap, float density, int *form, int *p
 const char *home_block_form_name(int f);
 int   home_block_piers(const struct HGraph *g, float *xs, int max, float *last);   /* BRF_PILOTIS: the piers along x */
 /* HM9a1: whether a deck block has B9's stair towers at its ends (not over a podium: its cores' stairs serve the decks) */
-#define home_block_deck_towers(b) ((b)->access == BLKA_DECK && !(b)->podium)
+#define home_block_deck_towers(b) ((b)->access == BLKA_DECK && !(b)->podium && !(b)->facet)   /* (HM9a2b: a ring's are its knuckles) */
 /* HM9a1: the crown's plant room over sections u0..u1-1 (as tall): x0..x1, z0..z1 on the main's roof; 0 where none fits */
 int   home_block_crown(const struct HGraph *g, int u0, int u1, double *x0, double *z0, double *x1, double *z1);
 #define BLK_CROWN_H 3.2f   /* the plant room's height under the crown's slab */
@@ -718,6 +730,12 @@ float home_block_depth_want(int arch, int form, int podium, int storeys, float b
 /* HM9a2a: a horseshoe's facets round (cx, cz) (world), its mouth toward beta (radians), within rmax: P[k] each facet's plot
  * (its frame, size, chain and the block's fields; the caller's: road, region, style, scheme, court); how many, 0 if none fits */
 int   home_block_horseshoe(uint32_t h, int cap, double cx, double cz, double beta, double rmax, HomePlot *P, int max);
+/* HM9a2b: A13's ring round (cx, cz) (world), its first side's outer face toward beta (radians): its four sides' plots (a plot a
+ * section, side by side; the caller's fields as the horseshoe's), each side's count into ns[4]; how many plots, 0 if none fits */
+int   home_block_ring(uint32_t h, int cap, double cx, double cz, double beta, HomePlot *P, int max, int ns[4]);
+#define BLK_RS_OVER 2.4f   /* HM9a2b board: a ring's service shafts (A13's, up the outer faces at the cores) over the parapet */
+#define BLK_KN_OVER 4.2f   /* HM9a2b: a knuckle tower over its sides' parapet (A13's service towers) */
+float home_block_ring_galw(uint32_t chain);   /* HM9a2b: a ring's decks' width (the chain's) */
 void  home_block_build(const HomePlot *row, int n, float affluence, int first, HGraph *g, BLog *log);
 int   home_block_validate(const HGraph *g, BLog *log);
 int   home_block_upkeep(const HGraph *g);   /* HK_* (home_character.c home_upkeep asks) */

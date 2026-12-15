@@ -295,6 +295,9 @@ static void lay_row(Mesh *m, ChunkGen *g, int ri) {
             add_cut(xc, &nx, v->x0, un->x0, un->x1); add_cut(xc, &nx, v->x1, un->x0, un->x1);
             add_cut(zc, &nz, v->z0, 0.0f, un->depth); add_cut(zc, &nz, v->z1, 0.0f, un->depth);
         }
+        /* HM9a2b board: a ring's road gate leaves its span behind the side bare (the estate's aisle runs through it) */
+        const int road = home_block(G) && G->bk.gateRoad;
+        if (road) { add_cut(xc, &nx, G->bk.gateX0, un->x0, un->x1); add_cut(xc, &nx, G->bk.gateX1, un->x0, un->x1); }
         xc[nx++] = un->x0; xc[nx++] = un->x1;
         zc[nz++] = 0.0f; zc[nz++] = un->depth;
         qsort(xc, (size_t)nx, sizeof(float), cmpf);
@@ -306,12 +309,13 @@ static void lay_row(Mesh *m, ChunkGen *g, int ri) {
             if (home_block(G) && G->bk.facet && zm < G->vol[0].z1) continue;
             YPiece P = { xc[0], z0, xc[0], z1, -1000 };
             for (int i = 0; i + 1 < nx; ++i) {
-                const int site = piece_site(G, u, 0.5f * (xc[i] + xc[i + 1]), zm);
-                if (site != P.site && P.x1 > P.x0) lay_piece(m, g, G, u, &P, ab, flip);
+                const float xm = 0.5f * (xc[i] + xc[i + 1]);
+                const int site = road && xm > G->bk.gateX0 && xm < G->bk.gateX1 ? -2 : piece_site(G, u, xm, zm);
+                if (site != P.site && P.x1 > P.x0 && P.site != -2) lay_piece(m, g, G, u, &P, ab, flip);
                 if (site != P.site) { P.x0 = xc[i]; P.site = site; }
                 P.x1 = xc[i + 1];
             }
-            if (P.x1 > P.x0) lay_piece(m, g, G, u, &P, ab, flip);
+            if (P.x1 > P.x0 && P.site != -2) lay_piece(m, g, G, u, &P, ab, flip);
         }
     }
     if (chunk_gen_owns_home(g, ri))

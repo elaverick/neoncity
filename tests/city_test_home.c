@@ -728,7 +728,7 @@ static void ct_no_face(void *ctx, const HShellFace *f) { (void)ctx; (void)f; }  
 /* HM8c: an estate's ground: what it laid, by kit; checked: every piece but those cut to the lot inside it, none on a plot (a
  * kerb may stand on a footway; a lock-up's plot is a court's), none overlapping another (but kerbs on their footways and bays,
  * islands' own kerbs), every lamp and bollard in the lot and on no plot */
-typedef struct EstStats { long estates, courts, gapCourts, lockups, pieces[EP_COUNT], bays, lamps, bolls, gaps, worn, horseshoes, hsJoints, hsLobbies, hsProxies; int densest; char dense[160]; } EstStats;
+typedef struct EstStats { long estates, courts, gapCourts, lockups, pieces[EP_COUNT], bays, lamps, bolls, gaps, worn, horseshoes, hsJoints, hsLobbies, hsProxies, rings, rgCorners, rgLobbies, rgGates, rgRoads, rgBays, rgShafts; int densest; char dense[160]; } EstStats;
 static void est_piece_rect(const EstateGround *E, const EstPiece *p, double shrink, DVec2 *c, double *ha, double *hb) {
     const double u = 0.5 * (p->u0 + p->u1), v = 0.5 * (p->v0 + p->v1);
     double x, z;
@@ -774,6 +774,7 @@ static void est_survey(const Block *b, const HomePlot *hp, int n, EstStats *st) 
         for (int q = 0; q < n; ++q) {
             const HomePlot *o2 = &hp[q];
             if (p->kind == EP_COURT && o2->facet) continue;   /* (HM9a2a: a horseshoe's court runs up to its facets' court faces) */
+            if ((p->kind == EP_PATH || (p->kind == EP_AISLE && o2->gate == 2)) && o2->facet && o2->form == BRF_RING) continue;   /* (HM9a2b: a ring's aprons and passages, its plots' fronts and gates; its road through the street gate) */
             const DVec2 t2 = dv(o2->tx, o2->tz), n2 = dv(o2->nx, o2->nz);
             const DVec2 c2 = dadd(dv(o2->ox, o2->oz), dadd(dscale(t2, 0.5 * (o2->u0 + o2->u1)), dscale(n2, 0.5 * o2->depth)));
             CHECK(!lane_rect_overlap(c, t, ha, hb, c2, t2, 0.5 * (o2->u1 - o2->u0) - 0.05, 0.5 * o2->depth - 0.05),
@@ -798,7 +799,7 @@ static void est_survey(const Block *b, const HomePlot *hp, int n, EstStats *st) 
         int chains = 0, courts = 0;
         for (int i = 0; i < E.np; ++i) courts += E.p[i].kind == EP_COURT;
         for (int i = 0; i < n; ++i) {
-            if (hp[i].facet != 1) continue;
+            if (hp[i].facet != 1 || hp[i].form != BRF_HORSESHOE) continue;
             chains++;
             st->horseshoes++;
             const uint32_t ch = hp[i].chain;
@@ -871,6 +872,89 @@ static void est_survey(const Block *b, const HomePlot *hp, int n, EstStats *st) 
             }
         }
         CHECK(courts == chains, "estate %08x: %d horseshoes but %d courts", b->seed, chains, courts);
+    }
+    /* HM9a2b: each ring: four sides built as rings' sides; each corner closed (a side's knuckle tower's inner corner on the next
+     * side's decks' edge at its start, its outer on the next's outer face); every lobby on an apron; each long side's gate
+     * clear of its cores, a path piece through it */
+    {
+        static HGraph RA, RB;
+        for (int i = 0; i < n; ++i) {
+            if (hp[i].facet != 1 || hp[i].form != BRF_RING || hp[i].unit != 0) continue;
+            st->rings++;
+            const uint32_t ch = hp[i].chain;
+            int f[4], nf = 0;
+            for (int k = 1; k <= 4; ++k)
+                for (int q = 0; q < n && nf < 4; ++q)
+                    if (hp[q].facet == k && hp[q].chain == ch && hp[q].form == BRF_RING && hp[q].unit == 0) { f[nf++] = q; break; }
+            CHECK(nf == 4, "estate %08x: a ring has %d sides", b->seed, nf);
+            if (nf != 4) continue;
+            int corners = 0, lobbies = 0, lobbyN = 0, gates = 0;
+            for (int k = 0; k < 4; ++k) {
+                city_home_row(&hp[f[k]], hp[f[k]].units, &RA);
+                city_home_row(&hp[f[(k + 1) & 3]], hp[f[(k + 1) & 3]].units, &RB);
+                if (RA.empty || RB.empty || !home_block(&RA) || !home_block(&RB)) { CHECK(0, "estate %08x: ring side %d built nothing", b->seed, k); continue; }
+                CHECK(RA.bk.form == BRF_RING && RA.bk.butt == 3u, "estate %08x: ring side %d is no ring's (form %d)", b->seed, k, RA.bk.form);
+                const HVol *m = &RA.vol[0], *mn = &RB.vol[0], *t = NULL;
+                for (int v = 1; v < RA.nvol; ++v)
+                    if (RA.vol[v].role == HV_WING && RA.vol[v].kind == HWING_STAIR && RA.vol[v].x0 >= m->x1 - 1e-3f) t = &RA.vol[v];
+                CHECK(t != NULL, "estate %08x: ring side %d has no knuckle", b->seed, k);
+                if (t) {
+                    double ax, az, bx, bz, cx, cz, dx, dz;
+                    home_to_world(&RA, t->x0, t->z0, &ax, &az);
+                    home_to_world(&RB, mn->x0, mn->z0 - RB.bk.galW, &bx, &bz);
+                    home_to_world(&RA, t->x1 - RA.bk.knOut, t->z0, &cx, &cz);
+                    home_to_world(&RB, mn->x0, mn->z1, &dx, &dz);
+                    const double e0 = hypot(ax - bx, az - bz), e1 = hypot(cx - dx, cz - dz);
+                    CHECK(e0 < 0.05 && e1 < 0.05, "estate %08x: ring corner %d open by %.3f / %.3f m", b->seed, k, e0, e1);
+                    CHECK(fabsf(home_block_floor(&RA, RA.bk.storeys) - home_block_floor(&RB, RB.bk.storeys)) < 0.01f, "estate %08x: ring sides %d and %d differ in height", b->seed, k, (k + 1) & 3);
+                    corners += e0 < 0.05 && e1 < 0.05;
+                }
+                /* HM9a2b board: a service shaft up the outer face at every core */
+                {
+                    int sh = 0;
+                    for (int v = 1; v < RA.nvol; ++v)
+                        if (RA.vol[v].role == HV_WING && RA.vol[v].kind == HWING_SHAFT && RA.vol[v].z0 >= m->z1 - 0.05f && RA.vol[v].top > m->top + 1.0f) sh++;
+                    CHECK(sh == RA.nunit, "estate %08x: ring side %d has %d shafts for %d cores", b->seed, k, sh, RA.nunit);
+                    st->rgShafts += sh;
+                }
+                for (int u = 0; u < RA.nunit; ++u) {
+                    double lx, lz;
+                    home_to_world(&RA, RA.bk.cx[u], m->z0 - 1.0f, &lx, &lz);
+                    const double lu = (lx - E.o.x) * E.t.x + (lz - E.o.z) * E.t.z, lv = (lx - E.o.x) * E.n.x + (lz - E.o.z) * E.n.z;
+                    int on = 0;
+                    for (int q = 0; q < E.np && !on; ++q)
+                        on = E.p[q].kind == EP_PATH && lu > E.p[q].u0 && lu < E.p[q].u1 && lv > E.p[q].v0 && lv < E.p[q].v1;
+                    CHECK(on, "estate %08x: ring side %d core %d's lobby (%.1f, %.1f) is on no apron", b->seed, k, u, lx, lz);
+                    lobbies += on; lobbyN++;
+                }
+                const int want = !(k & 1) && RA.nunit >= 2;
+                CHECK((RA.bk.gateK > 0) == want, "estate %08x: ring side %d gate %d (want %d)", b->seed, k, RA.bk.gateK, want);
+                if (RA.bk.gateK) {
+                    double gx, gz;
+                    home_to_world(&RA, 0.5f * (RA.bk.gateX0 + RA.bk.gateX1), 0.5f * (m->z0 + m->z1), &gx, &gz);
+                    const double gu = (gx - E.o.x) * E.t.x + (gz - E.o.z) * E.t.z, gv = (gx - E.o.x) * E.n.x + (gz - E.o.z) * E.n.z;
+                    /* (HM9a2b board: the street gate a road's: an aisle through it from the street, out over the lot's edge) */
+                    int on = 0;
+                    for (int q = 0; q < E.np && !on; ++q)
+                        on = (E.p[q].kind == (RA.bk.gateRoad ? EP_AISLE : EP_PATH)) && (!RA.bk.gateRoad || E.p[q].clip) &&
+                             gu > E.p[q].u0 && gu < E.p[q].u1 && gv > E.p[q].v0 && gv < E.p[q].v1;
+                    CHECK(RA.bk.gateRoad == (k == 0), "estate %08x: ring side %d's gate a road's %d", b->seed, k, RA.bk.gateRoad);
+                    st->rgRoads += RA.bk.gateRoad && on;
+                    const float cw = home_block_core_w(&RA.bk);
+                    int clear = 1;
+                    for (int u = 0; u < RA.nunit; ++u) clear &= !home_block_in_gate(&RA.bk, RA.bk.cx[u] - 0.5f * cw, RA.bk.cx[u] + 0.5f * cw, 0);
+                    CHECK(on && clear, "estate %08x: ring side %d's gate (%.1f, %.1f): path %d, cores clear %d", b->seed, k, gx, gz, on, clear);
+                    gates += on && clear;
+                }
+            }
+            st->rgCorners += corners; st->rgLobbies += lobbies == lobbyN; st->rgGates += gates;
+            /* the car park: bays in the court (an estate has one ring at most) */
+            long bays = 0;
+            for (int q = 0; q < E.np; ++q)
+                if (E.p[q].kind == EP_BAYS && E.p[q].axis == 1) bays += (long)floorf((E.p[q].v1 - E.p[q].v0 + 0.01f) / EST_BAY_W);
+            CHECK(bays >= 8, "estate %08x: a ring's car park has %ld bays", b->seed, bays);
+            st->rgBays += bays;
+        }
     }
     /* views: the first of each (a court both sides, one side, with lock-ups; a gap court; a spine; a desire line) */
     static int shownEst[6];
@@ -1217,8 +1301,30 @@ static int home_blocks_survey(int rays, int views, int force) {
                         }
                         /* HM9a2a: a horseshoe's first two: through its mouth, in its court, from behind, from the air; its centre
                          * for the z-fight scan */
+                        /* HM9a2b: a ring's first two: through its street gate, in its court, a corner from outside, from the
+                         * air; its centre for the z-fight scan */
+                        static int shownRing = 0;
+                        if (p->facet == 1 && p->form == BRF_RING && p->unit == 0 && shownRing < 2) {
+                            shownRing++;
+                            const double C[2] = { p->ccx, p->ccz }, h = home_block_floor(G, G->bk.storeys) + G->bk.parapet, gy = city_ground_y(C[0], C[1]);
+                            const DVec2 out = dv(p->nx, p->nz), al = dv(p->tx, p->tz);
+                            const DVec2 dg = dadd(out, al);
+                            /* (a corner's views from past its knuckle's outer corner, cr1 out along both sides' normals) */
+                            static const struct { const char *nm; int corner; double dist, add, up, aim; } RV[5] = {
+                                { "gate", 0, 1.05, 0.0, 1.7, 0.2 }, { "court", 0, 0.05, 0.0, 1.7, 0.5 }, { "corner", 1, 1.4142, 22.0, 1.7, 0.45 },
+                                { "face", 0, 1.0, 55.0, 1.7, 0.45 }, { "air", 1, 1.4142, 30.0, 70.0, 0.2 } };
+                            for (int q = 0; q < 5; ++q) {
+                                const DVec2 dir = RV[q].corner ? dscale(dg, 1.0 / dlen(dg)) : out;
+                                const DVec2 eye = dadd(dv(C[0], C[1]), dscale(dir, RV[q].dist * p->cr1 + RV[q].add));
+                                const DVec2 look = q == 1 ? dscale(out, -1.0) : dsub(dv(C[0], C[1]), eye);
+                                const double ey = city_ground_y(eye.x, eye.z) + SIDEWALK_HEIGHT + RV[q].up;
+                                printf("view rg%d_%s --cam %.2f %.2f %.1f %.1f %.2f   (ring, %d storeys)\n", shownRing, RV[q].nm, eye.x, eye.z,
+                                       atan2(look.x, -look.z) * 57.2958, atan2(gy + RV[q].aim * h - ey, q == 1 ? 25.0 : dlen(look)) * 57.2958, ey, G->bk.storeys);
+                            }
+                            printf("zfight rg%d %.2f %.2f %.0f\n", shownRing, C[0], C[1], p->cr1 + 2.0);
+                        }
                         static int shownHorse = 0;
-                        if (p->facet == 1 && shownHorse < 2) {
+                        if (p->facet == 1 && p->form == BRF_HORSESHOE && shownHorse < 2) {
                             shownHorse++;
                             const double C[2] = { p->ccx, p->ccz }, beta = p->ca0 - 0.5 * (2.0 * 3.14159265358979 - p->cspan);
                             const double h = home_block_floor(G, G->bk.storeys) + G->bk.parapet, gy = city_ground_y(C[0], C[1]);
@@ -1334,6 +1440,8 @@ static int home_blocks_survey(int rays, int views, int force) {
            es.pieces[EP_FOOT], es.pieces[EP_PATH], es.pieces[EP_WORN], es.pieces[EP_KERB], es.pieces[EP_COURT],
            es.pieces[EP_COURT] ? (double)es.estates / es.pieces[EP_COURT] : 0.0, es.lamps, es.bolls, es.gaps);
     printf("  HM8c lobby paths checked %ld\n", lobbyPaths);
+    printf("  HM9a2b rings %ld: corners closed %ld, rings with every lobby on an apron %ld, gates open %ld, roads in from the street %ld, bays %ld (%.1f a ring), shafts %ld\n",
+           es.rings, es.rgCorners, es.rgLobbies, es.rgGates, es.rgRoads, es.rgBays, es.rings ? (double)es.rgBays / es.rings : 0.0, es.rgShafts);
     printf("  HM9a2a horseshoes %ld: joints closed %ld, lobbies in their courts %ld, proxies on their trapezoids %ld\n", es.horseshoes, es.hsJoints, es.hsLobbies,
            es.hsProxies);
     if (es.dense[0]) printf("%s\n", es.dense);
@@ -1850,6 +1958,9 @@ static int home_cams(int argc, char **argv) {
         int fa = -1, fs = -1;
         for (int i = 5; i < argc; ++i) {
             if (strcmp(argv[i], "--style") == 0 && i + 1 < argc) fs = home_style_find(-1, argv[++i]);
+            else if (strcmp(argv[i], "brutalist") == 0) city_home_force_block(HOME_BRUTALIST);   /* HM9a2b */
+            else if (strcmp(argv[i], "ring") == 0) city_home_force_ring(1);
+            else if (strcmp(argv[i], "horseshoe") == 0) city_home_force_horseshoe(1);
             else if (strcmp(argv[i], "--region") == 0 && i + 1 < argc) {   /* HM7b1c: as --home gates and the game's --home-region */
                 const char *v = argv[++i];
                 for (int r = 0; r < PLAN_REGION_COUNT; ++r)
@@ -1868,6 +1979,7 @@ static int home_cams(int argc, char **argv) {
             else if (strcmp(argv[i], "flats") == 0) force = HOME_FLATS;
             else if (strcmp(argv[i], "brutalist") == 0) force = HOME_BRUTALIST;   /* HM9a1 */
             else if (strcmp(argv[i], "--horseshoe") == 0) city_home_force_horseshoe(1);   /* HM9a2a: every estate's first brutalist row */
+            else if (strcmp(argv[i], "--ring") == 0) city_home_force_ring(1);             /* HM9a2b: ...a ring */
             else if (strcmp(argv[i], "--kit") == 0 && i + 1 < argc) {   /* HM8b2: every block's kit */
                 if (!city_home_force_kit(argv[++i])) { printf("unknown kit %s\n", argv[i]); return 1; }
             }

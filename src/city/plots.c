@@ -233,8 +233,9 @@ static double lay_rows(PlotCtx *P, const Strip *s, uint32_t road, int arch, doub
 
 static int g_forceBlock = -1;   /* (-2: no blocks anywhere, the A/B's) */
 void city_home_force_block(int arch) { g_forceBlock = home_arch_block(arch) || arch == -2 ? arch : -1; }
-static int g_forceHorse = 0;
+static int g_forceHorse = 0, g_forceRing = 0;
 void city_home_force_horseshoe(int on) { g_forceHorse = on; }
+void city_home_force_ring(int on) { g_forceRing = on; }
 int city_home_force_kit(const char *code) {   /* HM8b2 */
     if (!code || !strcmp(code, "off")) { home_block_force_kit(-1); return 1; }
     const int k = home_block_kit_code(code);
@@ -1016,6 +1017,130 @@ static int lay_horseshoe(PlotCtx *P, const Strip *s, ELine *Ln, double v, double
     return 1;
 }
 
+/* HM9a2b: A13's ring as an estate's row from v (its front: the street facet's yard behind it reaches v): its four sides
+ * (home_block_ring) round a court on the row's middle, 4 m within the lot's sides, its back before vlim; each side its own row.
+ * The court's ground: an apron along each court face (the decks' band and 1.5 m past), the passages paved. In the first row
+ * (the HM9a2b board, the user) the street gate a road's: an aisle from the street through the street side's yard and the gate
+ * into the court, bays either side of it in the court's middle (islands with lamps, kerbed round), grass round them, a path on
+ * from the aisle's end to the far gate; elsewhere a spine path gate to gate with two lamps. 0, nothing laid, where it does not
+ * fit. */
+static int lay_ring(PlotCtx *P, const Strip *s, ELine *Ln, double v, double vlim, uint32_t h, int first, uint32_t road,
+                    uint32_t scheme, int pathFin, int aisleFin, int bayFin) {
+    const Poly *lot = &P->bk->lot;
+    HomePlot hp[16];
+    int ns[4];
+    const double beta = atan2(-s->n.z, -s->n.x);
+    int np = home_block_ring(h, 0, 0.0, 0.0, beta, hp, 16, ns);
+    if (!np || P->n + np > P->max) return 0;
+    double u0 = 1e30, u1 = -1e30, v0 = 1e30, v1 = -1e30;
+    for (int k = 0; k < np; ++k)
+        for (int c = 0; c < 4; ++c) {
+            const double x = c & 1 ? hp[k].u1 : hp[k].u0, z = c & 2 ? hp[k].depth : 0.0;
+            const DVec2 w = dv(hp[k].ox + hp[k].tx * x + hp[k].nx * z, hp[k].oz + hp[k].tz * x + hp[k].nz * z);
+            u0 = fmin(u0, ddot(w, s->t)); u1 = fmax(u1, ddot(w, s->t));
+            v0 = fmin(v0, ddot(w, s->n)); v1 = fmax(v1, ddot(w, s->n));
+        }
+    /* (its street side's yard set RING_IN in from v: the path out to it the estate's, bollards across it) */
+    const double RING_IN = 1.4, depth = v1 - v0 + RING_IN;
+    if (v + depth > vlim) return 0;
+    double lo = -1e30, hi = 1e30;
+    for (int q = 0; q <= 8; ++q) {
+        double a, b;
+        if (!slice(lot, s->o, s->t, s->n, v + 0.02 + (depth - 0.04) * q / 8.0, &a, &b)) return 0;
+        lo = fmax(lo, a); hi = fmin(hi, b);
+    }
+    if ((hi - 4.0) - (lo + 4.0) < u1 - u0) return 0;
+    const double uc = 0.5 * (lo + hi) - 0.5 * (u0 + u1), vc = v + RING_IN - v0;
+    const DVec2 C = dadd(s->o, dadd(dscale(s->t, uc), dscale(s->n, vc)));
+    np = home_block_ring(h, 0, C.x, C.z, beta, hp, 16, ns);
+    const int style = home_style_pick_in(P->region, HOME_DETACHED, P->lat, P->lon, h, ~0ull);
+    for (int k = 0, i = 0; k < 4; ++k) {
+        for (int q = 0; q < ns[k]; ++q, ++i) {
+            HomePlot *p = &P->out[P->n++];
+            *p = hp[i];
+            p->road = road; p->row = (uint16_t)P->rows;
+            p->region = (uint8_t)P->region; p->style = (uint8_t)style;
+            p->court = (uint8_t)!first; p->scheme = scheme;
+            if (k == 0 && first && p->gate) p->gate = 2;   /* (the street gate a road's) */
+        }
+        P->rows++;
+    }
+    memset(Ln->b, 0, sizeof(Ln->b[0]));
+    Ln->nb = 1; Ln->nw = 0;
+    Ln->b[0].u0 = uc + u0; Ln->b[0].u1 = uc + u1; Ln->b[0].storeys = hp[0].storeys; Ln->b[0].sections = np;
+    Ln->depth = depth; Ln->front = 0.0;
+    EstateGround *E = P->E;
+    if (!E) return 1;
+    E->cur = -1;
+    /* the court (between the decks' edges) a .. b about its centre (cu, cv): side 0's run along u, side 1's along v */
+    const HomePlot *p0 = &hp[0], *pl0 = &hp[ns[0] - 1], *p1 = &hp[ns[0]], *pl1 = &hp[ns[0] + ns[1] - 1];
+    const double a = 0.5 * (pl0->u1 - pl0->knuckle - p0->u0), b = 0.5 * (pl1->u1 - pl1->knuckle - p1->u0);
+    const double galW = home_block_ring_galw(h), D = p0->body, ap = 1.5;
+    const double cu = ddot(dsub(C, s->o), s->t), cv = ddot(dsub(C, s->o), s->n);
+    /* the aprons: along the long sides the court's width, the short sides' between them */
+    const int ap0 = est_add(E, EP_PATH, cu - a, cv - b - galW, cu + a, cv - b + ap, pathFin, 0, 0, 0, 0);
+    est_add(E, EP_PATH, cu - a, cv + b - ap, cu + a, cv + b + galW, pathFin, 0, 0, 0, 0);
+    est_add(E, EP_PATH, cu - a - galW, cv - b + ap, cu - a + ap, cv + b - ap, pathFin, 0, 1, 0, 0);
+    est_add(E, EP_PATH, cu + a - ap, cv - b + ap, cu + a + galW, cv + b - ap, pathFin, 0, 1, 0, 0);
+    /* the spine gate to gate, the passages (a bay either side of the long sides' middles) */
+    const float bay = home_block_bay(hash_combine(h, 6u));
+    if (ns[0] >= 2 && first) {
+        /* the road: an aisle the gate's width from the street to the car park, the street side's apron either side of it */
+        const double ci0 = cv - b + ap, ci1 = cv + b - ap, hw = a - ap;   /* (the court's grass between its aprons) */
+        const double ba = bay, bd = EST_BAY_D, kw = EST_KERB_W;
+        const double vb0 = ci0 + 4.0, turn = 1.5;
+        const int nbay = (int)floor((ci1 - 4.0 - turn - vb0) / EST_BAY_W);
+        const double vb1 = vb0 + nbay * EST_BAY_W, vE = nbay > 0 ? vb1 + turn : ci0 + 4.0;
+        if (ap0 >= 0) E->p[ap0].u1 = (float)(cu - ba);   /* (the street side's apron: its -u part) */
+        est_add(E, EP_PATH, cu + ba, cv - b - galW, cu + a, cv - b + ap, pathFin, 0, 0, 0, 0);
+        est_add(E, EP_AISLE, cu - ba, v - 1.0, cu + ba, vE, aisleFin, YK_CHANNEL, 1, 0, 1);
+        /* the far gate's passage, and the path on to it from the aisle's end across the grass */
+        est_add(E, EP_PATH, cu - bay + 0.05, cv + b + galW, cu + bay - 0.05, cv + b + galW + D, pathFin, 0, 1, 0, 0);
+        est_add(E, EP_PATH, cu - 2.0, vE, cu + 2.0, ci1, pathFin, YK_WORN, 1, 0, 0);
+        /* the bays either side (the grass round them hw - ba - bd - kw, 2.5 m at least: the court is 24 m across at least),
+         * an island a bay long every K with a lamp in every other (the sides by turns), kerbed at their backs and ends */
+        if (nbay > 0 && hw - ba - bd - kw >= 2.0) {
+            const int K = 6 + (int)(hash_combine(h, 0x15Bu) % 3u);
+            for (int sd = 0; sd < 2; ++sd) {
+                const double sg = sd ? 1.0 : -1.0, x0 = sd ? cu + ba : cu - ba - bd, x1 = x0 + bd;
+                const double kb = sd ? x1 : x0 - kw;   /* (the back kerb, on the grass's side) */
+                int run = -1, isl = 0;
+                for (int i = 0; i <= nbay; ++i) {
+                    const double y0 = vb0 + i * EST_BAY_W, y1 = y0 + EST_BAY_W;
+                    const int isIsl = i > 0 && i < nbay - 1 && (i % (K + 1)) == K;
+                    if ((i == nbay || isIsl) && run >= 0) {
+                        est_add(E, EP_BAYS, x0, vb0 + run * EST_BAY_W, x1, y0, bayFin, YK_BAYS, 1, (uint8_t)(sd ? 0 : 1), 0);
+                        run = -1;
+                    }
+                    if (i == nbay) break;
+                    if (isIsl) {
+                        est_add(E, EP_ISLAND, x0, y0, x1, y1, 0, 0, 1, (uint8_t)(sd ? 0 : 1), 0);
+                        if (((i / (K + 1)) & 1) == sd) est_lamp(E, sd ? x1 - 0.6 : x0 + 0.6, 0.5 * (y0 + y1), (float)(-2.0 * sg));
+                        isl++;
+                    } else if (run < 0) run = i;
+                }
+                est_add(E, EP_KERB, kb, vb0 - kw, kb + kw, vb1 + kw, 0, 0, 1, 0, 0);   /* (the back kerb takes the corners) */
+                est_add(E, EP_KERB, x0, vb0 - kw, x1, vb0, 0, 0, 0, 0, 0);
+                est_add(E, EP_KERB, x0, vb1, x1, vb1 + kw, 0, 0, 0, 0, 0);
+                if (!isl) est_lamp(E, sd ? x1 + 0.6 : x0 - 0.6, 0.5 * (vb0 + vb1), (float)(-2.0 * sg));   /* (a short car park's one lamp a side) */
+                /* the aisle's edges on the grass: from the street side's apron to the bays, and the turning head */
+                est_add(E, EP_KERB, sd ? cu + ba : cu - ba - kw, ci0, sd ? cu + ba + kw : cu - ba, vb0 - kw, 0, 0, 1, 0, 0);
+                if (vE - vb1 > kw + 0.05) est_add(E, EP_KERB, sd ? cu + ba : cu - ba - kw, vb1 + kw, sd ? cu + ba + kw : cu - ba, vE, 0, 0, 1, 0, 0);
+            }
+        }
+    } else if (ns[0] >= 2) {
+        est_add(E, EP_PATH, cu - 2.0, cv - b + ap, cu + 2.0, cv + b - ap, pathFin, YK_WORN, 1, 0, 0);
+        est_add(E, EP_PATH, cu - bay + 0.05, cv - b - galW - D, cu + bay - 0.05, cv - b - galW, pathFin, 0, 1, 0, 0);
+        est_add(E, EP_PATH, cu - bay + 0.05, cv + b + galW, cu + bay - 0.05, cv + b + galW + D, pathFin, 0, 1, 0, 0);
+        for (int q = 0; q < 2; ++q) est_lamp(E, cu + (q ? -2.5 : 2.5), cv + (q ? 0.45 : -0.45) * b, q ? -1.0f : 1.0f);
+        if (first) {
+            est_add(E, EP_PATH, cu - bay + 0.55, v - 1.0, cu + bay - 0.55, v + RING_IN, pathFin, 0, 1, 0, 1);
+            est_boll(E, cu - 0.9, v + 0.45); est_boll(E, cu + 0.9, v + 0.45);
+        }
+    }
+    return 1;
+}
+
 /* An estate laid with blocks: rows along its longest street, the first facing it, the rest each facing the court before it;
  * section 13.9's estate weights over the two archetypes built so far (apartments 0.375, flats 0.625) a row */
 static void lay_estate(PlotCtx *P) {
@@ -1138,12 +1263,24 @@ static void lay_estate(PlotCtx *P) {
         /* HM9a2a: the first brutalist row of about one estate in twenty a horseshoe, where it fits (else the line) */
         if (arch == HOME_BRUTALIST && !horseTried) {
             horseTried = 1;
-            if ((g_forceHorse || hash_float(hash_combine(scheme, 0x40550u)) < EST_HORSE) &&
-                lay_horseshoe(P, &s, Ln, v, L.front, vmax - 3.0, hash_combine(scheme, 0x40551u + (uint32_t)row), row == 0, road, L.scheme, pathFin)) {
-                have = 1;
-                v += Ln->depth;
-                cur = 1 - cur;
-                continue;
+            /* HM9a2b: a ring (A13) or a horseshoe, half and half, the other where the first does not fit */
+            if (g_forceHorse || g_forceRing || hash_float(hash_combine(scheme, 0x40550u)) < EST_HORSE) {
+                const uint32_t hh = hash_combine(scheme, 0x40551u + (uint32_t)row);
+                const int ringFirst = g_forceRing || (!g_forceHorse && hash_float(hash_combine(scheme, 0x40552u)) < 0.5f);
+                int done = 0;
+                for (int t = 0; t < 2 && !done; ++t) {
+                    const int ring = t ? !ringFirst : ringFirst;
+                    if ((ring && g_forceHorse) || (!ring && g_forceRing)) continue;
+                    if (ring && row != 0) continue;   /* (HM9a2b board: a ring on the street only, its road through the street gate) */
+                    done = ring ? lay_ring(P, &s, Ln, v, vmax - 3.0, hh, row == 0, road, L.scheme, pathFin, aisleFin, bayFin)
+                                : lay_horseshoe(P, &s, Ln, v, L.front, vmax - 3.0, hh, row == 0, road, L.scheme, pathFin);
+                }
+                if (done) {
+                    have = 1;
+                    v += Ln->depth;
+                    cur = 1 - cur;
+                    continue;
+                }
             }
         }
         if (slice(lot, s.o, s.t, s.n, v + 0.02, &l0, &h0) && slice(lot, s.o, s.t, s.n, v + L.depth, &l1, &h1)) {

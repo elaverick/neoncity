@@ -413,6 +413,11 @@ typedef struct HomePlot {
     uint32_t chain;
     double   ccx, ccz;
     float    cr0, cr1, ca0, cspan;
+    /* HM9a2b: a ring's facet: its ends butted (bit 0 x0's, bit 1 x1's) on the knuckle towers, the tower its last section
+     * carries past its main (knuckle along x, its reach knOut proud of the outer faces), a gate through its middle (1; 2: a
+     * road's, into the court's car park) */
+    uint8_t  butt, gate;
+    float    knuckle, knOut;
 } HomePlot;
 int      city_block_plots(const Block *bk, HomePlot *out, int max);
 /* HM8a: an estate (ZONE_RESIDENTIAL) laid with blocks of flats on plots (half of them, by the block's seed), not lots.c's slabs
@@ -420,6 +425,7 @@ int      city_block_plots(const Block *bk, HomePlot *out, int max);
 int      city_estate_blocks(const Block *bk);
 int      city_block_homes(const Block *bk);
 void     city_home_force_horseshoe(int on);   /* HM9a2a: the harness's: every estate's first brutalist row a horseshoe where it fits */
+void     city_home_force_ring(int on);        /* HM9a2b: ...a ring where it fits */
 void     city_home_force_block(int arch);   /* HM8a: the harness's: every suburb street side and estate row of HOME_APARTMENT, HOME_FLATS or HOME_BRUTALIST (-1 off; -2 no blocks anywhere) */
 int      city_home_force_kit(const char *code);   /* HM8b2: every block's kit (nw cee seu mena eas sea sas ssa lat na; "off" or NULL by place); 0 if unknown */
 /* HM7b1a: a suburb block's back lane (Block.back): a band down the block's middle between its rows' backs, square to the

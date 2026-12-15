@@ -783,6 +783,11 @@ static int block_outlines(const HGraph *G, double (*v)[4][2], int max, int walk)
             continue;
         }
         /* HM9a2a: a facet's main its trapezoid (its mitres' run at its two faces) */
+        if (i == 0 && b->facet && b->gateK && n + 1 < max) {   /* HM9a2b: a ring side either side of its gate */
+            n = outline_rect(G, m->x0, m->z0, b->gateX0, m->z1, v, n, max);
+            n = outline_rect(G, b->gateX1, m->z0, m->x1, m->z1, v, n, max);
+            continue;
+        }
         if (i == 0 && b->facet && n < max) {
             double a0, e0, a1, e1;
             home_block_run(G, m->z0, &a0, &e0);
