@@ -867,22 +867,25 @@ static int home_blocks_survey(int rays, int views, int force) {
     if (!pa || !hp || !seen || !G) fatal("out of memory surveying the blocks");
     city_home_force_block(force);
     const DVec2 home = plan_town_centre(0, 0);
-    int nseen = 0, estates = 0, estBlk = 0, suburbs = 0, subBlk = 0, shown[2][2] = { { 0 } }, shells = 0;
-    long rows[2][2] = { { 0 } }, secs[2][2] = { { 0 } }, storeys[2][2] = { { 0 } }, maxSt[2][2] = { { 0 } }, empty = 0, courtRows = 0, lobbyPaths = 0;
-    long access[2][BLKA_COUNT] = { { 0 } }, ground[2][BLKG_COUNT] = { { 0 } }, houses = 0, outerFlats = 0;
+    int nseen = 0, estates = 0, estBlk = 0, suburbs = 0, subBlk = 0, shown[2][3] = { { 0 } }, shells = 0;
+    long rows[2][3] = { { 0 } }, secs[2][3] = { { 0 } }, storeys[2][3] = { { 0 } }, maxSt[2][3] = { { 0 } }, empty = 0, courtRows = 0, lobbyPaths = 0;
+    long access[3][BLKA_COUNT] = { { 0 } }, ground[3][BLKG_COUNT] = { { 0 } }, houses = 0, outerFlats = 0;
     int tcx[8], tcz[8], tn = 0, tkind[8];   /* chunks to time (the views' blocks') */
     int shownAcc[BLKA_COUNT + 2] = { 0 };   /* a view of each access kind's first, and of a void deck's and shops' */
     int shownStair[2] = { 0 };              /* HM8a: close views of a walk-up's stair panes, and of a lift lobby */
     int shownBalc[BLKB_COUNT] = { 0 };      /* HM8b1: a view of each balcony kind's first */
     int shownStore[BST_COUNT] = { 0 };      /* HM8b3: and of each bin store make's */
-    static int ck[4096][2];   /* (snag 2026-12-15) every chunk a block's middle stands in, for the homes layer's vertex cap */
-    int nck = 0;
     int shownBank = 0;                      /* HM8b3: and of the first letter-box banks */
-    long balcs[2][BLKB_COUNT] = { { 0 } };
+    int shownForm[BRF_COUNT + 2] = { 0 };
+    static int ck[4096][2];   /* (snag 2026-12-15) every chunk a block's middle stands in, for the homes layer's vertex cap */
+    int nck = 0;   /* HM9a1: each brutalist form's first, a podium's, stepped wings' */
+    long balcs[3][BLKB_COUNT] = { { 0 } };
+    long forms[BRF_COUNT] = { 0 }, podia = 0, stepped = 0, brutSt[BLK_MAX_STOREYS + 1] = { 0 };   /* HM9a1 */
+    static const char *const AN[3] = { "apartment", "flats", "brutalist" };
     EstStats es;
     memset(&es, 0, sizeof(es));
     printf("blocks of flats over the home city (%d rays, the ring's edge to 6 km in%s%s):\n", rays, force >= 0 ? ", forced " : "",
-           force == HOME_APARTMENT ? "apartments" : force == HOME_FLATS ? "flats" : "");
+           force == HOME_APARTMENT ? "apartments" : force == HOME_FLATS ? "flats" : force == HOME_BRUTALIST ? "brutalist" : "");
     for (int ray = 0; ray < rays; ++ray) {
         const double th = (ray + 0.5) * 2.0 * 3.14159265358979 / rays, dx = cos(th), dz = sin(th);
         const double end = ray_end(pa, home, dx, dz, 1);
@@ -908,7 +911,7 @@ static int home_blocks_survey(int rays, int views, int force) {
                     const HomePlot *p = &hp[k];
                     if (!home_arch_block(p->arch)) { houses += j - k; k = j; continue; }
                     any = 1;
-                    const int a = p->arch == HOME_FLATS;
+                    const int a = p->arch == HOME_BRUTALIST ? 2 : p->arch == HOME_FLATS;
                     rows[est][a]++; secs[est][a] += j - k; storeys[est][a] += p->storeys;
                     if (p->storeys > maxSt[est][a]) maxSt[est][a] = p->storeys;
                     courtRows += p->court;
@@ -924,7 +927,7 @@ static int home_blocks_survey(int rays, int views, int force) {
                     if (!est) {
                         CHECK(p->storeys <= 10, "block %08x: a suburb block of %d storeys", b->seed, p->storeys);
                         const DVec2 mid = dadd(o, dscale(t, 0.5 * (x0 + x1)));
-                        if (a && force < 0 && plan_edge_depth(mid.x, mid.z) - plan_open_depth(mid.x, mid.z) < 1000.0) outerFlats++;
+                        if (a == 1 && force < 0 && plan_edge_depth(mid.x, mid.z) - plan_open_depth(mid.x, mid.z) < 1000.0) outerFlats++;
                     }
                     /* every section's plot: its corners (0.3 m in) in the lot, clear of every other row's plots */
                     for (int q = k; q < j; ++q) {
@@ -933,7 +936,7 @@ static int home_blocks_survey(int rays, int views, int force) {
                             const double u = c & 1 ? s->u1 - 0.3 : s->u0 + 0.3, v = c & 2 ? s->depth - 0.3 : 0.3;
                             const DVec2 w = dadd(o, dadd(dscale(t, u), dscale(nn, v)));
                             CHECK(poly_contains(&b->lot, w.x, w.z, 0.0), "block %08x: a %s section's corner (%.1f, %.1f) is out of the lot",
-                                  b->seed, a ? "flats" : "apartment", w.x, w.z);
+                                  b->seed, AN[a], w.x, w.z);
                         }
                         const DVec2 c0 = dadd(o, dadd(dscale(t, 0.5 * (s->u0 + s->u1)), dscale(nn, 0.5 * s->depth)));
                         for (int q2 = 0; q2 < n; ++q2) {
@@ -944,12 +947,12 @@ static int home_blocks_survey(int rays, int views, int force) {
                             const DVec2 c2 = dadd(dv(o2->ox, o2->oz), dadd(dscale(t2, 0.5 * (o2->u0 + o2->u1)), dscale(n2, 0.5 * (zlo + o2->depth))));
                             CHECK(!lane_rect_overlap(c0, t, 0.5 * (s->u1 - s->u0) - 0.05, 0.5 * s->depth - 0.05, c2, t2, 0.5 * (o2->u1 - o2->u0) - 0.05,
                                                      0.5 * (o2->depth - zlo) - 0.05),
-                                  "block %08x: a %s section (row %d) overlaps plot %d (row %d)", b->seed, a ? "flats" : "apartment", p->row, q2, o2->row);
+                                  "block %08x: a %s section (row %d) overlaps plot %d (row %d)", b->seed, AN[a], p->row, q2, o2->row);
                         }
                     }
                     /* its graph */
                     city_home_row(p, j - k, G);
-                    if (G->empty || !home_block(G)) { empty++; CHECK(0, "block %08x: a %s row of %d sections built nothing", b->seed, a ? "flats" : "apartment", j - k); }
+                    if (G->empty || !home_block(G)) { empty++; CHECK(0, "block %08x: a %s row of %d sections built nothing", b->seed, AN[a], j - k); }
                     else {
                         /* HM8c: every lobby's path reaches the street or the estate's ground (a path, footway, spine, aisle) */
                         static EstateGround EP;
@@ -970,6 +973,13 @@ static int home_blocks_survey(int rays, int views, int force) {
                                 lobbyPaths++;
                             }
                         access[a][G->bk.access]++; ground[a][G->bk.ground]++; balcs[a][G->bk.balc]++;
+                        if (G->bk.brut) {
+                            forms[G->bk.form < BRF_COUNT ? G->bk.form : 0]++; podia += G->bk.podium;
+                            brutSt[G->bk.storeys <= BLK_MAX_STOREYS ? G->bk.storeys : BLK_MAX_STOREYS]++;
+                            int st = 0;
+                            for (int u = 1; u < G->nunit; ++u) st |= G->bk.secS[u] != G->bk.secS[0];
+                            stepped += st;
+                        }
                         if (shells < 12) {
                             LkFaces nf = { 0, 0 }, ff = { 0, 0 };
                             home_shell(G, HSH_NEAR, NULL, lk_count_face, &nf, NULL);
@@ -1019,7 +1029,7 @@ static int home_blocks_survey(int rays, int views, int force) {
                                 const double ey = city_ground_y(ex, ez) + SIDEWALK_HEIGHT + 1.7, dd = hypot(tx - ex, tz - ez);
                                 printf("view blocks_balc_%s_%s --cam %.2f %.2f %.1f %.1f %.2f   (%s %s, %d storeys, the %s, %s)\n", home_block_balc_name(G->bk.balc), V[v].sfx,
                                        ex, ez, atan2(tx - ex, -(tz - ez)) * 57.2958, atan2(city_ground_y(tx, tz) + V[v].aim - ey, dd) * 57.2958, ey,
-                                       est ? "estate" : "suburb", a ? "flats" : "apartment", G->bk.storeys, back ? "back" : "front", home_block_access_name(G->bk.access));
+                                       est ? "estate" : "suburb", AN[a], G->bk.storeys, back ? "back" : "front", home_block_access_name(G->bk.access));
                             }
                         }
                         if (shownBank < 3 && a) {   /* HM8b3: views of the first letter-box banks outside, from in front */
@@ -1063,11 +1073,47 @@ static int home_blocks_survey(int rays, int views, int force) {
                             const double ey = city_ground_y(ex, ez) + SIDEWALK_HEIGHT + 2.4, dd = hypot(tx - ex, tz - ez);
                             printf("view blocks_store_%s --cam %.2f %.2f %.1f %.1f %.2f   (%s %s, %d bins, %s)\n", home_block_bin_name(k->thing), ex, ez,
                                    atan2(tx - ex, -(tz - ez)) * 57.2958, atan2(city_ground_y(tx, tz) + 0.8 - ey, dd) * 57.2958, ey,
-                                   est ? "estate" : "suburb", a ? "flats" : "apartment", k->n, k->z0 > G->vol[0].z1 ? "back" : "front");
+                                   est ? "estate" : "suburb", AN[a], k->n, k->z0 > G->vol[0].z1 ? "back" : "front");
                             home_to_world(G, xm, k->z0 - 2.5f, &ex, &ez);   /* (and from over its mouth, to see in) */
                             const double ey2 = city_ground_y(ex, ez) + SIDEWALK_HEIGHT + 4.5, dd2 = hypot(tx - ex, tz - ez);
                             printf("view blocks_storein_%s --cam %.2f %.2f %.1f %.1f %.2f\n", home_block_bin_name(k->thing), ex, ez,
                                    atan2(tx - ex, -(tz - ez)) * 57.2958, atan2(city_ground_y(tx, tz) + 0.5 - ey2, dd2) * 57.2958, ey2);
+                        }
+                        /* HM9a1: each brutalist form's first (a podium's, stepped wings'), three-quarters on from 45 m out; a terraced
+                         * section's from behind, its steps */
+                        if (G->bk.brut) {
+                            int st = 0;
+                            for (int u = 1; u < G->nunit; ++u) st |= G->bk.secS[u] != G->bk.secS[0];
+                            const int fk[3] = { G->bk.form, G->bk.podium ? BRF_COUNT : -1, st ? BRF_COUNT + 1 : -1 };
+                            for (int q = 0; q < 3; ++q) {
+                                if (fk[q] < 0 || shownForm[fk[q]]) continue;
+                                shownForm[fk[q]] = 1;
+                                const double h = home_block_floor(G, G->bk.storeys) + G->bk.parapet;
+                                const int back = fk[q] == BRF_TERRACE;
+                                const DVec2 fm = dadd(o, dadd(dscale(t, 0.5 * (x0 + x1)), dscale(nn, back ? p->front + G->bk.depth : p->front)));
+                                /* (from the first of a few places not in another block's footprint) */
+                                DVec2 eye = dadd(fm, dadd(dscale(nn, back ? 30.0 : -32.0), dscale(t, 32.0)));
+                                static const double TRY[8][2] = { { 32, 32 }, { 32, -32 }, { 45, 20 }, { 45, -20 }, { 24, 12 }, { 24, -12 }, { 60, 0 }, { 18, 0 } };   /* (out, along) */
+                                for (int c = 0; c < 8; ++c) {
+                                    const DVec2 e = dadd(fm, dadd(dscale(nn, back ? TRY[c][0] - 2.0 : -TRY[c][0]), dscale(t, TRY[c][1])));
+                                    int in = 0;
+                                    for (int r = 0; r < n && !in; ++r) {
+                                        if (!home_arch_block(hp[r].arch) || (r >= k && r < j)) continue;
+                                        const DVec2 d = dsub(e, dv(hp[r].ox, hp[r].oz));
+                                        const double pu = d.x * hp[r].tx + d.z * hp[r].tz, pv = d.x * hp[r].nx + d.z * hp[r].nz;
+                                        in = pu > hp[r].u0 - 1.0 && pu < hp[r].u1 + 1.0 && pv > hp[r].front - 1.0 && pv < hp[r].front + 19.0;
+                                    }
+                                    if (!in) { eye = e; break; }
+                                }
+                                const DVec2 look = dsub(fm, eye);
+                                const double ey = city_ground_y(eye.x, eye.z) + SIDEWALK_HEIGHT + 1.7;
+                                char nm[32];
+                                snprintf(nm, sizeof(nm), "%s", fk[q] == BRF_COUNT ? "podium" : fk[q] == BRF_COUNT + 1 ? "stepped" : home_block_form_name(fk[q]));
+                                for (char *c = nm; *c; ++c) if (*c == ' ' || *c == '-') *c = '_';
+                                printf("view blocks_brut_%s --cam %.2f %.2f %.1f %.1f %.2f   (%s, %d storeys, %s, %d sections)\n", nm, eye.x, eye.z,
+                                       atan2(look.x, -look.z) * 57.2958, atan2(city_ground_y(fm.x, fm.z) + 0.4 * h - ey, dlen(look)) * 57.2958, ey,
+                                       est ? "estate" : "suburb", G->bk.storeys, home_block_form_name(G->bk.form), j - k);
+                            }
                         }
                         const int kinds[3] = { G->bk.access, G->bk.ground == BLKG_VOID ? BLKA_COUNT : -1, G->bk.ground == BLKG_SHOPS ? BLKA_COUNT + 1 : -1 };
                         for (int q = 0; q < 3; ++q) {
@@ -1082,7 +1128,7 @@ static int home_blocks_survey(int rays, int views, int force) {
                             snprintf(nm, sizeof(nm), "%s", kq == BLKA_COUNT ? "void" : kq == BLKA_COUNT + 1 ? "shops" : home_block_access_name(kq));
                             for (char *c = nm; *c; ++c) if (*c == ' ' || *c == '-') *c = '_';
                             printf("view blocks_acc_%s --cam %.2f %.2f %.1f %.1f %.2f   (%s %s, %d storeys, %s, %s)\n", nm, eye.x, eye.z, atan2(look.x, -look.z) * 57.2958,
-                                   atan2(city_ground_y(fm.x, fm.z) + 0.33 * h - ey, dlen(look)) * 57.2958, ey, est ? "estate" : "suburb", a ? "flats" : "apartment",
+                                   atan2(city_ground_y(fm.x, fm.z) + 0.33 * h - ey, dlen(look)) * 57.2958, ey, est ? "estate" : "suburb", AN[a],
                                    G->bk.storeys, home_block_access_name(G->bk.access), home_block_ground_name(G->bk.ground));
                             if (kq == BLKA_LANDINGS) {
                                 /* (and B3's stair, on its end wall: from 10 m out past that end and 4 m out from the front) */
@@ -1108,7 +1154,7 @@ static int home_blocks_survey(int rays, int views, int force) {
                                         look = dsub(fm, eye);
                             const double ey = city_ground_y(eye.x, eye.z) + SIDEWALK_HEIGHT + 1.7, aim = s ? 0.45 * h : 0.3 * h;
                             printf("view blocks_%s_%s_%d%s --cam %.2f %.2f %.1f %.1f %.2f   (%s, %d storeys, %s, %s, %d sections, front %.1f m%s)\n",
-                                   est ? "estate" : "suburb", a ? "flats" : "apartment", shown[est][a], s ? "m" : "n", eye.x, eye.z,
+                                   est ? "estate" : "suburb", AN[a], shown[est][a], s ? "m" : "n", eye.x, eye.z,
                                    atan2(look.x, -look.z) * 57.2958, atan2(gy + aim - ey, dlen(look)) * 57.2958, ey,
                                    est ? "estate" : "suburb", G->bk.storeys, home_block_access_name(G->bk.access), home_block_ground_name(G->bk.ground),
                                    j - k, p->front, p->court ? ", a court" : "");
@@ -1118,11 +1164,11 @@ static int home_blocks_survey(int rays, int views, int force) {
                             const DVec2 look = dsub(c, eye);
                             const double ey = gy + 70.0;
                             printf("view blocks_%s_%s_%da --cam %.2f %.2f %.1f %.1f %.2f   (from the air)\n", est ? "estate" : "suburb",
-                                   a ? "flats" : "apartment", shown[est][a], eye.x, eye.z, atan2(look.x, -look.z) * 57.2958,
+                                   AN[a], shown[est][a], eye.x, eye.z, atan2(look.x, -look.z) * 57.2958,
                                    atan2(city_ground_y(c.x, c.z) - ey, dlen(look)) * 57.2958, ey);
                         }
                         shown[est][a]++;
-                        if (tn < 8) { tcx[tn] = (int)floor(fm.x / CHUNK_SIZE); tcz[tn] = (int)floor(fm.z / CHUNK_SIZE); tkind[tn++] = est * 2 + a; }
+                        if (tn < 8) { tcx[tn] = (int)floor(fm.x / CHUNK_SIZE); tcz[tn] = (int)floor(fm.z / CHUNK_SIZE); tkind[tn++] = est * 3 + a; }
                     }
                     k = j;
                 }
@@ -1130,15 +1176,15 @@ static int home_blocks_survey(int rays, int views, int force) {
             }
         }
     }
-    static const char *const PL[2] = { "suburbs", "estates" }, *const AR[2] = { "apartment", "flats" };
+    static const char *const PL[2] = { "suburbs", "estates" }, *const *const AR = AN;
     printf("  estates %d, laid with blocks %d (%.2f; the rest the estates' slabs); suburb blocks %d, with a street side of blocks %d (%.2f); %ld houses beside\n",
            estates, estBlk, estates ? (double)estBlk / estates : 0.0, suburbs, subBlk, suburbs ? (double)subBlk / suburbs : 0.0, houses);
     for (int e = 0; e < 2; ++e)
-        for (int a = 0; a < 2; ++a)
+        for (int a = 0; a < 3; ++a)
             if (rows[e][a])
                 printf("  %-8s %-9s %5ld blocks, %5ld sections (%.1f a block), storeys mean %.1f, most %ld\n", PL[e], AR[a], rows[e][a], secs[e][a],
                        (double)secs[e][a] / rows[e][a], (double)storeys[e][a] / rows[e][a], maxSt[e][a]);
-    for (int a = 0; a < 2; ++a) {
+    for (int a = 0; a < 3; ++a) {
         long t = 0;
         for (int k = 0; k < BLKA_COUNT; ++k) t += access[a][k];
         if (!t) continue;
@@ -1150,7 +1196,18 @@ static int home_blocks_survey(int rays, int views, int force) {
         for (int k = 0; k < BLKB_COUNT; ++k) if (balcs[a][k]) printf(" %s %.1f%%", home_block_balc_name(k), 100.0 * balcs[a][k] / t);
         printf("\n");
     }
-    const long nrow = rows[0][0] + rows[0][1] + rows[1][0] + rows[1][1];
+    const long nrow = rows[0][0] + rows[0][1] + rows[0][2] + rows[1][0] + rows[1][1] + rows[1][2];
+    {   /* HM9a1 */
+        long t = 0;
+        for (int k = 0; k < BRF_COUNT; ++k) t += forms[k];
+        if (t) {
+            printf("  brutalist forms:");
+            for (int k = 0; k < BRF_COUNT; ++k) printf(" %s %.1f%%", home_block_form_name(k), 100.0 * forms[k] / t);
+            printf("; podium %.1f%%, stepped wings %.1f%%; storeys:", 100.0 * podia / t, 100.0 * stepped / t);
+            for (int k = 0; k <= BLK_MAX_STOREYS; ++k) if (brutSt[k]) printf(" %d %.1f%%", k, 100.0 * brutSt[k] / t);
+            printf("\n");
+        }
+    }
     printf("  blocks %ld, rows facing a court %ld; built nothing %ld; suburb flats in the ring's outer km %ld\n", nrow, courtRows, empty, outerFlats);
     CHECK(outerFlats == 0, "%ld suburb blocks of flats in the ring's outer kilometre", outerFlats);
     printf("  HM8c ground: %ld estates; parking courts %ld (%.2f an estate), gap courts %ld, lock-ups in courts %ld; bays %ld; pieces: aisles %ld, bay runs %ld,"
@@ -1190,7 +1247,7 @@ static int home_blocks_survey(int rays, int views, int force) {
     {   /* the views' chunks' near layers (city_build_homes: the shells and kit), built twice, the second timed; and the slice's */
         const int sx = (int)floor(HOME_SLICE_X / CHUNK_SIZE), sz = (int)floor(HOME_SLICE_Z / CHUNK_SIZE);
         if (tn < 8) { tcx[tn] = sx; tcz[tn] = sz; tkind[tn++] = -1; }
-        static const char *const KN[4] = { "suburb apartment", "suburb flats", "estate apartment", "estate flats" };
+        static const char *const KN[6] = { "suburb apartment", "suburb flats", "suburb brutalist", "estate apartment", "estate flats", "estate brutalist" };
         for (int i = 0; i < tn; ++i) {
             Mesh m;
             memset(&m, 0, sizeof(m));
@@ -1659,6 +1716,7 @@ static int home_cams(int argc, char **argv) {
         for (int i = 3; i < argc; ++i) {
             if (strcmp(argv[i], "apartment") == 0) force = HOME_APARTMENT;
             else if (strcmp(argv[i], "flats") == 0) force = HOME_FLATS;
+            else if (strcmp(argv[i], "brutalist") == 0) force = HOME_BRUTALIST;   /* HM9a1 */
             else if (strcmp(argv[i], "--kit") == 0 && i + 1 < argc) {   /* HM8b2: every block's kit */
                 if (!city_home_force_kit(argv[++i])) { printf("unknown kit %s\n", argv[i]); return 1; }
             }

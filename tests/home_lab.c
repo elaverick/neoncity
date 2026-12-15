@@ -1743,20 +1743,26 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
  * instances proper. Shares of the choices against the plan's.
  * ------------------------------------------------------------------------- */
 
-static const char *const BARCH[2] = { "apartment", "flats" };
+static const char *const BARCH[3] = { "apartment", "flats", "brutalist" };
+static const int BARCH_ID[3] = { HOME_APARTMENT, HOME_FLATS, HOME_BRUTALIST };
+static int barch_index(int arch) { return arch == HOME_BRUTALIST ? 2 : arch == HOME_FLATS; }
 
 static int make_block(int arch, uint32_t seed, HomePlot *P) {
     Rng r = rng_make(seed ^ 0xB10Cu);
     const int style = rng_int(&r, 0, HS_COUNT - 1);
     const int suburb = rng_float(&r) < 0.33f;
-    const int storeys = home_block_storeys(arch, hash_combine(seed, 1u), suburb && arch == HOME_FLATS ? 10 : 0);
+    /* (HM9a1: a brutalist block's form, plinth and storeys as plots.c's block_line draws them, over a density) */
+    int form = 0, podium = 0;
+    const int cap = suburb && (arch == HOME_FLATS || arch == HOME_BRUTALIST) ? 10 : 0;
+    const int storeys = arch == HOME_BRUTALIST ? home_block_brut_line(hash_combine(seed, 1u), cap, rng_float(&r), &form, &podium)
+                                               : home_block_storeys(arch, hash_combine(seed, 1u), cap);
     float w[HG_MAX_UNITS];
     const float bay = home_block_bay(hash_combine(seed, 6u));
     const float len = rng_range(&r, 24.0f, 150.0f);
-    const int n = home_block_sections(arch, storeys, hash_combine(seed, 2u), len, bay, w, 8);
+    const int n = home_block_sections(arch, form, storeys, hash_combine(seed, 2u), len, bay, w, 8);
     if (n <= 0) return 0;
     float front;
-    float depth = home_block_depth_want(arch, storeys, bay, hash_combine(seed, 3u), &front);
+    float depth = home_block_depth_want(arch, form, podium, storeys, bay, hash_combine(seed, 3u), &front);
     if (rng_float(&r) < 0.35f) depth += rng_range(&r, 8.0f, 22.0f);   /* (the estates' deeper strips: room behind for an arm) */
     const uint32_t scheme = hash_combine(seed, 4u);
     const uint8_t court = (uint8_t)(!suburb && rng_float(&r) < 0.5f);
@@ -1775,6 +1781,7 @@ static int make_block(int arch, uint32_t seed, HomePlot *P) {
         p->bays = (uint8_t)floorf(w[k] / bay + 0.5f);
         p->court = court;
         p->scheme = scheme;
+        p->form = (uint8_t)form; p->podium = (uint8_t)podium;
         p->back = HPB_OPEN;
     }
     return n;
@@ -1792,8 +1799,8 @@ static int block_flats(const HGraph *g) {
 }
 
 static void block_view(int argc, char **argv) {
-    const int ba = strcmp(argv[2], "flats") == 0;
-    const int arch = ba ? HOME_FLATS : HOME_APARTMENT;
+    const int ba = strcmp(argv[2], "brutalist") == 0 ? 2 : strcmp(argv[2], "flats") == 0;
+    const int arch = BARCH_ID[ba];
     HomePlot P[HG_MAX_UNITS];
     HGraph *g = (HGraph *)malloc(sizeof(HGraph));
     const int n = make_block(arch, block_seed(ba, atoi(argv[3])), P);
@@ -1847,7 +1854,7 @@ static int block_kits(int arch, int seeds, HGraph *g, HDress *D1, PmInstances *I
     HomePlot P[HG_MAX_UNITS];
     float dy[HG_MAX_UNITS] = { 0 };
     FaceList L = { 0 };
-    printf("  kits (%s, %d blocks each):\n", arch == HOME_FLATS ? "flats" : "apartment", seeds);
+    printf("  kits (%s, %d blocks each):\n", BARCH[barch_index(arch)], seeds);
     for (int kit = 0; kit < BKIT_COUNT; ++kit) {
         home_block_force_kit(kit);
         long cnt[NM] = { 0 }, blocksWith[NM] = { 0 }, inst = 0, flats = 0, signs = 0, sections = 0;
@@ -1860,7 +1867,7 @@ static int block_kits(int arch, int seeds, HGraph *g, HDress *D1, PmInstances *I
         memset(&ls, 0, sizeof(ls));
         home_block_lived_stats(&ls);
         for (int s = 0; s < seeds; ++s) {
-            const uint32_t seed = block_seed(arch == HOME_FLATS, s);
+            const uint32_t seed = block_seed(barch_index(arch), s);
             const int n = make_block(arch, seed, P);
             if (!n) continue;
             home_build(P, n, hash_float(hash_combine(seed, 0xAFFu)), g, NULL);
@@ -1921,11 +1928,12 @@ static int block_lab(int seeds, const char *out, int verbose) {
     PmInstances I1 = { 0 };
     HDress D1;
     memset(&D1, 0, sizeof(D1));
-    for (int ba = 0; ba < 2; ++ba) {
-        const int arch = ba ? HOME_FLATS : HOME_APARTMENT;
+    for (int ba = 0; ba < 3; ++ba) {
+        const int arch = BARCH_ID[ba];
         int shown = 0, blocks = 0, empty = 0, invalid = 0, fallback = 0, nondet = 0, noplot = 0;
         int levels[4] = { 0 }, access[BLKA_COUNT] = { 0 }, ground[BLKG_COUNT] = { 0 }, finish[BLKF_COUNT] = { 0 }, plan[BLKP_COUNT] = { 0 };
-        int hoods[3] = { 0 }, colour[3] = { 0 }, storeys[16] = { 0 }, sections[9] = { 0 }, scissor = 0, lifts = 0;
+        int hoods[3] = { 0 }, colour[3] = { 0 }, storeys[BLK_MAX_STOREYS + 1] = { 0 }, sections[9] = { 0 }, scissor = 0, lifts = 0;
+        int form[BRF_COUNT] = { 0 }, podium = 0, crown = 0, stepped = 0, terrace = 0;   /* HM9a1 */
         int balc[BLKB_COUNT] = { 0 }, bface[4] = { 0 }, bstacks = 0;   /* HM8b1 */
         double ms = 0.0;
         g_nrep = g_nrej = 0;
@@ -1951,7 +1959,13 @@ static int block_lab(int seeds, const char *out, int verbose) {
             levels[g->level & 3]++;
             const HBlock *b = &g->bk;
             access[b->access]++; ground[b->ground]++; finish[b->finish]++; plan[b->plan]++; hoods[b->hoods]++; colour[b->colour]++;
-            storeys[b->storeys & 15]++; sections[g->nunit < 8 ? g->nunit : 8]++;
+            storeys[b->storeys <= BLK_MAX_STOREYS ? b->storeys : BLK_MAX_STOREYS]++; sections[g->nunit < 8 ? g->nunit : 8]++;
+            if (b->brut) {
+                form[b->form < BRF_COUNT ? b->form : 0]++; podium += b->podium; crown += b->crown; terrace += b->setback > 0.0f;
+                int st = 0;
+                for (int u = 1; u < g->nunit; ++u) st |= b->secS[u] != b->secS[0];
+                stepped += st;
+            }
             scissor += b->scissor; lifts += b->lift;
             balc[b->balc]++; if (b->balc) bface[b->balcFace & 3]++;
             { HBlkBalc tmp[BLK_BALC_MAX]; bstacks += home_block_balconies(g, 0, tmp, BLK_BALC_MAX) + home_block_balconies(g, 1, tmp, BLK_BALC_MAX); }
@@ -1997,10 +2011,15 @@ static int block_lab(int seeds, const char *out, int verbose) {
         for (int k = 0; k < BLKB_COUNT; ++k) printf(" %s %.1f%%", home_block_balc_name(k), 100.0 * balc[k] / B);
         printf("; on the front %.1f%%, the back %.1f%%, both %.1f%%; %.1f stacks a block\n", 100.0 * bface[1] / B, 100.0 * bface[2] / B, 100.0 * bface[3] / B, (double)bstacks / B);
         printf("  storeys:");
-        for (int k = 2; k < 16; ++k) if (storeys[k]) printf(" %d %.1f%%", k, 100.0 * storeys[k] / B);
+        for (int k = 2; k <= BLK_MAX_STOREYS; ++k) if (storeys[k]) printf(" %d %.1f%%", k, 100.0 * storeys[k] / B);
         printf("; sections:");
         for (int k = 1; k <= 8; ++k) if (sections[k]) printf(" %d %.1f%%", k, 100.0 * sections[k] / B);
         printf("\n");
+        if (arch == HOME_BRUTALIST) {
+            printf("  forms:");
+            for (int k = 0; k < BRF_COUNT; ++k) printf(" %s %.1f%%", home_block_form_name(k), 100.0 * form[k] / B);
+            printf("; podium %.1f%%, crown %.1f%%, stepped wings %.1f%%, terraced back %.1f%%\n", 100.0 * podium / B, 100.0 * crown / B, 100.0 * stepped / B, 100.0 * terrace / B);
+        }
         print_tags("repairs", g_rep, g_nrep, B);
         print_tags("rejects", g_rej, g_nrej, B);
         if (levels[0] < blocks / 2) { printf("FAIL: %s: under half the blocks accepted at level 0\n", BARCH[ba]); failures++; }

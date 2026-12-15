@@ -81,7 +81,9 @@ enum { HBAY_SQUARE = 0, HBAY_CANTED };
 /* (HM5n2a: a carport, open on posts under a flat roof, the mid-century's; HM5n2b2: the Spanish house's bell tower and round
  * tower, the original house's, standing in a front corner of the main and up past its roof: home_tower) */
 enum { HWING_ROOM = 0, HWING_GARAGE, HWING_CARPORT, HWING_TOWER, HWING_DRUM,
-       HWING_STAIR };   /* HM8a: a block's external stair tower (S1's over a core, B9's at a deck's end) */
+       HWING_STAIR,     /* HM8a: a block's external stair tower (S1's over a core, B9's at a deck's end) */
+       HWING_SHAFT,     /* HM9a1: a brutalist point block's service shaft up an end wall (S6) */
+       HWING_PODIUM };  /* HM9a1: a brutalist block's plinth, the podium under its slab (section 13.6) */
 /* Boundaries: kinds, and where they run. A railing (HM5e3) is iron or steel bars on a kerb or a dwarf wall: Georgian and
  * brownstone area railings, the Victorian front's. */
 enum { HB_NONE = 0, HB_WALL, HB_HEDGE, HB_FENCE, HB_RAILING, HB_COUNT };
@@ -538,6 +540,9 @@ enum { BLKF_PANEL = 0, BLKF_RENDER, BLKF_BRICK, BLKF_PEBBLE, BLKF_COUNT };
 enum { BLKC_NONE = 0, BLKC_BAY, BLKC_BAND, BLKC_COUNT };
 enum { BLKH_NONE = 0, BLKH_HOODS, BLKH_SUNSHADE, BLKH_COUNT };
 enum { BLKE_CANOPY = 0, BLKE_PORCH, BLKE_COUNT };
+/* HM9a1: a brutalist block's form (section 13.6; the plan's "HM9a1"): a deck slab (decks every second storey), a slab on
+ * pilotis, a terraced section (its back set in a storey at a time), a point block (S6's shaft and crown) */
+enum { BRF_DECK = 0, BRF_PILOTIS, BRF_TERRACE, BRF_POINT, BRF_COUNT };
 /* HM8b1: balconies as built, one kind a block (the blend's, never by region): S1's inset a bay into the body with bar rails,
  * S2's projecting with solid fronts and planter troughs, C6's strip along a section's flats each storey (a low upstand, a
  * tube rail over), C8's round the corner (the end flats' slabs turning onto the end wall, singles between, ironwork or
@@ -575,6 +580,21 @@ typedef struct HBlock {
     uint8_t balcSpan;           /* ...bays a balcony (inset, front, round's singles) */
     uint8_t balcRail;           /* ...HBL_* (HBL_NONE: a solid front) */
     float   balcD;              /* ...out from the face (in, for inset and loggia) */
+    /* HM9a1: brutalist blocks (HOME_BRUTALIST) */
+    uint8_t brut;               /* a brutalist block (the graph's arch HOME_BRUTALIST: home_block_decks has only this) */
+    uint8_t form;               /* BRF_* */
+    uint8_t secS[HG_MAX_UNITS]; /* each section's storeys (stepped wings; every block's: `storeys` the tallest) */
+    uint8_t podium;             /* the plinth: the ground storey a podium wider than the slab (13.6's 5.5 m) */
+    uint8_t podShops;           /* ...shops along its street face (a street's line), else lock-ups' shut shutters (a court's) */
+    uint8_t crown;              /* a plant room under a cantilevered slab on the roof */
+    uint8_t shaftEnd;           /* BRF_POINT: the end its service shaft climbs (0 x0's, 1 x1's) */
+    float   podF, podB, podE;   /* ...the podium's reach past the slab: front, back, each end */
+    float   pierW, pierPitch;   /* BRF_PILOTIS: a pier's diameter, the piers' spacing along x (at most BLK_PIER_SPAN) */
+    float   cant;               /* ...each end's cantilever past its last pier (at most BLK_CANTILEVER) */
+    float   setback;            /* BRF_TERRACE: the back face set in a storey */
+    uint8_t setFrom;            /* ...from this storey up */
+    float   shaftW, shaftD;     /* BRF_POINT: the shaft along z (across the end), out from the end wall */
+    float   crownOut;           /* the crown's slab's reach past the plant room */
 } HBlock;
 /* HM8b1: one stack of balconies on a face of the main, the same at every storey from the first to the top: its bays i0..i1-1
  * along the main (bay i from x0 + i bay), its extent x0..x1 along x (a slab's, or a carve's mouth), and the ends it turns
@@ -599,6 +619,13 @@ static inline int home_block_balc_carved(int k) { return k == BLKB_INSET || k ==
 #define BLK_BALC_OUT_FLATS 2.4f   /* ...flats */
 #define BLK_BALC_IN        2.2f   /* ...how far an inset one or a loggia is set in */
 #define BLK_BALC_BODY      6.0f   /* ...and the body it leaves behind (both faces' together) */
+#define BLK_PIER_SPAN      9.0f   /* HM9a1, section 13.6: piers at most 9 m apart under a slab on pilotis */
+#define BLK_CANTILEVER     4.5f   /* ...a slab's end past its last pier at most 4.5 m */
+#define BLK_STEP_MAX       3      /* ...a step between neighbouring wings at most 3 storeys */
+#define BLK_HEIGHT_DEPTH   6.0f   /* ...a brutalist block at most 6 times as tall as it is deep */
+#define BLK_DECK_RUN       60.0f  /* ...a deck slab at most 60 m long */
+#define BLK_TERRACE_TOP    6.5f   /* ...a terraced section's depth left at its top storey */
+#define BLK_MAX_STOREYS    20     /* section 13.1: a brutalist block's most */
 static inline int home_block(const struct HGraph *g);
 /* the cores' spans along x (unit u's: its middle's coreBays) */
 float home_block_core_w(const HBlock *b);
@@ -653,9 +680,18 @@ static inline int home_block(const HGraph *g) { return home_arch_block(g->arch);
  * the shortest block fits; the plot depth a block wants (its forecourt, body and back, an arm's where it may have one); the
  * builder (home_build_at sends blocks here at any level) and the rules. */
 int   home_block_storeys(int arch, uint32_t h, int cap);
+/* HM9a1: a brutalist line's form (BRF_*), plinth and storeys (cap: the suburbs'; density: the estate's, 0-1) */
+int   home_block_brut_line(uint32_t h, int cap, float density, int *form, int *podium);
+const char *home_block_form_name(int f);
+int   home_block_piers(const struct HGraph *g, float *xs, int max, float *last);   /* BRF_PILOTIS: the piers along x */
+/* HM9a1: whether a deck block has B9's stair towers at its ends (not over a podium: its cores' stairs serve the decks) */
+#define home_block_deck_towers(b) ((b)->access == BLKA_DECK && !(b)->podium)
+/* HM9a1: the crown's plant room over sections u0..u1-1 (as tall): x0..x1, z0..z1 on the main's roof; 0 where none fits */
+int   home_block_crown(const struct HGraph *g, int u0, int u1, double *x0, double *z0, double *x1, double *z1);
+#define BLK_CROWN_H 3.2f   /* the plant room's height under the crown's slab */
 float home_block_bay(uint32_t h);   /* a street's or estate row's bay, 2.8-3.3 m */
-int   home_block_sections(int arch, int storeys, uint32_t h, double len, float bay, float *w, int max);
-float home_block_depth_want(int arch, int storeys, float bay, uint32_t h, float *front);
+int   home_block_sections(int arch, int form, int storeys, uint32_t h, double len, float bay, float *w, int max);
+float home_block_depth_want(int arch, int form, int podium, int storeys, float bay, uint32_t h, float *front);
 void  home_block_build(const HomePlot *row, int n, float affluence, int first, HGraph *g, BLog *log);
 int   home_block_validate(const HGraph *g, BLog *log);
 int   home_block_upkeep(const HGraph *g);   /* HK_* (home_character.c home_upkeep asks) */

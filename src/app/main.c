@@ -252,6 +252,7 @@ static bool parse_args(int argc, char **argv, Options *o) {
             const char *v = argv[++i];
             if (strcmp(v, "apartment") == 0) city_home_force_block(HOME_APARTMENT);
             else if (strcmp(v, "flats") == 0) city_home_force_block(HOME_FLATS);
+            else if (strcmp(v, "brutalist") == 0) city_home_force_block(HOME_BRUTALIST);   /* HM9a1 */
             else if (strcmp(v, "off") == 0) city_home_force_block(-2);   /* (the A/B: the estates' slabs, no blocks) */
             else return false;
         }

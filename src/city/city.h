@@ -373,7 +373,9 @@ enum { HOME_DETACHED = 0, HOME_SEMI, HOME_TERRACE, HOME_ARCH_COUNT };
  * line. Never an index into the archetypes' tables either. */
 #define HOME_APARTMENT (HOME_ARCH_COUNT + 1)
 #define HOME_FLATS     (HOME_ARCH_COUNT + 2)
-static inline int home_arch_block(int arch) { return arch == HOME_APARTMENT || arch == HOME_FLATS; }
+/* HM9a1: a brutalist block (7-20 storeys, section 13.6): HM8's block, heavier (src/gen/home_block.c HBlock.form) */
+#define HOME_BRUTALIST (HOME_ARCH_COUNT + 3)
+static inline int home_arch_block(int arch) { return arch == HOME_APARTMENT || arch == HOME_FLATS || arch == HOME_BRUTALIST; }
 #define HOME_MAX_PLOTS 256
 typedef struct HomePlot {
     double   ox, oz;       /* the frame's origin, on the lot's street edge */
@@ -398,13 +400,15 @@ typedef struct HomePlot {
      * its scheme (an estate's or a street's blocks, built at once, share most of their choices) */
     uint8_t  bays, court;
     uint32_t scheme;
+    /* HM9a1: a brutalist block's form (BRF_*, src/gen/home.h) and whether it stands on the plinth (its line's) */
+    uint8_t  form, podium;
 } HomePlot;
 int      city_block_plots(const Block *bk, HomePlot *out, int max);
 /* HM8a: an estate (ZONE_RESIDENTIAL) laid with blocks of flats on plots (half of them, by the block's seed), not lots.c's slabs
  * and points; a block whose homes are plots (a suburb's, or such an estate's) */
 int      city_estate_blocks(const Block *bk);
 int      city_block_homes(const Block *bk);
-void     city_home_force_block(int arch);   /* HM8a: the harness's: every suburb street side and estate row of HOME_APARTMENT or HOME_FLATS (-1 off; -2 no blocks anywhere) */
+void     city_home_force_block(int arch);   /* HM8a: the harness's: every suburb street side and estate row of HOME_APARTMENT, HOME_FLATS or HOME_BRUTALIST (-1 off; -2 no blocks anywhere) */
 int      city_home_force_kit(const char *code);   /* HM8b2: every block's kit (nw cee seu mena eas sea sas ssa lat na; "off" or NULL by place); 0 if unknown */
 /* HM7b1a: a suburb block's back lane (Block.back): a band down the block's middle between its rows' backs, square to the
  * plan's axis, from lot edge to lot edge; the long strips' plots run back to it, the end strips leave its mouths open. Its

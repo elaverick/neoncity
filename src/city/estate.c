@@ -118,9 +118,14 @@ static void lay_flat(Mesh *m, const ChunkGen *g, const Block *bk, const EstateGr
     emit_flat(m, cl, k, EST_Y, (const float (*)[2])uv, mt);
 }
 
+/* whether the chunk-local point lies in the chunk */
+static int in_chunk(const ChunkGen *g, DVec2 local) { return chunk_gen_owns(g, local.x + g->ox, local.z + g->oz); }
+
 /* a kerb along a to b (chunk-local), its top EST_KERB_W across towards `in` (unit) from the line, standing h over y0's
- * ground and set KERB_SET into it: its top and both long faces in pieces no longer than a metre (draped), its two ends */
-static void kerb_strip(Mesh *m, DVec2 a, DVec2 b, DVec2 in, float w, float y, float h) {
+ * ground and set KERB_SET into it: its top and both long faces in pieces no longer than a metre (draped), its two ends;
+ * each piece and end drawn by the chunk its middle lies in (HM9a1: a court's kerb on the old slab estates runs past 140 m,
+ * further than a chunk's mesh may reach outside it, CITY_OVERHANG) */
+static void kerb_strip(Mesh *m, const ChunkGen *g, DVec2 a, DVec2 b, DVec2 in, float w, float y, float h) {
     const Mat mt = mat(MAT_CURB, 0, 0, 0, 0);
     const double L = dlen(dsub(b, a));
     if (L < 0.05) return;
@@ -129,6 +134,7 @@ static void kerb_strip(Mesh *m, DVec2 a, DVec2 b, DVec2 in, float w, float y, fl
     const DVec2 off = dscale(in, w);
     for (int i = 0; i < ns; ++i) {
         const DVec2 s0 = dadd(a, dscale(dsub(b, a), (double)i / ns)), s1 = dadd(a, dscale(dsub(b, a), (double)(i + 1) / ns));
+        if (!in_chunk(g, dadd(dscale(dadd(s0, s1), 0.5), dscale(off, 0.5)))) continue;
         const float u0 = (float)(L * i / ns), u1 = (float)(L * (i + 1) / ns);
         const DVec2 top[4] = { s0, s1, dadd(s1, off), dadd(s0, off) };
         const float tuv[4][2] = { { u0, 0 }, { u1, 0 }, { u1, w }, { u0, w } };
@@ -145,6 +151,7 @@ static void kerb_strip(Mesh *m, DVec2 a, DVec2 b, DVec2 in, float w, float y, fl
     const DVec2 d = dnorm(dsub(b, a));
     for (int e = 0; e < 2; ++e) {
         const DVec2 p = e ? dadd(b, off) : a, q = e ? b : dadd(a, off);
+        if (!in_chunk(g, dscale(dadd(p, q), 0.5))) continue;
         const DVec2 nn = e ? d : dscale(d, -1.0);
         const float quv[4][2] = { { 0, y0 }, { w, y0 }, { w, y1 }, { 0, y1 } };
         emit_quad(m, v3((float)p.x, y0, (float)p.z), v3((float)q.x, y0, (float)q.z), v3((float)q.x, y1, (float)q.z),
@@ -152,22 +159,17 @@ static void kerb_strip(Mesh *m, DVec2 a, DVec2 b, DVec2 in, float w, float y, fl
     }
 }
 
-/* whether the chunk-local point lies in the chunk (a kerb is drawn by the chunk its middle lies in) */
-static int in_chunk(const ChunkGen *g, DVec2 local) { return chunk_gen_owns(g, local.x + g->ox, local.z + g->oz); }
-
 static void lay_kerb(Mesh *m, const ChunkGen *g, const EstateGround *E, float u0, float v0, float u1, float v1) {
-    double ax, az, bx, bz, cx, cz;
+    double ax, az, bx, bz;
     const int alongU = u1 - u0 >= v1 - v0;
     /* its line on the rectangle's low side, its width across */
     city_estate_to_world(E, u0, v0, &ax, &az);
     if (alongU) city_estate_to_world(E, u1, v0, &bx, &bz); else city_estate_to_world(E, u0, v1, &bx, &bz);
-    city_estate_to_world(E, 0.5 * (u0 + u1), 0.5 * (v0 + v1), &cx, &cz);
-    const DVec2 a = dv(ax - g->ox, az - g->oz), b = dv(bx - g->ox, bz - g->oz), c = dv(cx - g->ox, cz - g->oz);
-    if (!in_chunk(g, c)) return;
+    const DVec2 a = dv(ax - g->ox, az - g->oz), b = dv(bx - g->ox, bz - g->oz);
     const DVec2 in = alongU ? E->n : E->t;
     const float w = alongU ? v1 - v0 : u1 - u0;
     /* (a kerb's line runs its own way: the strip's inside towards +in from a, so both handednesses keep their faces out) */
-    kerb_strip(m, a, b, in, w, EST_Y, EST_KERB_H);
+    kerb_strip(m, g, a, b, in, w, EST_Y, EST_KERB_H);
 }
 
 /* an island: grass raised to just under its kerb, kerbed on its aisle side and both ends */

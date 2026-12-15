@@ -105,6 +105,8 @@
 #define HOUSE_AUX_STOREYS   15            /* 2 bits: storeys */
 #define HOUSE_AUX_LENGTH    17            /* 10 bits: the wall's length, dm (its windows are spread along it) */
 #define HOUSE_AUX_STOREYS_HI 27           /* HM8a: 2 bits: a block's storeys' high bits (16 at most) */
+#define HOUSE_AUX_STOREYS_TOP 26          /* HM9a1: 1 bit: a block's storeys' top bit (32 at most): a block's length is 9 bits in 2
+                                             dm (102 m) and its plinth in 4 cm (10.2 m: the brutalist podium's 5.8 m) */
 #define HOUSE_AUX_BLOCK     0x20000000u   /* HM8a: a block of flats' rhythm: bays of 3 m, wider windows, the plinth in 2 cm (a
                                              ground storey of shops or a void deck under the first floor's windows) */
 /* an opening's (HF_GLASS, HF_DOOR, HF_GARAGE): its size in cm, and its pattern (glazing bars, a door's panels) */

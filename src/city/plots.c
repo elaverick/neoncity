@@ -232,7 +232,7 @@ static double lay_rows(PlotCtx *P, const Strip *s, uint32_t road, int arch, doub
  * ------------------------------------------------------------------------- */
 
 static int g_forceBlock = -1;   /* (-2: no blocks anywhere, the A/B's) */
-void city_home_force_block(int arch) { g_forceBlock = arch == HOME_APARTMENT || arch == HOME_FLATS || arch == -2 ? arch : -1; }
+void city_home_force_block(int arch) { g_forceBlock = home_arch_block(arch) || arch == -2 ? arch : -1; }
 int city_home_force_kit(const char *code) {   /* HM8b2 */
     if (!code || !strcmp(code, "off")) { home_block_force_kit(-1); return 1; }
     const int k = home_block_kit_code(code);
@@ -243,19 +243,22 @@ int city_home_force_kit(const char *code) {   /* HM8b2 */
 
 int city_estate_blocks(const Block *bk) {
     if (bk->zone != ZONE_RESIDENTIAL || bk->lot.n < 3 || g_forceBlock == -2) return 0;
-    return g_forceBlock >= 0 || hash_float(hash_combine(bk->seed, 0xE57Au)) < 0.5f;
+    /* (HM9a1: lots.c fill_estate's slab estates, its 60%, laid with blocks too, the user's: its point towers' estates stay) */
+    return g_forceBlock >= 0 || hash_float(hash_combine(bk->seed, 0xE57Au)) < 0.5f || hash_float(hash_combine(bk->seed, 6u)) < 0.6f;
 }
 int city_block_homes(const Block *bk) { return bk->zone == ZONE_SUBURB || city_estate_blocks(bk); }
 
 /* A block's line (a suburb's street side, an estate's row): its blocks' storeys, bay and depth the line's (built together),
  * their forecourt; an estate row behind the first faces the court before it */
-typedef struct BLine { int arch, storeys; float bay, front, depth; uint8_t court; uint32_t scheme; } BLine;
+typedef struct BLine { int arch, storeys, form, podium; float bay, front, depth; uint8_t court; uint32_t scheme; } BLine;
 
-static void block_line(BLine *L, int arch, uint32_t h, int cap, uint8_t court, uint32_t scheme) {
+static void block_line(BLine *L, int arch, uint32_t h, int cap, uint8_t court, uint32_t scheme, float density) {
     L->arch = arch;
-    L->storeys = home_block_storeys(arch, hash_combine(h, 1u), cap);
+    L->form = L->podium = 0;
+    if (arch == HOME_BRUTALIST) L->storeys = home_block_brut_line(hash_combine(h, 1u), cap, density, &L->form, &L->podium);   /* HM9a1 */
+    else L->storeys = home_block_storeys(arch, hash_combine(h, 1u), cap);
     L->bay = home_block_bay(hash_combine(h, 2u));
-    L->depth = home_block_depth_want(arch, L->storeys, L->bay, hash_combine(h, 3u), &L->front);
+    L->depth = home_block_depth_want(arch, L->form, L->podium, L->storeys, L->bay, hash_combine(h, 3u), &L->front);
     L->court = court;
     L->scheme = scheme;
 }
@@ -268,7 +271,7 @@ static double lay_blocks(PlotCtx *P, const Strip *s, uint32_t road, const BLine 
     double gap[32], used = 0.0;
     for (double x = a; nb < 32;) {
         const uint32_t h = hash_combine(P->bk->seed ^ 0xB10Cu, (uint32_t)(P->rows + nb) * 2654435761u);
-        const int n = home_block_sections(L->arch, L->storeys, h, b - x, L->bay, w[nb], 8);
+        const int n = home_block_sections(L->arch, L->form, L->storeys, h, b - x, L->bay, w[nb], 8);
         if (n <= 0) break;
         double len = 0.0;
         for (int k = 0; k < n; ++k) len += w[nb][k];
@@ -305,6 +308,7 @@ static double lay_blocks(PlotCtx *P, const Strip *s, uint32_t road, const BLine 
             p->bays = (uint8_t)floorf(w[q][k] / L->bay + 0.5f);
             p->court = L->court;
             p->scheme = L->scheme;
+            p->form = (uint8_t)L->form; p->podium = (uint8_t)L->podium;
         }
         x += gap[q];
         P->rows++;
@@ -968,9 +972,11 @@ static void lay_estate(PlotCtx *P) {
     double v = 0.0;
     for (int row = 0; P->n < P->max; ++row) {
         const uint32_t h = hash_combine(scheme, (uint32_t)row + 1u);
-        const int arch = g_forceBlock >= 0 ? g_forceBlock : hash_float(h) < 0.375f ? HOME_APARTMENT : HOME_FLATS;
+        /* (HM9a1, the user: section 13.9's estate weights over the three built, apartments 0.225, flats 0.375, brutalist 0.40) */
+        const float ah = hash_float(h);
+        const int arch = g_forceBlock >= 0 ? g_forceBlock : ah < 0.225f ? HOME_APARTMENT : ah < 0.6f ? HOME_FLATS : HOME_BRUTALIST;
         BLine L;
-        block_line(&L, arch, h, 0, (uint8_t)(row > 0), scheme);
+        block_line(&L, arch, h, 0, (uint8_t)(row > 0), scheme, bk->density);
         /* the court before a row after the first: green (a spine along it, the row's front the court's far half: the court
          * 14-24 m between the blocks with the row before's back) or parked (the court's own width, the row's front a
          * forecourt) */
@@ -1195,13 +1201,14 @@ int city_block_plots(const Block *bk, HomePlot *out, int max) {
         {
             const float bp = hash_float(hash_combine(bk->seed ^ 0xB10Du, (uint32_t)i));
             if (g_forceBlock >= 0) blk = g_forceBlock;
-            else if (g_forceBlock == -1 && g_forceArch < 0 && g_forceStyle < 0 && g_forceRegion < 0 && !onLane) blk = bp < 0.055f ? HOME_APARTMENT : bp < 0.085f ? HOME_FLATS : -1;
-            if (blk == HOME_FLATS && g_forceBlock < 0) {
+            else if (g_forceBlock == -1 && g_forceArch < 0 && g_forceStyle < 0 && g_forceRegion < 0 && !onLane)
+                blk = bp < 0.055f ? HOME_APARTMENT : bp < 0.085f ? HOME_FLATS : bp < 0.102f ? HOME_BRUTALIST : -1;   /* (HM9a1: 13.9's 0.05, a third) */
+            if ((blk == HOME_FLATS || blk == HOME_BRUTALIST) && g_forceBlock < 0) {
                 const DVec2 mid = dadd(s.o, dscale(s.t, 0.5 * dlen(dsub(lot->v[(i + 1) % lot->n], s.o))));
                 if (plan_edge_depth(mid.x, mid.z) - plan_open_depth(mid.x, mid.z) < 1000.0) blk = -1;
             }
-            if (blk >= 0) block_line(&BL2, blk, hash_combine(bk->seed ^ 0xB10Eu, (uint32_t)i), blk == HOME_FLATS ? 10 : 0, 0,
-                                     hash_combine(lot->e[i].id, 0xB10Fu));
+            if (blk >= 0) block_line(&BL2, blk, hash_combine(bk->seed ^ 0xB10Eu, (uint32_t)i), blk == HOME_FLATS || blk == HOME_BRUTALIST ? 10 : 0, 0,
+                                     hash_combine(lot->e[i].id, 0xB10Fu), bk->density);
         }
         /* the block's depth square to this edge: back to back with the far side's plots, or alone */
         double vmax = 0.0;

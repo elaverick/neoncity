@@ -858,7 +858,8 @@ static void emit_piece(Ctx *C, const Solid *s, int surf, const SPoly *P, const d
     if (C->lod == HSH_FAR) {
         f.aux |= HOUSE_AUX_FAR;
         if (surf == HF_WALL && vertical && s->aux) {
-            const uint32_t len = (uint32_t)fmin(1023.0, ulen * 10.0 + 0.5);
+            /* (HM9a1: a block's in 2 dm, 9 bits, its storeys' top bit over them) */
+            const uint32_t len = (s->aux & HOUSE_AUX_BLOCK) ? (uint32_t)fmin(511.0, ulen * 5.0 + 0.5) : (uint32_t)fmin(1023.0, ulen * 10.0 + 0.5);
             f.aux |= s->aux | HOUSE_AUX_WINDOWS | len << HOUSE_AUX_LENGTH;
         }
     }

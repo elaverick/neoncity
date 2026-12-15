@@ -143,8 +143,8 @@ void hs_block_lamps(DC *d) {
     const HGraph *g = d->g;
     const HBlock *b = &g->bk;
     const HVol *m = &g->vol[0];
-    const int S = b->storeys < 16 ? b->storeys : 16;
-    double F[17];
+    const int S = b->storeys < BLK_MAX_STOREYS ? b->storeys : BLK_MAX_STOREYS;
+    double F[BLK_MAX_STOREYS + 2];
     for (int k = 0; k <= S; ++k) F[k] = home_block_floor(g, k);
     const int nb = (int)floor((m->x1 - m->x0) / b->bay + 1e-3);
     const double cw = home_block_core_w(b);
@@ -152,7 +152,7 @@ void hs_block_lamps(DC *d) {
     const uint32_t decks = home_block_decks(b);
     if (decks) {
         double X0 = m->x0, X1 = m->x1;
-        if (b->access == BLKA_DECK) { X0 += b->towerW; X1 -= b->towerW; }
+        if (home_block_deck_towers(b)) { X0 += b->towerW; X1 -= b->towerW; }
         for (int k = 0; k < S; ++k) {
             int lit = (decks >> k) & 1u;
             /* the ground storey under the first gallery (flats on it: not shops' fronts or a void deck) */
@@ -167,6 +167,7 @@ void hs_block_lamps(DC *d) {
                 for (int u = 0; u < g->nunit; ++u) inCore |= fabs(x - b->cx[u]) < 0.5 * cw + 0.3;
                 if (inCore) continue;
                 const int u = unit_at(g, x);
+                if (k >= b->secS[u] || (x > m->x0 + 0.5 && b->secS[unit_at(g, x - 0.5)] <= k)) continue;   /* (HM9a1: a lower wing) */
                 lamp_wall(d, u, x, y + dyu(d, u), m->z0 - 0.02);
                 ST(galleryLamps, 1);
             }
@@ -174,7 +175,25 @@ void hs_block_lamps(DC *d) {
     }
     /* a void deck: a bulkhead high on each column's inner face, front row and back (B12: the columns and the ceiling lit,
      * the deck glowing through); the columns as home_shell_block.c add_void stands them */
-    if (b->ground == BLKG_VOID) {
+    if (b->ground == BLKG_VOID && b->brut && b->form == BRF_PILOTIS) {
+        /* HM9a1: on the round piers' inner sides (home_shell_block.c add_void's) */
+        const double y = fmin(F[0] + 2.7, F[1] - 0.35), inset = fmin(3.0, 0.22 * (m->z1 - m->z0));
+        float xs[32];
+        const int np = home_block_piers(g, xs, 32, NULL);
+        for (int q = 0; q < np && q < 32; ++q) {
+            const int u = unit_at(g, xs[q]);
+            for (int f = 0; f < 2; ++f) {
+                const double z = f ? m->z1 - inset - 0.5 * b->pierW - 0.01 : m->z0 + inset + 0.5 * b->pierW + 0.01;
+                hc_begin(d, u);
+                const double c[3] = { xs[q], y + dyu(d, u), z };
+                hc_push_wall(d, c, 0.0, f ? -1.0 : 1.0);
+                pm_place(d->pm, PMK_R_BULKHEAD);
+                hc_pop(d);
+                hc_done(d);
+                ST(voidLamps, 1);
+            }
+        }
+    } else if (b->ground == BLKG_VOID) {
         const double y = fmin(F[0] + 2.7, F[1] - 0.35);
         for (int i = 0; i <= nb; i += 2) {
             const double x = i == nb ? m->x1 - 0.5 * BLK_COLUMN - 0.3 : fmax(m->x0 + 0.5 * BLK_COLUMN + 0.3, m->x0 + i * b->bay);
@@ -204,8 +223,9 @@ void hs_block_lamps(DC *d) {
             const double zw = f ? m->z1 : m->z0, out = f ? 1.0 : -1.0;
             for (int q = 0; q < n; ++q) {
                 const HBlkBalc *B = &bl[q];
-                for (int k = 1; k < S; ++k) {
-                    if (!carved && k + 1 >= S) continue;   /* (the top storey's projecting balcony has no slab over it) */
+                const int SB = b->secS[B->unit] < S ? b->secS[B->unit] : S;   /* (HM9a1: its wing's) */
+                for (int k = 1; k < SB; ++k) {
+                    if (!carved && k + 1 >= SB) continue;   /* (the top storey's projecting balcony has no slab over it) */
                     const double sh = home_block_storey_h(g, k);
                     const double yc = carved ? F[k] + sh - 0.25 : F[k + 1] - BALC_DROP - BALC_SLAB;
                     const double z = carved ? zw - out * 0.5 * b->balcD : zw + out * 0.5 * b->balcD;

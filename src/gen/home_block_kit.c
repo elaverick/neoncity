@@ -103,6 +103,8 @@ static int unit_of_x(const HGraph *g, double x) {
     while (u + 1 < g->nunit && x >= g->unit[u + 1].x0) u++;
     return u;
 }
+/* HM9a1: bay i's storeys (its section's: a brutalist block's stepped wings) */
+static int bay_storeys(const HGraph *g, double x0, double bay, int i) { return g->bk.secS[unit_of_x(g, x0 + (i + 0.5) * bay)]; }
 /* section u's core bays (first, last) */
 static void core_bays(const HGraph *g, int u, int *c0, int *c1) {
     const HBlock *b = &g->bk;
@@ -169,7 +171,7 @@ typedef struct KLay {
     const HVol *m;
     const BKitProf *P;
     int kit, nb, S, lean;
-    double F[17];
+    double F[BLK_MAX_STOREYS + 2];
     float poor, rich;
     uint32_t decks;
     HBlkBalc bl[2][BLK_BALC_MAX];
@@ -185,7 +187,7 @@ enum { AC_NONE = 0, AC_UNDER, AC_LEFT, AC_RIGHT, AC_CLUSTER, AC_WANT };   /* (AC
 
 static double dyu(const DC *d, int u) { return d->C->dy ? d->C->dy[u] : 0.0; }
 static int win_face(const HsWin *w) { return w->m[1] < -0.7 ? 0 : w->m[1] > 0.7 ? 1 : w->m[0] < -0.7 ? 2 : 3; }
-static int at_idx(const KLay *K, int f, int i, int k) { return (f * KB_MAX + i) * 17 + k; }
+static int at_idx(const KLay *K, int f, int i, int k) { return (f * KB_MAX + i) * (BLK_MAX_STOREYS + 1) + k; }
 
 static void klay(KLay *K, DC *d) {
     memset(K, 0, sizeof(*K));
@@ -195,7 +197,7 @@ static void klay(KLay *K, DC *d) {
     K->m = &d->g->vol[0];
     K->kit = home_block_kit(K->g);
     K->P = &PROF[K->kit];
-    K->S = K->b->storeys < 16 ? K->b->storeys : 16;
+    K->S = K->b->storeys < BLK_MAX_STOREYS ? K->b->storeys : BLK_MAX_STOREYS;
     for (int k = 0; k <= K->S; ++k) K->F[k] = home_block_floor(K->g, k);
     K->nb = (int)floor((K->m->x1 - K->m->x0) / K->b->bay + 1e-3);
     if (K->nb > KB_MAX) K->nb = KB_MAX;
@@ -217,13 +219,13 @@ static void klay(KLay *K, DC *d) {
     const Ctx *C = d->C;
     K->wk = (uint8_t *)calloc((size_t)C->nwin + 1, 1);
     K->ac = (uint8_t *)calloc((size_t)C->nwin + 1, 1);
-    K->winAt = (int *)malloc(sizeof(int) * 2 * KB_MAX * 17);
+    K->winAt = (int *)malloc(sizeof(int) * 2 * KB_MAX * (BLK_MAX_STOREYS + 1));
     if (!K->wk || !K->ac || !K->winAt) abort();
-    for (int q = 0; q < 2 * KB_MAX * 17; ++q) K->winAt[q] = -1;
+    for (int q = 0; q < 2 * KB_MAX * (BLK_MAX_STOREYS + 1); ++q) K->winAt[q] = -1;
     for (int wi = 0; wi < C->nwin; ++wi) {
         const HsWin *w = &C->win[wi];
         const int f = win_face(w);
-        if (w->bkind && f < 2 && w->bbay >= 0 && w->bbay < KB_MAX && w->storey <= 16) K->winAt[at_idx(K, f, w->bbay, w->storey)] = wi;
+        if (w->bkind && f < 2 && w->bbay >= 0 && w->bbay < KB_MAX && w->storey <= BLK_MAX_STOREYS) K->winAt[at_idx(K, f, w->bbay, w->storey)] = wi;
     }
 }
 static void kfree(KLay *K) { free(K->wk); free(K->ac); free(K->winAt); }
@@ -376,7 +378,7 @@ static void balcony_at(KLay *K, int f, const HBlkBalc *B, int k, int i0, int i1,
     const Look L = owner_look(K, h);
     const double dy = dyu(d, B->unit), F = K->F[k] + dy, sh = home_block_storey_h(g, k);
     const double zw = f ? m->z1 : m->z0, out = f ? 1.0 : -1.0, D = b->balcD, mz = out;
-    const int carved = home_block_balc_carved(b->balc), top = k == K->S - 1;
+    const int carved = home_block_balc_carved(b->balc), top = k == b->secS[B->unit] - 1 || k == K->S - 1;
     hc_begin(d, B->unit);
     if (change == BKC_NONE) {
         /* bare lines on an open one (Central Europe, Africa: the laundry later) */
@@ -456,7 +458,7 @@ static void balconies(KLay *K) {
     for (int f = 0; f < 2; ++f)
         for (int q = 0; q < K->nbl[f]; ++q) {
             const HBlkBalc *B = &K->bl[f][q];
-            for (int k = 1; k < K->S; ++k) {
+            for (int k = 1; k < K->S && k < b->secS[B->unit]; ++k) {   /* (HM9a1: to its wing's top) */
                 if (b->balc != BLKB_STRIP) { balcony_at(K, f, B, k, B->i0, B->i1, B->x0, B->x1); continue; }
                 /* a strip's flats: its bays grouped by flat */
                 int i = B->i0;
@@ -693,11 +695,13 @@ static int section_deck(const KLay *K, int u, Deck *k) {
     k->z0 = m->z0 + PARAPET_W + 0.35;
     k->z1 = m->z1 - PARAPET_W - 0.35;
     if (b->arm[0] > 0.0f && k->x0 < m->x0 + b->armW) k->z1 = fmin(k->z1, m->z1 - 0.3);
-    k->y = K->F[K->S] + dyu(K->d, u);
+    k->y = K->F[b->secS[u] < K->S ? b->secS[u] : K->S] + dyu(K->d, u);   /* (HM9a1: its wing's roof) */
+    if (b->setback > 0.0f) k->z1 = m->z1 - b->setback * (b->secS[u] - b->setFrom) - PARAPET_W - 0.35;   /* (a terrace's top storey) */
     const double cw = home_block_core_w(b), zc = 0.5 * (m->z0 + m->z1);
     for (int q = 0; q < g->nunit && k->nban < 6; ++q) {
         if (!b->lift && b->access != BLKA_WALKUP) break;
         RBox r = { b->cx[q] - 0.5 * cw - 0.3, zc - 2.0, b->cx[q] + 0.5 * cw + 0.3, zc + 2.0 };
+        if (b->crown) { r.x0 -= 1.8; r.x1 += 1.8; r.z0 -= 1.8; r.z1 += 1.8; }   /* (HM9a1: the crown's plant room, wider) */
         k->ban[k->nban++] = r;
     }
     if (b->plant) {
@@ -970,6 +974,7 @@ static void risers_cables(KLay *K) {
     const double y0 = b->ground == BLKG_FLATS ? 0.0 : K->F[1] - 0.1;
     for (int f = 0; f < 2; ++f) {
         if (f == 0 && (b->access == BLKA_DIAGONAL || b->access == BLKA_GALLERY || b->access == BLKA_DECK)) continue;
+        if (f == 1 && b->setback > 0.0f) continue;   /* (HM9a1: a terraced back steps in a storey at a time) */
         const double zw = f ? m->z1 : m->z0, out = f ? 1.0 : -1.0;
         for (int i = 1; i < K->nb; ++i) {
             if (!P->risers || K->lean) break;
@@ -980,7 +985,8 @@ static void risers_cables(KLay *K) {
             if (u0 == u1 && s0 == s1 && p0 == p1) continue;
             if (kf(kh(g, 0x71E0u + (uint32_t)f, (uint32_t)i), 1u) >= 0.6f) continue;
             const double x = m->x0 + i * b->bay + off, dy = dyu(d, u1);
-            const double top = m->top + dy + 0.15;
+            const int st = bay_storeys(g, m->x0, b->bay, i - 1) < bay_storeys(g, m->x0, b->bay, i) ? bay_storeys(g, m->x0, b->bay, i - 1) : bay_storeys(g, m->x0, b->bay, i);
+            const double top = (b->brut ? home_block_floor(g, st) + b->parapet : m->top) + dy + 0.15;   /* (HM9a1: the lower wing's) */
             hc_begin(d, u1);
             push_face(d, x, y0 + dy, zw + out * 0.12, 0.0, out);
             pm_scale(d->pm, 1.6f, (float)(top - y0 - dy), 1.6f);
@@ -1007,6 +1013,7 @@ static void risers_cables(KLay *K) {
             if (kf(kh(g, 0xCAB0u + (uint32_t)f, (uint32_t)k), 1u) >= 0.55f) continue;
             for (int i = 0; i < K->nb; ++i) {
                 if (K->core[i] || K->balcBay[f][i]) continue;
+                if (k >= bay_storeys(g, m->x0, b->bay, i)) continue;   /* (HM9a1) */
                 const int u = unit_of_x(g, m->x0 + (i + 0.5) * b->bay);
                 const double dy = dyu(d, u), y = K->F[k] + dy + 0.02, xa = m->x0 + i * b->bay, xb = xa + b->bay;
                 const double p[3] = { xa, y, zc }, dir[3] = { 1.0, 0.0, 0.0 };
@@ -1028,7 +1035,8 @@ static void risers_cables(KLay *K) {
             const double p[3] = { x, K->F[1] + dy + 0.02, zc + out * 0.04 }, dir[3] = { 0.0, 1.0, 0.0 }, side[3] = { -1.0, 0.0, 0.0 };
             hc_begin(d, u);
             push_xy(d, p, dir, side);
-            pm_scale(d->pm, (float)(K->F[K->S - 1] - K->F[1]), 0.4f, 1.0f);
+            const int st = bay_storeys(g, m->x0, b->bay, i - 1) < bay_storeys(g, m->x0, b->bay, i) ? bay_storeys(g, m->x0, b->bay, i - 1) : bay_storeys(g, m->x0, b->bay, i);
+            pm_scale(d->pm, (float)(K->F[(st < K->S ? st : K->S) - 1] - K->F[1]), 0.4f, 1.0f);
             place(d, PMK_R_CABLES, 0);
             hc_pop(d);
             hc_done(d);

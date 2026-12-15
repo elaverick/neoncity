@@ -201,8 +201,20 @@ int city_home_prisms(const Block *bk, double x0, double z0, double x1, double z1
                 for (int k = 0; k < G->nunit; ++k) lift += r.dy[k] / (float)G->nunit;
                 HFinish f;
                 home_finish(G, 0, &f);
-                for (int vi = 0; vi < G->nvol && n < max; ++vi) {
-                    const HVol *v = &G->vol[vi];
+                /* (HM9a1: a brutalist block's main a prism a section, each its own wing's height) */
+                const int split = home_block(G) && G->bk.brut;
+                for (int vi = 0, part = 0; vi < G->nvol && n < max; part = 0, ++vi)
+                for (; part < (split && vi == 0 ? G->nunit : 1) && n < max; ++part) {
+                    HVol vv = G->vol[vi];
+                    const HVol *v = &vv;
+                    if (split && vi == 0) {
+                        if (part > 0) vv.x0 = fmaxf(vv.x0, G->unit[part].x0);
+                        if (part < G->nunit - 1) vv.x1 = fminf(vv.x1, G->unit[part].x1);
+                        if (vv.x1 - vv.x0 < 0.1f) continue;
+                        vv.storeys = G->bk.secS[part];
+                        vv.eaves = home_block_floor(G, G->bk.secS[part]);
+                        vv.top = vv.eaves + G->bk.parapet;
+                    }
                     if (v->role != HV_MAIN && v->role != HV_PAIR && v->role != HV_ROW && !(home_block(G) && v->role == HV_WING)) continue;   /* (HM8a: a block's arms and towers too) */
                     HomePrism *q = &out[n++];
                     double cx, cz, ex, ez;

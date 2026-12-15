@@ -726,7 +726,11 @@ static void gap_lines(Lines *L) {
             const int rb = block_at(g, wx, wz, &GB, &bx, &bz);
             if (ra < 0 || rb < 0) continue;
             const float depth = fminf(GA->vol[0].z1 - GA->vol[0].z0, GB->vol[0].z1 - GB->vol[0].z0);
-            const int top = (GA->bk.storeys < GB->bk.storeys ? GA->bk.storeys : GB->bk.storeys) - 1;
+            /* (HM9a1: the end wings' heights, and under a terraced section's first set-back, its back stepping in over it) */
+            int ta = GA->bk.secS[GA->nunit - 1], tb = GB->bk.secS[0];
+            if (GA->bk.setback > 0.0f && GA->bk.setFrom < ta) ta = GA->bk.setFrom;
+            if (GB->bk.setback > 0.0f && GB->bk.setFrom < tb) tb = GB->bk.setFrom;
+            const int top = (ta < tb ? ta : tb) - 1;
             if (depth < 4.0f || top < 1) continue;
             const float baseA = g->hrow[ra].base + g->hrow[ra].dy[0] + SIDEWALK_HEIGHT, baseB = g->hrow[rb].base + g->hrow[rb].dy[0] + SIDEWALK_HEIGHT;
             const uint32_t h = hash_combine(E.seed, 0x63A9u + (uint32_t)q);

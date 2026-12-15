@@ -933,13 +933,14 @@ vec3 houseStairwell(vec3 n, vec3 V, uint key, vec2 uv, vec2 s, uint fin, uint au
 // window a storey. Each window's key from its bay and storey, the unit and the way the wall faces.
 vec3 houseFarWindows(vec3 c, vec3 n, vec3 V, vec2 uv, vec2 fw, uint seed, uint aux) {
     float storeyH = 2.0 + float((aux >> HOUSE_AUX_STOREYH) & 127u) * 0.01;
-    // HM8a: a block of flats' (house_surf.h HOUSE_AUX_BLOCK): up to 16 storeys, bays of 3 m, its plinth in 2 cm
+    // HM8a: a block of flats' (house_surf.h HOUSE_AUX_BLOCK): up to 32 storeys (HM9a1), bays of 3 m, its plinth in 4 cm and
+    // its length in 2 dm
     bool blk = (aux & HOUSE_AUX_BLOCK) != 0u;
-    float plinth = float((aux >> HOUSE_AUX_PLINTH) & 255u) * (blk ? 0.02 : 0.01);
+    float plinth = float((aux >> HOUSE_AUX_PLINTH) & 255u) * (blk ? 0.04 : 0.01);
     uint sn = (aux >> HOUSE_AUX_STOREYS) & 3u;
-    if (blk) sn |= ((aux >> HOUSE_AUX_STOREYS_HI) & 3u) << 2;
-    float storeys = float(sn + 1u);   // storeys less one (1-4, HM5e1; blocks 1-16)
-    float L = float((aux >> HOUSE_AUX_LENGTH) & 1023u) * 0.1;
+    if (blk) sn |= ((aux >> HOUSE_AUX_STOREYS_HI) & 3u) << 2 | ((aux >> HOUSE_AUX_STOREYS_TOP) & 1u) << 4;
+    float storeys = float(sn + 1u);   // storeys less one (1-4, HM5e1; blocks 1-32)
+    float L = blk ? float((aux >> HOUSE_AUX_LENGTH) & 511u) * 0.2 : float((aux >> HOUSE_AUX_LENGTH) & 1023u) * 0.1;
     float nb = max(1.0, floor(L / (blk ? 3.05 : 2.7) + 0.5)), bw = L / nb, ww = blk ? min(1.6, bw - 1.1) : min(1.2, bw - 0.6);
     float k = floor((uv.y - plinth) / storeyH);
     if (ww <= 0.3 || k < 0.0 || k >= storeys || L <= 1.4) return c;

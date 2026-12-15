@@ -2857,7 +2857,57 @@ gap in two. The chunk owning the gap's middle draws them.
 **Checks** (`city_test --home blocks`): pieces inside the lot, clear of every plot and of each other; lamps and bollards in
 the lot off the plots, none doubled; every lobby's path meets the street or the estate's ground (1,568). Views `est_*`
 (tools/estate_capture.py). Los Angeles: 270 estates, 137 courts, 9,698 bays, 609 lock-ups in courts, 723 lamps, 842
-bollards. The z-fight scan over a court, a gap court and the wall: clean but for the bollard model's own base plate.
+bollards. The z-fight scan over a court, a gap court and the wall: clean but for the bollard model's own base plate. Each
+metre of a kerb is drawn by the chunk its middle lies in (HM9a1: on the old slab estates a court's kerb runs past 140 m, more
+than a chunk's mesh may reach outside it).
+
+## Brutalist blocks: massing and siting (HM9a1)
+
+HM8's block made heavier (`HOME_BRUTALIST`, `HBlock.brut`): the same graph, shell, windows, balconies, kits, lived-in pass and
+ground, with one of four forms (`HBlock.form`, `BRF_*`) on the section 13.6 rules. Serves the user's picks
+(docs/reference/residential/brutalist_*.jpg, CREDITS.md; board 2026-12-14) and the council estate sheet's point block
+(panel 6). The user's answers (2026-12-14): a heavier variant, not a new type; `fill_estate`'s slabs become these blocks
+(its points stay); section 13.9's estate mix everywhere (apartments 0.225, flats 0.375, brutalist 0.40); the suburbs' 0.05
+in the inner ring (cut to a third, as HM8's flats). Walls are still HM8's panels and brick: faceted plans are HM9a2's, the concretes and the kit HM9a3's.
+
+**The forms** (home_block.c `home_block_brut_line`, one a line by its seed; weights 0.35, 0.25, 0.15, 0.14):
+- **Deck slab** (A3, B2, B4): deck access with a deck every second storey (HM8's flats every third), 8-20 storeys,
+  11-13.5 m deep, at most 60 m long (`BLK_DECK_RUN`; longer, or a fallback level's, walk-up instead).
+- **Slab on pilotis** (A8, A37, C5): 13.5-15 m deep on octagonal piers (`add_void`), evenly spaced at most 9 m apart
+  (`home_block_piers`, `BLK_PIER_SPAN`) with the ends cantilevered at most 4.5 m (`BLK_CANTILEVER`); the lobbies closed boxes
+  among them; pier lamps (lived-in). Never on a podium.
+- **Terraced** (E1, E2, A32): 7-9 storeys, the back set in from the second or third storey a storey at a time, at least 6.5 m
+  of depth at the top (`BLK_TERRACE_TOP`); each set-back a terrace behind a parapet (`frame_brut`); a set-back under 0.6 m
+  makes it a deck slab (repair). Cables and the back's risers stop at the set-back.
+- **Point** (S6, A33): one section plus a bay for its service shaft (`HWING_SHAFT`, `add_shaft`: slits for S6's pierced
+  screen, which waits for HM9a3, a door, its top a storey over the roof or under the crown), 10-20 storeys, the core centred
+  on the main. Weighted down from 0.25 at the board: a point is one section where a slab is two or three, so at 0.25 they
+  were 38% of the city's rows (26% now, the user's "about a quarter").
+
+**Stepped wings** (a deck slab or pilotis of three sections or more at level 0, one in two): a ziggurat or a fall, a step at
+most `BLK_STEP_MAX` (3) storeys; `HBlock.secS[u]` each section's storeys. Shell, far boxes, decks (end upstands at steps),
+parapets, balconies, kit, lamps and cables read a bay's own top.
+
+**The podium** (one line in three, never pilotis; `HWING_PODIUM`): the ground storey 5.0-5.8 m, 2-3.5 m out at the front and
+2-3 m at the back, raw concrete, its street face vacant lock-up shops (`podShops`) with the lobbies at the cores, its roof
+behind a parapet. It does not reach out past the ends yet (the user: HM9a2).
+
+**The crown** (levels 0-1): a plant room joining the cores' overruns under a slab cantilevered `crownOut` all round, over a
+point's shaft too (`home_block_crown`, `BLK_CROWN_H`).
+
+**Rules** (validate, tagged): height at most 6 times the depth (`BLK_HEIGHT_DEPTH`, repair: lower); steps; the deck run on
+deck access; piers and cantilevers; the terrace's top; the podium in the plot. Levels: 1 drops stepping, the podium and the
+terraced form, 2 plain, 3 HM8's simplest (a point stays a point). Storeys to 20 (`BLK_MAX_STOREYS`): the far rhythm's storeys
+take a fifth bit (`HOUSE_AUX_STOREYS_TOP`), blocks' lengths count 2 dm and plinths 4 cm (house_surf.h, house.glsl).
+
+**Siting** (plots.c): `city_estate_blocks` takes `fill_estate`'s slab estates (0.82 of estates laid with blocks in the
+12-city survey); a row by 13.9's mix; storeys by the estate's density. Suburbs: 13.9's 0.05 cut to a third (0.017 of street sides, as HM8's
+flats), in the ring's inner part, 10 storeys at most (one in the survey's 12 cities; kept, the user).
+
+**Checks**: `home_lab --blocks 400`: 99.8% at level 0, nothing invalid, z-fighting or over budget; 10,180 near triangles a
+brutalist block (33,490 at most) against HM8 flats' 14,113. `city_test --home blocks 12 2`: 798 estate blocks, 1,372
+sections, 11.4 storeys on average, 20 at most; forms deck 37%, pilotis 25%, terraced 12%, point 26%, podium 20%, stepped
+5%; every block chunk's homes layer within the chunk cap. Frame: the city pass 0.1-0.9 ms over HEAD in the same views.
 
 ## Massing and parts
 
