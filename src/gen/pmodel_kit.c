@@ -1540,6 +1540,7 @@ const char *const PM_MAT_NAME[PMAT_COUNT] = {
     [PMAT_HFENCE] = "h_fence", [PMAT_HSPIKE] = "h_spike", [PMAT_HCHAIN] = "h_chain",
     [PMAT_HYARD] = "h_yard",
     [PMAT_HOWN] = "h_own",
+    [PMAT_HAIRCON] = "h_aircon",
 };
 /* Mirrored by kitSet in shaders/city/kit.glsl. Sets may serve two materials in different colours (the
  * rubber's grain under black plastic, the white paint's under red): the share check counts them together. */
@@ -1567,6 +1568,7 @@ const char *const PM_MAT_SET[PMAT_COUNT] = {
     [PMAT_HYARD] = "kit_paint",
     /* HM8b2: the owners' paint and plastic the kit's paint (the staves' planks and the cement their own in the shader) */
     [PMAT_HOWN] = "kit_paint",
+    [PMAT_HAIRCON] = "aircon",
 };
 
 /* --------------------------------------------------------------- table --- */

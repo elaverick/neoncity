@@ -1547,7 +1547,8 @@ const uint PMAT_HTRIM = 49u, PMAT_HDOOR = 50u, PMAT_HSTONE = 51u, PMAT_HBRICK = 
            PMAT_HFENCE = 85u, PMAT_HSPIKE = 86u, PMAT_HCHAIN = 87u;   // HM7b1b: fence timber, wall-top spikes, chain-link
 const uint PMAT_HYARD = 88u;   // HM7b2: the yards' things
 const uint PMAT_HOWN = 89u;    // HM8b2: the blocks' owners' things
-bool kitIsHouse(uint m) { return m >= PMAT_HTRIM && m <= PMAT_HOWN; }
+const uint PMAT_HAIRCON = 90u; // (snag 2026-12-15) the street's aircon.glb as kit: shaded as the street's props
+bool kitIsHouse(uint m) { return m >= PMAT_HTRIM && m <= PMAT_HAIRCON; }
 
 /* HM5b1a: a character brushed on a couplet (c in 0..1 over its cell): four strokes, each across or down a span of the
  * character's box, from its own hash; blocky at a street's distance, which is all a couplet is seen from. */
@@ -1854,6 +1855,7 @@ vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, floa
     uint roofFin = (part >> HOUSE_KIT_ROOF) & 15u, roofCol = (part >> HOUSE_KIT_ROOFCOL) & 7u;
     bool old = ((fl >> HOUSE_KIT_OLD) & 1u) != 0u;
     float ao = mix(0.4, 1.0, occ);
+    if (m == PMAT_HAIRCON) return shadeProp(p, rel, n, uv, seed, uvec4(MAT_PROP, uint(PBR_AIRCON), 4u, 0u)) * ao;   // PM_AIRCON (models.h)
     // the shells' own surfaces: trim, the roof's covering (a dormer's or a canopy's), hung clay tiles
     uint upB = up << HOUSE_SURF_UPKEEP;
     if (m == PMAT_HTRIM)  return shadeHouse(p, rel, n, uv, seed, uvec4(MAT_HOUSE, HF_TRIM | upB, 0u, trim), 0u) * ao;

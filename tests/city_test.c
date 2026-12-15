@@ -1359,6 +1359,7 @@ int main(int argc, char **argv) {
     terrain_earth_load(NULL);
     plan_world_init(cpu_count());   /* before the workers below ask the plan */
     models_load(NEONCITY_ASSETS);   /* the street furniture's models (src/city/models.h), from the source tree */
+    pm_model_source = model_get;    /* (the kit's condenser, as kit_create) */
     home_roof_grids_load(NEONCITY_ASSETS);   /* HM6d2: the tiled roofs' grids */
     /* A scattered set of chunks, including far-away and negative coordinates. */
     Rng r = rng_make(1234);

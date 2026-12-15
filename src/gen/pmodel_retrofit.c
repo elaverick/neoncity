@@ -1,5 +1,6 @@
 #include "pmodel_retrofit.h"
 #include "mathlib.h"
+#include "models.h"
 #include <math.h>
 #include <string.h>
 
@@ -899,8 +900,26 @@ void hr_led(Pm *pm, float len) { if (len > 0.2f) place_at(pm, PMK_R_LED_STRIP, 0
 /* ------------------------------------------------------- HM6c1: the houses' own --- */
 /* A split air-con unit's condenser: what the tools draw. The city draws the street's aircon.glb in its place (src/city/
  * homes.c), so this keeps to its size (HR_AC_*): a cased box, its fan's grille on the front, the valves on its right. */
+const Model *(*pm_model_source)(int pm) = NULL;   /* (models.h: set by models_load) */
+
 void m_r_aircon(Pm *pm) {
     quiet(pm);
+    /* (snag 2026-12-15) the street's aircon.glb where it is loaded (models.h; the game and the tests load the models before
+     * any kit is built), but its coarsest level: the model is centred on x and z, its front to +z, so its back goes to
+     * the wall's plane; instanced like the rest of the kit, not baked into every chunk's triangles */
+    const Model *M = pm_model_source ? pm_model_source(PM_AIRCON) : NULL;
+    if (M && !L2) {
+        pm_mat(pm, PMAT_HAIRCON);
+        const uint32_t v0 = pm->out->nv;
+        const float hd = 0.5f * HR_AC_D;
+        for (uint32_t i = 0; i < M->nv; ++i) {
+            const ModelVertex *v = &M->v[i];
+            const float p[3] = { v->p[0], v->p[1], v->p[2] + hd };
+            pm_vert(pm, p, v->n, v->uv[0], v->uv[1]);
+        }
+        for (uint32_t t = 0; t + 2 < M->ni; t += 3) pm_tri(pm, v0 + M->ix[t], v0 + M->ix[t + 1], v0 + M->ix[t + 2]);
+        return;
+    }
     pm_mat(pm, PMAT_HUPVC);
     const float hw = 0.5f * HR_AC_W, H = HR_AC_H, D = HR_AC_D;
     bx(pm, -hw, 0.0f, 0.0f, hw, H, D, 0.015f);

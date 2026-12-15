@@ -1,4 +1,5 @@
 #include "kit_gpu.h"
+#include "models.h"
 #include "rt.h"
 #include "thread.h"
 #include "city.h"
@@ -76,6 +77,7 @@ KitGpu *kit_create(VkCore *vk, Rt *rt) {
     double t0 = glfwGetTime();
     PmMesh *mesh = (PmMesh *)calloc(KIT_GROUPS, sizeof(PmMesh));
     if (!mesh) fatal("out of memory");
+    pm_model_source = model_get;   /* (the condenser: the street's model, models.h) */
     BuildCtx bc = { mesh };
     int threads = cpu_count();
     thread_parallel_for(KIT_GROUPS, threads < 1 ? 1 : threads, build_one, &bc);

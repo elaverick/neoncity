@@ -47,7 +47,7 @@
 #define HR_BEAM_H      0.14f   /* a canopy's beams */
 #define HR_VINE_DEPTH  0.10f   /* HMv: a vine's card off its wall: the depth of its leaves (vine.json's params[0] must match) */
 /* HM6c1: the houses' own */
-#define HR_AC_W        0.80f   /* a condenser: the street's aircon.glb, which the city draws in its place (src/city/homes.c checks) */
+#define HR_AC_W        0.80f   /* a condenser: the street's aircon.glb's size, which the module is where the model is loaded (m_r_aircon) */
 #define HR_AC_H        0.533f
 #define HR_AC_D        0.239f
 #define HR_AC_GAP      0.03f   /* its back off its wall (the props layer's AIRCON_GAP) */

@@ -1817,8 +1817,10 @@ dishes on walls and chimneys; roller shutters over the ground storeys of the RCC
 door in a street has its number.
 
 **Condensers** (`aircons`, home_retrofit.c). The street's `aircon.glb` (0.80 x 0.53 x 0.24 m), not a second model: the kit
-places `PMK_R_AIRCON`, a plain box of its size with a grille (what the lab and the tools draw), and the near homes layer draws
-the GLB in its place (homes.c `push_kit`, `emit_model` as the props layer's), on the kit's brackets (`PMK_R_AC_BRACKET`) or a
+places `PMK_R_AIRCON`, which is the GLB itself where the models are loaded (`m_r_aircon`: the game's kit library and
+city_test; instanced like the rest of the kit, shaded as the props layer's, `PMAT_HAIRCON`; baked into every chunk's
+triangles before, it overflowed the estates' chunks: snag 2026-12-15), else a plain box of its size with a grille (the
+labs and the tools), on the kit's brackets (`PMK_R_AC_BRACKET`) or a
 concrete pad (`PMK_R_AC_PAD`). Each one has its line set from its end into the wall: ivory trunking (`PMK_R_DUCT`) or bare
 lagged copper (`PMK_R_LINESET`). By region, a house's count at middling affluence (more with affluence, 0.6 of it run-down, at
 most four):
@@ -2702,7 +2704,7 @@ hood or sunshade: a flush grille there), straight and South Asia's ornamental gr
 America's window units on the sill (since 2026-12-14 a condenser under the sill: see below). Galleries' and decks' faces get flush
 grilles only.
 
-**Condensers**: the street's aircon.glb (homes.c swaps the kit's `r_aircon` for it, as on the houses) on `r_ac_bracket`s, in rows under or beside
+**Condensers**: the street's aircon.glb (the kit's `r_aircon` is the model, as on the houses) on `r_ac_bracket`s, in rows under or beside
 windows, or East Asia's clusters of two or three columns, two rows a storey, up the lift bay's blank walls (G2); line sets
 up from each (in the gaps of a cluster, one set a gap); each one's drip a stain face down the wall (HM6d2's `HsDrip`),
 stopping on the window head under it. The brackets' wall plates are 16 mm (they were 8, the drip's stain plane: houses'

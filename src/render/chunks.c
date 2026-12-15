@@ -36,7 +36,10 @@ enum { CS_QUEUED = 1, CS_READY, CS_RESIDENT };
 #define LAYER_PROPS  4
 #define LAYER_VENDOR 5
 #define LAYER_HOMES  6
+#define LAYER_HOMEX  7    /* (snag 2026-12-14) the homes layer's parts 1.. (city_build_homes_part), up to HOMES_PARTS_MAX */
 #define LAYER_VBODY  16
+static int is_homes_layer(int layer) { return layer == LAYER_HOMES || (layer >= LAYER_HOMEX && layer < LAYER_HOMEX + HOMES_PARTS_MAX - 1); }
+static int homes_layer(int part) { return part ? LAYER_HOMEX + part - 1 : LAYER_HOMES; }
 static int is_vendor_layer(int layer) { return layer == LAYER_VENDOR || layer >= LAYER_VBODY; }
 
 /* Prefetching (want_chunks). Ahead of a moving camera chunks are queued
@@ -98,6 +101,7 @@ typedef struct Entry {
     VendorBodySpot *vbody;  /* a base layer's vendors with bodies of their own, kept while RESIDENT (SF2) */
     uint32_t  nvbody;
     uint32_t  nhome;        /* a base layer's houses (HM3a: its homes layer is wanted near) */
+    uint8_t   homeParts;    /* a homes layer's part 0: the parts its chunk takes (snag 2026-12-14) */
     int       drawRec;     /* its chunk record in the view's draws, when drawRecFrame is this frame's + 1 */
     uint64_t  drawRecFrame;
     /* ray-traced shadows (src/render/rt.c): the casting triangles of each page, as
@@ -258,6 +262,7 @@ static void table_remove(ChunkSystem *cs, int idx) {
     e->vbody = NULL;
     e->nvbody = 0;
     e->nhome = 0;
+    e->homeParts = 0;
     e->rtIdx = NULL;
     e->grass = NULL;
     e->ngrass = 0;
@@ -291,7 +296,7 @@ static int worker_main(void *arg) {
         else if (job.layer == 2) city_build_litter(job.cx, job.cz, &r.mesh);
         else if (job.layer == LAYER_PLANTS) city_build_plants(job.cx, job.cz, &r.mesh);
         else if (job.layer == LAYER_PROPS) city_build_props(job.cx, job.cz, &r.mesh);
-        else if (job.layer == LAYER_HOMES) city_build_homes(job.cx, job.cz, &r.mesh);
+        else if (is_homes_layer(job.layer)) city_build_homes_part(job.cx, job.cz, job.layer == LAYER_HOMES ? 0 : job.layer - LAYER_HOMEX + 1, &r.mesh);
         else if (is_vendor_layer(job.layer)) {
             double t0 = glfwGetTime();
             if (job.layer >= LAYER_VBODY) city_build_vendor_body(job.cx, job.cz, job.layer - LAYER_VBODY, &r.mesh);
@@ -421,7 +426,7 @@ static void mark_relight(ChunkSystem *cs, int cx, int cz) {
 
 static void evict(ChunkSystem *cs, int idx, uint64_t frame) {
     Entry *e = &cs->entries[idx];
-    if (e->layer == LAYER_HOMES && e->nlsrc) mark_relight(cs, e->cx, e->cz);   /* its lamps go from the tables round it */
+    if (is_homes_layer(e->layer) && e->nlsrc) mark_relight(cs, e->cx, e->cz);   /* its lamps go from the tables round it */
     for (int i = 0; i < e->npages; ++i) {
         cs->pendingFree[cs->pendingFreeCount].page = e->pages[i];
         cs->pendingFree[cs->pendingFreeCount].frame = frame;
@@ -580,7 +585,7 @@ static void caster_indices(Entry *e, const Vertex *v, uint32_t vc) {
 }
 
 static uint32_t rt_mask(int layer) {
-    return layer == 0 || layer == LAYER_PROPS || layer == LAYER_HOMES || is_vendor_layer(layer) ? RT_MASK_CITY : layer == 1 ? RT_MASK_INTERIOR : RT_MASK_LITTER;
+    return layer == 0 || layer == LAYER_PROPS || is_homes_layer(layer) || is_vendor_layer(layer) ? RT_MASK_CITY : layer == 1 ? RT_MASK_INTERIOR : RT_MASK_LITTER;
 }
 
 /* Distance from the camera to the chunk's square, horizontally. */
@@ -603,12 +608,24 @@ static bool build_blas(ChunkSystem *cs, VkCommandBuffer cmd, int slot, Entry *e)
     return e->blas >= 0 || e->blasFar >= 0;
 }
 
+/* (snag 2026-12-14) Whether every part of chunk (cx, cz)'s homes layer is resident and drawn this frame: until they all
+ * are, its far shells stay (a part missing would leave its rows with neither). */
+static bool homes_all_drawn(ChunkSystem *cs, int cx, int cz) {
+    int hi = table_find(cs, cx, cz, LAYER_HOMES);
+    if (hi < 0 || cs->entries[hi].state != CS_RESIDENT || !cs->entries[hi].npages || cs->entries[hi].lastSeen != cs->frame) return false;
+    const int parts = cs->entries[hi].homeParts;
+    for (int p = 1; p < parts && p < HOMES_PARTS_MAX; ++p) {
+        int k = table_find(cs, cx, cz, homes_layer(p));
+        if (k < 0 || cs->entries[k].state != CS_RESIDENT || !cs->entries[k].npages || cs->entries[k].lastSeen != cs->frame) return false;
+    }
+    return true;
+}
+
 /* Whether a base layer's houses' near shells are drawn this frame (as build_draw_list's CHUNK_HOMES_NEAR_BIT): its
  * far shells' structure stays out of the TLAS then. */
 static bool homes_near_drawn(ChunkSystem *cs, const Entry *e) {
     if (e->layer != 0 || !e->nhome) return false;
-    int hi = table_find(cs, e->cx, e->cz, LAYER_HOMES);
-    return hi >= 0 && cs->entries[hi].state == CS_RESIDENT && cs->entries[hi].npages && cs->entries[hi].lastSeen == cs->frame;
+    return homes_all_drawn(cs, e->cx, e->cz);
 }
 
 typedef struct RtCand { int idx; float d; } RtCand;
@@ -801,6 +818,10 @@ static void want_chunks(ChunkSystem *cs, const Frustum *frp, const double cam[3]
                  * houses go unshaded; queued after it */
                 const float kh = d - 0.01f + (inView ? 0.0f : d * 2.0f), ph = d + 20.0f + (inView ? 0.0f : d * 2.0f);
                 push_want(cs, cx, cz, LAYER_HOMES, kh, ph * f, inView);
+                /* (snag 2026-12-14) and its other parts, once part 0 says how many */
+                const int h0 = table_find(cs, cx, cz, LAYER_HOMES);
+                if (h0 >= 0 && cs->entries[h0].state == CS_RESIDENT)
+                    for (int p = 1; p < cs->entries[h0].homeParts && p < HOMES_PARTS_MAX; ++p) push_want(cs, cx, cz, homes_layer(p), kh, ph * f, inView);
             }
             /* SF2: each vendor's near body within VENDOR_BODY_DISTANCE (the base layer lists them), nearest first */
             if (d < VENDOR_BODY_DISTANCE + CHUNK_SIZE && city_kit_mode() != KIT_OFF && idx >= 0 && cs->entries[idx].state == CS_RESIDENT) {
@@ -879,8 +900,10 @@ static void light_rect(Entry *e, const uint32_t *recs, uint32_t n) {
 static int homes_lit_round(ChunkSystem *cs, int cx, int cz) {
     for (int dz = -1; dz <= 1; ++dz)
         for (int dx = -1; dx <= 1; ++dx) {
-            int h = table_find(cs, cx + dx, cz + dz, LAYER_HOMES);
-            if (h >= 0 && cs->entries[h].state == CS_RESIDENT && cs->entries[h].nlsrc) return 1;
+            for (int p = 0; p < HOMES_PARTS_MAX; ++p) {
+                int h = table_find(cs, cx + dx, cz + dz, homes_layer(p));
+                if (h >= 0 && cs->entries[h].state == CS_RESIDENT && cs->entries[h].nlsrc) return 1;
+            }
         }
     return 0;
 }
@@ -897,15 +920,17 @@ static void relight_bases(ChunkSystem *cs, Buffer *stg, VkDeviceSize *stgOff, Vk
         int nm = 0;
         for (int dz = -1; dz <= 1; ++dz)
             for (int dx = -1; dx <= 1; ++dx) {
-                int h = table_find(cs, e->cx + dx, e->cz + dz, LAYER_HOMES);
-                if (h < 0 || cs->entries[h].state != CS_RESIDENT) continue;
-                const Entry *eh = &cs->entries[h];
-                for (uint32_t k = 0; k < eh->nlsrc && nm < (int)ARRAY_LEN(more); ++k) {
-                    CityLight L = eh->lsrc[k];
-                    L.x += (float)dx * CHUNK_SIZE;
-                    L.z += (float)dz * CHUNK_SIZE;
-                    if (L.x < e->mn[0] - L.range || L.x > e->mx[0] + L.range || L.z < e->mn[2] - L.range || L.z > e->mx[2] + L.range) continue;
-                    more[nm++] = L;
+                for (int p = 0; p < HOMES_PARTS_MAX; ++p) {   /* (each part's lamps) */
+                    int h = table_find(cs, e->cx + dx, e->cz + dz, homes_layer(p));
+                    if (h < 0 || cs->entries[h].state != CS_RESIDENT) continue;
+                    const Entry *eh = &cs->entries[h];
+                    for (uint32_t k = 0; k < eh->nlsrc && nm < (int)ARRAY_LEN(more); ++k) {
+                        CityLight L = eh->lsrc[k];
+                        L.x += (float)dx * CHUNK_SIZE;
+                        L.z += (float)dz * CHUNK_SIZE;
+                        if (L.x < e->mn[0] - L.range || L.x > e->mx[0] + L.range || L.z < e->mn[2] - L.range || L.z > e->mx[2] + L.range) continue;
+                        more[nm++] = L;
+                    }
                 }
             }
         uint32_t nrec;
@@ -1016,6 +1041,7 @@ static int upload_ready(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t
         e->nvbody = e->mesh.nvbody;
         e->mesh.vbody = NULL;
         e->nhome = e->mesh.nhome;
+        e->homeParts = e->mesh.homeParts;
         e->lsrc = e->mesh.lsrc;
         e->nlsrc = e->mesh.nlsrc;
         e->ltop = e->mesh.ltop;
@@ -1023,7 +1049,7 @@ static int upload_ready(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t
         mesh_free(&e->mesh);
         e->state = CS_RESIDENT;
         /* HM6a: a homes layer's lamps into the tables round it; a base layer's table with the lamps already there */
-        if (e->layer == LAYER_HOMES && e->nlsrc) mark_relight(cs, e->cx, e->cz);
+        if (is_homes_layer(e->layer) && e->nlsrc) mark_relight(cs, e->cx, e->cz);
         else if (e->layer == 0 && homes_lit_round(cs, e->cx, e->cz)) e->relight = 1;
         uploads++;
     }
@@ -1099,8 +1125,7 @@ static uint32_t build_draw_list(ChunkSystem *cs, int slot, const Frustum *frp, c
             }
             /* HM3a: the houses' far shells give way where their near layer is resident and still wanted */
             if (e->nhome) {
-                int hi = table_find(cs, e->cx, e->cz, LAYER_HOMES);
-                if (hi >= 0 && cs->entries[hi].state == CS_RESIDENT && cs->entries[hi].npages && cs->entries[hi].lastSeen == cs->frame)
+                if (homes_all_drawn(cs, e->cx, e->cz))
                     g->bodies[CHUNK_HOMES_NEAR_BIT >> 5] |= 1u << (CHUNK_HOMES_NEAR_BIT & 31u);
             }
         }
@@ -1233,7 +1258,7 @@ static void update_kit(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t 
     for (int i = 0; i < MAX_ENTRIES; ++i) {
         const Entry *e = &cs->entries[i];
         /* HM5: the houses' kit too; HM7b1c: the base layer's (the lanes' gated entries' leaves) */
-        if (e->state != CS_RESIDENT || (!is_vendor_layer(e->layer) && e->layer != LAYER_HOMES && e->layer != 0) || !e->nkit) continue;
+        if (e->state != CS_RESIDENT || (!is_vendor_layer(e->layer) && !is_homes_layer(e->layer) && e->layer != 0) || !e->nkit) continue;
         float o[3] = { (float)(e->cx * P - cam[0]), -(float)cam[1], (float)(e->cz * P - cam[2]) };
         kit_add(cs->kit, slot, e->kit, e->nkit, e->leaf, e->nleaf, o, e->drawRecFrame == cs->frame + 1 ? e->drawRec : -1);
     }

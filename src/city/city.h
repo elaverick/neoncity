@@ -250,6 +250,7 @@ typedef struct Mesh {
     VendorBodySpot *vbody; /* SF2: the base layer's vendors with near bodies, in order (their far shells' index) */
     uint32_t  nvbody, capvbody;
     uint32_t  nhome;     /* HM3a: the houses whose far shells the base layer holds (the streamer wants their near layer) */
+    uint8_t   homeParts; /* (snag 2026-12-14) a homes layer's part 0: how many parts its chunk's near shells take (city_build_homes_part) */
     /* HM6a: a base layer's lights before tabling (build_lights: the streamer tables them again with its houses' near
      * lights, city_table_lights), and how high its fire reaches (record 5); a homes layer's: its houses' lamps */
     CityLight *lsrc;
@@ -489,6 +490,12 @@ void     city_home_row(const HomePlot *row, int n, struct HGraph *g);
  * middles lie in the chunk, streamed within HOME_NEAR_DISTANCE; their far shells, in the base layer, give way
  * while it is drawn (CHUNK_HOMES_NEAR_BIT, src/core/house_surf.h). */
 void     city_build_homes(int cx, int cz, Mesh *m);
+/* (snag 2026-12-14: an estate's chunk ran to 3 times the chunk system's MAX_CHUNK_PAGES and was cut off, its blocks' walls
+ * gone) The near layer in parts: the rows in order, packed into parts of at most HOMES_PART_VERTS; part 0 also takes the
+ * street's lines and says how many parts there are (Mesh.homeParts). city_build_homes is them all in one mesh (the tests'). */
+#define HOMES_PARTS_MAX  8
+#define HOMES_PART_VERTS ((uint32_t)(MAX_CHUNK_PAGES * PAGE_VERTS) / 100u * 88u)
+void     city_build_homes_part(int cx, int cz, int part, Mesh *m);
 /* HM5c2: the retrofit insertions of the houses whose rows lie in the chunk (city_test's capture views): each one's front's
  * middle (world), the way it faces, its kind, make, size and style. Returns how many (at most max). */
 typedef struct HomeInsertView { double x, y, z, nx, nz, fnx, fnz; float w, h, yard, street; uint8_t kind, face, style, ground, wall; } HomeInsertView;   /* yard: its

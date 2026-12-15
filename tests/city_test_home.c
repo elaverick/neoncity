@@ -875,6 +875,8 @@ static int home_blocks_survey(int rays, int views, int force) {
     int shownStair[2] = { 0 };              /* HM8a: close views of a walk-up's stair panes, and of a lift lobby */
     int shownBalc[BLKB_COUNT] = { 0 };      /* HM8b1: a view of each balcony kind's first */
     int shownStore[BST_COUNT] = { 0 };      /* HM8b3: and of each bin store make's */
+    static int ck[4096][2];   /* (snag 2026-12-15) every chunk a block's middle stands in, for the homes layer's vertex cap */
+    int nck = 0;
     int shownBank = 0;                      /* HM8b3: and of the first letter-box banks */
     long balcs[2][BLKB_COUNT] = { { 0 } };
     EstStats es;
@@ -912,6 +914,13 @@ static int home_blocks_survey(int rays, int views, int force) {
                     courtRows += p->court;
                     const DVec2 t = dv(p->tx, p->tz), nn = dv(p->nx, p->nz), o = dv(p->ox, p->oz);
                     const double x0 = p->u0, x1 = hp[j - 1].u1;
+                    {
+                        const DVec2 c = dadd(o, dadd(dscale(t, 0.5 * (x0 + x1)), dscale(nn, 0.5 * p->depth)));
+                        const int cx = (int)floor(c.x / CHUNK_SIZE), cz = (int)floor(c.z / CHUNK_SIZE);
+                        int dupc = 0;
+                        for (int q = 0; q < nck && !dupc; ++q) dupc = ck[q][0] == cx && ck[q][1] == cz;
+                        if (!dupc && nck < 4096) { ck[nck][0] = cx; ck[nck][1] = cz; nck++; }
+                    }
                     if (!est) {
                         CHECK(p->storeys <= 10, "block %08x: a suburb block of %d storeys", b->seed, p->storeys);
                         const DVec2 mid = dadd(o, dscale(t, 0.5 * (x0 + x1)));
@@ -1150,6 +1159,34 @@ static int home_blocks_survey(int rays, int views, int force) {
            es.pieces[EP_FOOT], es.pieces[EP_PATH], es.pieces[EP_WORN], es.pieces[EP_KERB], es.lamps, es.bolls, es.gaps);
     printf("  HM8c lobby paths checked %ld\n", lobbyPaths);
     if (es.dense[0]) printf("%s\n", es.dense);
+    {   /* (snag 2026-12-15) every block's chunk's near homes layer against the chunk system's cap (chunks.c: MAX_CHUNK_PAGES pages) */
+        const uint32_t cap = (uint32_t)MAX_CHUNK_PAGES * PAGE_VERTS;
+        uint32_t most = 0;
+        int over = 0, mx = 0, mz = 0;
+        long hist[8] = { 0 };
+        long partsN[HOMES_PARTS_MAX + 1] = { 0 };
+        for (int q = 0; q < nck; ++q) {
+            /* (each part of its homes layer, as the streamer builds them: city_build_homes_part) */
+            Mesh m;
+            memset(&m, 0, sizeof(m));
+            city_build_homes_part(ck[q][0], ck[q][1], 0, &m);
+            const int np = m.homeParts;
+            partsN[np <= HOMES_PARTS_MAX ? np : HOMES_PARTS_MAX]++;
+            for (int pp = 0; pp < np; ++pp) {
+                if (pp) { memset(&m, 0, sizeof(m)); city_build_homes_part(ck[q][0], ck[q][1], pp, &m); }
+                if (m.count > most) { most = m.count; mx = ck[q][0]; mz = ck[q][1]; }
+                over += m.count > cap;
+                hist[m.count / (cap / 4) < 7 ? m.count / (cap / 4) : 7]++;
+                mesh_free(&m);
+            }
+        }
+        printf("  homes layers' parts in %d blocks' chunks (chunks by parts:", nck);
+        for (int k = 1; k <= HOMES_PARTS_MAX; ++k) if (partsN[k]) printf(" %d %ld", k, partsN[k]);
+        printf("): the most %u vertices (chunk %d,%d) of the cap's %u; %d over; by quarter of the cap:", most, mx, mz, cap, over);
+        for (int k = 0; k < 8; ++k) printf(" %ld", hist[k]);
+        printf("\n");
+        CHECK(over == 0, "%d chunks' homes layers over the chunk system's %u vertices (the most %u)", over, cap, most);
+    }
     {   /* the views' chunks' near layers (city_build_homes: the shells and kit), built twice, the second timed; and the slice's */
         const int sx = (int)floor(HOME_SLICE_X / CHUNK_SIZE), sz = (int)floor(HOME_SLICE_Z / CHUNK_SIZE);
         if (tn < 8) { tcx[tn] = sx; tcz[tn] = sz; tkind[tn++] = -1; }

@@ -145,6 +145,8 @@ enum {
                           timber), 1 a sheet or board panel (profiled sheet, lap siding, boards, flat sheet; its colour), 2 the gas
                           main's yellow paint, 3 fibre-cement, 4 a water tower's staves, 5 a condenser's or window unit's casing, 6 a
                           fan's dark recess, 7 a water tower's roof; the instance's part the owner's kind and colour (HOWN_*) */
+    PMAT_HAIRCON,      /* (snag 2026-12-15) the street's aircon.glb as a kit module (PMK_R_AIRCON): its own baked maps (PBR_AIRCON)
+                          over its atlas uv, shaded as the street's props are (props.glsl shadeProp) */
     PMAT_COUNT
 };
 

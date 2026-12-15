@@ -444,7 +444,10 @@ step with the ground (`src/city/homes.c`: units whose ground differs by under 0.
 party walls rise through the roof where they step or the style shows them. The near shell (about 340-480
 triangles a unit) is a layer of its own (`city_build_homes`, within `HOME_NEAR_DISTANCE`, 220 m); the base layer
 holds the far shell (about 25: walls and roof planes, stacks; the windows painted by the shader), which gives
-way while its chunk's near layer is drawn (`CHUNK_HOMES_NEAR_BIT`, `city.vert`). Both draw with `MAT_HOUSE`
+way while its chunk's near layer is drawn (`CHUNK_HOMES_NEAR_BIT`, `city.vert`). A chunk's near layer comes in
+parts when its rows pass a chunk layer's pages (`city_build_homes_part`, `HOMES_PART_VERTS`: an estate's blocks):
+rows in order, part 0 saying how many there are, the rest streamed as layers 7 on (`LAYER_HOMEX`); the far
+shells give way only while every part is drawn. Both draw with `MAT_HOUSE`
 (`shaders/city/house.glsl`; what a vertex carries: `src/core/house_surf.h`), each surface its finish's colour
 from the style's palette (`home_finish`, `shaders/city/house_palette.glsl`) under an authored grain; past 170 m
 without it.

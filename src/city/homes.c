@@ -466,20 +466,6 @@ static void push_kit(Mesh *m, const HGraph *G, const HomeRow *r, const PmInstanc
     for (uint32_t i = 0; i < L->n; ++i) {
         const PmInstance *pi = &L->v[i];
         const int u = unitOf[i] < G->nunit ? unitOf[i] : 0;
-        /* HM6c1: a condenser is the street's aircon.glb, its frame the stand-in's (x across, y up from its foot, z out from
-         * its back: pmodel_retrofit.h HR_AC_*), drawn into the layer's triangles in the mesh's frame */
-        if (pi->module == PMK_R_AIRCON && model_get(PM_AIRCON)) {
-            const float fl = sqrtf(pi->xf[2] * pi->xf[2] + pi->xf[10] * pi->xf[10]);
-            if (fl < 1e-4f) continue;
-            const float fx = pi->xf[2] / fl, fz = pi->xf[10] / fl, hd = 0.5f * HR_AC_D;
-            const uint32_t seed = hash_combine(G->unit[u].seed, i + 0x4A1Cu);
-            const float y0 = m->xy;
-            m->xy = r->base + r->dy[u];
-            emit_model(m, PM_AIRCON, v3(pi->xf[3] + fx * hd, pi->xf[7] - r->dy[u] + SIDEWALK_HEIGHT, pi->xf[11] + fz * hd), fx, fz,
-                       mat(MAT_PROP, seed, model_material(PM_AIRCON, 0), (uint8_t)PM_AIRCON, 0));
-            m->xy = y0;
-            continue;
-        }
         kept[m->nkit - first] = (uint8_t)u;
         keptLeaf[m->nkit - first] = leafOf ? leafOf[i] : 0;   /* HM7b1c */
         KitInst *k = &m->kit[m->nkit++];
@@ -574,6 +560,78 @@ void city_build_homes(int cx, int cz, Mesh *m) {
     build_homes(m, &g, HSH_NEAR);
     chunk_gen_free(&g);
     city_home_lines(m, cx, cz, 1);   /* HM6c2: the street's poles and lines */
+}
+
+/* (snag 2026-12-14) Each row's near vertices, by chunk and row: part 0 measures them all, the other parts read them back.
+ * One 64-bit word a slot (the key over the count), so the workers need no lock: a slot lost to another row is measured
+ * again. */
+#define ROWV_SLOTS 65536u
+static volatile uint64_t g_rowVerts[ROWV_SLOTS];
+static uint32_t rowv_key(int cx, int cz, int ri) { return hash_combine(hash_combine((uint32_t)cx * 0x9E3779B1u, (uint32_t)cz), (uint32_t)ri) | 1u; }
+static int rowv_get(uint32_t key, uint32_t *v) {
+    const uint64_t w = g_rowVerts[key & (ROWV_SLOTS - 1u)];
+    if ((uint32_t)(w >> 32) != key) return 0;
+    *v = (uint32_t)w;
+    return 1;
+}
+static void rowv_put(uint32_t key, uint32_t v) { g_rowVerts[key & (ROWV_SLOTS - 1u)] = (uint64_t)key << 32 | v; }
+
+void city_build_homes_part(int cx, int cz, int part, Mesh *m) {
+    ChunkGen g;
+    chunk_gen_init(&g, cx, cz, 25.0, 0.0, 0.0);
+    mesh_begin(m, cx, cz);
+    m->homeParts = 1;
+    if (g_homes == HOMES_OFF) { chunk_gen_free(&g); if (part == 0) city_home_lines(m, cx, cz, 1); return; }
+    chunk_gen_homes(&g);
+    uint32_t *cnt = (uint32_t *)calloc((size_t)(g.nhrow ? g.nhrow : 1), sizeof(uint32_t));
+    if (!cnt) fatal("out of memory parting the houses");
+    /* the rows' counts: part 0 builds them all into m (the one part, mostly), the rest read them, measuring any lost */
+    uint32_t total = 0;
+    for (int ri = 0; ri < g.nhrow; ++ri) {
+        if (!chunk_gen_owns_home(&g, ri)) continue;
+        const uint32_t key = rowv_key(cx, cz, ri);
+        if (part == 0) {
+            const uint32_t c0 = m->count;
+            emit_row(m, &g, ri, HSH_NEAR);
+            cnt[ri] = m->count - c0;
+            rowv_put(key, cnt[ri]);
+        } else if (!rowv_get(key, &cnt[ri])) {
+            Mesh s;
+            memset(&s, 0, sizeof(s));
+            mesh_begin(&s, cx, cz);
+            emit_row(&s, &g, ri, HSH_NEAR);
+            cnt[ri] = s.count;
+            rowv_put(key, cnt[ri]);
+            mesh_free(&s);
+        }
+        total += cnt[ri];
+    }
+    if (part == 0 && total <= HOMES_PART_VERTS) {   /* (the one part: m holds it) */
+        free(cnt);
+        chunk_gen_free(&g);
+        city_home_lines(m, cx, cz, 1);
+        return;
+    }
+    /* the parts: rows in order, a new part where the next would take this one past HOMES_PART_VERTS */
+    int8_t *pt = (int8_t *)malloc((size_t)(g.nhrow ? g.nhrow : 1));
+    if (!pt) fatal("out of memory parting the houses");
+    int np = 0;
+    uint32_t acc = 0;
+    for (int ri = 0; ri < g.nhrow; ++ri) {
+        pt[ri] = -1;
+        if (!chunk_gen_owns_home(&g, ri)) continue;
+        if (acc > 0 && acc + cnt[ri] > HOMES_PART_VERTS && np + 1 < HOMES_PARTS_MAX) { np++; acc = 0; }
+        pt[ri] = (int8_t)np;
+        acc += cnt[ri];
+    }
+    if (part == 0) { mesh_free(m); memset(m, 0, sizeof(*m)); mesh_begin(m, cx, cz); }
+    m->homeParts = (uint8_t)(np + 1);
+    for (int ri = 0; ri < g.nhrow; ++ri)
+        if (pt[ri] == part) emit_row(m, &g, ri, HSH_NEAR);
+    free(pt);
+    free(cnt);
+    chunk_gen_free(&g);
+    if (part == 0) city_home_lines(m, cx, cz, 1);
 }
 
 int city_home_inserts(int cx, int cz, HomeInsertView *out, int max) {

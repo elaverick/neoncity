@@ -44,6 +44,10 @@ int          models_load(const char *dir);
 void         models_free(void);
 /* Model pm, or NULL if it isn't loaded. */
 const Model *model_get(int pm);
+/* (snag 2026-12-15) How the kit (src/gen, which the labs link without this file) finds a model it takes whole, the
+ * condenser's (pmodel_retrofit.c m_r_aircon): whoever builds the kit's library with the models loaded points it at
+ * model_get (kit_create, city_test); NULL, the module's stand-in. */
+extern const Model *(*pm_model_source)(int pm);
 /* Reads one model file into m (allocating its arrays; model_free releases
  * them), finding its materials among the authored ones. On error returns false with the reason in err. */
 bool         model_read(const char *path, Model *m, char *err, size_t errSize);
