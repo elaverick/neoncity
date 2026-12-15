@@ -85,7 +85,7 @@ static int building_boxes(const Building *b, const BGraph *g, int k, double ox, 
 
 /* House row prism q (city.h: PX_HOUSE), owned by the tile's chunk k. */
 static void house_prism(const HomePrism *q, int k, double ox, double oz, Pending *p) {
-    const float top = q->eaves + q->rise;
+    const float top = q->eaves + maxf(q->rise, 0.0f);   /* (HM9a2a: a tapered prism's rise its flag, below 0) */
     p->chunk = k;
     p->reach = sqrtf(q->hx * q->hx + q->hz * q->hz);
     p->b.x = (float)(q->x - ox); p->b.z = (float)(q->z - oz);
@@ -177,7 +177,7 @@ void city_proxy_tile(int tx, int tz, ProxyTile *t) {
         const Pending *q = i < npend ? &pend[i] : &hpend[i - npend];
         const ProxyBox *b = &q->b;
         /* a box's reach on the ground plane is at most its half diagonal; a prism's top is its ridge */
-        float r = q->reach, top = (b->info & PX_HOUSE) ? b->y1 + h16(b->seed & 0xFFFFu) : b->y1;
+        float r = q->reach, top = (b->info & PX_HOUSE) ? b->y1 + maxf(h16(b->seed & 0xFFFFu), 0.0f) : b->y1;
         t->mn[0] = minf(t->mn[0], b->x - r); t->mx[0] = maxf(t->mx[0], b->x + r);
         t->mn[2] = minf(t->mn[2], b->z - r); t->mx[2] = maxf(t->mx[2], b->z + r);
         t->mn[1] = minf(t->mn[1], b->y0); t->mx[1] = maxf(t->mx[1], top);

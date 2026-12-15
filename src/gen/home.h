@@ -542,7 +542,9 @@ enum { BLKH_NONE = 0, BLKH_HOODS, BLKH_SUNSHADE, BLKH_COUNT };
 enum { BLKE_CANOPY = 0, BLKE_PORCH, BLKE_COUNT };
 /* HM9a1: a brutalist block's form (section 13.6; the plan's "HM9a1"): a deck slab (decks every second storey), a slab on
  * pilotis, a terraced section (its back set in a storey at a time), a point block (S6's shaft and crown) */
-enum { BRF_DECK = 0, BRF_PILOTIS, BRF_TERRACE, BRF_POINT, BRF_COUNT };
+enum { BRF_DECK = 0, BRF_PILOTIS, BRF_TERRACE, BRF_POINT,
+       BRF_HORSESHOE,   /* HM9a2a: a facet of A27's horseshoe (plots.c lays the chain; never a line's own draw) */
+       BRF_COUNT };
 /* HM8b1: balconies as built, one kind a block (the blend's, never by region): S1's inset a bay into the body with bar rails,
  * S2's projecting with solid fronts and planter troughs, C6's strip along a section's flats each storey (a low upstand, a
  * tube rail over), C8's round the corner (the end flats' slabs turning onto the end wall, singles between, ironwork or
@@ -595,7 +597,28 @@ typedef struct HBlock {
     uint8_t setFrom;            /* ...from this storey up */
     float   shaftW, shaftD;     /* BRF_POINT: the shaft along z (across the end), out from the end wall */
     float   crownOut;           /* the crown's slab's reach past the plant room */
+    /* HM9a2a: a facet of a faceted block (a chain of graphs meeting on the bisectors of their angles; the plan's "HM9a2a"):
+     * each end's mitre (tan of its half-angle; 0 a free, square end), whether the long face the mitres pivot on is the back
+     * (else the front: the short face loses mit * depth at each joined end), its place in the chain; the look's seed (the
+     * patterns, trims and upkeep: the chain's on a facet, so its facets match; else the graph's) */
+    float   mit[2];
+    uint8_t mitBack;
+    uint8_t facet, nfacet;      /* 1.. of n (0: no facet) */
+    uint8_t tower;              /* BRF_HORSESHOE: its core's overrun raised as a service tower (A27) */
+    uint32_t look;
+    /* HM9a2a: the chain's centre (world) and the annulus its ground is sampled over (HomePlot's) */
+    double  ccx, ccz;
+    float   cr0, cr1, ca0, cspan;
 } HBlock;
+/* HM9a2a: whether a block's end e is joined to a neighbouring facet (a mitre, never a free end wall) */
+static inline int home_block_joined(const HBlock *b, int e) { return b->mit[e] > 1e-4f; }
+/* ...the main's run along x at depth z (the graph's frame), its mitres cutting the short face; and the same for a face (0 the
+ * front at the main's z0, 1 the back at z1, the back's at a terraced storey's set-in where z is given past it) */
+struct HGraph;
+void  home_block_run(const struct HGraph *g, double z, double *x0, double *x1);
+/* ...whether x0..x1 (along x) at depth z lies within the main's run, `in` metres clear of each mitre */
+int   home_block_in_run(const struct HGraph *g, double z, double x0, double x1, double in);
+#define BLK_HS_TOWER 4.6f   /* HM9a2a: a horseshoe facet's service tower over its roof (A27's) */
 /* HM8b1: one stack of balconies on a face of the main, the same at every storey from the first to the top: its bays i0..i1-1
  * along the main (bay i from x0 + i bay), its extent x0..x1 along x (a slab's, or a carve's mouth), and the ends it turns
  * round onto (bit 0: the main's x0 end wall, bit 1 its x1's; round's corners) */
@@ -692,6 +715,9 @@ int   home_block_crown(const struct HGraph *g, int u0, int u1, double *x0, doubl
 float home_block_bay(uint32_t h);   /* a street's or estate row's bay, 2.8-3.3 m */
 int   home_block_sections(int arch, int form, int storeys, uint32_t h, double len, float bay, float *w, int max);
 float home_block_depth_want(int arch, int form, int podium, int storeys, float bay, uint32_t h, float *front);
+/* HM9a2a: a horseshoe's facets round (cx, cz) (world), its mouth toward beta (radians), within rmax: P[k] each facet's plot
+ * (its frame, size, chain and the block's fields; the caller's: road, region, style, scheme, court); how many, 0 if none fits */
+int   home_block_horseshoe(uint32_t h, int cap, double cx, double cz, double beta, double rmax, HomePlot *P, int max);
 void  home_block_build(const HomePlot *row, int n, float affluence, int first, HGraph *g, BLog *log);
 int   home_block_validate(const HGraph *g, BLog *log);
 int   home_block_upkeep(const HGraph *g);   /* HK_* (home_character.c home_upkeep asks) */

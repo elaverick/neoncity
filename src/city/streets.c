@@ -702,7 +702,7 @@ static void emit_lot(Mesh *m, const ChunkGen *g, const BlockFrame *F, int bi) {
     for (int i = 0; est && i < EG.np && ns; ++i) {
         const EstPiece *p = &EG.p[i];
         if (p->reg >= 0 || p->kind == EP_KERB) continue;
-        const int n = city_estate_poly(bk, &EG, p->u0, p->v0, p->u1, p->v1, p->clip, ep);
+        const int n = city_estate_piece_poly(bk, &EG, p, p->clip, ep);
         for (int j = 0; j < n; ++j) ep[j] = dv(ep[j].x - g->ox, ep[j].z - g->oz);
         if (n) shards_minus(sh, &ns, sh + MAX_SHARDS, ep, n);
     }
@@ -744,7 +744,7 @@ static void emit_lot(Mesh *m, const ChunkGen *g, const BlockFrame *F, int bi) {
         for (int i = 0; i < EG.np && ns; ++i) {
             const EstPiece *p = &EG.p[i];
             if (p->kind == EP_KERB || p->u1 <= R->u0 || p->u0 >= R->u1 || p->v1 <= R->v0 || p->v0 >= R->v1) continue;
-            n = city_estate_poly(bk, &EG, p->u0, p->v0, p->u1, p->v1, p->clip, ep);
+            n = city_estate_piece_poly(bk, &EG, p, p->clip, ep);
             for (int j = 0; j < n; ++j) ep[j] = dv(ep[j].x - g->ox, ep[j].z - g->oz);
             if (n) shards_minus(sh, &ns, sh + MAX_SHARDS, ep, n);
         }

@@ -389,6 +389,12 @@ static void solid_bounds(Solid *s, SPoly *f, SPoly *tmp) {
     }
 }
 
+/* HM9a2a: a solid's bounds (its faces' extent), for the files that add their own (home_shell_block.c's mitres) */
+void hs_solid_bounds(Solid *s) {
+    SPoly f, tmp;
+    solid_bounds(s, &f, &tmp);
+}
+
 static int boxes_meet(const double *amn, const double *amx, const double *bmn, const double *bmx, double pad) {
     for (int k = 0; k < 3; ++k)
         if (amx[k] < bmn[k] - pad || amn[k] > bmx[k] + pad) return 0;

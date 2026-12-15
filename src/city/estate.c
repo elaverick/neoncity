@@ -53,6 +53,19 @@ int city_estate_poly(const Block *bk, const EstateGround *E, float u0, float v0,
     return n;
 }
 
+int city_estate_piece_poly(const Block *bk, const EstateGround *E, const EstPiece *p, int clip, DVec2 *out) {
+    if (p->kind == EP_COURT) {   /* HM9a2a: a horseshoe's court, laid within the lot */
+        if (E->ncv < 3) return 0;
+        for (int i = 0; i < E->ncv; ++i) {
+            double x, z;
+            city_estate_to_world(E, E->cv[i][0], E->cv[i][1], &x, &z);
+            out[i] = dv(x, z);
+        }
+        return E->ncv;
+    }
+    return city_estate_poly(bk, E, p->u0, p->v0, p->u1, p->v1, clip, out);
+}
+
 int city_estate_mouths(const Block *bk, const EstateGround *E, DVec2 (*out)[2], int max) {
     const Poly *lot = &bk->lot;
     int k = 0;
@@ -93,7 +106,7 @@ static uint8_t est_wear(const EstateGround *E) { return (uint8_t)(clampf(1.0f - 
 /* a flat piece: paving, tarmac, a trodden track */
 static void lay_flat(Mesh *m, const ChunkGen *g, const Block *bk, const EstateGround *E, const EstPiece *p) {
     DVec2 w[EST_MAX_V], cl[48];
-    const int n = city_estate_poly(bk, E, p->u0, p->v0, p->u1, p->v1, p->clip, w);
+    const int n = city_estate_piece_poly(bk, E, p, p->clip, w);
     if (!n) return;
     for (int i = 0; i < n; ++i) w[i] = dv(w[i].x - g->ox, w[i].z - g->oz);
     const int k = city_clip_chunk(w, n, cl);

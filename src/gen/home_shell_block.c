@@ -232,7 +232,9 @@ static void add_bodies(Ctx *C, BLay *L) {
             /* (an end, or a step down to a lower wing beside, shows its wall) */
             const int openL = i == 0 || bay_top(L, b, i - 1) <= k, openR = j == L->nb || bay_top(L, b, j) <= k;
             const int step = k + 1 < top && zn < zb - 0.01, pod = k == 0 && b->podium;
-            const int sf[6] = { openL ? HF_WALL : NOFACE, openR ? HF_WALL : NOFACE, pod ? NOFACE : HF_WALL, step || pod ? NOFACE : HF_WALL,
+            /* (HM9a2a: the podium's ends round the slab's: its end walls theirs) */
+            const int podL = pod && b->podE > 0.3f && i == 0, podR = pod && b->podE > 0.3f && j == L->nb;
+            const int sf[6] = { openL && !podL ? HF_WALL : NOFACE, openR && !podR ? HF_WALL : NOFACE, pod ? NOFACE : HF_WALL, step || pod ? NOFACE : HF_WALL,
                                 k == top - 1 ? HF_FLAT : NOFACE, k == 1 && b->ground == BLKG_VOID ? HF_CEILING : NOFACE };
             Solid *s = box(C, u, 0, x0, y0, m->z0, x1, y1, step ? zn : zb, sf);
             s->kind = SK_BODY;
@@ -247,12 +249,19 @@ static void add_bodies(Ctx *C, BLay *L) {
             }
             /* HM9a1: the podium: storey 0 out before and behind the slab, strips of their own (their roofs paved) */
             if (pod) {
-                const int pf[6] = { openL ? HF_WALL : NOFACE, openR ? HF_WALL : NOFACE, HF_WALL, NOFACE, HF_STEP, NOFACE };
+                const int pf[6] = { openL && !podL ? HF_WALL : NOFACE, openR && !podR ? HF_WALL : NOFACE, HF_WALL, NOFACE, HF_STEP, NOFACE };
                 Solid *f = box(C, u, -1, x0, y0, L->zf, x1, y1, m->z0, pf);
                 f->kind = SK_BODY; frame_fin(C, f);
-                const int pb[6] = { openL ? HF_WALL : NOFACE, openR ? HF_WALL : NOFACE, NOFACE, HF_WALL, HF_STEP, NOFACE };
+                const int pb[6] = { openL && !podL ? HF_WALL : NOFACE, openR && !podR ? HF_WALL : NOFACE, NOFACE, HF_WALL, HF_STEP, NOFACE };
                 Solid *r = box(C, u, -1, x0, y0, m->z1, x1, y1, m->z1 + b->podB, pb);
                 r->kind = SK_BODY; frame_fin(C, r);
+                /* HM9a2a: its ends, podE past the slab's, the whole podium's depth (their roofs paved, their walls blank) */
+                for (int e = 0; e < 2; ++e) {
+                    if (!(e ? podR : podL)) continue;
+                    const int pe[6] = { e ? NOFACE : HF_WALL, e ? HF_WALL : NOFACE, HF_WALL, HF_WALL, HF_STEP, NOFACE };
+                    Solid *q = box(C, u, -1, e ? x1 : x0 - b->podE, y0, L->zf, e ? x1 + b->podE : x0, y1, m->z1 + b->podB, pe);
+                    q->kind = SK_BODY; frame_fin(C, q);
+                }
                 frame_fin(C, s);
                 const int fi = (int)(f - C->s);
                 for (int q = i; q < j; ++q) L->host[q] = fi;
@@ -266,11 +275,21 @@ static void add_bodies(Ctx *C, BLay *L) {
     }
 }
 
+/* HM9a2a: whether an opening from (ax, az) w along e on a wall facing m lies on a facet's run, `in` clear of its mitres (an end
+ * wall's never at a joined end); every block's that is no facet */
+static int on_run(const Ctx *C, const double m[2], const double e[2], double ax, double az, double w, double in) {
+    const HGraph *g = C->g;
+    if (!g->bk.facet) return 1;
+    if (fabs(m[0]) > 0.5) return !home_block_joined(&g->bk, m[0] > 0.0);
+    const double xa = ax, xb = ax + e[0] * w;
+    return home_block_in_run(g, az, fmin(xa, xb), fmax(xa, xb), in);
+}
+
 /* a window: an opening in host on the wall (m outward, e along it) from a0 along e, sill to head over the floor; HM8b2: recorded
  * (Ctx.win: its kind HBW_*, its bay along the main or -1, its storey and floor) for the kit's owners and its condensers' drips */
 static void window(Ctx *C, int host, int u, const double m[2], const double e[2], double ax, double az, double w, double y0, double y1, int pattern,
                    int bkind, int bay, int storey, double floorY) {
-    if (host < 0 || w < 0.3 || y1 - y0 < 0.3) return;
+    if (host < 0 || w < 0.3 || y1 - y0 < 0.3 || !on_run(C, m, e, ax, az, w, 0.3)) return;
     const int o = hs_opening(C, host, u, m, e, ax, az, w, y0, y1, 0.12, HF_GLASS, hs_opening_aux(w, y1 - y0, pattern));
     if (o < 0 || !C->kit) return;
     GROW(C->win, C->nwin, C->capwin);
@@ -288,7 +307,7 @@ static void window(Ctx *C, int host, int u, const double m[2], const double e[2]
 /* HM8a: a pane with a stairwell behind it (house_surf.h HOUSE_STAIR_*): its layout, its storey's floor fl and height sh */
 static void stair_window_d(Ctx *C, int host, int u, const double m[2], const double e[2], double ax, double az, double w, double y0, double y1,
                            int pattern, int layout, double fl, double sh, double dep) {
-    if (host < 0 || w < 0.3 || y1 - y0 < 0.3) return;
+    if (host < 0 || w < 0.3 || y1 - y0 < 0.3 || !on_run(C, m, e, ax, az, w, 0.2)) return;
     const uint32_t hc = (uint32_t)fmax(0.0, fmin(31.0, (sh - 2.6) / 0.06 + 0.5));
     const int o = hs_opening(C, host, u, m, e, ax, az, w, y0, y1, dep, HF_GLASS, hs_opening_aux(w, y1 - y0, pattern) | hc << HOUSE_AUX_STAIRH);
     /* (fl < 0: a hall alone, house_surf.h HOUSE_STAIR_HALL) */
@@ -300,7 +319,7 @@ static void stair_window(Ctx *C, int host, int u, const double m[2], const doubl
     stair_window_d(C, host, u, m, e, ax, az, w, y0, y1, pattern, layout, fl, sh, 0.12);
 }
 static void door(Ctx *C, int host, int u, const double m[2], const double e[2], double ax, double az, double w, double y0, double y1) {
-    if (host < 0) return;
+    if (host < 0 || !on_run(C, m, e, ax, az, w, 0.2)) return;
     hs_opening(C, host, u, m, e, ax, az, w, y0, y1, 0.10, HF_DOOR, hs_opening_aux(w, y1 - y0, 0));
 }
 
@@ -309,6 +328,7 @@ static void hood(Ctx *C, int u, const double m[2], const double e[2], double ax,
     const HBlock *b = &C->g->bk;
     if (b->hoods == BLKH_NONE) return;
     const double out = b->hoods == BLKH_HOODS ? 0.42 : 0.55, t = b->hoods == BLKH_HOODS ? 0.12 : 0.10, over = b->hoods == BLKH_HOODS ? 0.16 : 0.25;
+    if (!on_run(C, m, e, ax - e[0] * over, az - e[1] * over, w + 2.0 * over, 0.04)) return;   /* (HM9a2a) */
     /* the slab over the head: along the wall from ax - over e to ax + (w + over) e, out to `out` */
     const double pa[2] = { ax - e[0] * over, az - e[1] * over }, pb[2] = { ax + e[0] * (w + over), az + e[1] * (w + over) };
     double lo[3], hi[3];
@@ -361,7 +381,7 @@ static void french(Ctx *C, const BLay *L, int f, int host, int u, double mid, do
     const int carved = home_block_balc_carved(b->balc);
     const double w = fmin(1.7, b->bay - 1.0), in = carved ? b->balcD : 0.0;
     const double sill = F + (carved ? 0.05 : block_bands(b) ? 0.16 : 0.03), head = F + b->head;
-    const int pattern = (C->g->seed >> 7) % 3u == 0 ? HG_PLAIN : HG_CASEMENT;
+    const int pattern = (C->g->bk.look >> 7) % 3u == 0 ? HG_PLAIN : HG_CASEMENT;   /* (HM9a2a: the look's) */
     const int bay = (int)floor((mid - m->x0) / b->bay);
     if (f == 0) {
         const double mm[2] = { 0.0, -1.0 }, e[2] = { 1.0, 0.0 };
@@ -474,7 +494,7 @@ static void add_faces(Ctx *C, BLay *L) {
     const HVol *m = L->m;
     const uint32_t decks = home_block_decks(b);
     const double FN[2] = { 0.0, -1.0 }, FE[2] = { 1.0, 0.0 }, BN[2] = { 0.0, 1.0 }, BE[2] = { -1.0, 0.0 };
-    const int pattern = (g->seed >> 7) % 3u == 0 ? HG_PLAIN : HG_CASEMENT;
+    const int pattern = (b->look >> 7) % 3u == 0 ? HG_PLAIN : HG_CASEMENT;
     const double ww = b->winW;
     for (int k = 0; k < L->S; ++k) {
         if (k == 0 && b->ground == BLKG_VOID) continue;
@@ -541,13 +561,13 @@ static void add_faces(Ctx *C, BLay *L) {
             }
         }
         /* the ends: windows across them where the block has them (two in five), never where a stair climbs */
-        const int endWin = hash_float(hash_combine(g->seed, 0xE9D5u)) < 0.4f;
+        const int endWin = hash_float(hash_combine(b->look, 0xE9D5u)) < 0.4f;   /* (HM9a2a: the look's: a horseshoe's two free ends alike) */
         if (!endWin) continue;
         const double D = m->z1 - m->z0;
         const int ne = (int)floor(D / b->bay + 1e-3);
         for (int e = 0; e < 2; ++e) {
             if ((b->access == BLKA_LANDINGS || b->access == BLKA_DIAGONAL) && b->escEnd == e) continue;
-            if (b->arm[e] > 0.0f) continue;
+            if (b->arm[e] > 0.0f || home_block_joined(b, e)) continue;
             const int host = L->endHost[e][k], u = e ? g->nunit - 1 : 0;
             const double mx = e ? m->x1 : m->x0, EN[2] = { e ? 1.0 : -1.0, 0.0 }, EE[2] = { 0.0, e ? 1.0 : -1.0 };
             const double bz = D / ne;
@@ -565,7 +585,7 @@ static void add_faces(Ctx *C, BLay *L) {
 static void add_arms(Ctx *C, const BLay *L) {
     const HGraph *g = C->g;
     const HBlock *b = &g->bk;
-    const int pattern = (g->seed >> 7) % 3u == 0 ? HG_PLAIN : HG_CASEMENT;
+    const int pattern = (b->look >> 7) % 3u == 0 ? HG_PLAIN : HG_CASEMENT;
     for (int vi = 1; vi < g->nvol; ++vi) {
         const HVol *a = &g->vol[vi];
         if (a->role != HV_WING || a->kind != HWING_ROOM) continue;
@@ -619,15 +639,17 @@ static void frame_brut(Ctx *C, const BLay *L) {
         const double x0 = u == 0 ? m->x0 : fmax(m->x0, g->unit[u].x0), x1 = u == g->nunit - 1 ? m->x1 : fmin(m->x1, g->unit[u].x1);
         if (x1 - x0 < 0.1) continue;
         const int top = b->secS[u];
-        const int openL = u == 0 || b->secS[u - 1] < top, openR = u == g->nunit - 1 || b->secS[u + 1] < top;
+        /* (HM9a2a: a facet's joined end runs on into its neighbour: no parapet or band across it) */
+        const int jL = u == 0 && home_block_joined(b, 0), jR = u == g->nunit - 1 && home_block_joined(b, 1);
+        const int openL = (u == 0 && !jL) || (u > 0 && b->secS[u - 1] < top), openR = (u == g->nunit - 1 && !jR) || (u < g->nunit - 1 && b->secS[u + 1] < top);
         for (int k = 1; k < top && bands; ++k) {
             /* (a band a floor: the front's not under a deck; each face's own, buried where a neighbour stands as tall) */
             const double y = L->F[k], h0 = y - 0.5 * BLK_BAND_H, h1 = y + 0.5 * BLK_BAND_H, o = BLK_BAND_OUT, zb = back_z(L, b, k);
             if (!((decks >> k) & 1u)) frame_fin(C, box(C, u, -1, x0 - o, h0, m->z0 - o, x1 + o, h1, m->z0 + 0.05, ALL_WALL));
             frame_fin(C, box(C, u, -1, x0 - o, h0, zb - 0.05, x1 + o, h1, zb + o, ALL_WALL));
             const int nL = u > 0 && b->secS[u - 1] > k, nR = u < g->nunit - 1 && b->secS[u + 1] > k;
-            if (!nL) frame_fin(C, box(C, u, -1, x0 - o, h0, m->z0 - o, x0 + 0.05, h1, zb + o, ALL_WALL));
-            if (!nR) frame_fin(C, box(C, u, -1, x1 - 0.05, h0, m->z0 - o, x1 + o, h1, zb + o, ALL_WALL));
+            if (!nL && !jL) frame_fin(C, box(C, u, -1, x0 - o, h0, m->z0 - o, x0 + 0.05, h1, zb + o, ALL_WALL));
+            if (!nR && !jR) frame_fin(C, box(C, u, -1, x1 - 0.05, h0, m->z0 - o, x1 + o, h1, zb + o, ALL_WALL));
         }
         if (bands)   /* the brick's piers at the bay lines, the back's where it stands straight */
             for (int i = 0; i <= L->nb; ++i) {
@@ -653,17 +675,26 @@ static void frame_brut(Ctx *C, const BLay *L) {
         /* the lift's overrun (the crown's plant room takes it in) */
         const double cw = home_block_core_w(b), zc = 0.5 * (m->z0 + zt);
         const int sf[6] = { HF_WALL, HF_WALL, HF_WALL, HF_WALL, HF_COPING, NOFACE };
-        if (!b->crown) frame_fin(C, box(C, u, -1, b->cx[u] - 0.5 * cw + 0.1, yr - 0.01, zc - 1.6, b->cx[u] + 0.5 * cw - 0.1, yr + 2.6, zc + 1.6, sf));
+        if (b->tower) {
+            /* HM9a2a: A27's service tower over a horseshoe facet's core: the core's width and most of the depth, a storey and a
+             * half over the parapet, its roof flat behind a low upstand */
+            const double hd = fmax(1.6, 0.5 * (zt - m->z0) - 1.0);
+            const int st[6] = { HF_WALL, HF_WALL, HF_WALL, HF_WALL, HF_FLAT, NOFACE };
+            frame_fin(C, box(C, u, -1, b->cx[u] - 0.5 * cw - 0.3, yr - 0.01, zc - hd, b->cx[u] + 0.5 * cw + 0.3, yr + BLK_HS_TOWER, zc + hd, st));
+            ring(C, u, b->cx[u] - 0.5 * cw - 0.3, zc - hd, b->cx[u] + 0.5 * cw + 0.3, zc + hd, yr + BLK_HS_TOWER - 0.01, yr + BLK_HS_TOWER + 0.45, 0.2, 0.0, 1, 1);
+        } else if (!b->crown) frame_fin(C, box(C, u, -1, b->cx[u] - 0.5 * cw + 0.1, yr - 0.01, zc - 1.6, b->cx[u] + 0.5 * cw - 0.1, yr + 2.6, zc + 1.6, sf));
     }
     /* the podium's roof deck: a parapet along its outer edges, front and back, and across its ends */
     if (b->podium) {
-        const double y0 = L->F[1] - 0.01, y1 = L->F[1] + 1.05, t = PARAPET_W, zb = m->z1 + b->podB;
+        /* (HM9a2a: round its ends, podE past the slab's, the parapet across each end whole) */
+        const double y0 = L->F[1] - 0.01, y1 = L->F[1] + 1.05, t = PARAPET_W, zb = m->z1 + b->podB, pe = b->podE;
         const int sf[6] = { HF_WALL, HF_WALL, HF_WALL, HF_WALL, HF_COPING, NOFACE };
-        frame_fin(C, box(C, 0, -1, m->x0, y0, L->zf, m->x1, y1, L->zf + t, sf));
-        frame_fin(C, box(C, g->nunit - 1, -1, m->x0, y0, zb - t, m->x1, y1, zb, sf));
+        frame_fin(C, box(C, 0, -1, m->x0 - pe, y0, L->zf, m->x1 + pe, y1, L->zf + t, sf));
+        frame_fin(C, box(C, g->nunit - 1, -1, m->x0 - pe, y0, zb - t, m->x1 + pe, y1, zb, sf));
         for (int e = 0; e < 2; ++e) {
-            const double x = e ? m->x1 - t : m->x0;
+            const double x = e ? m->x1 + pe - t : m->x0 - pe;
             const int u = e ? g->nunit - 1 : 0;
+            if (pe > 0.3) { frame_fin(C, box(C, u, -1, x, y0, L->zf + t, x + t, y1, zb - t, sf)); continue; }
             frame_fin(C, box(C, u, -1, x, y0, L->zf + t, x + t, y1, m->z0, sf));
             frame_fin(C, box(C, u, -1, x, y0, m->z1, x + t, y1, zb - t, sf));
         }
@@ -938,8 +969,10 @@ static void add_decks(Ctx *C, const BLay *L) {
             if (b->secS[u] <= k) continue;   /* (HM9a1: a lower wing has no deck this high) */
             const double a = fmax(X0, u == 0 ? X0 : g->unit[u].x0), e = fmin(X1, u == g->nunit - 1 ? X1 : g->unit[u].x1);
             if (e - a < 0.05) continue;
-            /* (an end: the block's, or a step down to a lower wing: its upstand across it) */
-            const int endL = u == 0 || b->secS[u - 1] <= k, endR = u == g->nunit - 1 || b->secS[u + 1] <= k;
+            /* (an end: the block's, or a step down to a lower wing: its upstand across it; HM9a2a: never a facet's joined end,
+             * where the deck runs on round the corner into its neighbour's) */
+            const int jL = u == 0 && home_block_joined(b, 0), jR = u == g->nunit - 1 && home_block_joined(b, 1);
+            const int endL = (u == 0 && !jL) || (u > 0 && b->secS[u - 1] <= k), endR = (u == g->nunit - 1 && !jR) || (u < g->nunit - 1 && b->secS[u + 1] <= k);
             if (b->brut && (endL && (!towers || u > 0) || endR && (!towers || u < g->nunit - 1)))
                 for (int s2 = 0; s2 < 2; ++s2) {
                     if (!(s2 ? endR && (!towers || u < g->nunit - 1) : endL && (!towers || u > 0))) continue;
@@ -957,6 +990,7 @@ static void add_decks(Ctx *C, const BLay *L) {
         /* the ends' upstands (a gallery's open ends; a deck's meet its towers) */
         if (b->access == BLKA_GALLERY)
             for (int e = 0; e < 2; ++e) {
+                if (home_block_joined(b, e)) continue;   /* (HM9a2a) */
                 const double x = e ? X1 - 0.14 : X0;
                 Solid *w = box(C, e ? g->nunit - 1 : 0, -1, x, F - 0.01, m->z0 - b->galW + 0.13, x + 0.14, F + BLK_UPSTAND, m->z0 + 0.02, ALL_WALL);
                 frame_fin(C, w);
@@ -1308,10 +1342,52 @@ static void add_shaft(Ctx *C, const BLay *L) {
     }
 }
 
+/* HM9a2a: a facet's joined ends (the plan's "HM9a2a"). Each joined end's mitre is the plane through its long face's corner on
+ * the bisector of the chain's angle there, which the neighbour's shares. A solid that ends at a joined end (its end plane, +-x,
+ * within a band's reach of the main's end) ends on the mitre instead, so bodies, bands, piers, galleries, parapets and roofs
+ * turn the corner and meet the neighbour's; any other solid crossing the mitre is cut by it (faceless: what crosses is the
+ * neighbour's as well, or nothing), and one wholly past it is left empty. */
+static void mitre_solids(Ctx *C) {
+    const HGraph *g = C->g;
+    const HBlock *b = &g->bk;
+    if (!b->facet || !g->nvol) return;
+    const HVol *m = &g->vol[0];
+    const double zp = b->mitBack ? m->z1 : m->z0;
+    for (int e = 0; e < 2; ++e) {
+        if (!home_block_joined(b, e)) continue;
+        const double sx = e ? 1.0 : -1.0, X = e ? m->x1 : m->x0, t = b->mit[e], l = sqrt(1.0 + t * t);
+        /* sx (x - X) + t c(z) <= 0, c the depth in from the long face */
+        const double n[3] = { sx / l, 0.0, (b->mitBack ? -t : t) / l };
+        const double d = n[0] * X + n[2] * zp;
+        for (int i = 0; i < C->ns; ++i) {
+            Solid *s = &C->s[i];
+            int swapped = 0;
+            for (int p = 0; p < s->np; ++p) {
+                SPlane *P = &s->pl[p];
+                if (fabs(P->n[0] - sx) > 1e-6 || fabs(P->n[1]) > 1e-6 || fabs(P->n[2]) > 1e-6) continue;
+                const double past = P->d - sx * X;   /* (how far past the end the plane stands) */
+                if (past < -0.03 || past > 0.12) continue;
+                P->n[0] = n[0]; P->n[1] = 0.0; P->n[2] = n[2]; P->d = d;
+                swapped = 1;
+            }
+            if (swapped) continue;
+            hs_solid_bounds(s);
+            if (!s->live) continue;
+            double hi = -1e30;
+            for (int c = 0; c < 4; ++c) hi = fmax(hi, n[0] * (c & 1 ? s->mx[0] : s->mn[0]) + n[2] * (c & 2 ? s->mx[2] : s->mn[2]) - d);
+            if (hi <= 1e-4 || s->np >= MAXP) continue;
+            SPlane *P = &s->pl[s->np];
+            P->n[0] = n[0]; P->n[1] = 0.0; P->n[2] = n[2]; P->d = d;
+            s->surf[s->np] = NOFACE; s->noWin[s->np] = 1;
+            s->np++;
+        }
+    }
+}
+
 void hs_shell_block(Ctx *C) {
     const HGraph *g = C->g;
     if (!g->nvol) return;
-    if (C->lod != HSH_NEAR) { far_block(C); add_binstores(C); return; }
+    if (C->lod != HSH_NEAR) { far_block(C); add_binstores(C); mitre_solids(C); return; }
     BLay L;
     memset(&L, 0, sizeof(L));
     for (int e = 0; e < 2; ++e) for (int k = 0; k <= BLK_MAX_STOREYS; ++k) L.endHost[e][k] = -1;
@@ -1332,6 +1408,7 @@ void hs_shell_block(Ctx *C) {
     add_binstores(C);       /* HM8b3 */
     /* the openings last, once every solid knows its bounds */
     add_faces(C, &L);
+    mitre_solids(C);   /* HM9a2a */
     free(L.unitOf); free(L.core); free(L.host); free(L.hostB); free(L.balcBay[0]); free(L.balcBay[1]);
 }
 

@@ -49,11 +49,25 @@ const int PRISM_TRI[42] = int[42](0, 1, 5,  0, 5, 4,     // the wall along -z
                                   1, 2, 6,  1, 6, 5,  5, 6, 9,   // the +x end
                                   4, 5, 9,  4, 9, 8,     // the slope on the -z side
                                   6, 7, 8,  6, 8, 9);    // on the +z side
+// HM9a2a: a flat prism tapered to a facet's mitres (src/city/homes.c city_home_prisms): rise -1 both ends, -2 its -x end, -3
+// its +x end; inset the taper, + narrowing its -z side, - its +z side (its roof a trapezoid, its ridge points on the end edges'
+// middles, the gables' triangles flat on it with no area)
 vec3 prismCorner(int c, vec2 h, float y0, float y1, float rise, float inset) {
-    if (c >= 8) return vec3((c == 8 ? -1.0 : 1.0) * max(h.x - inset, 0.0), y1 + rise, 0.0);
+    float tlo = 0.0, thi = 0.0, e0 = 1.0, e1 = 1.0;
+    if (rise < -0.5) {
+        int mode = int(-rise + 0.5);
+        e0 = mode == 3 ? 0.0 : 1.0; e1 = mode == 2 ? 0.0 : 1.0;
+        tlo = max(inset, 0.0); thi = max(-inset, 0.0);
+        rise = 0.0; inset = 0.0;
+    }
+    if (c >= 8) {
+        float e = c == 8 ? e0 : e1;
+        return vec3((c == 8 ? -1.0 : 1.0) * max(h.x - inset - 0.5 * e * (tlo + thi), 0.0), y1 + rise, 0.0);
+    }
     int k = c & 3;
     vec2 s = vec2(k == 1 || k == 2 ? 1.0 : -1.0, k >= 2 ? 1.0 : -1.0);
-    return vec3(s.x * h.x, c >= 4 ? y1 : y0, s.y * h.y);
+    float hx = h.x - (s.x < 0.0 ? e0 : e1) * (s.y < 0.0 ? tlo : thi);
+    return vec3(s.x * hx, c >= 4 ? y1 : y0, s.y * h.y);
 }
 
 void main() {
@@ -83,7 +97,7 @@ void main() {
     vNrm = planetTilt(p.xz, n);
     vSeed = hash_combine(floatBitsToUint(b.xz.x), floatBitsToUint(b.xz.y));   // the row's own (it has no seed of its own here)
     vInfo = b.info;
-    vSize = vec2(0.0, b.y.y + roof.x - base);
+    vSize = vec2(0.0, b.y.y + max(roof.x, 0.0) - base);
     gl_Position = frame.viewProj * vec4(vRel, 1.0);
 }
 #else

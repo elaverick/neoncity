@@ -233,6 +233,8 @@ static double lay_rows(PlotCtx *P, const Strip *s, uint32_t road, int arch, doub
 
 static int g_forceBlock = -1;   /* (-2: no blocks anywhere, the A/B's) */
 void city_home_force_block(int arch) { g_forceBlock = home_arch_block(arch) || arch == -2 ? arch : -1; }
+static int g_forceHorse = 0;
+void city_home_force_horseshoe(int on) { g_forceHorse = on; }
 int city_home_force_kit(const char *code) {   /* HM8b2 */
     if (!code || !strcmp(code, "off")) { home_block_force_kit(-1); return 1; }
     const int k = home_block_kit_code(code);
@@ -250,7 +252,7 @@ int city_block_homes(const Block *bk) { return bk->zone == ZONE_SUBURB || city_e
 
 /* A block's line (a suburb's street side, an estate's row): its blocks' storeys, bay and depth the line's (built together),
  * their forecourt; an estate row behind the first faces the court before it */
-typedef struct BLine { int arch, storeys, form, podium; float bay, front, depth; uint8_t court; uint32_t scheme; } BLine;
+typedef struct BLine { int arch, storeys, form, podium; float bay, front, depth, podE; uint8_t court; uint32_t scheme; } BLine;
 
 static void block_line(BLine *L, int arch, uint32_t h, int cap, uint8_t court, uint32_t scheme, float density) {
     L->arch = arch;
@@ -259,30 +261,34 @@ static void block_line(BLine *L, int arch, uint32_t h, int cap, uint8_t court, u
     else L->storeys = home_block_storeys(arch, hash_combine(h, 1u), cap);
     L->bay = home_block_bay(hash_combine(h, 2u));
     L->depth = home_block_depth_want(arch, L->form, L->podium, L->storeys, L->bay, hash_combine(h, 3u), &L->front);
+    /* HM9a2a: the podium runs round the slab's ends, 2-3 m past each (the plan's "Podium round the ends") */
+    L->podE = L->podium ? 2.0f + hash_float(hash_combine(h, 0x90DEu)) : 0.0f;
     L->court = court;
     L->scheme = scheme;
 }
 
 /* Lays a line's blocks along [a, b] of a strip, 9-15 m between them, the run of them centred in the stretch; each a row of
- * core sections (home_block_sections), a plot a section. Returns where the last ends (a, none). */
+ * core sections (home_block_sections), a plot a section. HM9a2a: a podium's ends (L->podE) take their room past each block's
+ * plots, the gaps between them kept. Returns where the last ends (a, none). */
 static double lay_blocks(PlotCtx *P, const Strip *s, uint32_t road, const BLine *L, double a, double b, Rng *r) {
     float w[32][HG_MAX_UNITS];
     int nsec[32], nb = 0;
     double gap[32], used = 0.0;
+    const double pe = L->podE;
     for (double x = a; nb < 32;) {
         const uint32_t h = hash_combine(P->bk->seed ^ 0xB10Cu, (uint32_t)(P->rows + nb) * 2654435761u);
-        const int n = home_block_sections(L->arch, L->form, L->storeys, h, b - x, L->bay, w[nb], 8);
+        const int n = home_block_sections(L->arch, L->form, L->storeys, h, b - x - 2.0 * pe, L->bay, w[nb], 8);
         if (n <= 0) break;
         double len = 0.0;
         for (int k = 0; k < n; ++k) len += w[nb][k];
         nsec[nb] = n;
         gap[nb] = rng_range(r, 9.0f, 15.0f);
-        used += len + (nb ? gap[nb - 1] : 0.0);
-        x += len + gap[nb];
+        used += len + 2.0 * pe + (nb ? gap[nb - 1] : 0.0);
+        x += len + 2.0 * pe + gap[nb];
         nb++;
     }
     if (!nb) return a;
-    double x = a + 0.5 * (b - a - used);
+    double x = a + 0.5 * (b - a - used) + pe;
     for (int q = 0; q < nb && P->n + nsec[q] <= P->max; ++q) {
         const uint32_t rowSeed = hash_combine(P->bk->seed ^ 0xB10Cu, (uint32_t)P->rows * 2654435761u);
         for (int k = 0; k < nsec[q]; ++k) {
@@ -309,8 +315,9 @@ static double lay_blocks(PlotCtx *P, const Strip *s, uint32_t road, const BLine 
             p->court = L->court;
             p->scheme = L->scheme;
             p->form = (uint8_t)L->form; p->podium = (uint8_t)L->podium;
+            p->podE = (float)pe;
         }
-        x += gap[q];
+        x += gap[q] + 2.0 * pe;
         P->rows++;
     }
     return x;
@@ -656,6 +663,8 @@ static void lay_lockups(PlotCtx *P, const ORect *strips, int nstrips, int lane) 
 #define EST_LOCKS    0.25f  /* a parked court with lock-ups on its near side */
 #define EST_GAPPARK  0.35f  /* a wide gap in the first row a court */
 #define EST_MAXBLK   32
+#define EST_HORSE    0.20f  /* HM9a2a: an estate's first brutalist row a horseshoe (A27): fewer than half fit, so about one estate in twenty */
+#define EST_MOUTHW   3.6    /* the path from its mouth */
 
 typedef struct EBlk { double u0, u1; int storeys, sections; } EBlk;
 typedef struct EWay { double u0, u1; int piece, court; } EWay;   /* a way through a gap to the court behind: a path or an aisle */
@@ -926,6 +935,87 @@ static void est_gaps(PlotCtx *P, const Strip *s, ELine *Ln, int first, uint32_t 
     if (E) E->cur = -1;
 }
 
+/* HM9a2a: A27's horseshoe as an estate's row from v (its front): its facets (home_block_horseshoe) round a centre on the row's
+ * middle, the mouth to the row's front, every plot m behind that and 4 m within the lot's sides, its back before vlim; each
+ * facet its own row of one plot. The court within paved (EP_COURT: the facets' court faces' corners and the chord across the
+ * mouth), a path from the mouth to the row's front (bollards where that is the street). 0, nothing laid, where it does not fit. */
+static int lay_horseshoe(PlotCtx *P, const Strip *s, ELine *Ln, double v, double m, double vlim, uint32_t h, int first, uint32_t road,
+                         uint32_t scheme, int pathFin) {
+    const Poly *lot = &P->bk->lot;
+    HomePlot hp[8];
+    const double beta = atan2(-s->n.z, -s->n.x);
+    int nf = home_block_horseshoe(h, 0, 0.0, 0.0, beta, 1e9, hp, 8);
+    if (!nf || P->n + nf > P->max) return 0;
+    /* its extent in the estate's frame, about its centre: every plot's corners */
+    double u0 = 1e30, u1 = -1e30, v0 = 1e30, v1 = -1e30;
+    for (int k = 0; k < nf; ++k)
+        for (int c = 0; c < 4; ++c) {
+            const double x = c & 1 ? hp[k].u1 : hp[k].u0, z = c & 2 ? hp[k].depth : 0.0;
+            const DVec2 w = dv(hp[k].ox + hp[k].tx * x + hp[k].nx * z, hp[k].oz + hp[k].tz * x + hp[k].nz * z);
+            u0 = fmin(u0, ddot(w, s->t)); u1 = fmax(u1, ddot(w, s->t));
+            v0 = fmin(v0, ddot(w, s->n)); v1 = fmax(v1, ddot(w, s->n));
+        }
+    const double depth = m + (v1 - v0);
+    if (v + depth > vlim) return 0;
+    /* the lot's width over its band (each side 4 m clear) */
+    double lo = -1e30, hi = 1e30;
+    for (int q = 0; q <= 6; ++q) {
+        double a, b;
+        if (!slice(lot, s->o, s->t, s->n, v + 0.02 + (depth - 0.04) * q / 6.0, &a, &b)) return 0;
+        lo = fmax(lo, a); hi = fmin(hi, b);
+    }
+    if ((hi - 4.0) - (lo + 4.0) < u1 - u0) return 0;
+    const double uc = 0.5 * (lo + hi) - 0.5 * (u0 + u1), vc = v + m - v0;
+    const DVec2 C = dadd(s->o, dadd(dscale(s->t, uc), dscale(s->n, vc)));
+    nf = home_block_horseshoe(h, 0, C.x, C.z, beta, 1e9, hp, 8);   /* (the same, there) */
+    const int style = home_style_pick_in(P->region, HOME_DETACHED, P->lat, P->lon, h, ~0ull);
+    for (int k = 0; k < nf; ++k) {
+        HomePlot *p = &P->out[P->n++];
+        *p = hp[k];
+        p->road = road; p->row = (uint16_t)P->rows++;
+        p->region = (uint8_t)P->region; p->style = (uint8_t)style;
+        p->court = (uint8_t)!first; p->scheme = scheme;
+    }
+    memset(Ln->b, 0, sizeof(Ln->b[0]));
+    Ln->nb = 1; Ln->nw = 0;
+    Ln->b[0].u0 = uc + u0; Ln->b[0].u1 = uc + u1; Ln->b[0].storeys = hp[0].storeys; Ln->b[0].sections = nf;
+    Ln->depth = depth; Ln->front = m;
+    EstateGround *E = P->E;
+    if (!E) return 1;
+    E->cur = -1;
+    /* the court: each facet's court face's run (its main's front: the mitres cut it), the chord across the mouth closing it */
+    double cv[12][2];
+    int nc = 0;
+    for (int k = 0; k < nf && nc < 11; ++k) {
+        const HomePlot *p = &P->out[P->n - nf + k];
+        const double z = p->front, xl = p->mit[0] * p->body, xh = p->u1 - p->mit[1] * p->body;
+        for (int e = k ? 1 : 0; e < 2; ++e) {
+            const double x = e ? xh : xl;
+            const DVec2 w = dsub(dv(p->ox + p->tx * x + p->nx * z, p->oz + p->tz * x + p->nz * z), s->o);
+            cv[nc][0] = ddot(w, s->t); cv[nc][1] = ddot(w, s->n); nc++;
+        }
+    }
+    double area = 0.0;
+    for (int i = 0; i < nc; ++i) area += cv[i][0] * cv[(i + 1) % nc][1] - cv[(i + 1) % nc][0] * cv[i][1];
+    if (area < 0.0)
+        for (int i = 0; i < nc / 2; ++i) { double t0 = cv[i][0], t1 = cv[i][1]; cv[i][0] = cv[nc - 1 - i][0]; cv[i][1] = cv[nc - 1 - i][1]; cv[nc - 1 - i][0] = t0; cv[nc - 1 - i][1] = t1; }
+    double cu0 = 1e30, cu1 = -1e30, cv0 = 1e30, cv1 = -1e30, vm = -1e30;
+    for (int i = 0; i < nc; ++i) {
+        cu0 = fmin(cu0, cv[i][0]); cu1 = fmax(cu1, cv[i][0]); cv0 = fmin(cv0, cv[i][1]); cv1 = fmax(cv1, cv[i][1]);
+    }
+    /* (the mouth: its chord's ends are the outline's nearest the front, the free ends' court corners) */
+    vm = cv0;
+    const int ci = est_add(E, EP_COURT, cu0, cv0, cu1, cv1, pathFin, 0, 0, 0, 0);
+    if (ci >= 0) {
+        E->ncv = nc;
+        for (int i = 0; i < nc; ++i) { E->cv[i][0] = (float)cv[i][0]; E->cv[i][1] = (float)cv[i][1]; }
+    }
+    /* the path from the mouth to the row's front (from the street in the first row: bollards across its end) */
+    est_add(E, EP_PATH, uc - 0.5 * EST_MOUTHW, first ? v - 1.0 : v, uc + 0.5 * EST_MOUTHW, vm, pathFin, 0, 1, 0, first);
+    if (first) { est_boll(E, uc - 0.9, v + 0.45); est_boll(E, uc + 0.9, v + 0.45); }
+    return 1;
+}
+
 /* An estate laid with blocks: rows along its longest street, the first facing it, the rest each facing the court before it;
  * section 13.9's estate weights over the two archetypes built so far (apartments 0.375, flats 0.625) a row */
 static void lay_estate(PlotCtx *P) {
@@ -968,7 +1058,7 @@ static void lay_estate(PlotCtx *P) {
         E->affluence = plan_affluence(c.x, c.z);
     }
     ELine line[2];
-    int cur = 0, have = 0;
+    int cur = 0, have = 0, horseTried = 0;
     double v = 0.0;
     for (int row = 0; P->n < P->max; ++row) {
         const uint32_t h = hash_combine(scheme, (uint32_t)row + 1u);
@@ -1045,6 +1135,17 @@ static void lay_estate(PlotCtx *P) {
         ELine *Ln = &line[cur];
         memset(Ln, 0, sizeof(*Ln));
         Ln->v = v; Ln->depth = L.depth; Ln->front = L.front; Ln->arch = arch; Ln->storeys = L.storeys;
+        /* HM9a2a: the first brutalist row of about one estate in twenty a horseshoe, where it fits (else the line) */
+        if (arch == HOME_BRUTALIST && !horseTried) {
+            horseTried = 1;
+            if ((g_forceHorse || hash_float(hash_combine(scheme, 0x40550u)) < EST_HORSE) &&
+                lay_horseshoe(P, &s, Ln, v, L.front, vmax - 3.0, hash_combine(scheme, 0x40551u + (uint32_t)row), row == 0, road, L.scheme, pathFin)) {
+                have = 1;
+                v += Ln->depth;
+                cur = 1 - cur;
+                continue;
+            }
+        }
         if (slice(lot, s.o, s.t, s.n, v + 0.02, &l0, &h0) && slice(lot, s.o, s.t, s.n, v + L.depth, &l1, &h1)) {
             /* (the row's plots from the row's own line: the strip's origin moved in to it) */
             q.o = dadd(s.o, dscale(s.n, v));
@@ -1056,7 +1157,8 @@ static void lay_estate(PlotCtx *P) {
                 int j = k + 1;
                 while (j < P->n && P->out[j].row == P->out[k].row) j++;
                 EBlk *b = &Ln->b[Ln->nb++];
-                b->u0 = P->out[k].u0; b->u1 = P->out[j - 1].u1; b->storeys = P->out[k].storeys; b->sections = j - k;
+                /* (HM9a2a: a podium's ends its own: the aprons and the ways through run past them) */
+                b->u0 = P->out[k].u0 - P->out[k].podE; b->u1 = P->out[j - 1].u1 + P->out[k].podE; b->storeys = P->out[k].storeys; b->sections = j - k;
                 k = j;
             }
         }

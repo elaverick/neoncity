@@ -692,6 +692,12 @@ static int section_deck(const KLay *K, int u, Deck *k) {
     memset(k, 0, sizeof(*k));
     k->x0 = fmax(g->unit[u].x0 + 0.3, m->x0 + PARAPET_W + 0.35);
     k->x1 = fmin(g->unit[u].x1 - 0.3, m->x1 - PARAPET_W - 0.35);
+    if (b->facet) {   /* (HM9a2a: a facet's roof is a trapezoid: the rectangle its short face leaves) */
+        double ra, re;
+        home_block_run(g, b->mitBack ? m->z0 : m->z1, &ra, &re);
+        k->x0 = fmax(k->x0, ra + PARAPET_W + 0.35);
+        k->x1 = fmin(k->x1, re - PARAPET_W - 0.35);
+    }
     k->z0 = m->z0 + PARAPET_W + 0.35;
     k->z1 = m->z1 - PARAPET_W - 0.35;
     if (b->arm[0] > 0.0f && k->x0 < m->x0 + b->armW) k->z1 = fmin(k->z1, m->z1 - 0.3);
@@ -702,6 +708,7 @@ static int section_deck(const KLay *K, int u, Deck *k) {
         if (!b->lift && b->access != BLKA_WALKUP) break;
         RBox r = { b->cx[q] - 0.5 * cw - 0.3, zc - 2.0, b->cx[q] + 0.5 * cw + 0.3, zc + 2.0 };
         if (b->crown) { r.x0 -= 1.8; r.x1 += 1.8; r.z0 -= 1.8; r.z1 += 1.8; }   /* (HM9a1: the crown's plant room, wider) */
+        if (b->tower) { r.x0 -= 0.4; r.x1 += 0.4; r.z0 = m->z0 + 0.4; r.z1 = m->z1 - 0.4; }   /* (HM9a2a: a service tower) */
         k->ban[k->nban++] = r;
     }
     if (b->plant) {
@@ -916,7 +923,13 @@ static void gas_main(KLay *K) {
     double P[64][3];
     int n = 0;
     const double tw = b->access == BLKA_DECK ? b->towerW : 0.0;   /* (a deck's towers at its ends) */
-    const double xs = m->x0 + tw + 0.35, xe = m->x1 - tw - 0.35;
+    double xs = m->x0 + tw + 0.35, xe = m->x1 - tw - 0.35;
+    if (b->facet) {   /* (HM9a2a: a facet's front run) */
+        double ra, re;
+        home_block_run(g, z, &ra, &re);
+        xs = fmax(xs, ra + 0.35); xe = fmin(xe, re - 0.35);
+        if (xe - xs < 2.0) return;
+    }
     /* from the ground at the down end (or the run's end) */
     if (downAt == 0) { P[n][0] = xs; P[n][1] = dy - 0.3; P[n][2] = z; n++; }
     P[n][0] = xs; P[n][1] = y; P[n][2] = z; n++;
@@ -985,6 +998,7 @@ static void risers_cables(KLay *K) {
             if (u0 == u1 && s0 == s1 && p0 == p1) continue;
             if (kf(kh(g, 0x71E0u + (uint32_t)f, (uint32_t)i), 1u) >= 0.6f) continue;
             const double x = m->x0 + i * b->bay + off, dy = dyu(d, u1);
+            if (!home_block_in_run(g, zw, x - 0.35, x + 0.35, 0.05)) continue;   /* (HM9a2a) */
             const int st = bay_storeys(g, m->x0, b->bay, i - 1) < bay_storeys(g, m->x0, b->bay, i) ? bay_storeys(g, m->x0, b->bay, i - 1) : bay_storeys(g, m->x0, b->bay, i);
             const double top = (b->brut ? home_block_floor(g, st) + b->parapet : m->top) + dy + 0.15;   /* (HM9a1: the lower wing's) */
             hc_begin(d, u1);
@@ -1016,6 +1030,7 @@ static void risers_cables(KLay *K) {
                 if (k >= bay_storeys(g, m->x0, b->bay, i)) continue;   /* (HM9a1) */
                 const int u = unit_of_x(g, m->x0 + (i + 0.5) * b->bay);
                 const double dy = dyu(d, u), y = K->F[k] + dy + 0.02, xa = m->x0 + i * b->bay, xb = xa + b->bay;
+                if (!home_block_in_run(g, zw, xa, xb, 0.05)) continue;   /* (HM9a2a) */
                 const double p[3] = { xa, y, zc }, dir[3] = { 1.0, 0.0, 0.0 };
                 hc_begin(d, u);
                 hc_push_along(d, p, dir);
@@ -1031,6 +1046,7 @@ static void risers_cables(KLay *K) {
             if (kf(kh(g, 0xCAB2u + (uint32_t)f, (uint32_t)i), 1u) >= 0.25f) continue;
             const int u = unit_of_x(g, m->x0 + (i + 0.5) * b->bay);
             const double dy = dyu(d, u), x = m->x0 + i * b->bay - off - 0.12;
+            if (!home_block_in_run(g, zw, x - 0.3, x + 0.3, 0.05)) continue;   /* (HM9a2a) */
             /* (4 cm in front of the bands' bundles it crosses) */
             const double p[3] = { x, K->F[1] + dy + 0.02, zc + out * 0.04 }, dir[3] = { 0.0, 1.0, 0.0 }, side[3] = { -1.0, 0.0, 0.0 };
             hc_begin(d, u);

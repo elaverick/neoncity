@@ -877,6 +877,18 @@ static bool zf_overlap(const ZfTri *a, const ZfTri *b) {
 }
 
 /* Appends m's triangles near (X, Z), in metres from it, to *tris. */
+/* (HM9a2a) A triangle's thinnest width: its area over its longest edge. A sliver under a millimetre (a clip's corner
+ * doubled) shows nothing, so cannot z-fight. */
+static float zf_thin(const float p[3][3], float L) {
+    float m = 0.0f;
+    for (int k = 0; k < 3; ++k) {
+        const float *a = p[k], *b = p[(k + 1) % 3];
+        const float e = (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]);
+        if (e > m) m = e;
+    }
+    return m > 0.0f ? L / sqrtf(m) : 0.0f;
+}
+
 static void zf_gather(const Mesh *m, double X, double Z, double R, ZfTri **tris, int *n, int *cap) {
     for (uint32_t i = 0; i + 2 < m->count; i += 3) {
         ZfTri t;
@@ -894,7 +906,7 @@ static void zf_gather(const Mesh *m, double X, double Z, double R, ZfTri **tris,
         for (int d = 0; d < 3; ++d) { e1[d] = t.p[1][d] - t.p[0][d]; e2[d] = t.p[2][d] - t.p[0][d]; }
         t.n[0] = e1[1] * e2[2] - e1[2] * e2[1]; t.n[1] = e1[2] * e2[0] - e1[0] * e2[2]; t.n[2] = e1[0] * e2[1] - e1[1] * e2[0];
         float L = sqrtf(t.n[0] * t.n[0] + t.n[1] * t.n[1] + t.n[2] * t.n[2]);
-        if (L < 1e-6f) continue;   /* degenerate */
+        if (L < 1e-6f || zf_thin(t.p, L) < 1e-3f) continue;   /* degenerate, or a sliver */
         for (int d = 0; d < 3; ++d) t.n[d] /= L;
         t.d = t.n[0] * t.p[0][0] + t.n[1] * t.p[0][1] + t.n[2] * t.p[0][2];
         memcpy(t.prm, v->params, 4);
@@ -939,7 +951,7 @@ static void zf_gather_kit(const Mesh *m, double X, double Z, double R, ZfTri **t
             for (int d = 0; d < 3; ++d) { e1[d] = t.p[1][d] - t.p[0][d]; e2[d] = t.p[2][d] - t.p[0][d]; }
             t.n[0] = e1[1] * e2[2] - e1[2] * e2[1]; t.n[1] = e1[2] * e2[0] - e1[0] * e2[2]; t.n[2] = e1[0] * e2[1] - e1[1] * e2[0];
             const float L = sqrtf(t.n[0] * t.n[0] + t.n[1] * t.n[1] + t.n[2] * t.n[2]);
-            if (L < 1e-7f) continue;
+            if (L < 1e-7f || zf_thin(t.p, L) < 1e-3f) continue;
             for (int d = 0; d < 3; ++d) t.n[d] /= L;
             t.d = t.n[0] * t.p[0][0] + t.n[1] * t.p[0][1] + t.n[2] * t.p[0][2];
             t.prm[0] = MAT_KIT; t.prm[1] = pm->v[pm->idx[q]].mat; t.prm[2] = (uint8_t)(200 + (id >> 8)); t.prm[3] = (uint8_t)(id & 255);

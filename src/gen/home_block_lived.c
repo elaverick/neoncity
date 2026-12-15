@@ -105,6 +105,13 @@ void hs_block_streaks(DC *d) {
                 if (b->arm[1] > 0.0f) x1 = m->x1 - b->armW;
             }
             if (vi != 0 && f < 2) z0 = m->z1;
+            /* (HM9a2a: a facet's joined end has no face; its front and back as long as their runs) */
+            if (vi == 0 && f < 2 && home_block_joined(b, f)) continue;
+            if (vi == 0 && f >= 2 && b->facet) {
+                double ra, re;
+                home_block_run(g, f == 2 ? m->z0 : m->z1, &ra, &re);
+                x0 = fmax(x0, ra + 0.3); x1 = fmin(x1, re - 0.3);
+            }
             /* the face's normal, its line, its run along e = (-m.z, m.x) */
             double n[2], at, s0, s1;
             switch (f) {
@@ -163,6 +170,7 @@ void hs_block_lamps(DC *d) {
             for (int i = 2; i < nb; i += 2) {
                 const double x = m->x0 + i * b->bay;
                 if (x < X0 + 0.4 || x > X1 - 0.4) continue;
+                if (!home_block_in_run(g, m->z0, x - 0.3, x + 0.3, 0.1)) continue;   /* (HM9a2a) */
                 int inCore = 0;
                 for (int u = 0; u < g->nunit; ++u) inCore |= fabs(x - b->cx[u]) < 0.5 * cw + 0.3;
                 if (inCore) continue;

@@ -1782,6 +1782,7 @@ static int make_block(int arch, uint32_t seed, HomePlot *P) {
         p->court = court;
         p->scheme = scheme;
         p->form = (uint8_t)form; p->podium = (uint8_t)podium;
+        p->podE = podium ? 2.0f + hash_float(hash_combine(seed, 0x90DEu)) : 0.0f;   /* (HM9a2a: round its ends, as plots.c's lines) */
         p->back = HPB_OPEN;
     }
     return n;
@@ -2027,6 +2028,8 @@ static int block_lab(int seeds, const char *out, int verbose) {
         /* the shells (a block in four: they are big), both levels */
         double nearT = 0.0, farT = 0.0, sms = 0.0, flats = 0.0, nearB = 0.0, farB = 0.0, nearBal[2] = { 0.0, 0.0 };
         int nBal[2] = { 0, 0 };
+        double nearF[BRF_COUNT] = { 0 }, farF[BRF_COUNT] = { 0 }, flatsF[BRF_COUNT] = { 0 };   /* (HM9a2a: brutalist by form) */
+        int nF[BRF_COUNT] = { 0 };
         int nearMax = 0, farMax = 0, sb = 0, bad = 0, zf = 0, snd = 0;
         float dy[HG_MAX_UNITS] = { 0 };
         const int every = seeds >= 400 ? 4 : 1;
@@ -2045,6 +2048,7 @@ static int block_lab(int seeds, const char *out, int verbose) {
                 sms += 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC;
                 if (lod == HSH_NEAR) { nearT += hs.tris; nearB += hs.tris; if (hs.tris > nearMax) nearMax = hs.tris; nearBal[g->bk.balc != BLKB_NONE] += hs.tris; nBal[g->bk.balc != BLKB_NONE]++; }
                 else { farT += hs.tris; farB += hs.tris; if (hs.tris > farMax) farMax = hs.tris; }
+                if (g->bk.brut) { if (lod == HSH_NEAR) nearF[g->bk.form] += hs.tris; else farF[g->bk.form] += hs.tris; }
                 for (int i = 0; i < L.n; ++i) {
                     const char *why = "";
                     if (!face_bad(g, &L.f[i], top, &why)) continue;
@@ -2080,12 +2084,19 @@ static int block_lab(int seeds, const char *out, int verbose) {
                 }
             }
             flats += fl;
+            if (g->bk.brut) { flatsF[g->bk.form] += fl; nF[g->bk.form]++; }
             sb++;
         }
         printf("  shells: near %.0f triangles a block (most %d), %.0f a flat; far %.0f a block (most %d), %.1f a flat; %.2f ms a block (both levels); %d bad, %d not deterministic, %d z-fighting\n",
                nearT / (sb ? sb : 1), nearMax, nearB / (flats > 0 ? flats : 1), farT / (sb ? sb : 1), farMax, farB / (flats > 0 ? flats : 1),
                sms / (sb ? sb : 1), bad, snd, zf);
         printf("  near with balconies %.0f triangles a block, without %.0f\n", nearBal[1] / (nBal[1] ? nBal[1] : 1), nearBal[0] / (nBal[0] ? nBal[0] : 1));
+        if (arch == HOME_BRUTALIST) {   /* (HM9a2a: the horseshoe's facet set against these; home_lab --horseshoe) */
+            printf("  by form (near a flat, far a block):");
+            for (int f = 0; f < BRF_COUNT; ++f)
+                if (nF[f]) printf(" %s %.0f, %.0f (%d);", home_block_form_name(f), nearF[f] / (flatsF[f] > 0 ? flatsF[f] : 1), farF[f] / nF[f], nF[f]);
+            printf("\n");
+        }
 
         /* the dressing (a block in eight) */
         long inst = 0;
@@ -2155,7 +2166,222 @@ static int block_lab(int seeds, const char *out, int verbose) {
     return failures ? 1 : 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * HM9a2a: horseshoes (A27's: home_block_horseshoe's facets, each its own graph, mitred where they meet)
+ *
+ *   home_lab --horseshoe [seeds] [out.png]           chains: built, alike, their joints closed, z-fighting none (within a
+ *                                                    facet and across each joint), triangles a flat; one drawn whole
+ *   home_lab --horseshoeview SEED OUT.png YAW [PITCH [kit|far]]   one chain, large, in the world's frame
+ * ------------------------------------------------------------------------- */
+
+static uint32_t hs_chain_seed(int s) { return hash_combine(0x4055Eu, (uint32_t)s); }
+
+/* a facet's faces into the chain's frame (the world's, about its centre) */
+static void facet_to_world(const HGraph *g, FaceList *L, int from) {
+    for (int i = from; i < L->n; ++i) {
+        HShellFace *f = &L->f[i];
+        for (int q = 0; q < f->n; ++q) {
+            const float x = f->p[q][0] + g->u0, z = f->p[q][2];
+            f->p[q][0] = (float)(g->ox + g->tx * x + g->nx * z);
+            f->p[q][2] = (float)(g->oz + g->tz * x + g->nz * z);
+        }
+        const float nx = f->nrm[0], nz = f->nrm[2];
+        f->nrm[0] = g->tx * nx + g->nx * nz;
+        f->nrm[2] = g->tz * nx + g->nz * nz;
+    }
+}
+
+/* chain s's facets built into g[0..n-1]; their faces (lod; kit: dressed) into L in the world's frame, each facet's from at[k] */
+static int build_chain(int s, HGraph *g, HomePlot *P, int lod, int kit, FaceList *L, int *at, HShellStats *hs, char *buf) {
+    const uint32_t h = hs_chain_seed(s);
+    const int n = home_block_horseshoe(h, 0, 0.0, 0.0, -1.5707963, 500.0, P, 8);
+    const uint32_t scheme = hash_combine(h, 4u);
+    for (int k = 0; k < n; ++k) {
+        P[k].style = (uint8_t)(hash_combine(h, 9u) % HS_COUNT);
+        P[k].region = (uint8_t)home_style_region(P[k].style);
+        P[k].road = hash_combine(h, 5u); P[k].scheme = scheme; P[k].court = 1;
+        BLog log = { buf, 1 << 16, 0 };
+        if (buf) buf[0] = 0;
+        home_build(&P[k], 1, 0.5f, &g[k], buf ? &log : NULL);
+        if (!L) continue;
+        float dy[HG_MAX_UNITS] = { 0 };
+        at[k] = L->n;
+        HShellStats one;
+        memset(&one, 0, sizeof(one));
+        if (kit) {
+            PmMesh M = { 0 };
+            Pm pm;
+            pm_begin(&pm, &M, NULL, PM_LOD0);
+            HDress D;
+            memset(&D, 0, sizeof(D));
+            D.pm = &pm; D.sx = 1.0f;
+            home_shell_kit(&g[k], dy, collect_face, L, &one, &D);
+            kit_faces(&M, L);
+        } else home_shell(&g[k], lod, dy, collect_face, L, &one);
+        if (hs) { hs->tris += one.tris; hs->solids += one.solids; hs->openings += one.openings; hs->windows += one.windows; }
+        facet_to_world(&g[k], L, at[k]);
+    }
+    if (L) at[n] = L->n;
+    return n;
+}
+
+static void horseshoe_view(int argc, char **argv) {
+    HGraph *g = (HGraph *)malloc(sizeof(HGraph) * 8);
+    HomePlot P[8];
+    char *buf = (char *)malloc(1 << 16);
+    FaceList L = { 0 };
+    int at[9];
+    HShellStats hs;
+    memset(&hs, 0, sizeof(hs));
+    const int kit = argc > 6 && strcmp(argv[6], "kit") == 0, lod = argc > 6 && strcmp(argv[6], "far") == 0 ? HSH_FAR : HSH_NEAR;
+    const int n = build_chain(atoi(argv[2]), g, P, lod, kit, &L, at, &hs, buf);
+    if (!n) { printf("no horseshoe fits\n"); return; }
+    const HBlock *b = &g[0].bk;
+    printf("%d facets, %d storeys, bay %.2f, depth %.1f, gallery %.1f, %s balconies, mitre %.1f degrees; levels",
+           n, b->storeys, b->bay, b->depth, b->galW, b->balc == BLKB_LOGGIA ? "loggia" : "strip", 2.0 * atan(P[0].mit[1]) * 57.29578);
+    for (int k = 0; k < n; ++k) printf(" %d%s", g[k].level, g[k].bk.tower ? "t" : "");
+    printf("\n");
+    Image im = { 1600, 1200, NULL };
+    im.p = (unsigned char *)malloc((size_t)im.w * im.h * 3);
+    for (int i = 0; i < im.w * im.h; ++i) { im.p[i * 3] = 30; im.p[i * 3 + 1] = 34; im.p[i * 3 + 2] = 40; }
+    draw_shell(&im, 0, 0, im.w, im.h, &L, (float)atof(argv[4]), argc > 5 ? (float)atof(argv[5]) : 25.0f);
+    stbi_write_png(argv[3], im.w, im.h, 3, im.p, im.w * 3);
+    printf("%d faces, %d triangles\n", L.n, hs.tris);
+    free(im.p); free(L.f); free(g); free(buf);
+}
+
+static int horseshoe_lab(int seeds, const char *out) {
+    HGraph *g = (HGraph *)malloc(sizeof(HGraph) * 8), *g2 = (HGraph *)malloc(sizeof(HGraph) * 8);
+    HomePlot P[8], P2[8];
+    char *buf = (char *)malloc(1 << 16);
+    int failures = 0, chains = 0, none = 0, shown = 0, nf[9] = { 0 }, levels[4] = { 0 }, towers = 0, facets = 0, loggia = 0;
+    double nearTris = 0.0, farTris = 0.0, flats = 0.0;
+    int nearMax = 0;
+    printf("home_lab --horseshoe: %d chains\n", seeds);
+    FaceList L = { 0 }, L2 = { 0 };
+    int at[9], at2[9];
+    for (int s = 0; s < seeds; ++s) {
+        HShellStats hs;
+        memset(&hs, 0, sizeof(hs));
+        L.n = 0;
+        const int n = build_chain(s, g, P, HSH_NEAR, 0, &L, at, &hs, buf);
+        if (!n) { none++; continue; }
+        chains++; nf[n]++;
+        int bad = 0;
+        for (int k = 0; k < n; ++k) {
+            const HBlock *b = &g[k].bk, *b0 = &g[0].bk;
+            facets++;
+            levels[g[k].level & 3]++;
+            towers += b->tower;
+            loggia += b->balc == BLKB_LOGGIA;
+            if (g[k].empty) { if (shown++ < 6) printf("FAIL: chain %d facet %d left empty\n%s", s, k + 1, buf); bad++; continue; }
+            if (!b->facet || b->form != BRF_HORSESHOE || b->access != BLKA_GALLERY) { if (shown++ < 6) printf("FAIL: chain %d facet %d not a facet (form %d access %d)\n", s, k + 1, b->form, b->access); bad++; }
+            if (fabsf(b->depth - P[k].body) > 1e-3f || b->storeys != b0->storeys || fabsf(b->bay - b0->bay) > 1e-4f ||
+                fabsf(g[k].storeyH - g[0].storeyH) > 1e-4f || fabsf(g[k].plinth - g[0].plinth) > 1e-4f || fabsf(b->galW - b0->galW) > 1e-4f ||
+                b->balc != b0->balc || b->finish != b0->finish || b->colour != b0->colour) {
+                if (shown++ < 6) printf("FAIL: chain %d facet %d unlike the first (depth %.2f/%.2f storeys %d/%d)\n", s, k + 1, b->depth, P[k].body, b->storeys, b0->storeys);
+                bad++;
+            }
+            if (!home_validate(&g[k], NULL)) { if (shown++ < 6) printf("FAIL: chain %d facet %d breaks its rules\n", s, k + 1); bad++; }
+            /* the joint with the next: the long faces' corners, the court faces' corners, the gallery's edge, one place */
+            if (k + 1 < n) {
+                const HVol *m = &g[k].vol[0], *m1 = &g[k + 1].vol[0];
+                const double zs[3] = { m->z1, m->z0, m->z0 - b->galW };
+                for (int q = 0; q < 3; ++q) {
+                    double xa, xe, ya, ye, ax, az, bx, bz;
+                    home_block_run(&g[k], zs[q], &xa, &xe);
+                    home_block_run(&g[k + 1], zs[q], &ya, &ye);
+                    home_to_world(&g[k], (float)xe, (float)zs[q], &ax, &az);
+                    home_to_world(&g[k + 1], (float)ya, (float)zs[q], &bx, &bz);
+                    if (hypot(ax - bx, az - bz) > 5e-3) {
+                        if (shown++ < 6) printf("FAIL: chain %d joint %d-%d open %.3f m at depth %.1f\n", s, k + 1, k + 2, hypot(ax - bx, az - bz), zs[q]);
+                        bad++;
+                    }
+                }
+                (void)m1;
+            }
+        }
+        /* z-fighting: within each facet (every fourth chain), and across each joint (faces within 4 m of it) */
+        for (int k = 0; k < n && s % 4 == 0; ++k)
+            for (int i = at[k]; i < at[k + 1]; ++i)
+                for (int j = i + 1; j < at[k + 1]; ++j) {
+                    const double ov = coplanar_overlap(&L.f[i], &L.f[j]);
+                    if (ov < 2e-3) continue;
+                    if (shown++ < 6) printf("FAIL: chain %d facet %d: surfaces %d and %d share %.4f m2\n", s, k + 1, L.f[i].surf, L.f[j].surf, ov);
+                    bad++;
+                    i = at[k + 1]; break;
+                }
+        for (int k = 0; k + 1 < n; ++k) {
+            /* the joint's plane: through the centre and the long faces' shared corner */
+            double cx, cz;
+            double xa, xe;
+            home_block_run(&g[k], g[k].vol[0].z1, &xa, &xe);
+            home_to_world(&g[k], (float)xe, g[k].vol[0].z1, &cx, &cz);
+            const double l = hypot(cx, cz), jx = -cz / l, jz = cx / l;   /* (its normal) */
+            for (int i = at[k]; i < at[k + 1]; ++i) {
+                const HShellFace *a = &L.f[i];
+                double d = 1e9;
+                for (int q = 0; q < a->n; ++q) d = fmin(d, fabs(a->p[q][0] * jx + a->p[q][2] * jz));
+                if (d > 4.0) continue;
+                for (int j = at[k + 1]; j < at[k + 2]; ++j) {
+                    const HShellFace *c = &L.f[j];
+                    const double ov = coplanar_overlap(a, c);
+                    if (ov < 2e-3) continue;
+                    if (shown++ < 6) printf("FAIL: chain %d joint %d-%d: surfaces %d and %d share %.4f m2\n", s, k + 1, k + 2, a->surf, c->surf, ov);
+                    bad++;
+                    i = at[k + 1]; break;
+                }
+            }
+        }
+        /* the same twice */
+        if (s % 8 == 0) {
+            L2.n = 0;
+            build_chain(s, g2, P2, HSH_NEAR, 0, &L2, at2, NULL, NULL);
+            if (L2.n != L.n || faces_hash(&L2) != faces_hash(&L)) { if (shown++ < 6) printf("FAIL: chain %d not the same twice\n", s); bad++; }
+        }
+        /* triangles: near a flat, far a chain */
+        int fl = 0;
+        for (int k = 0; k < n; ++k) fl += block_flats(&g[k]);
+        nearTris += hs.tris; flats += fl;
+        const int per = hs.tris / (fl ? fl : 1);
+        nearMax = per > nearMax ? per : nearMax;
+        HShellStats hf;
+        memset(&hf, 0, sizeof(hf));
+        for (int k = 0; k < n; ++k) {
+            float dy[HG_MAX_UNITS] = { 0 };
+            HShellStats one;
+            memset(&one, 0, sizeof(one));
+            L2.n = 0;
+            home_shell(&g[k], HSH_FAR, dy, collect_face, &L2, &one);
+            hf.tris += one.tris;
+        }
+        farTris += hf.tris;
+        if (bad) failures++;
+        if (out && s == 0) {
+            Image im = { 2400, 900, NULL };
+            im.p = (unsigned char *)malloc((size_t)im.w * im.h * 3);
+            for (int i = 0; i < im.w * im.h; ++i) { im.p[i * 3] = 30; im.p[i * 3 + 1] = 34; im.p[i * 3 + 2] = 40; }
+            draw_shell(&im, 0, 0, 800, 900, &L, 0.0f, 89.0f);
+            draw_shell(&im, 800, 0, 800, 900, &L, 200.0f, 25.0f);
+            draw_shell(&im, 1600, 0, 800, 900, &L, 20.0f, 20.0f);
+            stbi_write_png(out, im.w, im.h, 3, im.p, im.w * 3);
+            free(im.p);
+        }
+    }
+    printf("  %d chains (%d fit none); facets:", chains, none);
+    for (int k = 6; k <= 8; ++k) printf(" %d %d", k, nf[k]);
+    printf("; levels %d %d %d %d; towers %.0f%%, loggias %.0f%%\n", levels[0], levels[1], levels[2], levels[3],
+           100.0 * towers / (facets ? facets : 1), 100.0 * loggia / (facets ? facets : 1));
+    printf("  near %.0f triangles a flat (most %d), far %.0f a chain\n", nearTris / (flats > 0 ? flats : 1), nearMax, farTris / (chains ? chains : 1));
+    free(L.f); free(L2.f); free(g); free(g2); free(buf);
+    printf(failures ? "home_lab --horseshoe: %d failures\n" : "home_lab --horseshoe: ok\n", failures);
+    return failures ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc > 1 && strcmp(argv[1], "--horseshoe") == 0)   /* HM9a2a */
+        return horseshoe_lab(argc > 2 ? atoi(argv[2]) : 200, argc > 3 ? argv[3] : NULL);
+    if (argc > 4 && strcmp(argv[1], "--horseshoeview") == 0) { horseshoe_view(argc, argv); return 0; }
     if (argc > 1 && strcmp(argv[1], "--blocks") == 0)   /* HM8a */
         return block_lab(argc > 2 ? atoi(argv[2]) : 10000, argc > 3 ? argv[3] : NULL, argc > 4 ? atoi(argv[4]) : -1);
     if (argc > 5 && strcmp(argv[1], "--blockview") == 0) { block_view(argc, argv); return 0; }

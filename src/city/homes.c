@@ -132,6 +132,18 @@ static void row_bases(HGraph *G, HomeRow *r) {
         /* HM8a: a block stands at one height, its highest (its floors run through; its plinth takes the fall) */
         float top = -1e9f;
         for (int k = 0; k < G->nunit; ++k) top = fmaxf(top, raw[k]);
+        /* HM9a2a: a chain's facets at one height, the highest over its annulus (each facet its own graph: their floors
+         * and galleries run on through the joints) */
+        if (G->bk.facet) {
+            const HBlock *b = &G->bk;
+            top = -1e9f;
+            for (int a = 0; a <= 36; ++a)
+                for (int q = 0; q < 3; ++q) {
+                    const double ang = b->ca0 + b->cspan * a / 36.0, rr = b->cr0 + (b->cr1 - b->cr0) * 0.5 * q;
+                    top = fmaxf(top, city_ground_y(b->ccx + rr * cos(ang), b->ccz + rr * sin(ang)));
+                }
+            top += 0.02f;
+        }
         for (int k = 0; k < G->nunit; ++k) base[k] = top;
         start = G->nunit;
     }
@@ -238,6 +250,19 @@ int city_home_prisms(const Block *bk, double x0, double z0, double x1, double z1
                     if (v->roof == HR_FLAT) {
                         q->eaves = y + v->top; q->rise = 0.0f; q->inset = 0.0f;
                         q->roof = f.flat; q->roofCol = f.flatCol;
+                        /* HM9a2a: a facet's main tapered to its mitres (shaders/proxy/proxy.vert prismCorner: rise -1 both
+                         * ends, -2 its -x end, -3 its +x end; inset the taper, signed by the side it narrows: + its -z) */
+                        if (vi == 0 && home_block(G) && G->bk.facet && v->ridgeX) {
+                            const HBlock *b = &G->bk;
+                            const int j0 = home_block_joined(b, 0), j1 = home_block_joined(b, 1);
+                            const float det = G->tx * G->nz - G->tz * G->nx;   /* (the prism's +z the frame's z, or its -z) */
+                            const float tp = fmaxf(b->mit[0], b->mit[1]) * (v->z1 - v->z0);
+                            const int shortLo = b->mitBack ? det > 0.0f : det < 0.0f;   /* (the short face the prism's -z side) */
+                            if ((j0 || j1) && tp > 0.01f) {
+                                q->rise = j0 && j1 ? -1.0f : j0 ? -2.0f : -3.0f;
+                                q->inset = shortLo ? tp : -tp;
+                            }
+                        }
                     } else {
                         q->eaves = y + v->eaves; q->rise = fmaxf(0.0f, v->top - v->eaves);
                         q->inset = v->roof == HR_HIP ? fminf(q->hx, q->hz) : 0.0f;
@@ -755,6 +780,16 @@ static int block_outlines(const HGraph *G, double (*v)[4][2], int max, int walk)
                     n = outline_rect(G, x - h, z - h, x + h, z + h, v, n, max);
                 }
             }
+            continue;
+        }
+        /* HM9a2a: a facet's main its trapezoid (its mitres' run at its two faces) */
+        if (i == 0 && b->facet && n < max) {
+            double a0, e0, a1, e1;
+            home_block_run(G, m->z0, &a0, &e0);
+            home_block_run(G, m->z1, &a1, &e1);
+            const double q[4][2] = { { a0, m->z0 }, { e0, m->z0 }, { e1, m->z1 }, { a1, m->z1 } };
+            for (int c = 0; c < 4; ++c) home_to_world(G, (float)q[c][0], (float)q[c][1], &v[n][c][0], &v[n][c][1]);
+            n++;
             continue;
         }
         /* (S1's towers closed since HM8a's game test: their whole box) */

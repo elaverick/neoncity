@@ -172,6 +172,8 @@ int      hs_opening(Ctx *C, int host, int unit, const double m[2], const double 
 uint32_t hs_opening_aux(double w, double h, int pattern);
 /* HM8b1: a box carved out of host (its walls HF_WALL, its head HF_CEILING, its floor HF_STEP in step finish fin); lifted */
 int      hs_carve(Ctx *C, int host, int unit, double x0, double z0, double x1, double z1, double y0, double y1, int fin);
+/* HM9a2a: a solid's bounds and liveness (mn, mx, live), as the shell finds them before it emits */
+void     hs_solid_bounds(Solid *s);
 
 /* HM5n2a: the craftsman's porch on rubble piers (home_shell.c craft_porch): whether a porch is one; its steps' span along x */
 int  home_craft_porch(const HGraph *g, const HVol *p);

@@ -2890,7 +2890,7 @@ parapets, balconies, kit, lamps and cables read a bay's own top.
 
 **The podium** (one line in three, never pilotis; `HWING_PODIUM`): the ground storey 5.0-5.8 m, 2-3.5 m out at the front and
 2-3 m at the back, raw concrete, its street face vacant lock-up shops (`podShops`) with the lobbies at the cores, its roof
-behind a parapet. It does not reach out past the ends yet (the user: HM9a2).
+behind a parapet. Since HM9a2a it runs 2-3 m past each end (below).
 
 **The crown** (levels 0-1): a plant room joining the cores' overruns under a slab cantilevered `crownOut` all round, over a
 point's shaft too (`home_block_crown`, `BLK_CROWN_H`).
@@ -2908,6 +2908,65 @@ flats), in the ring's inner part, 10 storeys at most (one in the survey's 12 cit
 brutalist block (33,490 at most) against HM8 flats' 14,113. `city_test --home blocks 12 2`: 798 estate blocks, 1,372
 sections, 11.4 storeys on average, 20 at most; forms deck 37%, pilotis 25%, terraced 12%, point 26%, podium 20%, stepped
 5%; every block chunk's homes layer within the chunk cap. Frame: the city pass 0.1-0.9 ms over HEAD in the same views.
+
+## Brutalist blocks: mitred facets and the horseshoe (HM9a2a)
+
+A faceted block is a chain of **facets**, each a brutalist block of one section in a row and frame of its own, so every
+layer already handles it; neighbours meet on the bisector of their angle. Serves A27 (Pearl Bank: flats facing out,
+corridors facing the court, lift towers over the roof) and the HM9a1 board's podium round the ends. The user's answers
+(2026-12-15): HM9a2 split by form (this the horseshoe, HM9a2b the ring with knuckle towers); access in the court; rare,
+about one brutalist estate in twenty. Board signed off as built (2026-12-15): seven broad facets rather than a round drum,
+always seven, the far shell's 196 triangles a facet, the mouth's facets end-on to the street.
+
+**The chain** (`HomePlot`: `facet` 1.., `nfacet`, `chain`, `mit[2]`, `mitBack`, `body`, the centre `ccx, ccz` and annulus
+`cr0..cr1` over `ca0 + cspan`; `HBlock`: the same and `look`). `mit[e]` is the tan of end e's half-angle (0: a free square end;
+`home_block_joined`); `mitBack`: the long face is the back. Every facet makes the chain's choices (the builder's random numbers
+the chain's) and `HBlock.look`, the chain's seed, sets patterns, end windows, finish and upkeep, so floors, galleries and
+finishes meet; owners' kit stays each facet's own. `home_block_run(g, z, &x0, &x1)` is the main's run at depth z (the short
+face loses `D tan` at each joined end); `home_block_in_run` keeps a placement on it.
+
+**The horseshoe** (home_block.c `home_block_horseshoe`, form `BRF_HORSESHOE`): 6-8 facets tried, the first that passes wins,
+and on the rules that is always seven: at most 60 degrees at a joint, the gallery's depth inside the mitre (tan x (body +
+1.9) within two bays less 0.3 m), the short face three bays at least, the court 14 m across and the mouth 12 m at least, the
+whole within the lot's reach. A facet is a two-bay core with two bays of flats either side (17-20 m on the outer face),
+10-11.5 m deep (four bays at least), 12-20 storeys by the chain's seed (none where a cap is under 12), wrapping 250-280
+degrees round the court. Galleries every storey
+face the court with a lobby at each core; the outer face the flats' (loggias three in five, or steel-railed strips), with
+sunshades; no crown; service towers (`BLK_HS_TOWER`, 4.6 m over the roof with a parapet round) on the second, fourth and
+sixth facets. Levels 1-2 drop the towers and balconies; level 3 keeps the galleries at the chain's depth. Validate: each
+mitre at most 30 degrees, every core within the run at the short face and the gallery's edge (0.3 m clear), the short face
+a core and a bay at least.
+
+**Through the layers.** Shell, near and far: one pass at the end (`mitre_solids`) swaps an end plane at a joined end for the
+mitre plane and clips solids crossing it with a faceless plane, so bodies, bands, galleries, decks, parapets and roofs turn
+the corner. Nothing on a joined end (end windows, C8's corners, end bands, parapets across it, galleries' end upstands);
+windows, stair windows, doors and hoods kept to the run; balconies clipped to it (0.15 m clear, dropped under 1 m). Kit and
+lived-in: the decks, the gas run, downpipes, cables and drops, streaks and gallery lamps kept to the run. Ground: the chain
+stands at one height, the highest ground over its annulus (homes.c `row_bases`, 37 angles by 3 radii). Walker: a facet's
+main its trapezoid. Proxies: the house prism tapered by its mitres (proxy.vert `prismCorner`: rise -1 tapers both ends, -2
+the -x end, -3 the +x end; inset the taper, positive where it narrows the prism's -z side).
+
+**Siting** (plots.c `lay_horseshoe`): an estate's first brutalist row tries it by the scheme's draw (`EST_HORSE` 0.20; under
+half fit, so one estate in twenty: 57 of 1,128 in the survey), centred along the row, its mouth to the row's front, where the
+band and the lot (seven slices, 4 m margins) hold it; one that fails is laid as an ordinary line. Each facet is its own row;
+rows after it continue behind. Its ground: the court paved, an `EP_COURT` piece (its outline `EstateGround.cv`, convex and
+anticlockwise in u, v; `city_estate_piece_poly` gives either outline), closed across the mouth; a 3.6 m path from the mouth
+to the row's front (`EST_MOUTHW`), bollards across it on a first row; no forecourts or lobby paths of the facets' own; yards
+(grass) behind each facet only, bin stores behind.
+
+**The podium round the ends**: a line's podium runs `podE` 2-3 m past each end of its slab (plots.c `BLine.podE`), its end
+pieces and parapet round (home_shell_block.c), the line's gaps and the estate's blocks (`EBlk`) widened by it so the aprons
+run along its ends; the yards' extents with it.
+
+**Checks**: `home_lab --horseshoe [SEEDS] [OUT]` (choices alike across a chain, validate, the joints closed at three depths,
+z-fighting within facets and across joints, determinism, triangles) and `--horseshoeview SEED OUT YAW [PITCH [kit|far]]`;
+200 chains: all seven facets at level 0, towers on 43% of facets, loggias on 61% of chains, 151 near triangles a flat (163
+at most; a point's 179), 1,375 far a chain. `home_lab --blocks 400` unchanged (by form near a flat: point 179, deck slab 204,
+pilotis 214, terraced 136). `city_test --home blocks` (24 rays): 0 failures; each horseshoe one court piece, every joint
+closed, every lobby opening into the court, every facet's proxy corners (a C copy of `prismCorner`) on its trapezoid within
+5 cm. `--horseshoe` forces every estate's first brutalist row (as the game's `--home-horseshoe`): 443 horseshoes, all
+passing. `city_test --home at X Z` lists the estate pieces and regions over a point; the z-fight scan skips slivers under a
+millimetre wide. Frame (RTX 4080 SUPER, 1600x900): 2.7-5.4 ms in the street and the court, 7.7-9.0 ms from 60 m up.
 
 ## Massing and parts
 

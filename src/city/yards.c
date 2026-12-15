@@ -38,10 +38,13 @@ static void to_local(const ChunkGen *g, const HGraph *G, float x, float z, DVec2
 
 static int grounded_vol(const HVol *v) { return v->y0 < 0.01f && !(v->role == HV_PORCH && v->kind == HP_CANOPY); }
 
+/* HM9a2a: how far a block's podium runs past its plots at each end (its own ground there) */
+static float row_pe(const HGraph *G) { return home_block(G) && G->bk.podium ? G->bk.podE : 0.0f; }
+
 /* The graph's units' whole extent along the row (the plots it built: a unit dropped as too long a row is left lot) */
 static int row_extent(const HGraph *G, float *x0, float *x1, float *depth) {
     if (G->empty || G->nunit <= 0) return 0;
-    *x0 = G->unit[0].x0; *x1 = G->unit[G->nunit - 1].x1; *depth = G->unit[0].depth;
+    *x0 = G->unit[0].x0 - row_pe(G); *x1 = G->unit[G->nunit - 1].x1 + row_pe(G); *depth = G->unit[0].depth;
     return *x1 - *x0 > 0.1f && *depth > 0.1f;
 }
 
@@ -52,8 +55,10 @@ int city_yard_cut(const ChunkGen *g, int block, DVec2 (*q)[4], int max) {
         if (r->block != block || !r->graph) continue;
         float x0, x1, d;
         if (!row_extent(r->graph, &x0, &x1, &d)) continue;
-        to_local(g, r->graph, x0, 0.0f, &q[n][0]);
-        to_local(g, r->graph, x1, 0.0f, &q[n][1]);
+        /* (HM9a2a: a horseshoe's facet from its main's front: the court before it is the estate's) */
+        const float z0 = home_block(r->graph) && r->graph->bk.facet && r->graph->nvol ? r->graph->vol[0].z0 : 0.0f;
+        to_local(g, r->graph, x0, z0, &q[n][0]);
+        to_local(g, r->graph, x1, z0, &q[n][1]);
         to_local(g, r->graph, x1, d, &q[n][2]);
         to_local(g, r->graph, x0, d, &q[n][3]);
         n++;
@@ -270,7 +275,10 @@ static void lay_row(Mesh *m, ChunkGen *g, int ri) {
     /* the plot's z runs along (-sin, cos) of the row's direction, or against it */
     const int flip = (-sin(ang) * G->nx + cos(ang) * G->nz) < 0.0;
     for (int u = 0; u < G->nunit; ++u) {
-        const HUnit *un = &G->unit[u];
+        HUnit unx = G->unit[u];   /* (HM9a2a: the first's and the last's past a podium's ends) */
+        if (u == 0) unx.x0 -= row_pe(G);
+        if (u == G->nunit - 1) unx.x1 += row_pe(G);
+        const HUnit *un = &unx;
         float xc[YMAX_CUTS + 2], zc[YMAX_CUTS + 2];
         int nx = 0, nz = 0;
         add_cut(zc, &nz, G->vol[home_main(G) >= 0 ? home_main(G) : 0].z0, 0.0f, un->depth);
@@ -293,6 +301,9 @@ static void lay_row(Mesh *m, ChunkGen *g, int ri) {
         qsort(zc, (size_t)nz, sizeof(float), cmpf);
         for (int j = 0; j + 1 < nz; ++j) {
             const float z0 = zc[j], z1 = zc[j + 1], zm = 0.5f * (z0 + z1);
+            /* HM9a2a: a horseshoe's facet lays its yard behind it only (its plot overlaps its neighbours' about the mitres;
+             * behind their long faces their yards fan apart) */
+            if (home_block(G) && G->bk.facet && zm < G->vol[0].z1) continue;
             YPiece P = { xc[0], z0, xc[0], z1, -1000 };
             for (int i = 0; i + 1 < nx; ++i) {
                 const int site = piece_site(G, u, 0.5f * (xc[i] + xc[i + 1]), zm);

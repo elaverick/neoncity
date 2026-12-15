@@ -400,14 +400,26 @@ typedef struct HomePlot {
      * its scheme (an estate's or a street's blocks, built at once, share most of their choices) */
     uint8_t  bays, court;
     uint32_t scheme;
-    /* HM9a1: a brutalist block's form (BRF_*, src/gen/home.h) and whether it stands on the plinth (its line's) */
+    /* HM9a1: a brutalist block's form (BRF_*, src/gen/home.h) and whether it stands on the plinth (its line's); HM9a2a: the
+     * plinth's reach before the slab and past each end (the line's, so the estate's aprons run round it) */
     uint8_t  form, podium;
+    float    podF, podE;
+    /* HM9a2a: a facet of a faceted block (src/gen/home.h HBlock.mit): its place in the chain (1.., 0 none) of nfacet, each
+     * end's mitre (tan of its half-angle, 0 free), whether the mitres pivot on the back; the chain's seed (its choices), its
+     * centre (world) and the annulus r0..r1 over the arc a0 .. a0 + span (radians) its ground is sampled over (one height) */
+    uint8_t  facet, nfacet, mitBack;
+    float    mit[2];
+    float    body;         /* ...the main's depth (the chain's: its long faces meet only at one depth) */
+    uint32_t chain;
+    double   ccx, ccz;
+    float    cr0, cr1, ca0, cspan;
 } HomePlot;
 int      city_block_plots(const Block *bk, HomePlot *out, int max);
 /* HM8a: an estate (ZONE_RESIDENTIAL) laid with blocks of flats on plots (half of them, by the block's seed), not lots.c's slabs
  * and points; a block whose homes are plots (a suburb's, or such an estate's) */
 int      city_estate_blocks(const Block *bk);
 int      city_block_homes(const Block *bk);
+void     city_home_force_horseshoe(int on);   /* HM9a2a: the harness's: every estate's first brutalist row a horseshoe where it fits */
 void     city_home_force_block(int arch);   /* HM8a: the harness's: every suburb street side and estate row of HOME_APARTMENT, HOME_FLATS or HOME_BRUTALIST (-1 off; -2 no blocks anywhere) */
 int      city_home_force_kit(const char *code);   /* HM8b2: every block's kit (nw cee seu mena eas sea sas ssa lat na; "off" or NULL by place); 0 if unknown */
 /* HM7b1a: a suburb block's back lane (Block.back): a band down the block's middle between its rows' backs, square to the
@@ -446,6 +458,7 @@ enum { EP_AISLE = 0,   /* a court's aisle (tarmac or concrete), its channel and 
        EP_PATH,        /* a path, an apron, a spine across a green court */
        EP_WORN,        /* a desire line: trodden earth across the grass */
        EP_KERB,        /* a kerb standing EST_KERB_H over the court (its long way the piece's long side) */
+       EP_COURT,       /* HM9a2a: a horseshoe's court, paved: its outline EstateGround.cv (convex), u0..v1 its bounds */
        EP_COUNT };
 typedef struct EstPiece {
     float    u0, v0, u1, v1;
@@ -473,6 +486,8 @@ typedef struct EstateGround {
     float    lamp[EST_MAX_LAMPS][3];   /* u, v, the arm's way along n (+1 or -1) */
     float    boll[EST_MAX_BOLL][2];
     EstGap   gap[EST_MAX_GAPS];
+    int      ncv;              /* HM9a2a: the horseshoe's court (EP_COURT, one an estate at most): its outline (u, v), convex, */
+    float    cv[12][2];        /* anticlockwise in (u, v) */
     uint8_t  kit, region;
     float    affluence;
     uint32_t seed;
@@ -482,6 +497,8 @@ void     city_estate_to_world(const EstateGround *E, double u, double v, double 
 int      city_estate_lamps(const Block *bk, const EstateGround *E, Lamp *out, int max);
 /* a piece's or region's outline (world; cut to the lot where it runs out over it): its corners' count, 0 if none */
 int      city_estate_poly(const Block *bk, const EstateGround *E, float u0, float v0, float u1, float v1, int clip, DVec2 *out);
+/* HM9a2a: a piece's outline (world): its rectangle's (city_estate_poly, cut to the lot where clip), a court's own outline */
+int      city_estate_piece_poly(const Block *bk, const EstateGround *E, const EstPiece *p, int clip, DVec2 *out);
 /* the courts' mouths on the streets (their aisles' ends on the lot's street edges, world) */
 int      city_estate_mouths(const Block *bk, const EstateGround *E, DVec2 (*out)[2], int max);
 /* A plot's house's planned height to its ridge (m): a rough figure (the houses' own: home_top). */

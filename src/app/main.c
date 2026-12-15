@@ -256,6 +256,7 @@ static bool parse_args(int argc, char **argv, Options *o) {
             else if (strcmp(v, "off") == 0) city_home_force_block(-2);   /* (the A/B: the estates' slabs, no blocks) */
             else return false;
         }
+        else if (strcmp(argv[i], "--home-horseshoe") == 0) city_home_force_horseshoe(1);   /* HM9a2a: every estate's first brutalist row, where it fits */
         else if (strcmp(argv[i], "--bars") == 0 && i + 1 < argc) {
             if (strcmp(argv[++i], "all") != 0) return false;
             city_force_bars(1);   /* NB8's gate: every site a canopy bar fits */

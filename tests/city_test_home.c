@@ -276,6 +276,9 @@ static int home_ring(int rays) {
  * the suburb blocks found along rays through the ring: the share with a lane (the plan draws the region's share of leaves,
  * plots.c drops a lane too shallow or deep), widths, surfaces, open mouths and gated ones. Checked on every lane: no plot
  * stands in its band, each open mouth is clear of plots a metre into the lane, Britain's lane rows are pre-war terraces. */
+/* HM9a2a: two facets of one horseshoe (their plots overlap where they meet, by design: the mitres cut them) */
+static int chain_mates(const HomePlot *a, const HomePlot *b) { return a->facet && b->facet && a->chain == b->chain; }
+
 static int lane_rect_overlap(const DVec2 c0, DVec2 a0, double ha0, double hb0, const DVec2 c1, DVec2 a1, double ha1, double hb1) {
     const DVec2 b0 = dv(-a0.z, a0.x), b1 = dv(-a1.z, a1.x), ax[4] = { a0, b0, a1, b1 };
     const DVec2 d = dsub(c1, c0);
@@ -725,7 +728,7 @@ static void ct_no_face(void *ctx, const HShellFace *f) { (void)ctx; (void)f; }  
 /* HM8c: an estate's ground: what it laid, by kit; checked: every piece but those cut to the lot inside it, none on a plot (a
  * kerb may stand on a footway; a lock-up's plot is a court's), none overlapping another (but kerbs on their footways and bays,
  * islands' own kerbs), every lamp and bollard in the lot and on no plot */
-typedef struct EstStats { long estates, courts, gapCourts, lockups, pieces[EP_COUNT], bays, lamps, bolls, gaps, worn; int densest; char dense[160]; } EstStats;
+typedef struct EstStats { long estates, courts, gapCourts, lockups, pieces[EP_COUNT], bays, lamps, bolls, gaps, worn, horseshoes, hsJoints, hsLobbies, hsProxies; int densest; char dense[160]; } EstStats;
 static void est_piece_rect(const EstateGround *E, const EstPiece *p, double shrink, DVec2 *c, double *ha, double *hb) {
     const double u = 0.5 * (p->u0 + p->u1), v = 0.5 * (p->v0 + p->v1);
     double x, z;
@@ -733,6 +736,20 @@ static void est_piece_rect(const EstateGround *E, const EstPiece *p, double shri
     *c = dv(x, z);
     *ha = 0.5 * (p->u1 - p->u0) - shrink; *hb = 0.5 * (p->v1 - p->v0) - shrink;
 }
+/* HM9a2a: shaders/proxy/proxy.vert prismCorner's base corners (c 0..3), in the prism's frame (x along its axis, z across) */
+static void ct_prism_corner(int c, float hx, float hz, float rise, float inset, double *x, double *z) {
+    float tlo = 0.0f, thi = 0.0f, e0 = 1.0f, e1 = 1.0f;
+    if (rise < -0.5f) {
+        const int mode = (int)(-rise + 0.5f);
+        e0 = mode == 3 ? 0.0f : 1.0f; e1 = mode == 2 ? 0.0f : 1.0f;
+        tlo = fmaxf(inset, 0.0f); thi = fmaxf(-inset, 0.0f);
+    }
+    const int k = c & 3;
+    const float sx = k == 1 || k == 2 ? 1.0f : -1.0f, sz = k >= 2 ? 1.0f : -1.0f;
+    *x = sx * (hx - (sx < 0.0f ? e0 : e1) * (sz < 0.0f ? tlo : thi));
+    *z = sz * hz;
+}
+
 static void est_survey(const Block *b, const HomePlot *hp, int n, EstStats *st) {
     static EstateGround E;
     if (!city_estate_ground(b, &E)) return;
@@ -756,6 +773,7 @@ static void est_survey(const Block *b, const HomePlot *hp, int n, EstStats *st) 
             }
         for (int q = 0; q < n; ++q) {
             const HomePlot *o2 = &hp[q];
+            if (p->kind == EP_COURT && o2->facet) continue;   /* (HM9a2a: a horseshoe's court runs up to its facets' court faces) */
             const DVec2 t2 = dv(o2->tx, o2->tz), n2 = dv(o2->nx, o2->nz);
             const DVec2 c2 = dadd(dv(o2->ox, o2->oz), dadd(dscale(t2, 0.5 * (o2->u0 + o2->u1)), dscale(n2, 0.5 * o2->depth)));
             CHECK(!lane_rect_overlap(c, t, ha, hb, c2, t2, 0.5 * (o2->u1 - o2->u0) - 0.05, 0.5 * o2->depth - 0.05),
@@ -772,6 +790,87 @@ static void est_survey(const Block *b, const HomePlot *hp, int n, EstStats *st) 
             CHECK(!lane_rect_overlap(c, t, ha, hb, c2, t, ha2, hb2), "estate %08x: pieces %d (kind %d, %.1f..%.1f, %.1f..%.1f) and %d (kind %d, %.1f..%.1f, %.1f..%.1f) overlap",
                   b->seed, i, p->kind, p->u0, p->u1, p->v0, p->v1, j, r->kind, r->u0, r->u1, r->v0, r->v1);
         }
+    }
+    /* HM9a2a: each horseshoe: one court piece a chain; its joints closed (each facet's long-face corner on the next's, at the
+     * foot and the roof: the mitres meet); its every lobby opening into the court */
+    {
+        static HGraph HA, HB;
+        int chains = 0, courts = 0;
+        for (int i = 0; i < E.np; ++i) courts += E.p[i].kind == EP_COURT;
+        for (int i = 0; i < n; ++i) {
+            if (hp[i].facet != 1) continue;
+            chains++;
+            st->horseshoes++;
+            const uint32_t ch = hp[i].chain;
+            int f[8], nf = 0;
+            for (int k = 1; k <= hp[i].nfacet; ++k)
+                for (int q = 0; q < n && nf < 8; ++q)
+                    if (hp[q].facet == k && hp[q].chain == ch) { f[nf++] = q; break; }
+            CHECK(nf == hp[i].nfacet, "estate %08x: a horseshoe of %d facets has %d plots", b->seed, hp[i].nfacet, nf);
+            /* its proxies (homes.c city_home_prisms, drawn by proxy.vert): each facet's main a prism tapered to its trapezoid */
+            static HomePrism PR[1024];
+            static HGraph HC;
+            const int npr = city_home_prisms(b, b->x0 - 1.0, b->z0 - 1.0, b->x1 + 1.0, b->z1 + 1.0, &HC, PR, 1024);
+            for (int k = 0; k < nf; ++k) {
+                city_home_row(&hp[f[k]], hp[f[k]].units, &HA);
+                if (HA.empty || !home_block(&HA)) { CHECK(0, "estate %08x: horseshoe facet %d built nothing", b->seed, k + 1); continue; }
+                const HVol *m0 = &HA.vol[0];
+                /* the lobby: 1 m out of the core's front, in the court (cv: convex, anticlockwise in the estate's u, v) */
+                double lx, lz;
+                home_to_world(&HA, HA.bk.cx[0], m0->z0 - 1.0f, &lx, &lz);
+                const double lu = (lx - E.o.x) * E.t.x + (lz - E.o.z) * E.t.z, lv = (lx - E.o.x) * E.n.x + (lz - E.o.z) * E.n.z;
+                int in = E.ncv >= 3;
+                for (int c = 0; c < E.ncv && in; ++c) {
+                    const float *a = E.cv[c], *bb = E.cv[(c + 1) % E.ncv];
+                    in = (bb[0] - a[0]) * (lv - a[1]) - (bb[1] - a[1]) * (lu - a[0]) >= -1e-3;
+                }
+                CHECK(in, "estate %08x: horseshoe facet %d's lobby (%.1f, %.1f) is not in the court", b->seed, k + 1, lx, lz);
+                if (in) st->hsLobbies++;
+                {   /* the facet's proxy: its base corners on the main's trapezoid's (the short face mitred at each joined end) */
+                    double mx, mz;
+                    home_to_world(&HA, 0.5f * (m0->x0 + m0->x1), 0.5f * (m0->z0 + m0->z1), &mx, &mz);
+                    const HomePrism *q = NULL;
+                    for (int r = 0; r < npr && !q; ++r)
+                        if (PR[r].rise < -0.5f && hypot(PR[r].x - mx, PR[r].z - mz) < 0.5) q = &PR[r];
+                    CHECK(q != NULL, "estate %08x: horseshoe facet %d has no tapered proxy", b->seed, k + 1);
+                    if (q) {
+                        const float D = m0->z1 - m0->z0, t0 = HA.bk.mit[0] * D, t1 = HA.bk.mit[1] * D;
+                        double want[4][2];
+                        for (int c = 0; c < 4; ++c) {   /* (the long face full, the short face less each end's mitre) */
+                            const int back = c >> 1, hiX = c & 1;
+                            const int longF = HA.bk.mitBack ? back : !back;
+                            const float x = hiX ? m0->x1 - (longF ? 0.0f : t1) : m0->x0 + (longF ? 0.0f : t0);
+                            home_to_world(&HA, x, back ? m0->z1 : m0->z0, &want[c][0], &want[c][1]);
+                        }
+                        const double L = hypot(q->ax, q->az), ux = q->ax / L, uz = q->az / L, vx = -uz, vz = ux;
+                        double worst = 0.0;
+                        for (int c = 0; c < 4; ++c) {
+                            double px, pz;
+                            ct_prism_corner(c, q->hx, q->hz, q->rise, q->inset, &px, &pz);
+                            const double wx = q->x + ux * px + vx * pz, wz = q->z + uz * px + vz * pz;
+                            double best = 1e9;
+                            for (int w = 0; w < 4; ++w) best = fmin(best, hypot(wx - want[w][0], wz - want[w][1]));
+                            worst = fmax(worst, best);
+                        }
+                        CHECK(worst < 0.05, "estate %08x: horseshoe facet %d's proxy is off its trapezoid by %.3f m", b->seed, k + 1, worst);
+                        if (worst < 0.05) st->hsProxies++;
+                    }
+                }
+                if (k + 1 >= nf) continue;
+                city_home_row(&hp[f[k + 1]], hp[f[k + 1]].units, &HB);
+                if (HB.empty || !home_block(&HB)) continue;
+                const HVol *m1 = &HB.vol[0];
+                double ax, az, bx, bz;
+                home_to_world(&HA, m0->x1, m0->z1, &ax, &az);
+                home_to_world(&HB, m1->x0, m1->z1, &bx, &bz);
+                const double gap = hypot(ax - bx, az - bz);
+                CHECK(gap < 0.05, "estate %08x: horseshoe joint %d-%d open by %.3f m at (%.1f, %.1f)", b->seed, k + 1, k + 2, gap, ax, az);
+                CHECK(HA.bk.storeys == HB.bk.storeys && fabsf(home_block_floor(&HA, HA.bk.storeys) - home_block_floor(&HB, HB.bk.storeys)) < 0.01f,
+                      "estate %08x: horseshoe facets %d and %d differ in height", b->seed, k + 1, k + 2);
+                if (gap < 0.05) st->hsJoints++;
+            }
+        }
+        CHECK(courts == chains, "estate %08x: %d horseshoes but %d courts", b->seed, chains, courts);
     }
     /* views: the first of each (a court both sides, one side, with lock-ups; a gap court; a spine; a desire line) */
     static int shownEst[6];
@@ -942,6 +1041,7 @@ static int home_blocks_survey(int rays, int views, int force) {
                         for (int q2 = 0; q2 < n; ++q2) {
                             if (q2 >= k && q2 < j) continue;
                             const HomePlot *o2 = &hp[q2];
+                            if (chain_mates(s, o2)) continue;
                             const DVec2 t2 = dv(o2->tx, o2->tz), n2 = dv(o2->nx, o2->nz);
                             const double zlo = o2->arch == HOME_LOCKUP ? o2->front : 0.0;
                             const DVec2 c2 = dadd(dv(o2->ox, o2->oz), dadd(dscale(t2, 0.5 * (o2->u0 + o2->u1)), dscale(n2, 0.5 * (zlo + o2->depth))));
@@ -952,7 +1052,7 @@ static int home_blocks_survey(int rays, int views, int force) {
                     }
                     /* its graph */
                     city_home_row(p, j - k, G);
-                    if (G->empty || !home_block(G)) { empty++; CHECK(0, "block %08x: a %s row of %d sections built nothing", b->seed, AN[a], j - k); }
+                    if (G->empty || !home_block(G)) { empty++; CHECK(0, "block %08x: a%s %s row of %d sections built nothing", b->seed, est ? "n estate" : " suburb", AN[a], j - k); }
                     else {
                         /* HM8c: every lobby's path reaches the street or the estate's ground (a path, footway, spine, aisle) */
                         static EstateGround EP;
@@ -1115,6 +1215,24 @@ static int home_blocks_survey(int rays, int views, int force) {
                                        est ? "estate" : "suburb", G->bk.storeys, home_block_form_name(G->bk.form), j - k);
                             }
                         }
+                        /* HM9a2a: a horseshoe's first two: through its mouth, in its court, from behind, from the air; its centre
+                         * for the z-fight scan */
+                        static int shownHorse = 0;
+                        if (p->facet == 1 && shownHorse < 2) {
+                            shownHorse++;
+                            const double C[2] = { p->ccx, p->ccz }, beta = p->ca0 - 0.5 * (2.0 * 3.14159265358979 - p->cspan);
+                            const double h = home_block_floor(G, G->bk.storeys) + G->bk.parapet, gy = city_ground_y(C[0], C[1]);
+                            static const struct { const char *nm; double ang, dist, up, aim; } HV[4] = {
+                                { "mouth", 0.0, 1.0, 1.7, 0.45 }, { "court", 0.0, 0.25, 1.7, 0.55 }, { "back", 3.14159, 1.35, 1.7, 0.4 }, { "air", 0.7, 1.9, 60.0, 0.3 } };
+                            for (int q = 0; q < 4; ++q) {
+                                const double a = beta + HV[q].ang, r = HV[q].dist * p->cr1;
+                                const DVec2 eye = dv(C[0] + cos(a) * r, C[1] + sin(a) * r), look = dsub(dv(C[0], C[1]), eye);
+                                const double ey = city_ground_y(eye.x, eye.z) + SIDEWALK_HEIGHT + HV[q].up;
+                                printf("view hs%d_%s --cam %.2f %.2f %.1f %.1f %.2f   (horseshoe, %d facets, %d storeys)\n", shownHorse, HV[q].nm, eye.x, eye.z,
+                                       atan2(look.x, -look.z) * 57.2958, atan2(gy + HV[q].aim * h - ey, dlen(look)) * 57.2958, ey, p->nfacet, G->bk.storeys);
+                            }
+                            printf("zfight hs%d %.2f %.2f %.0f\n", shownHorse, C[0], C[1], p->cr1 + 2.0);
+                        }
                         const int kinds[3] = { G->bk.access, G->bk.ground == BLKG_VOID ? BLKA_COUNT : -1, G->bk.ground == BLKG_SHOPS ? BLKA_COUNT + 1 : -1 };
                         for (int q = 0; q < 3; ++q) {
                             const int kq = kinds[q];
@@ -1211,10 +1329,13 @@ static int home_blocks_survey(int rays, int views, int force) {
     printf("  blocks %ld, rows facing a court %ld; built nothing %ld; suburb flats in the ring's outer km %ld\n", nrow, courtRows, empty, outerFlats);
     CHECK(outerFlats == 0, "%ld suburb blocks of flats in the ring's outer kilometre", outerFlats);
     printf("  HM8c ground: %ld estates; parking courts %ld (%.2f an estate), gap courts %ld, lock-ups in courts %ld; bays %ld; pieces: aisles %ld, bay runs %ld,"
-           " islands %ld, footways %ld, paths %ld, worn %ld, kerbs %ld; lamps %ld, bollards %ld; gaps %ld\n", es.estates, es.courts,
+           " islands %ld, footways %ld, paths %ld, worn %ld, kerbs %ld, horseshoe courts %ld (1 in %.0f estates); lamps %ld, bollards %ld; gaps %ld\n", es.estates, es.courts,
            es.estates ? (double)es.courts / es.estates : 0.0, es.gapCourts, es.lockups, es.bays, es.pieces[EP_AISLE], es.pieces[EP_BAYS], es.pieces[EP_ISLAND],
-           es.pieces[EP_FOOT], es.pieces[EP_PATH], es.pieces[EP_WORN], es.pieces[EP_KERB], es.lamps, es.bolls, es.gaps);
+           es.pieces[EP_FOOT], es.pieces[EP_PATH], es.pieces[EP_WORN], es.pieces[EP_KERB], es.pieces[EP_COURT],
+           es.pieces[EP_COURT] ? (double)es.estates / es.pieces[EP_COURT] : 0.0, es.lamps, es.bolls, es.gaps);
     printf("  HM8c lobby paths checked %ld\n", lobbyPaths);
+    printf("  HM9a2a horseshoes %ld: joints closed %ld, lobbies in their courts %ld, proxies on their trapezoids %ld\n", es.horseshoes, es.hsJoints, es.hsLobbies,
+           es.hsProxies);
     if (es.dense[0]) printf("%s\n", es.dense);
     {   /* (snag 2026-12-15) every block's chunk's near homes layer against the chunk system's cap (chunks.c: MAX_CHUNK_PAGES pages) */
         const uint32_t cap = (uint32_t)MAX_CHUNK_PAGES * PAGE_VERTS;
@@ -1648,9 +1769,38 @@ static int home_at(double x, double z) {
     if (!pa || !hp || !g) fatal("out of memory");
     plan_area(x - 100.0, z - 100.0, x + 100.0, z + 100.0, pa);
     for (int i = 0; i < pa->nblocks; ++i)   /* (HM8a: the block the point is in, and its zone) */
-        if (pa->blocks[i].lot.n >= 3 && poly_contains(&pa->blocks[i].lot, x, z, 0.0))
+        if (pa->blocks[i].lot.n >= 3 && poly_contains(&pa->blocks[i].lot, x, z, 0.0)) {
             printf("block %08x: %s, lot %.0f m2%s\n", pa->blocks[i].seed, hm_zone(pa->blocks[i].zone), poly_area(&pa->blocks[i].lot),
                    city_estate_blocks(&pa->blocks[i]) ? ", an estate of blocks" : "");
+            /* (HM9a2a: the estate's pieces and regions over the point) */
+            static EstateGround EG;
+            if (pa->blocks[i].zone == ZONE_RESIDENTIAL && city_estate_ground(&pa->blocks[i], &EG)) {
+                DVec2 w[64];
+                for (int k = 0; k < EG.np; ++k) {
+                    const int n = city_estate_piece_poly(&pa->blocks[i], &EG, &EG.p[k], EG.p[k].clip, w);
+                    Poly q;
+                    memset(&q, 0, sizeof(q));
+                    q.n = n < PLAN_MAX_PV ? n : PLAN_MAX_PV;
+                    for (int j = 0; j < q.n; ++j) q.v[j] = w[j];
+                    if (q.n >= 3 && poly_contains(&q, x, z, 0.0))
+                        printf("  estate piece %d kind %d reg %d clip %d: u %.1f..%.1f v %.1f..%.1f (%d corners)\n", k, EG.p[k].kind, EG.p[k].reg, EG.p[k].clip,
+                               EG.p[k].u0, EG.p[k].u1, EG.p[k].v0, EG.p[k].v1, n);
+                }
+                for (int k = 0; k < EG.nreg; ++k) {
+                    const EstRegion *R = &EG.reg[k];
+                    const int n = city_estate_poly(&pa->blocks[i], &EG, R->u0, R->v0, R->u1, R->v1, R->clip, w);
+                    Poly q;
+                    memset(&q, 0, sizeof(q));
+                    q.n = n < PLAN_MAX_PV ? n : PLAN_MAX_PV;
+                    for (int j = 0; j < q.n; ++j) q.v[j] = w[j];
+                    if (q.n >= 3 && poly_contains(&q, x, z, 0.0)) printf("  estate region %d: u %.1f..%.1f v %.1f..%.1f\n", k, R->u0, R->u1, R->v0, R->v1);
+                }
+                const double du = (x - EG.o.x) * EG.t.x + (z - EG.o.z) * EG.t.z, dvv = (x - EG.o.x) * EG.n.x + (z - EG.o.z) * EG.n.z;
+                printf("  the point at estate u %.2f v %.2f; court %d corners:", du, dvv, EG.ncv);
+                for (int k = 0; k < EG.ncv; ++k) printf(" (%.1f %.1f)", EG.cv[k][0], EG.cv[k][1]);
+                printf("\n");
+            }
+        }
     for (int i = 0; i < pa->nblocks; ++i) {
         const Block *b = &pa->blocks[i];
         if (!city_block_homes(b)) continue;
@@ -1717,6 +1867,7 @@ static int home_cams(int argc, char **argv) {
             if (strcmp(argv[i], "apartment") == 0) force = HOME_APARTMENT;
             else if (strcmp(argv[i], "flats") == 0) force = HOME_FLATS;
             else if (strcmp(argv[i], "brutalist") == 0) force = HOME_BRUTALIST;   /* HM9a1 */
+            else if (strcmp(argv[i], "--horseshoe") == 0) city_home_force_horseshoe(1);   /* HM9a2a: every estate's first brutalist row */
             else if (strcmp(argv[i], "--kit") == 0 && i + 1 < argc) {   /* HM8b2: every block's kit */
                 if (!city_home_force_kit(argv[++i])) { printf("unknown kit %s\n", argv[i]); return 1; }
             }
@@ -2233,7 +2384,7 @@ static int plots_overlap(const HomePlot *p, const HomePlot *q) {
  * section 13.5's rules; across rows (which home_validate cannot see) no two houses overlap, and two detached
  * houses stand 4 m apart at least, measured between their outlines in the world. A garage wing is held to
  * its own rule (a metre from the boundary) instead: 1 m beside a neighbour's 2 m side clearance is 3 m. */
-typedef struct HouseShape { int row, arch, role; double p[4][2], x0, z0, x1, z1; } HouseShape;
+typedef struct HouseShape { int row, arch, role; uint32_t chain; double p[4][2], x0, z0, x1, z1; } HouseShape;
 
 static double hs_gap(const HouseShape *a, const HouseShape *b) {
     /* separating axes: the largest gap along the edges' normals (negative: they overlap) */
@@ -2305,7 +2456,7 @@ static void check_block_houses(const Block *b, const HomePlot *P, int n, PlotSta
             float o[6][2];
             hvol_outline(h, o);
             HouseShape *s = &S[ns++];
-            s->row = P[i].row; s->arch = P[i].arch; s->role = h->role;
+            s->row = P[i].row; s->arch = P[i].arch; s->role = h->role; s->chain = P[i].facet ? P[i].chain : 0u;
             s->x0 = s->z0 = 1e30; s->x1 = s->z1 = -1e30;
             for (int k = 0; k < 4; ++k) {
                 home_to_world(&g, o[k][0], o[k][1], &s->p[k][0], &s->p[k][1]);
@@ -2321,6 +2472,7 @@ static void check_block_houses(const Block *b, const HomePlot *P, int n, PlotSta
         for (int j = i + 1; j < ns; ++j) {
             const HouseShape *a = &S[i], *q = &S[j];
             if (a->row == q->row || a->x1 + 4.0 < q->x0 || q->x1 + 4.0 < a->x0 || a->z1 + 4.0 < q->z0 || q->z1 + 4.0 < a->z0) continue;
+            if (a->chain && a->chain == q->chain) continue;   /* (HM9a2a: a horseshoe's facets meet on their mitres) */
             const double d = hs_gap(a, q);
             CHECK(d > -0.02, "block %08x: rows %d and %d's houses overlap by %.2f m", b->seed, a->row, q->row, -d);
             /* a garage wing keeps its own clearance to the boundary (section 13.5's access rule), so the gap is between the houses */
@@ -2375,7 +2527,7 @@ static void check_block_plots(const Block *b, PlotStats *st) {
                       P[j].ox, P[j].oz, P[j].tx, P[j].tz, P[j].u0, P[j].u1, P[j].front, P[j].depth);
                 continue;
             }
-            CHECK(!plots_overlap(p, &P[j]), "block %08x plots %d and %d overlap", b->seed, i, j);
+            CHECK(chain_mates(p, &P[j]) || !plots_overlap(p, &P[j]), "block %08x plots %d and %d overlap", b->seed, i, j);
         }
         if (home_arch_block(p->arch)) {
             /* HM8a: a block's core section: whole bays of 2.8-3.3 m, its storeys (10 at most in the suburbs), its forecourt
