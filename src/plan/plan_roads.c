@@ -101,7 +101,7 @@
 #define TRUNK_RADIUS   500.0
 #define ARC_STEP       60.0     /* a rounded corner's points at most this far apart (m) */
 #define SPIKE_COS      (-0.94)  /* a corner turning back by more than about 160 degrees is a spike */
-#define MAX_NODES      (PLAN_MAX_SETTLEMENTS + 1024)
+#define MAX_NODES      (PLAN_MAX_SETTLEMENTS + 2048)   /* the settlements and the junctions (1010 for 189 cities) */
 #define MAX_LINKS      4096
 #define GATE_STEP      250.0    /* m: a road's way out of its settlement is walked in these steps... */
 #define GATE_APPROACH  300.0    /* ...and its last stretch is square to the boulevard for this long */

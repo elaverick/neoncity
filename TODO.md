@@ -496,11 +496,17 @@ planet's patches beyond it to the horizon (`src/render/planet_gpu.c`); the miles
     spare byte now says where the city's own ground lies, M11b, so it needs room of its own), and terrain in ray tracing (M11) shades hits with the same cover and material functions.
 
 ## Settlements and roads
-The world's largest metropolitan areas over the planet, megacities of the future 60-150 km across (177 of a
-list of 227, sized from their real GHSL areas, merged where they would meet, cut at their coasts and mountains)
+The world's largest metropolitan areas over the planet, megacities of the future 60-150 km across (191 of a
+list of 227, sized from their real GHSL areas, merged where they would meet, cut at their coasts and mountains;
+the list the game reads is fitted and merged already, `data/earth/settlements.csv`, `world_test --fit-list`)
 and the freeways and trunk roads between those on each continent, on the sphere (`src/plan/plan_world.c`,
 `src/plan/plan_roads.c`, `src/render/road_gpu.c`, `shaders/terrain/roads.glsl`; see the README, `world_test --map`).
 Left over:
+- **The sea still pushes cities off their real places** (fitting the list, 2026-12-16): the mountains push
+  none now (the city grows past them), but the sea and the lakes do, so 103 of 190 cores stand over 10 km from
+  the real city, the farthest on coasts (Guangzhou 78 km, Tokyo 69, Miami 68, Bangkok 67, Chicago 58). Growing
+  on the landward side instead of pushing, as for the mountains, would keep them at their real places; the
+  user's call. Amsterdam's polders read as sea.
 - **Normal cities and towns** (the user's next step): smaller settlements fit the same machinery (a footprint, a
   relief, gates); the network would want local roads under the trunk roads, and placement round the megacities.
 - **Viaducts and tunnels.** Where the land is too rough for the grade, a road's cutting or embankment is

@@ -78,19 +78,25 @@
  * cities). Settlement 0 is Los Angeles, the megacity the player starts in,
  * its core town (0, 0) at the world chart's origin; the rest follow by rank.
  * Every one is a megacity of the future, far bigger than the city it was: its
- * size across falls with the log of its real area, from PLAN_CITY_MAX_KM for
- * the largest in the list to PLAN_CITY_MIN_KM for the smallest (or a city
+ * size across falls with the log of its real area, from PLAN_CITY_MAX_KM at
+ * PLAN_AREA_MAX_KM2 to PLAN_CITY_MIN_KM at PLAN_AREA_MIN_KM2 (or for a city
  * the GHSL lacks). Cities whose discs would overlap are one conurbation,
  * chained, with the best rank's name and the summed area of its parts' urban
  * centres (each counted once), at most PLAN_CITY_MAX_KM.
+ *
+ * PLAN_CITY_LIST is fitted already (plan_world_fit): written from
+ * PLAN_CITY_SOURCE, the real list, with those conurbations merged into a row
+ * each and the cities the cut pushed into a neighbour moved off the coast in
+ * it, so the game merges nothing; it merges what it must if the list is not.
  *
  * Each settlement has its own chart, about its centre with north up, and its
  * footprint is measured in it: a warped disc, cut back to PLAN_COAST_M from
  * the shore (terrain_shore), to PLAN_LAKE_M from a lake's (terrain_earth_shore)
  * and to PLAN_STEEP_REACH_M into ground steeper
- * than PLAN_STEEP_GRADE (the Earth read at mip 0). A footprint the cut leaves
- * short is pushed away from it, and grown if it must be, until it keeps its
- * size; two footprints never meet. The megacity is cut and grown too, but its
+ * than PLAN_STEEP_GRADE (the Earth read at mip 0; PLAN_STEEP_GRADE_REAL within
+ * the real city). A footprint the water leaves short is pushed away from it;
+ * one the mountains cut stays where the real city is; either is grown if it
+ * must be, until it keeps its size; two footprints never meet. The megacity is cut and grown too, but its
  * core stays where the player starts: only its footprint's disc moves
  * (`disc`). The ground under a settlement rises and falls gently by its
  * relief, larger the smaller the settlement (plan_settlement_relief), on the
@@ -105,7 +111,10 @@
  * are their ground (plan_urban, and the terrain's urban relief read in their
  * own frames: plan_locate) but no streets. */
 #define PLAN_MAX_SETTLEMENTS 256
-#define PLAN_CITY_LIST     "data/earth/largest_metropolitan_areas_227.csv"
+#define PLAN_CITY_LIST     "data/earth/settlements.csv"                     /* what the game reads: fitted */
+#define PLAN_CITY_SOURCE   "data/earth/largest_metropolitan_areas_227.csv"  /* what plan_world_fit fits */
+#define PLAN_AREA_MIN_KM2  123.0   /* the source's smallest urban centre (Ufa)... */
+#define PLAN_AREA_MAX_KM2  6611.0  /* ...and its largest (Dhaka) (km^2) */
 #define PLAN_CITY_MIN_KM   60.0    /* the smallest city's built size across (km)... */
 #define PLAN_CITY_MAX_KM   150.0   /* ...and the largest's */
 #define PLAN_COLOSSAL_RANK 50      /* the hubs of the roads: this rank and better */
@@ -113,7 +122,8 @@
 #define PLAN_LAKE_M        200.0   /* ...and this far from a lake's (m) */
 #define PLAN_STEEP_GRADE   0.08    /* ground steeper than this (the Earth at mip 0, 2.4 km) cuts a footprint... */
 #define PLAN_STEEP_CLOSE_M 3000.0  /* ...its patches closed over gaps of twice this, so a range is one (m)... */
-#define PLAN_STEEP_REACH_M 2000.0  /* ...this far into it (m) */
+#define PLAN_STEEP_REACH_M 2000.0  /* ...this far into it (m)... */
+#define PLAN_STEEP_GRADE_REAL 0.12 /* ...but within the real city (a disc of its GHSL area about its real place) only ground steeper than this, which the real cities stand on */
 #define PLAN_RELIEF_MEGA_M 10.0    /* relief of a settlement of CITY_RADIUS (m) */
 #define PLAN_RELIEF_MAX_M  40.0    /* the most relief any settlement has (m) */
 typedef struct PlanSettlement {
@@ -136,6 +146,16 @@ typedef struct PlanSettlement {
  * anything from more than one thread: until it has run, the first such call
  * runs it on one. */
 void   plan_world_init(int threads);
+/* For world_test --fit-list, in place of plan_world_init (never with it):
+ * PLAN_CITY_SOURCE merged where footprints overlap as listed and placed, as
+ * the game does; then each pair placed too close (the water pushed one, or
+ * both grew where they stand), one of the two moved in the list (within 100
+ * km) to where both are placed clear of every other, listed and placed
+ * nearest their own places; then settled as the game would, merging what no
+ * move clears, and written to `path` as PLAN_CITY_LIST's rows, a city each,
+ * with each one's real place. Reports each step on stdout. Returns 0 when
+ * written. */
+int    plan_world_fit(const char *path, int threads);
 /* How many settlements there are, and settlement k, 0 <= k < that, and its name. */
 int    plan_settlement_count(void);
 PlanSettlement plan_settlement(int k);
@@ -198,9 +218,10 @@ void   plan_settlement_relief_in(double x0, double z0, double x1, double z1, dou
 /* The footprint's radius for a settlement built `km` across: half that and
  * 2.5 km (the belt and the fringe's outer towns), CITY_RADIUS at 20 km. */
 double plan_settlement_radius(double km);
-/* The size across a settlement of real urban area `km2` is built (km), in a
- * list whose areas run from lo to hi (km^2): PLAN_CITY_MIN_KM at lo and
- * below, PLAN_CITY_MAX_KM at hi and above, with the log of the area between. */
+/* The size across a settlement of real urban area `km2` is built (km), on a
+ * scale whose areas run from lo to hi (km^2; the game's PLAN_AREA_MIN_KM2 and
+ * PLAN_AREA_MAX_KM2): PLAN_CITY_MIN_KM at lo and below, PLAN_CITY_MAX_KM at
+ * hi and above, with the log of the area between. */
 double plan_settlement_km(double km2, double lo, double hi);
 /* The farthest from the world chart's origin the megacity's edge measure is
  * below 0 (m): beyond, plan_urban is 0 but near another settlement. */

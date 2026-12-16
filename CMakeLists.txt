@@ -487,9 +487,10 @@ if(EARTH_PY)
     COMMAND earth_bake ${CMAKE_BINARY_DIR}/earth.r16 ${CMAKE_BINARY_DIR}/earth.bake
     DEPENDS earth_bake ${CMAKE_BINARY_DIR}/earth.r16
     COMMENT "Baking the Earth" VERBATIM)
+  # The streams are derived with the settlements placed (terrain_earth_check_streams), so the list too.
   add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/earth.streams
     COMMAND earth_streams ${CMAKE_BINARY_DIR}/earth.bake ${CMAKE_BINARY_DIR}/earth.streams --stage ${CMAKE_BINARY_DIR}/earth.r16
-    DEPENDS earth_streams ${CMAKE_BINARY_DIR}/earth.bake ${CMAKE_BINARY_DIR}/earth.r16
+    DEPENDS earth_streams ${CMAKE_BINARY_DIR}/earth.bake ${CMAKE_BINARY_DIR}/earth.r16 ${CMAKE_CURRENT_SOURCE_DIR}/data/earth/settlements.csv
     COMMENT "Deriving the Earth's streams" VERBATIM)
   add_custom_target(earth DEPENDS ${CMAKE_BINARY_DIR}/earth.bake ${CMAKE_BINARY_DIR}/earth.streams)
 endif()
@@ -513,11 +514,14 @@ target_include_directories(NeonCity PRIVATE ${SRC_DIRS} ${SHADER_OUT_DIR} ${stb_
 add_custom_command(TARGET NeonCity POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:NeonCity>/assets
   VERBATIM)
-# So is the list of cities the settlements stand at (src/plan/plan_world.c, PLAN_CITY_LIST), read
-# beside the executable first (src/core/assets.h, data_roots): copied on every build, so the game
-# and the tests never read an older one.
+# So is the list of cities the settlements stand at (src/plan/plan_world.c, PLAN_CITY_LIST, fitted
+# from PLAN_CITY_SOURCE by world_test --fit-list), read beside the executable first
+# (src/core/assets.h, data_roots): both copied on every build, so the game and the tests never read
+# an older one.
 add_custom_target(city_list ALL
   COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:NeonCity>/data/earth
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/data/earth/settlements.csv
+          $<TARGET_FILE_DIR:NeonCity>/data/earth/settlements.csv
   COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/data/earth/largest_metropolitan_areas_227.csv
           $<TARGET_FILE_DIR:NeonCity>/data/earth/largest_metropolitan_areas_227.csv
   VERBATIM)

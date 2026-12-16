@@ -139,8 +139,9 @@ whichever area it is requested through.
 ### Settlements and roads (`src/plan/plan_world.c`, `src/plan/plan_roads.c`)
 The megacity is one of the world's largest metropolitan areas, all placed over the planet once at
 startup (`plan_world_init`, on every core, about two seconds), a pure function of the world's seed and
-the list of cities, `data/earth/largest_metropolitan_areas_227.csv` (rank, name, latitude, longitude, and
-the real urban area from the GHSL; read at run time, see `data/earth/SOURCE.md`):
+the list of cities, `data/earth/settlements.csv` (rank, name, latitude, longitude, and the real urban area
+from the GHSL; read at run time), fitted from the real list, `data/earth/largest_metropolitan_areas_227.csv`,
+by `world_test --fit-list` (see `data/earth/SOURCE.md`):
 
 - **The cities.** Every one is a megacity of the future, far bigger than the city it was. Los Angeles is
   the megacity the player starts in, settlement 0, its core at the world chart's origin; the rest follow
@@ -149,10 +150,14 @@ the real urban area from the GHSL; read at run time, see `data/earth/SOURCE.md`)
   the size falling with the log of the area between (Los Angeles 141 km, Tokyo 144, Delhi 125, Oslo 75).
   Cities whose footprints would come near each other are one conurbation, chained (Shanghai with Suzhou and
   Hangzhou; the Pearl River Delta; Beijing with Tianjin; Osaka with Kyoto and Kobe), with the best rank's
-  name and the summed area of their urban centres, at most 150 km; so are any the cut pushes together.
+  name and the summed area of their urban centres, at most 150 km. Each stands where the real city is:
+  the sea and the lakes push a footprint inland, but the mountains push none (the city grows over the
+  gentler ground beside them, and within the real city's own area ground up to 12% is built on). Where
+  that leaves two too near, the fit moved one of them a little in the list; the fitted list has the
+  merges made, so the game makes none at load.
   Each is a warped disc in its own chart, about its centre with north up, the warp scaled with it, built
   of whole towns of the same lattice, its core a regional centre; its ground rises and falls by its own
-  relief on the Earth's highlands. 177 stand on the Earth's bake; `world_test --map` draws them over the
+  relief on the Earth's highlands. 191 stand on the Earth's bake; `world_test --map` draws them over the
   whole planet, `world_test --list` lists them, `world_test --local out.ppm` draws the footprints round
   Los Angeles.
 - **The coasts, the lakes and the mountains.** A footprint stops 1 km short of the shore, 200 m short of a

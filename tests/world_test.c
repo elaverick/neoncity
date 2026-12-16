@@ -27,6 +27,9 @@
  * settlements, their areas, sizes and how much of a disc of their size each
  * keeps; world_test --neighbours lists the pairs of cities near each other
  * and how near each comes in the other's frame (test_neighbours).
+ * world_test --earth <bake> --fit-list out.csv fits the real
+ * list (PLAN_CITY_SOURCE) on that bake and writes it merged, as the game
+ * reads it (PLAN_CITY_LIST; plan_world_fit, data/earth/SOURCE.md).
  * world_test [--threads n] --earth <bake> ... builds the world on the Earth's
  * bake (src/terrain/terrain_earth.c); without one, on the procedural stand-in. */
 #include "plan.h"
@@ -1241,6 +1244,8 @@ int main(int argc, char **argv) {
         argv += 2;
         argc -= 2;
     }
+    if (argc > 2 && strcmp(argv[1], "--fit-list") == 0)
+        return plan_world_fit(argv[2], threads);
     clock_t t0 = clock();
     plan_world_init(threads);
     printf("world built on %d threads in %.2f s\n", threads, (double)(clock() - t0) / CLOCKS_PER_SEC);

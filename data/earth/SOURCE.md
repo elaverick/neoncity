@@ -144,12 +144,66 @@ settlements stand at, a header first, a name in double quotes where it holds a c
 the GHSL urban centre (below) each row was matched to by `earth.py cities`: its id, name, area (km²) and
 population in 2025, and how far the row's point lies outside it (0 inside). Two rows are spelling
 duplicates at the same place (Ho Chi Minh City, Urumqi), and several share one centre (Guangzhou,
-Shenzhen, Dongguan and Foshan are one urban centre of 6,454 km²); the merging absorbs both. The engine
-reads it at run
-time (`src/plan/plan_world.c`, `PLAN_CITY_LIST`) from beside the executable, where every build copies
-it (the `city_list` target), or failing that from the source tree. The row at the bake's origin (Los Angeles) is
-the megacity. Each city is built from 60 km across (the list's smallest area, and a row without one) to 150 km
-(its largest), with the log of its GHSL area; cities whose footprints would come near merge, their areas summed.
+Shenzhen, Dongguan and Foshan are one urban centre of 6,454 km²); the merging absorbs both. It is the
+source: the engine reads the fitted list below. The row at the bake's origin (Los Angeles) is the megacity.
+Each city is built from 60 km across (the source's smallest area, Ufa's 123 km², and a row without one) to
+150 km (its largest, Dhaka's 6,611 km²: `PLAN_AREA_MIN_KM2`, `PLAN_AREA_MAX_KM2` in `src/plan/plan.h`), with
+the log of its GHSL area; cities whose footprints would come near merge, their areas summed.
+
+### The fitted list
+
+`settlements.csv` is what the engine reads (`PLAN_CITY_LIST`, from beside the executable, where every build
+copies it with the source, the `city_list` target, or failing that from the source tree). It is written from
+the source by the engine's own placing (`plan_world_fit`, 2026-12-16), so the game makes no merges at load:
+
+```
+build/world_test --earth build/earth.bake --fit-list data/earth/settlements.csv
+```
+
+(about 70 s). It merges the source where footprints would overlap as listed (real conurbations), places every
+city as the game does, and then takes each pair placed too close in rank order: one of the two moves in the
+list, within 100 km, to the place from which both are placed clear of every other city, on land, in its
+region, with the farthest of the pair's listed and placed centres as near its own place as may be. Only a pair
+no move clears is merged. What is left is settled as the game would and written a city a row: the source's
+columns, the best row's rank, name and GHSL centre, the area and population summed (each urban centre once),
+then `list_latitude,list_longitude` (the real city: its rows' place in the source, weighted by area) and
+`parts` (the source's rows it merges). The engine reads the first nine columns and the real place.
+
+How a city is placed (user, 2026-12-16: the cities as they are on the Earth, grown). The real city, a disc of its
+GHSL area about its real place, is built on whatever ground it stands on up to `PLAN_STEEP_GRADE_REAL` (12% at
+mip 0; at 8%, the limit for the grown city beyond it, the cut took parts of Busan, Semarang, Taipei, Lima,
+Bogotá, Mexico City and Mumbai; at 12% only mountains the real cities wrap round are left, Vesuvius, Table
+Mountain, Vancouver's North Shore, the Alborz above Tehran). The mountains push no city: one they cut stays at
+its real place and grows over the gentler ground beside them (Santiago to 1.56 times its radius, Bogotá 1.58,
+Almaty 1.34), where it used to be pushed 35-45 km off. The sea and the lakes still push.
+
+On the Earth's bake (2026-12-16) the source's 227 rows merge into 191 cities as listed (Tokyo with Yokohama,
+Shanghai with six, the Pearl River Delta, Beijing with Tianjin, Osaka with Nagoya, Kyoto and Kobe, the two
+spellings of Ho Chi Minh City and of Urumqi, ...), and all 191 stand, where 177 did when the game merged what the
+cut pushed together. Fitting moves 11 of them:
+
+| City | Moved in the list | Placed from its own place | For |
+|---|---|---|---|
+| Cairo | 15.3 km SSE | 15.4 km (was 0.4) | Alexandria, which the sea pushes 47 km inland |
+| Seoul | 17.4 km ENE | 22.1 km (was 53.7) | Daejeon |
+| Vancouver | 47.8 km NW | 47.8 km (was 48.3) | Seattle |
+| Coimbatore | 26.1 km NNE | 26.0 km (was 0.6) | Kochi, which the sea pushes 57 km |
+| Thiruvananthapuram | 29.8 km ESE | 28.3 km (was 40.2) | Kochi |
+| Kaohsiung (with Tainan) | 82.2 km SE | 35.6 km (was 39.0) | Taipei |
+| Weifang | 34.1 km W | 34.1 km (was 0.4) | Qingdao, which the sea pushes 50 km |
+| Fuzhou | 43.1 km NNE | 45.3 km (was 9.7) | Xiamen, which the sea pushes 41 km |
+| Milan | 5.0 km E | 5.1 km (was 0.1) | Turin: both grown where they stand would come 2.5 km too near |
+| Ruhr area (with Cologne–Bonn) | 30.4 km ESE | 30.0 km (was 0.7) | Amsterdam, which the sea pushes 56 km (the polders are below it) |
+| Brussels | 24.7 km SSW | 25.1 km (was 0.4) | Amsterdam |
+
+The sea's pushes are the largest left: of the 190 cities but Los Angeles, 103 have their core more than 10 km
+from the real city (the median 15.4 km), the farthest all on coasts (Guangzhou 78 km, Tokyo 69, Miami 68,
+Bangkok 67, Manila 67, Chicago 58 from Lake Michigan). The fit reports them.
+
+Fit the list again whenever the source, the bake, or the placing (`plan_world.c`, the `PLAN_*` sizes and cuts)
+changes; the game says so in its log when the list it reads makes it merge (`plan: ... the list wants fitting
+again`). `earth.py cities` rewrites the source, never the fitted list. The streams are derived with the
+settlements placed, so a new list wants them derived again (`cmake --build build --target earth`, which knows).
 
 ### City sizes: the GHSL Urban Centre Database
 
