@@ -68,6 +68,8 @@ void     kit_add(KitGpu *k, int slot, const struct KitInst *inst, uint32_t n, co
 void     kit_set_gates(KitGpu *k, const uint32_t *key, const float *open, int n, float rest);
 /* Writes the frame's instances and draws (after the last kit_add). */
 void     kit_end(KitGpu *k, int slot);
-/* The frame's draws, with the kit pipeline (or its prepass one) bound. */
+/* The frame's draws, with the kit pipeline (or its prepass one) bound: all but the glass. */
 void     kit_draw(KitGpu *k, VkCommandBuffer cmd, int slot);
+/* The frame's glass (pmodel.h pm_module_glass: the car's), with the kit's glass pipeline bound, after the sky. */
+void     kit_draw_glass(KitGpu *k, VkCommandBuffer cmd, int slot);
 KitStats kit_stats(const KitGpu *k);

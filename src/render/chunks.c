@@ -187,6 +187,9 @@ struct ChunkSystem {
 
     Rt        *rt;      /* NULL without ray queries */
     KitGpu    *kit;     /* the vendors' kit: its module library and the frame's instanced draws */
+    /* the kit not of any chunk's making (the car, src/app/vehicles.c): chunk-local to (loose[i].cx, .cz), this frame */
+    struct { KitInst inst[CHUNKS_LOOSE_KIT]; uint32_t n; int cx, cz; } loose[CHUNKS_LOOSE_GROUPS];
+    int        nloose;
     LandLights land;   /* this frame's chunks whose lamps light the land (build_land_records) */
     /* The mesh bounds of chunks generated before, kept after they are evicted.
      * A chunk is a pure function of its coordinates, so they stay true, and the
@@ -1262,6 +1265,14 @@ static void update_kit(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t 
         float o[3] = { (float)(e->cx * P - cam[0]), -(float)cam[1], (float)(e->cz * P - cam[2]) };
         kit_add(cs->kit, slot, e->kit, e->nkit, e->leaf, e->nleaf, o, e->drawRecFrame == cs->frame + 1 ? e->drawRec : -1);
     }
+    /* the loose kit, by the record of its chunk's ground (the base layer's) where that is drawn; else it only casts */
+    for (int g = 0; g < cs->nloose; ++g) {
+        const int i = table_find(cs, cs->loose[g].cx, cs->loose[g].cz, 0);
+        const Entry *e = i >= 0 ? &cs->entries[i] : NULL;
+        if (!e || e->state != CS_RESIDENT) continue;
+        float o[3] = { (float)(e->cx * P - cam[0]), -(float)cam[1], (float)(e->cz * P - cam[2]) };
+        kit_add(cs->kit, slot, cs->loose[g].inst, cs->loose[g].n, NULL, 0, o, e->drawRecFrame == cs->frame + 1 ? e->drawRec : -1);
+    }
     kit_end(cs->kit, slot);
 }
 
@@ -1589,6 +1600,17 @@ void chunks_draw_prepass(ChunkSystem *cs, VkCommandBuffer cmd, int slot) {
 }
 
 void chunks_draw_kit(ChunkSystem *cs, VkCommandBuffer cmd, int slot) { kit_draw(cs->kit, cmd, slot); }
+void chunks_draw_kit_glass(ChunkSystem *cs, VkCommandBuffer cmd, int slot) { kit_draw_glass(cs->kit, cmd, slot); }
+
+void chunks_clear_loose_kit(ChunkSystem *cs) { cs->nloose = 0; }
+void chunks_add_loose_kit(ChunkSystem *cs, int cx, int cz, const KitInst *inst, uint32_t n) {
+    if (cs->nloose >= CHUNKS_LOOSE_GROUPS || n > CHUNKS_LOOSE_KIT) return;
+    cs->loose[cs->nloose].cx = cx;
+    cs->loose[cs->nloose].cz = cz;
+    cs->loose[cs->nloose].n = n;
+    memcpy(cs->loose[cs->nloose].inst, inst, sizeof(KitInst) * n);
+    cs->nloose++;
+}
 KitGpu *chunks_kit(ChunkSystem *cs) { return cs->kit; }
 
 void chunks_draw_shelter(ChunkSystem *cs, VkCommandBuffer cmd, int slot) {

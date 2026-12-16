@@ -42,7 +42,8 @@ struct KitGpu {
 
     Buffer   inst[MAX_FRAMES];      /* KitInstGPU, grouped (vertex buffer, per instance) */
     Buffer   cmds[MAX_FRAMES];      /* VkDrawIndexedIndirectCommand */
-    uint32_t ncmd[MAX_FRAMES];
+    uint32_t ncmd[MAX_FRAMES];      /* the opaque draws, */
+    uint32_t nglass[MAX_FRAMES];    /* then the glass's */
 
     /* this frame (kit_begin .. kit_end) */
     uint64_t frame;
@@ -350,36 +351,44 @@ void kit_end(KitGpu *k, int slot) {
     VkDrawIndexedIndirectCommand *c = (VkDrawIndexedIndirectCommand *)k->cmds[slot].mapped;
     uint32_t nc = 0;
     /* the modules cut by their alpha (pm_module_cut: the vines' cards) last: a cut pixel still writes its depth, so
-     * nothing of the kit behind it may come after */
-    for (int pass = 0; pass < 2; ++pass)
-    for (int g = 0; g < KIT_GROUPS; ++g) {
-        if (!count[g] || pm_module_cut(g / PM_LODS) != pass) continue;
-        const KitGroup *gr = &k->group[g / PM_LODS][g % PM_LODS];
-        c[nc].indexCount = gr->indexCount;
-        c[nc].instanceCount = count[g];
-        c[nc].firstIndex = gr->firstIndex;
-        c[nc].vertexOffset = gr->vertexOffset;
-        c[nc].firstInstance = first[g];
-        nc++;
+     * nothing of the kit behind it may come after; the glass after them, its own draws (kit_draw_glass) */
+    uint32_t nopaque = 0;
+    for (int pass = 0; pass < 3; ++pass) {
+        if (pass == 2) nopaque = nc;
+        for (int g = 0; g < KIT_GROUPS; ++g) {
+            const int mod = g / PM_LODS;
+            if (!count[g] || (pm_module_glass(mod) ? 2 : pm_module_cut(mod)) != pass) continue;
+            const KitGroup *gr = &k->group[mod][g % PM_LODS];
+            c[nc].indexCount = gr->indexCount;
+            c[nc].instanceCount = count[g];
+            c[nc].firstIndex = gr->firstIndex;
+            c[nc].vertexOffset = gr->vertexOffset;
+            c[nc].firstInstance = first[g];
+            nc++;
+        }
     }
-    k->ncmd[slot] = nc;
+    k->ncmd[slot] = nopaque;
+    k->nglass[slot] = nc - nopaque;
     k->st.draws = (int)nc;
 }
 
-void kit_draw(KitGpu *k, VkCommandBuffer cmd, int slot) {
-    uint32_t n = k->ncmd[slot];
+static void draw_range(KitGpu *k, VkCommandBuffer cmd, int slot, uint32_t first, uint32_t n) {
     if (!n || !k->uploaded) return;
     VkBuffer bufs[2] = { k->verts.buf, k->inst[slot].buf };
     VkDeviceSize offs[2] = { 0, 0 };
     vkCmdBindVertexBuffers(cmd, 0, 2, bufs, offs);
     vkCmdBindIndexBuffer(cmd, k->idx.buf, 0, VK_INDEX_TYPE_UINT16);
     if (k->vk->mdi) {
-        vkCmdDrawIndexedIndirect(cmd, k->cmds[slot].buf, 0, n, sizeof(VkDrawIndexedIndirectCommand));
+        vkCmdDrawIndexedIndirect(cmd, k->cmds[slot].buf, (VkDeviceSize)first * sizeof(VkDrawIndexedIndirectCommand), n,
+                                 sizeof(VkDrawIndexedIndirectCommand));
     } else {
-        const VkDrawIndexedIndirectCommand *c = (const VkDrawIndexedIndirectCommand *)k->cmds[slot].mapped;
+        const VkDrawIndexedIndirectCommand *c = (const VkDrawIndexedIndirectCommand *)k->cmds[slot].mapped + first;
         for (uint32_t i = 0; i < n; ++i)
             vkCmdDrawIndexed(cmd, c[i].indexCount, c[i].instanceCount, c[i].firstIndex, c[i].vertexOffset, c[i].firstInstance);
     }
 }
+
+void kit_draw(KitGpu *k, VkCommandBuffer cmd, int slot) { draw_range(k, cmd, slot, 0, k->ncmd[slot]); }
+void kit_draw_glass(KitGpu *k, VkCommandBuffer cmd, int slot) { draw_range(k, cmd, slot, k->ncmd[slot], k->nglass[slot]); }
 
 KitStats kit_stats(const KitGpu *k) { return k->st; }

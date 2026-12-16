@@ -123,6 +123,9 @@ void m_r_trough(Pm *pm); void m_h_bed_soil(Pm *pm);
 void m_r_vine(Pm *pm);
 void m_r_aerial_yagi(Pm *pm);  void m_r_aerial_cross(Pm *pm);
 /* HM6c1 (frames below) */
+/* the urban pod's pieces (pmodel.h PMK_V_POD_*) */
+void m_v_pod_body(Pm *pm);  void m_v_pod_glass(Pm *pm);  void m_v_pod_door_l(Pm *pm);  void m_v_pod_door_l_glass(Pm *pm);
+void m_v_pod_door_r(Pm *pm);  void m_v_pod_door_r_glass(Pm *pm);
 void m_r_aircon(Pm *pm);  void m_r_ac_bracket(Pm *pm);  void m_r_ac_pad(Pm *pm);  void m_r_duct(Pm *pm);  void m_r_lineset(Pm *pm);
 void m_r_dish(Pm *pm);  void m_r_dish_arm(Pm *pm);  void m_r_dish_foot(Pm *pm);  void m_r_number(Pm *pm);
 /* HM6c2 (frames below) */

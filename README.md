@@ -2183,6 +2183,27 @@ walking man); `--preview` draws it from four sides. The models' commands:
 | `crossing_button` | `--height 0.3 --tris 200 --tex 512` |
 | `sofa` | `--width 2.2 --tris 1600 --tex 1024 --floor` |
 
+**The urban pod** (`assets/models/urban_pod.glb`), the one test car, is a set: one file holding named meshes
+(`body`, `glass`, `door_left`, `door_left_glass`, `door_right`, `door_right_glass`), named in `MODEL_NAMES` as
+`urban_pod:body` and so on; a door's mesh node carries its hinge in its extras (`{ "hinge": [x, y, z], "axis":
+[x, y, z], "open": 68 }`, `Model.hinged`). It is made from a generated `.glb` (one mesh, one base colour, no doors
+of its own, only the holes for them) by `tools/car_pack.py` (numpy, scipy, Pillow):
+
+```
+python tools/car_pack.py "<Downloads>/3d assets/urban pod.glb" [--height 1.55] [--open 68] [--preview DIR]
+```
+
+It finds the canopy (the black roof: dark, high, seen from outside, then grown over its edges) and makes it the
+glass mesh, takes away the dark inner layer under it, fills the open rear window, smooths the body's faceted
+normals, and builds each door to fit its hole: its outline the hole's shut line from a side view, its outside the
+body's surface continued across the hole, closing flush, its inside held clear of the frame behind it, its window
+above the belt line, hinged at the front of the hole by the wing. The doors are painted into their own atlas
+(`urban_pod_door`: the body's paint with a flush handle outside, a door card inside). The car is drawn as kit
+modules (`PMK_V_POD_*`; the body's triangles twice, its cabin seen through the glass) by `src/app/vehicles.c`,
+parked at the kerb beside the spawn (`city_spawn_kerb`); the glass goes in a blended pass after the sky
+(`kit_draw_glass`, `shadeCar` in `shaders/city/house.glsl`). E opens or shuts the door the walker faces; the body
+and open doors stop the walker; `--car-doors open` opens both for captures.
+
 Then add an `assets/materials/<material>.json` for each of its materials, and its name to
 `MODEL_NAMES` in `src/city/models.c` (and a `PM_` id in `models.h`); its materials are found
 by name from the file.

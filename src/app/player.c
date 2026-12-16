@@ -3,6 +3,7 @@
 #include "terrain.h"
 #include "lobby_doors.h"
 #include "house_gates.h"
+#include "vehicles.h"
 #include "noodle_bar.h"
 
 #define EYE_HEIGHT    1.68f
@@ -257,6 +258,7 @@ static void collide(double *x, double *z, double feet) {
                     if (L->coll[i].hours < 0 || nb_open_now((uint8_t)L->coll[i].hours)) push_out_poly(x, z, L, &L->coll[i]);   /* SF4 */
                 if (dx == 0 && dz == 0) lobby_doors_collide(x, z, feet, RADIUS);   /* every door near: lobby_doors_update's */
                 if (dx == 0 && dz == 0) house_gates_collide(x, z, feet, RADIUS);   /* HM7b1c: the gates near: house_gates_update's */
+                if (dx == 0 && dz == 0) vehicles_collide(x, z, feet, RADIUS);      /* the car and its open doors */
                 for (int i = 0; i < L->nlamps; ++i) push_out_frame(x, z, L->lamp[i].x, L->lamp[i].z, 1.0f, 0.0f, pole);
                 for (int i = 0; i < L->nbarrier; ++i) {
                     const Barrier *b = &L->barrier[i];

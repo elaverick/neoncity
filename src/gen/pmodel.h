@@ -147,8 +147,14 @@ enum {
                           fan's dark recess, 7 a water tower's roof; the instance's part the owner's kind and colour (HOWN_*) */
     PMAT_HAIRCON,      /* (snag 2026-12-15) the street's aircon.glb as a kit module (PMK_R_AIRCON): its own baked maps (PBR_AIRCON)
                           over its atlas uv, shaded as the street's props are (props.glsl shadeProp) */
+    /* the urban pod (models.h PM_POD_*, pmodel_retrofit.c m_v_pod_*): its body and its doors by their own baked maps
+     * (PBR_URBAN_POD, PBR_URBAN_POD_DOOR) as the props are; its glass painted (house.glsl), drawn blended after the
+     * rest of the scene (pm_module_glass) */
+    PMAT_POD, PMAT_POD_DOOR, PMAT_POD_GLASS,
     PMAT_COUNT
 };
+/* shaders/city/house.glsl's numbers for them */
+_Static_assert(PMAT_HAIRCON == 90 && PMAT_POD == 91 && PMAT_POD_GLASS == 93, "house.glsl's PMAT_HAIRCON and PMAT_POD* are these");
 
 /* The authored material each PMAT_* is drawn with (its file's name in
  * assets/materials/, without .json), or NULL where the shader paints it.
@@ -468,6 +474,9 @@ enum {
     PMK_R_WT_FRAME, PMK_R_GAS_MAIN, PMK_R_GAS_BEND, PMK_R_CABLES, PMK_R_POLES,
     /* HM8b3: the blocks' bin stores (pmodel_block.c): bins, a container, a dumpster, a louvred leaf */
     PMK_R_EUROBIN, PMK_R_EUROBIN_DOME, PMK_R_CONTAINER, PMK_R_DUMPSTER, PMK_R_LOUVRE_DOOR,
+    /* vehicles (pmodel_retrofit.c): the urban pod's pieces, its model's (models.h PM_POD_*) in the car's frame, empty
+     * where it isn't loaded: the body, its canopy's glass, and each door with its window */
+    PMK_V_POD_BODY, PMK_V_POD_GLASS, PMK_V_POD_DOOR_L, PMK_V_POD_DOOR_L_GLASS, PMK_V_POD_DOOR_R, PMK_V_POD_DOOR_R_GLASS,
     PMK_COUNT
 };
 typedef struct PmModuleDef {
@@ -487,17 +496,20 @@ static inline int pm_mat_glows(int mat) { return (mat >= PMAT_TUBE && mat <= PMA
 /* Whether a module's material is cut by its texture's alpha (HMv: the vines' cards): drawn after the rest of the kit,
  * since a cut pixel still writes its depth (kit.frag's early depth tests), and left out of the depth prepass. */
 static inline int pm_module_cut(int id) { return id == PMK_R_VINE || id == PMK_R_FENCE_CHAIN; }   /* (HM7b1b: chain-link's wire) */
+/* Whether a module is see-through glass (the urban pod's): drawn blended after the sky (kit_draw_glass), seen from
+ * both sides, and neither in the depth prepass nor casting. */
+static inline int pm_module_glass(int id) { return id == PMK_V_POD_GLASS || id == PMK_V_POD_DOOR_L_GLASS || id == PMK_V_POD_DOOR_R_GLASS; }
 /* Whether a module is a neon icon (its instance carries its icon's colour and flicker). */
 int  pm_module_is_icon(int id);
 /* Whether a module is the houses' (HM4: its materials PMAT_HTRIM on, its instance's flags house_surf.h HOUSE_KIT_*). */
-static inline int pm_module_is_house(int id) { return id >= PMK_H_RAFTER_TAIL && id < PMK_COUNT; }
+static inline int pm_module_is_house(int id) { return id >= PMK_H_RAFTER_TAIL && id < PMK_V_POD_BODY; }
 /* Whether a module is the retrofit kit's (HM5c1: pmodel_retrofit.c). */
-static inline int pm_module_is_retrofit(int id) { return id >= PMK_R_SOLAR_PANEL && id < PMK_COUNT; }
+static inline int pm_module_is_retrofit(int id) { return id >= PMK_R_SOLAR_PANEL && id < PMK_V_POD_BODY; }
 /* Whether a house module carries a light (HM5c1: its glow shares the unit's seed, so a house's lights go on together). */
 static inline int home_kit_light(int id) { return id == PMK_R_DOWNLIGHT || id == PMK_R_LED_STRIP || id == PMK_R_LANTERN || id == PMK_R_BULKHEAD ||
                                                   id == PMK_H_LANTERN_PAPER || id == PMK_H_WIN_SLIDING_FROST || id == PMK_H_LATTICE ||
                                                   id == PMK_H_LATTICE_KR || id == PMK_H_MASHRABIYA || id == PMK_H_LANTERN_IRON; }
-static inline int pm_mat_is_house(int mat) { return mat >= PMAT_HTRIM && mat < PMAT_COUNT; }
+static inline int pm_mat_is_house(int mat) { return mat >= PMAT_HTRIM && mat <= PMAT_HAIRCON; }
 #define PM_ICON_SIZE 0.36f   /* the icons' square, which instances scale to their housing */
 /* Builds module id at a level into out (cleared first) and bakes its occlusion and wear. */
 void pm_module_mesh(int id, int lod, PmMesh *out);

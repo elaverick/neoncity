@@ -18,6 +18,7 @@
 #include "frames.h"
 #include "lobby_doors.h"
 #include "house_gates.h"
+#include "vehicles.h"
 #include "grass_rules.h"
 #include "grass_wake.h"
 #include "sky_clock.h"
@@ -94,7 +95,7 @@ static void on_click(GLFWwindow *w, int button, int action, int mods) {
 }
 
 static void usage(void) {
-    printf("NeonCity [--validation] [--noshadows] [--city NAME] [--cam X Z YAW_DEG PITCH_DEG [HEIGHT]] [--walk SECONDS [--turn DEG_PER_S] [--walk-shot]] [--rain 0..1] [--time SECONDS] [--utc YYYY-MM-DDTHH:MM] [--ev EV100] [--preexpose STOPS] [--hdr [PAPER_NITS [PEAK_NITS]]] [--impostors [SHARE]] [--lockdoors] [--gates open|shut] [--kit off|slice|all] [--homes off|far|near|bare] [--bars all] [--vendor-debug] [--hours open|shut|clock] [--nbform straight|corner] [--trade noodles|soup|dumplings|skewers|kebab|burgers|fried|curry|tacos|crepes|roast|drinks] [--nograss] [--nowake] [--grass-cap N] [--grass-debug suit|density|species|clump|lod|cull|wind|wake|albedo] [--cave-debug normals|lit|lod] [--relief on|off|debug] [--shot FILE.bmp]\n"
+    printf("NeonCity [--validation] [--noshadows] [--city NAME] [--cam X Z YAW_DEG PITCH_DEG [HEIGHT]] [--walk SECONDS [--turn DEG_PER_S] [--walk-shot]] [--rain 0..1] [--time SECONDS] [--utc YYYY-MM-DDTHH:MM] [--ev EV100] [--preexpose STOPS] [--hdr [PAPER_NITS [PEAK_NITS]]] [--impostors [SHARE]] [--lockdoors] [--gates open|shut] [--car-doors open|shut] [--kit off|slice|all] [--homes off|far|near|bare] [--bars all] [--vendor-debug] [--hours open|shut|clock] [--nbform straight|corner] [--trade noodles|soup|dumplings|skewers|kebab|burgers|fried|curry|tacos|crepes|roast|drinks] [--nograss] [--nowake] [--grass-cap N] [--grass-debug suit|density|species|clump|lod|cull|wind|wake|albedo] [--cave-debug normals|lit|lod] [--relief on|off|debug] [--shot FILE.bmp]\n"
            "  --noshadows  no ray-traced shadows (nor the ray-query device features they need)\n"
            "  --relief  parallax occlusion (the materials with a depth): on, off (every relief flat, for A/B timing), or\n"
            "            debug (the layers a pixel stepped: blue few .. red the cap of 32)\n"
@@ -146,6 +147,7 @@ static void usage(void) {
 typedef struct Options {
     bool        validation, shadows, vendorDebug, lockDoors, noGrass;
     bool        gatesOpen;       /* --gates open (HM7b1c) */
+    bool        carDoorsOpen;    /* --car-doors open: the test car's doors stand open (vehicles.h) */
     bool        useKey;          /* --use: a --shot presses E once settled (HM7b1c: the gates' key, end to end) */
     int         relief;          /* --relief: renderer_set_relief's mode (PD0) */
     int         shadowDebug;     /* --shadowdebug / --daylightdebug: the F10 view to start in (DEBUG_VIEW_*) */
@@ -194,6 +196,12 @@ static bool parse_args(int argc, char **argv, Options *o) {
         }
         else if (strcmp(argv[i], "--lockdoors") == 0) o->lockDoors = true;
         else if (strcmp(argv[i], "--use") == 0) o->useKey = true;
+        else if (strcmp(argv[i], "--car-doors") == 0 && i + 1 < argc) {
+            const char *v = argv[++i];
+            if (strcmp(v, "open") == 0) o->carDoorsOpen = true;
+            else if (strcmp(v, "shut") == 0) o->carDoorsOpen = false;
+            else return false;
+        }
         else if (strcmp(argv[i], "--gates") == 0 && i + 1 < argc) {
             const char *v = argv[++i];
             if (strcmp(v, "open") == 0) o->gatesOpen = true;
@@ -708,8 +716,9 @@ static void run(GLFWwindow *win, VkCore *vk, ChunkSystem *chunks, Renderer *rend
             use = cap.used = true;
             cap.usedFrame = totalFrames;
         }
-        const uint32_t usedKey = house_gates_update(player, use, dt);   /* HM7b1c */
-        if (cap.path && use) printf("use: %s gate %08x\n", usedKey ? "turned" : "no", usedKey);
+        const bool usedCar = vehicles_update(player, use, dt);   /* the test car's doors first */
+        const uint32_t usedKey = house_gates_update(player, use && !usedCar, dt);   /* HM7b1c */
+        if (cap.path && use) printf("use: %s gate %08x%s\n", usedKey ? "turned" : "no", usedKey, usedCar ? " (a car door)" : "");
         g_usePressed = false;
         double t0 = glfwGetTime();
         if (frames_update(fr, player)) {   /* into another frame (renderer_set_frame says what stands) */
@@ -741,6 +750,7 @@ static void run(GLFWwindow *win, VkCore *vk, ChunkSystem *chunks, Renderer *rend
             const int ng = house_gates_frame(gk, go, KIT_MAX_GATES);
             kit_set_gates(chunks_kit(chunks), gk, go, ng, house_gates_rest());
         }
+        vehicles_kit(chunks);
         bool resized = g_resized;
         g_resized = false;
         renderer_frame(renderer, &ubo, player->eye, resized);
@@ -815,6 +825,8 @@ int main(int argc, char **argv) {
 
     Player player;
     player_init(&player);
+    vehicles_set_rest(opt.carDoorsOpen ? 1.0f : 0.0f);
+    vehicles_init();
     if (opt.haveCam) {
         player.feet[0] = opt.cam[0];
         player.feet[2] = opt.cam[1];

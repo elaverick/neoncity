@@ -1,0 +1,11 @@
+// The urban pod, a small two-seat city car: a model (assets/models/urban_pod.glb: its body, glass and doors), its
+// body's maps baked by tools/car_pack.py from the generated .glb's base colour (README, "Models"). orm.b is its
+// metalness, not a height: the paint semi-gloss, the brightwork chrome. The glass is shaded by the kit (house.glsl).
+{
+  "maps": {
+    "albedo":   "../textures/urban_pod/albedo.png",
+    "normal":   "../textures/urban_pod/normal.png",
+    "orm":      "../textures/urban_pod/orm.png"
+  },
+  "albedo_scale": 0.8     // into the city's night palette: a mid-grey paint
+}

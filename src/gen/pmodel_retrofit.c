@@ -929,6 +929,36 @@ void m_r_aircon(Pm *pm) {
     pm_mat(pm, PMAT_HCOPPER);
     for (int k = 0; k < 2; ++k) cyl_x(pm, hw - 0.01f, hw + 0.05f, 0.1f + 0.06f * (float)k, 0.6f * D, 0.008f + 0.004f * (float)k, segs(pm, 8, 4));
 }
+/* ------------------------------------------------------------ vehicles --- */
+/* The urban pod's pieces: its model's meshes (models.h PM_POD_*) whole at every level, in the car's frame (on y = 0,
+ * centred, its front to +z; the doors where they shut: vehicles.c turns them about their hinges). The body is a
+ * generator's single surfaces (its seats, its cabin's trim) seen from inside through the glass as well: each of its
+ * triangles twice, the second turned round. Empty where the model isn't loaded (the labs). */
+static void pod_piece(Pm *pm, int model, int mat, int twice) {
+    quiet(pm);
+    const Model *M = pm_model_source ? pm_model_source(model) : NULL;
+    if (!M) return;
+    pm_mat(pm, mat);
+    for (int side = 0; side < (twice ? 2 : 1); ++side) {
+        const uint32_t v0 = pm->out->nv;
+        for (uint32_t i = 0; i < M->nv; ++i) {
+            const ModelVertex *v = &M->v[i];
+            const float n[3] = { side ? -v->n[0] : v->n[0], side ? -v->n[1] : v->n[1], side ? -v->n[2] : v->n[2] };
+            pm_vert(pm, v->p, n, v->uv[0], v->uv[1]);
+        }
+        for (uint32_t t = 0; t + 2 < M->ni; t += 3) {
+            if (side) pm_tri(pm, v0 + M->ix[t], v0 + M->ix[t + 2], v0 + M->ix[t + 1]);
+            else pm_tri(pm, v0 + M->ix[t], v0 + M->ix[t + 1], v0 + M->ix[t + 2]);
+        }
+    }
+}
+void m_v_pod_body(Pm *pm) { pod_piece(pm, PM_POD_BODY, PMAT_POD, 1); }
+void m_v_pod_glass(Pm *pm) { pod_piece(pm, PM_POD_GLASS, PMAT_POD_GLASS, 0); }
+void m_v_pod_door_l(Pm *pm) { pod_piece(pm, PM_POD_DOOR_L, PMAT_POD_DOOR, 0); }
+void m_v_pod_door_l_glass(Pm *pm) { pod_piece(pm, PM_POD_DOOR_L_GLASS, PMAT_POD_GLASS, 0); }
+void m_v_pod_door_r(Pm *pm) { pod_piece(pm, PM_POD_DOOR_R, PMAT_POD_DOOR, 0); }
+void m_v_pod_door_r_glass(Pm *pm) { pod_piece(pm, PM_POD_DOOR_R_GLASS, PMAT_POD_GLASS, 0); }
+
 /* Its two angle brackets: arms out from the wall under it (their tops on y 0, out to HR_AC_D + 0.06), struts back up. */
 void m_r_ac_bracket(Pm *pm) {
     quiet(pm);

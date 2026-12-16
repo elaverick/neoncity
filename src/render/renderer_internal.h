@@ -158,7 +158,7 @@ struct Renderer {
     VkPipelineLayout      shadowPL;
     VkDescriptorSet       shadowSet[MAX_FRAMES];
     VkPipeline            prepassPipe, prepassPlantPipe, tracePipe, denoisePipe;
-    VkPipeline            kitPipe, kitPrePipe;   /* the vendors' kit, instanced (kit.vert; kit_gpu.c): the scene's and the prepass's */
+    VkPipeline            kitPipe, kitPrePipe, kitGlassPipe;   /* the vendors' kit, instanced (kit.vert; kit_gpu.c): the scene's and the prepass's */
     mat4         prevViewProj;   /* last frame's, camera-relative to prevCam */
     double       prevCam[3];
 
@@ -217,6 +217,7 @@ typedef struct GfxDesc {
     bool positionOnly;       /* the vertex shader reads only the position attribute */
     bool noColor;            /* writes no colour */
     bool kit;                /* a second, per-instance vertex binding: KitInstGPU (kit.vert; kit_gpu.h) */
+    bool keepColor2;         /* leaves the second colour attachment as it is (the car's glass: the reflections there stay) */
 } GfxDesc;
 VkPipeline make_graphics(VkCore *vk, const GfxDesc *d);
 VkDescriptorSetLayout make_set_layout(VkCore *vk, const VkDescriptorSetLayoutBinding *b, uint32_t n);

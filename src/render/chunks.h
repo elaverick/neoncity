@@ -56,6 +56,14 @@ void         chunks_draw_plants(ChunkSystem *cs, VkCommandBuffer cmd, int slot);
 void         chunks_draw_prepass(ChunkSystem *cs, VkCommandBuffer cmd, int slot);
 /* The vendors' kit (kit_gpu.c): this frame's instanced draws, with the kit pipeline (or its prepass one) bound. */
 void         chunks_draw_kit(ChunkSystem *cs, VkCommandBuffer cmd, int slot);
+void         chunks_draw_kit_glass(ChunkSystem *cs, VkCommandBuffer cmd, int slot);
+/* Kit instances of no chunk's making (the car, src/app/vehicles.c), set each frame before chunks_update: their
+ * transforms (KitInst.xf) chunk-local to chunk (cx, cz), drawn with that chunk's ground while it is resident. */
+#define CHUNKS_LOOSE_KIT    16
+#define CHUNKS_LOOSE_GROUPS 8
+struct KitInst;
+void         chunks_clear_loose_kit(ChunkSystem *cs);
+void         chunks_add_loose_kit(ChunkSystem *cs, int cx, int cz, const struct KitInst *inst, uint32_t n);
 struct KitGpu *chunks_kit(ChunkSystem *cs);
 /* Draws resident chunks overlapping the shelter map square (SHELTER_RADIUS around the camera). */
 void         chunks_draw_shelter(ChunkSystem *cs, VkCommandBuffer cmd, int slot);

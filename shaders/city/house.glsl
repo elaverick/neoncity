@@ -1550,6 +1550,9 @@ const uint PMAT_HYARD = 88u;   // HM7b2: the yards' things
 const uint PMAT_HOWN = 89u;    // HM8b2: the blocks' owners' things
 const uint PMAT_HAIRCON = 90u; // (snag 2026-12-15) the street's aircon.glb as kit: shaded as the street's props
 bool kitIsHouse(uint m) { return m >= PMAT_HTRIM && m <= PMAT_HAIRCON; }
+// the urban pod (src/gen/pmodel.h PMAT_POD*): its body and doors by their baked maps, its glass painted (shadeCar)
+const uint PMAT_POD = 91u, PMAT_POD_DOOR = 92u, PMAT_POD_GLASS = 93u;
+bool kitIsCar(uint m) { return m >= PMAT_POD && m <= PMAT_POD_GLASS; }
 
 /* HM5b1a: a character brushed on a couplet (c in 0..1 over its cell): four strokes, each across or down a span of the
  * character's box, from its own hash; blocky at a street's distance, which is all a couplet is seen from. */
@@ -1845,6 +1848,26 @@ vec3 shadeVine(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, vec3 lit
  * By the lamps' photocells (DN7: on under the cities' deck all day, out in daylight past its edge) and by the hour: most
  * houses keep a light on through the evening, fewer in the small hours. */
 float houseLightOn(uint seed) { return houseLampOn(hash_combine(seed, 0x11D8u) >> 24); }   // HM6a: its lights' rule
+/* The urban pod (models.h PM_POD_*): the body and the doors shaded as the street's props are, by their own maps
+ * (tools/car_pack.py: semi-gloss paint, chrome, the cabin's trim); the glass a tinted pane, glossy, beaded in the rain,
+ * seen from either side, letting through gTransmit of what is behind it (the kit's glass pipeline blends by it:
+ * kit_draw_glass, after the sky). */
+const float POD_GLASS_PASS = 0.5;   // the tint: what of the light behind gets through square on
+vec3 shadeCar(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uint m, float occ) {
+    float ao = mix(0.4, 1.0, occ);
+    if (m == PMAT_POD) return shadeProp(p, rel, n, uv, seed, uvec4(MAT_PROP, uint(PBR_URBAN_POD), 8u, 0u)) * ao;
+    if (m == PMAT_POD_DOOR) return shadeProp(p, rel, n, uv, seed, uvec4(MAT_PROP, uint(PBR_URBAN_POD_DOOR), 10u, 0u)) * ao;
+    vec3 V = -normalize(rel);
+    vec3 nv = dot(n, V) < 0.0 ? -n : n;
+    float wet = WETNESS > 0.0 ? WETNESS * (1.0 - shelterAt(rel)) : 0.0;
+    float rough = 0.03;
+    vec3 nn = beads(p, nv, wet, rough);
+    float F = glassFresnel(nn, V);
+    gTransmit = POD_GLASS_PASS * (1.0 - F);
+    // its own: the lights' and the sky's reflections (premultiplied: added over what shows through), a little haze
+    return litterLight(p, nn, V, vec3(0.006, 0.0065, 0.007), rough, 0.04, vec3(1.0), 1.0);
+}
+
 vec3 shadeHouseKit(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, float occ, uint aux, float grimeIn) {
     uint m = prm.y & 255u, fl = prm.w, part = prm.z;
     // HM6d1: its unit's upkeep (src/city/homes.c push_kit: upkeep + 1 in the instance's grime byte)

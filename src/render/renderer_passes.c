@@ -385,6 +385,9 @@ void record_scene(Renderer *r, VkCommandBuffer cmd, int slot, bool shadows) {
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->scenePL, 0, 1, &r->sceneSet[slot], 0, NULL);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->skyPipe);
     vkCmdDraw(cmd, 3, 1, 0, 0);
+    /* the kit's glass (the car's) over everything behind it, the sky included */
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->kitGlassPipe);
+    chunks_draw_kit_glass(r->chunks, cmd, slot);
     vkCmdEndRendering(cmd);
 }
 

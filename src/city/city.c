@@ -250,8 +250,9 @@ void city_build_plants(int cx, int cz, Mesh *m) {
  * Spawn point
  * ========================================================================= */
 
-/* In the frame's own settlement, by its core town's centre (the megacity's is town (0, 0)). */
-void city_spawn(double *x, double *z, float *yaw) {
+/* In the frame's own settlement, by its core town's centre (the megacity's is town (0, 0)); and a kerbside spot on the
+ * carriageway beside it (kx, kz: its centre; kh: the heading along the street the walker looks, (sin kh, cos kh)) */
+static void spawn_find(double *x, double *z, float *yaw, double *kx, double *kz, float *kh) {
     int k = terrain_frame()->settlement;
     DVec2 c = k > 0 ? plan_settlement(k).centre : plan_town_centre(0, 0);
     *x = c.x; *z = c.z; *yaw = 0.0f;
@@ -280,7 +281,24 @@ void city_spawn(double *x, double *z, float *yaw) {
             best = dist;
             *x = q.x; *z = q.z;
             *yaw = (float)atan2(dir.x, -dir.z);
+            DVec2 kq = dadd(dadd(r->a, dscale(dir, s + SPAWN_KERB_AHEAD)), dscale(nrm, side * (r->at.half - SPAWN_KERB_IN)));
+            *kx = kq.x; *kz = kq.z;
+            *kh = (float)atan2(dir.x, dir.z);
         }
     }
     free(pa);
+}
+
+void city_spawn(double *x, double *z, float *yaw) {
+    double kx, kz;
+    float kh;
+    spawn_find(x, z, yaw, &kx, &kz, &kh);
+}
+
+void city_spawn_kerb(double *x, double *z, float *heading) {
+    double sx, sz;
+    float yaw;
+    *x = *z = 0.0;
+    *heading = 0.0f;
+    spawn_find(&sx, &sz, &yaw, x, z, heading);
 }

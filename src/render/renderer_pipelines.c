@@ -472,6 +472,7 @@ VkPipeline make_graphics(VkCore *vk, const GfxDesc *d) {
     ds.depthCompareOp = VK_COMPARE_OP_GREATER_OR_EQUAL;   /* reverse-Z */
     VkPipelineColorBlendAttachmentState cba[2] = { { 0 }, { 0 } };
     cba[0].colorWriteMask = cba[1].colorWriteMask = d->noColor ? 0 : 0xF;
+    if (d->keepColor2) cba[1].colorWriteMask = 0;
     if (d->blend || d->additive) {
         cba[0].blendEnable = VK_TRUE;
         cba[0].srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
@@ -543,6 +544,12 @@ void create_pipelines(Renderer *r) {
     kit.fs = r->rt ? SPV_kit_rt_frag : SPV_kit_frag; kit.fsBytes = r->rt ? sizeof(SPV_kit_rt_frag) : sizeof(SPV_kit_frag);
     kit.kit = true;
     r->kitPipe = make_graphics(vk, &kit);
+    GfxDesc kglass = kit;             /* the kit's glass (the car's): over the scene by its transmittance, seen from both sides */
+    kglass.blend = true;
+    kglass.depthWrite = false;
+    kglass.cull = false;
+    kglass.keepColor2 = true;
+    r->kitGlassPipe = make_graphics(vk, &kglass);
     city.cull = false;                /* lobby plants: a leaf is a single surface, seen from both sides */
     r->plantPipe = make_graphics(vk, &city);
     GfxDesc sky = { SPV_fullscreen_vert, sizeof(SPV_fullscreen_vert), SPV_sky_frag, sizeof(SPV_sky_frag),

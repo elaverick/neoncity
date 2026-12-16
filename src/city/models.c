@@ -4,6 +4,7 @@
 #include "assets.h"
 #include "pbr.h"
 #include <float.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +13,8 @@
 
 const char *const MODEL_NAMES[PM_COUNT] = {
     "bollard", "litter_bin", "mailbox", "dumpster", "aircon", "crossing_sign", "crossing_button", "sofa",
+    "urban_pod:body", "urban_pod:glass", "urban_pod:door_left", "urban_pod:door_left_glass", "urban_pod:door_right",
+    "urban_pod:door_right_glass",
 };
 /* the authored materials, by id (pbr.h), to find a model's by name */
 static const char *const MATERIAL_NAMES[PBR_MATERIAL_COUNT] = {
@@ -33,7 +36,41 @@ static int material_id(const cgltf_material *cm) {
     return -1;
 }
 
-bool model_read(const char *path, Model *m, char *err, size_t errSize) {
+void model_name_split(const char *name, char *file, size_t fileSize, const char **mesh) {
+    const char *c = strchr(name, ':');
+    size_t n = c ? (size_t)(c - name) : strlen(name);
+    if (n >= fileSize) n = fileSize - 1;
+    memcpy(file, name, n);
+    file[n] = 0;
+    *mesh = c ? c + 1 : NULL;
+}
+
+/* "key": [a, b, c] (or "key": a) in a node's extras, a JSON object: how many numbers were read */
+static int extras_numbers(const char *json, const char *key, float *out, int max) {
+    char pat[64];
+    snprintf(pat, sizeof(pat), "\"%s\"", key);
+    const char *s = strstr(json, pat);
+    if (!s) return 0;
+    s += strlen(pat);
+    while (*s == ' ' || *s == ':' || *s == '\t' || *s == '\n' || *s == '\r') s++;
+    const int list = *s == '[';
+    if (list) s++;
+    int n = 0;
+    while (n < max) {
+        char *end;
+        float v = strtof(s, &end);
+        if (end == s) break;
+        out[n++] = v;
+        s = end;
+        while (*s == ' ' || *s == ',' || *s == '\t' || *s == '\n' || *s == '\r') s++;
+        if (!list || *s == ']') break;
+    }
+    return n;
+}
+
+bool model_read(const char *path, Model *m, char *err, size_t errSize) { return model_read_mesh(path, NULL, m, err, errSize); }
+
+bool model_read_mesh(const char *path, const char *mesh, Model *m, char *err, size_t errSize) {
     memset(m, 0, sizeof(*m));
     cgltf_options opt;
     memset(&opt, 0, sizeof(opt));
@@ -45,9 +82,13 @@ bool model_read(const char *path, Model *m, char *err, size_t errSize) {
         return false;
     }
     const char *why = NULL;
-    const cgltf_primitive *pr = d->meshes_count == 1 && d->meshes[0].primitives_count == 1 ? &d->meshes[0].primitives[0] : NULL;
+    const cgltf_mesh *me = NULL;
+    if (!mesh) me = d->meshes_count == 1 ? &d->meshes[0] : NULL;
+    else for (cgltf_size k = 0; k < d->meshes_count; ++k) if (d->meshes[k].name && !strcmp(d->meshes[k].name, mesh)) me = &d->meshes[k];
+    const cgltf_primitive *pr = me && me->primitives_count == 1 ? &me->primitives[0] : NULL;
     const cgltf_accessor *pos = NULL, *nrm = NULL, *uv = NULL;
-    if (!pr || pr->type != cgltf_primitive_type_triangles || !pr->indices) why = "it isn't one mesh of one indexed triangle primitive";
+    if (mesh && !me) why = "the file has no mesh of that name";
+    else if (!pr || pr->type != cgltf_primitive_type_triangles || !pr->indices) why = "it isn't one mesh of one indexed triangle primitive";
     else {
         for (cgltf_size a = 0; a < pr->attributes_count; ++a) {
             const cgltf_attribute *at = &pr->attributes[a];
@@ -72,6 +113,22 @@ bool model_read(const char *path, Model *m, char *err, size_t errSize) {
             else if (lv == id && v == 0) continue;   /* the first variant is usually its own */
             else if (m->liveries == MODEL_LIVERIES) why = "it has too many liveries";
             else m->pbr[m->liveries++] = (uint8_t)lv;
+        }
+    }
+    /* its node's extras: a hinge (a car's door) */
+    for (cgltf_size k = 0; !why && k < d->nodes_count; ++k) {
+        const cgltf_node *nd = &d->nodes[k];
+        if (nd->mesh != me || !nd->extras.data) continue;
+        float h[3], a[3], o = 0.0f;
+        if (extras_numbers(nd->extras.data, "hinge", h, 3) == 3 && extras_numbers(nd->extras.data, "axis", a, 3) == 3 &&
+            extras_numbers(nd->extras.data, "open", &o, 1) == 1) {
+            float l = sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+            if (l < 1e-6f || o <= 0.0f || o > 180.0f) why = "its hinge's axis or opening is malformed";
+            else {
+                m->hinged = true;
+                for (int c = 0; c < 3; ++c) { m->hinge[c] = h[c]; m->axis[c] = a[c] / l; }
+                m->open = o;
+            }
         }
     }
     if (why) { snprintf(err, errSize, "%s", why); cgltf_free(d); return false; }
@@ -110,11 +167,14 @@ int models_load(const char *dir) {
     for (int i = 0; i < PM_COUNT; ++i) {
         char err[256] = "not found", path[1200];
         for (int r = 0; r < nr && !g_loaded[i]; ++r) {
-            snprintf(path, sizeof(path), "%s/models/%s.glb", roots[r], MODEL_NAMES[i]);
+            char file[256];
+            const char *mesh;
+            model_name_split(MODEL_NAMES[i], file, sizeof(file), &mesh);
+            snprintf(path, sizeof(path), "%s/models/%s.glb", roots[r], file);
             FILE *f = fopen(path, "rb");
             if (!f) continue;
             fclose(f);
-            g_loaded[i] = model_read(path, &g_models[i], err, sizeof(err));
+            g_loaded[i] = model_read_mesh(path, mesh, &g_models[i], err, sizeof(err));
         }
         if (g_loaded[i]) n++;
         else fprintf(stderr, "model %s: %s; what uses it is left out\n", MODEL_NAMES[i], err);

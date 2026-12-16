@@ -1541,6 +1541,7 @@ const char *const PM_MAT_NAME[PMAT_COUNT] = {
     [PMAT_HYARD] = "h_yard",
     [PMAT_HOWN] = "h_own",
     [PMAT_HAIRCON] = "h_aircon",
+    [PMAT_POD] = "pod", [PMAT_POD_DOOR] = "pod_door", [PMAT_POD_GLASS] = "pod_glass",
 };
 /* Mirrored by kitSet in shaders/city/kit.glsl. Sets may serve two materials in different colours (the
  * rubber's grain under black plastic, the white paint's under red): the share check counts them together. */
@@ -1569,6 +1570,7 @@ const char *const PM_MAT_SET[PMAT_COUNT] = {
     /* HM8b2: the owners' paint and plastic the kit's paint (the staves' planks and the cement their own in the shader) */
     [PMAT_HOWN] = "kit_paint",
     [PMAT_HAIRCON] = "aircon",
+    [PMAT_POD] = "urban_pod", [PMAT_POD_DOOR] = "urban_pod_door",
 };
 
 /* --------------------------------------------------------------- table --- */
@@ -1995,6 +1997,13 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_R_CONTAINER] = { "r_container", m_r_container, { 500, 380, 220 }, 1 },
     [PMK_R_DUMPSTER] = { "r_dumpster", m_r_dumpster, { 440, 370, 100 }, 1 },
     [PMK_R_LOUVRE_DOOR] = { "r_louvre_door", m_r_louvre_door, { 260, 190, 60 }, 1 },
+    /* the urban pod: its model's every level (a car is seen far; the body twice, its inside seen through the glass) */
+    [PMK_V_POD_BODY]         = { "v_pod_body",         m_v_pod_body,         { 32000, 32000, 32000 }, 0 },
+    [PMK_V_POD_GLASS]        = { "v_pod_glass",        m_v_pod_glass,        { 4000, 4000, 4000 }, 0 },
+    [PMK_V_POD_DOOR_L]       = { "v_pod_door_l",       m_v_pod_door_l,       { 12000, 12000, 12000 }, 0 },
+    [PMK_V_POD_DOOR_L_GLASS] = { "v_pod_door_l_glass", m_v_pod_door_l_glass, { 2500, 2500, 2500 }, 0 },
+    [PMK_V_POD_DOOR_R]       = { "v_pod_door_r",       m_v_pod_door_r,       { 12000, 12000, 12000 }, 0 },
+    [PMK_V_POD_DOOR_R_GLASS] = { "v_pod_door_r_glass", m_v_pod_door_r_glass, { 2500, 2500, 2500 }, 0 },
 };
 
 int pm_module_is_icon(int id) { return (id >= PMK_ICON_BOWL && id <= PMK_ICON_CUP) || (id >= PMK_ICON_SKEWER && id <= PMK_ICON_FLAME); }
@@ -2006,7 +2015,8 @@ int pm_module_casts(int id) {
            id != PMK_R_LANTERN && id != PMK_R_BULKHEAD && id != PMK_H_LANTERN_IRON && id != PMK_H_LANTERN_PAPER &&
            /* HM6d2: a tarp lies on its roof: its BLAS (the coarser level) would shadow the drawn sheet's folds */
            id != PMK_R_TARP &&
-           !pm_module_cut(id);   /* a vine's card would cast its whole rectangle: its leaves shadow themselves (shadeVine) */
+           !pm_module_cut(id) &&   /* a vine's card would cast its whole rectangle: its leaves shadow themselves (shadeVine) */
+           !pm_module_glass(id);   /* the car's glass lets the light into its cabin */
 }
 
 int pm_module_count(void) { return PMK_COUNT; }

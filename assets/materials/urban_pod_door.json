@@ -1,0 +1,10 @@
+// The urban pod's doors (assets/models/urban_pod.glb), painted by tools/car_pack.py into their own atlas: the body's
+// paint carried across the outside with its flush handle, the door card inside. orm.b is metalness, as the body's.
+{
+  "maps": {
+    "albedo":   "../textures/urban_pod_door/albedo.png",
+    "normal":   "../textures/urban_pod_door/normal.png",
+    "orm":      "../textures/urban_pod_door/orm.png"
+  },
+  "albedo_scale": 0.8     // as the body's
+}

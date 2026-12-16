@@ -39,6 +39,7 @@ float gTime;
 vec3 gWorld;
 float gBase;              // world Y of the ground this surface's heights count from: its building's base, or the ground under it
 vec4 gRefl = vec4(0.0);   // -> outRefl
+float gTransmit = 1.0;    // -> outColor.a: what of the scene behind shows through (the car's glass: house.glsl shadeCar)
 vec3 gWinE = vec3(0.0);   // light reaching a window from outside, through its glass: all a dark room has (shadeFacade)
 
 const float SHEEN = 3.5;   // pane sheen strength over glass's physical reflectance (paneSheen)
@@ -161,6 +162,7 @@ void shadePixel() {
     else if (mat == MAT_INDUSTRY)  col = shadeIndustry(vLocal, vRel, n, vUV, vSeed, vParams);
     else if (mat == MAT_PROP)      col = shadeProp(vLocal, vRel, n, vUV, vSeed, vParams);
     else if (mat == MAT_KIT)       col = (vParams.y & 255u) == PMAT_HVINE ? shadeVine(vLocal, vRel, n, vUV, vSeed, vParams, vLitter)   // HMv
+                                         : kitIsCar(vParams.y & 255u) ? shadeCar(vLocal, vRel, n, vUV, vSeed, vParams.y & 255u, vLitter.x)
                                          : kitIsHouse(vParams.y & 255u) ? shadeHouseKit(vLocal, vRel, n, vUV, vSeed, vParams, vLitter.x, vAux, vLitter.z)   // HM4
                                          : shadeKit(vLocal, vRel, n, vUV, vSeed, vParams, vLitter.x, vLitter.y, vLitter.z);
     else if (mat == MAT_HOUSE)     { gHouseStain = vLitter.x; gHouseTag = vFacePack; col = shadeHouse(vLocal, vRel, n, vUV, vSeed, vParams, vAux); }
@@ -192,7 +194,7 @@ void shadePixel() {
     }
     float dist = length(vRel);
     float fog = fogAmount(vRel, dist);
-    outColor = vec4(airFog(col, vRel, dist, fog), 1.0);
+    outColor = vec4(airFog(col, vRel, dist, fog), gTransmit);
     float reflW = gRefl.w * (1.0 - fog);
     outRefl = vec4(gRefl.xyz * reflW, reflW);
 }

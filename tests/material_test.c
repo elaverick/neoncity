@@ -163,19 +163,25 @@ static void test_files(const char *assets) {
 static void test_models(const char *assets) {
     int tris = 0, liveries = 0;
     for (int i = 0; i < PM_COUNT; ++i) {
-        const char *name = MODEL_NAMES[i];
-        char path[1100], err[256];
-        snprintf(path, sizeof(path), "%s/models/%s.glb", assets, name);
+        const char *name = MODEL_NAMES[i], *mesh;
+        char path[1100], err[256], file[256];
+        model_name_split(name, file, sizeof(file), &mesh);
+        snprintf(path, sizeof(path), "%s/models/%s.glb", assets, file);
         Model m;
-        if (!model_read(path, &m, err, sizeof(err))) { CHECK(0, "model %s: %s", name, err); continue; }
+        if (!model_read_mesh(path, mesh, &m, err, sizeof(err))) { CHECK(0, "model %s: %s", name, err); continue; }
+        /* a set's pieces after its first are in its frame (models.h): only the first stands on y = 0, centred */
+        const bool piece = mesh && i > 0 && !strncmp(MODEL_NAMES[i - 1], file, strlen(file)) && MODEL_NAMES[i - 1][strlen(file)] == ':';
+        CHECK(!mesh || !strstr(mesh, "door") || m.hinged, "model %s: a door without a hinge", name);
         CHECK(m.liveries >= 1 && m.liveries <= MODEL_LIVERIES, "model %s: %d liveries", name, m.liveries);
         for (int k = 0; k < m.liveries; ++k) {
             CHECK(m.pbr[k] < PBR_MATERIAL_COUNT, "model %s: livery %d's material is %d", name, k, m.pbr[k]);
             for (int j = 0; j < k; ++j) CHECK(m.pbr[j] != m.pbr[k], "model %s: liveries %d and %d are both %s", name, j, k, PBR_MATERIAL_NAMES[m.pbr[k]]);
         }
         liveries += m.liveries;
-        CHECK(fabsf(m.mn[1]) < 1e-3f, "model %s: its foot is at %g, not 0", name, m.mn[1]);
-        CHECK(fabsf(m.mn[0] + m.mx[0]) < 1e-2f && fabsf(m.mn[2] + m.mx[2]) < 1e-2f, "model %s: not centred", name);
+        if (!piece) {
+            CHECK(fabsf(m.mn[1]) < 1e-3f, "model %s: its foot is at %g, not 0", name, m.mn[1]);
+            CHECK(fabsf(m.mn[0] + m.mx[0]) < 1e-2f && fabsf(m.mn[2] + m.mx[2]) < 1e-2f, "model %s: not centred", name);
+        }
         for (int k = 0; k < 3; ++k) CHECK(m.mx[k] - m.mn[k] > 0.05f && m.mx[k] - m.mn[k] < 4.0f, "model %s: %g m along axis %d", name, m.mx[k] - m.mn[k], k);
         for (uint32_t v = 0; v < m.nv; ++v) {
             float l = sqrtf(m.v[v].n[0] * m.v[v].n[0] + m.v[v].n[1] * m.v[v].n[1] + m.v[v].n[2] * m.v[v].n[2]);

@@ -940,6 +940,17 @@ debris drawn by the ground shader (`debris`). See the README.
   bin overflowed, no bin bags piled against a dumpster.
 - **Light:** void decks and alleys are lit only by the ambient, so rubbish there is hard to see.
 
+## Cars
+The urban pod, one test car parked by the spawn (`src/app/vehicles.c`, `tools/car_pack.py`; README, Models). Left over:
+- **No wheels:** the generated model has none (hubs, discs and calipers only), so it sits on its arches.
+- **Scale:** 1.55 m tall makes it 3.57 m long; its seats and wheel look small for it.
+- **Where it parks:** 5 m ahead of the spawn at the kerb, which can put it by a crossing or beside bollards; an
+  open kerb-side door passes through them.
+- **The canopy's edges:** a small dark tooth of the source's trim shows at each B-pillar's top.
+- **Glass:** the windows reflect the sky and the lights but get no screen-space reflections, and they cast no
+  shadow (the cabin is lit through them).
+- **Doors** can be opened, not entered: the body is solid to the walker.
+
 ## Street furniture
 Bins, bollards, post boxes, crossing signals, dumpsters and condensers (`src/city/props.c`, models
 baked by `tools/model_pack.c`). See the README. Left over:

@@ -598,6 +598,12 @@ float    city_drop_height(const DropKerb *d, double x, double z);
 int      city_road_lamps(const PlanArea *pa, int ri, double x0, double z0, double x1, double z1, Lamp *out, int max);
 /* A spot on a sidewalk in the central regional centre, facing along the street. */
 void     city_spawn(double *x, double *z, float *yaw);
+/* A car's kerbside spot by the spawn (the test car, src/app/vehicles.c): its centre on the carriageway SPAWN_KERB_IN in
+ * from the kerb beside the spawn's sidewalk, SPAWN_KERB_AHEAD along the street the walker looks; heading the way the
+ * walker looks along it, (sin heading, cos heading) in x, z. */
+#define SPAWN_KERB_IN    1.15
+#define SPAWN_KERB_AHEAD 5.0
+void     city_spawn_kerb(double *x, double *z, float *heading);
 /* The ground the city stands on at world (x, z), world Y (m): the height the
  * city's own heights count from. Marked carriageways lie on it, sidewalks
  * SIDEWALK_HEIGHT above it, and a building's frame (src/gen, from G0) is
