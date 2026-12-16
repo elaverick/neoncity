@@ -1444,7 +1444,7 @@ int city_block_plots(const Block *bk, HomePlot *out, int max) {
                 blk = bp < 0.055f ? HOME_APARTMENT : bp < 0.085f ? HOME_FLATS : bp < 0.102f ? HOME_BRUTALIST : -1;   /* (HM9a1: 13.9's 0.05, a third) */
             if ((blk == HOME_FLATS || blk == HOME_BRUTALIST) && g_forceBlock < 0) {
                 const DVec2 mid = dadd(s.o, dscale(s.t, 0.5 * dlen(dsub(lot->v[(i + 1) % lot->n], s.o))));
-                if (plan_edge_depth(mid.x, mid.z) - plan_open_depth(mid.x, mid.z) < 1000.0) blk = -1;
+                if (fmin(plan_edge_depth(mid.x, mid.z), bk->depth) - plan_open_depth(mid.x, mid.z) < 1000.0) blk = -1;   /* the block's depth: from where the city stops */
             }
             if (blk >= 0) block_line(&BL2, blk, hash_combine(bk->seed ^ 0xB10Eu, (uint32_t)i), blk == HOME_FLATS || blk == HOME_BRUTALIST ? 10 : 0, 0,
                                      hash_combine(lot->e[i].id, 0xB10Fu), bk->density);

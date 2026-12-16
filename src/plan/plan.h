@@ -380,6 +380,7 @@ typedef struct Block {
     double   x0, z0, x1, z1; /* curb bounds */
     float    back;           /* HM7b1a: a suburb block's back lane, its width (0: none), down its middle between its rows' backs */
     float    bax, baz;       /* ...the axis across it (unit): the block's depth, the cut's (src/city/plots.c city_block_lane) */
+    float    depth;          /* how far in from where the city stops its centre is (m, as plan_edge_depth): the edge measure, or the last town built plus PLAN_LAST_BLOCKS where that is nearer; its zone is by this */
 } Block;
 
 /* A piece of the outline of the city's ground: the ground lies on the inner
@@ -491,6 +492,13 @@ float plan_fringe(double x, double z);
  * The ring was 2.6-4.6 km until HM2b tightened the houses' plots (the user,
  * 2026-11-16): more houses to the hectare, so a shallower ring keeps their
  * share of the people small. */
+/* The edge measure's depth at the last blocks where the towns are built out
+ * to the edge (about 1 km, 0.7-1.3). Towns are built whole, so where the edge
+ * cuts a town its whole cell stands empty and the last blocks stand deeper,
+ * by up to a cell; a block's depth (Block.depth) is then its distance to the
+ * nearest town not built, plus this, so the open land, the houses and the
+ * estates ring the city where it stops. */
+#define PLAN_LAST_BLOCKS 1000.0
 #define PLAN_SUBURB_MIN 2000.0
 #define PLAN_SUBURB_MAX 3200.0
 /* No core within this much of the edge measure inside the ring: the skyline

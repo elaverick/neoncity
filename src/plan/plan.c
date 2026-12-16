@@ -299,7 +299,11 @@ typedef struct TownEntry {
     int8_t  gnb[PLAN_MAX_PV];     /* the neighbour whose bisector each ground edge lies on */
 } TownEntry;
 typedef struct Piece { Site nb; Poly poly; double x0, z0, x1, z1; } Piece;
-typedef struct TownPlan { Site t; Poly poly; int n; Piece pc[MAX_TOWN_SEEDS]; } TownPlan;
+/* The towns not built round a town near the edge: their cells' outlines,
+ * which the city's last blocks face (zone_for's depth). */
+#define UNBUILT_MAX 24
+typedef struct Outline { int n; DVec2 v[PLAN_MAX_PV]; } Outline;
+typedef struct TownPlan { Site t; Poly poly; int n; Piece pc[MAX_TOWN_SEEDS]; int nun; Outline un[UNBUILT_MAX]; } TownPlan;
 
 typedef struct PlanCtx {
     TownEntry towns[TOWN_CACHE];
@@ -478,6 +482,21 @@ static void town_plan(PlanCtx *c, Site t, TownPlan *tp) {
     tp->n = 0;
     for (int k = 0; k < tp->poly.n; ++k)
         if (nb[k] >= 0 && !town_built(c, t.i + nb_di(nb[k]), t.j + nb_dj(nb[k]))) tp->poly.e[k].own = 1;
+    /* near the edge, the cells of the towns round it that aren't built: a town's
+     * cell lies within 2 TOWN_SIZE of its site, so one 2 cells off or more is
+     * farther than any depth zone_for asks for from a town whose site stands
+     * deeper than this */
+    tp->nun = 0;
+    if (plan_edge_depth(t.p.x, t.p.z) < PLAN_SUBURB_MAX + 400.0 + 4.0 * TOWN_SIZE)
+        for (int k = 0; k < 25; ++k) {   /* not through c's cache: these would crowd it, and its scratch entry would move under the callers' pointers */
+            if (k == NB_SELF || town_built_cached(t.i + nb_di(k), t.j + nb_dj(k))) continue;
+            Poly o;
+            int8_t onb[PLAN_MAX_PV];
+            town_cut(town_site(t.i + nb_di(k), t.j + nb_dj(k)), NULL, &o, onb);
+            Outline *u = &tp->un[tp->nun++];
+            u->n = o.n;
+            for (int m = 0; m < o.n; ++m) u->v[m] = o.v[m];
+        }
     te = town_get(c, t.i, t.j);
     Site seeds[MAX_TOWN_SEEDS];
     int ns = town_seeds(te, seeds);
@@ -630,8 +649,24 @@ static int in_pocket(const SplitCtx *sc, DVec2 cen, float d) {
  * neighbourhood's, but in the ring only a share of them (PLAN_RING_PARADES,
  * a suburb's parade of shops). The ring has no core: a town there is its
  * high street with estates round it. */
+/* How far in from where the city stops a point of a town is (Block.depth):
+ * the edge measure, or its distance to the nearest cell of a town not built
+ * plus PLAN_LAST_BLOCKS, the nearer. */
+static double block_depth(const TownPlan *tp, DVec2 p) {
+    double s = plan_edge_depth(p.x, p.z), near = 1e30;
+    for (int u = 0; u < tp->nun; ++u) {
+        const Outline *o = &tp->un[u];
+        for (int k = 0; k < o->n; ++k) {
+            DVec2 a = o->v[k], ab = dsub(o->v[(k + 1) % o->n], a), ap = dsub(p, a);
+            double L2 = ab.x * ab.x + ab.z * ab.z, t = L2 > 0.0 ? fmin(fmax((ap.x * ab.x + ap.z * ab.z) / L2, 0.0), 1.0) : 0.0;
+            near = fmin(near, dlen(dsub(ap, dscale(ab, t))));
+        }
+    }
+    return fmin(s, near + PLAN_LAST_BLOCKS);
+}
+
 static int zone_for(const SplitCtx *sc, const Block *b, DVec2 cen, float d) {
-    double s = plan_edge_depth(cen.x, cen.z), ring = plan_suburb_depth(cen.x, cen.z);
+    double s = b->depth, ring = plan_suburb_depth(cen.x, cen.z);
     int inRing = s < ring;
     double town = dlen(dsub(cen, sc->tp->t.p));
     if (d > 0.62f && s >= ring + PLAN_RING_ESTATES) return ZONE_CORE;   /* estates between the houses and the towers */
@@ -693,6 +728,7 @@ static void emit_zoned(SplitCtx *sc, const Poly *leaf, uint32_t path, int forced
     b->gc = (float)sc->gu.x; b->gs = (float)sc->gu.z;
     b->back = forced == ZONE_SUBURB ? back : 0.0f;
     b->bax = (float)bax.x; b->baz = (float)bax.z;
+    b->depth = (float)block_depth(sc->tp, cen);
     if (forced >= 0) { b->zone = (uint8_t)forced; out->nblocks++; return; }
     b->zone = zone_for(sc, b, cen, b->density);
     /* the zone is the leaf's, whatever area asks, so its cut is too */

@@ -2718,7 +2718,10 @@ static void check_suburbs(void) {
     printf("suburbs: houses reach %.1f km in from the edge (%.1f to %.1f over 24 rays); %.0f%% of the land 0.5-2 km in, %.0f%% 6-8 km in\n",
            mean / 1000.0, lo / 1000.0, hi / 1000.0, 100.0 * ring, 100.0 * inner);
     CHECK(mean >= 1000.0 && mean <= 2500.0, "the houses reach %.1f km in, not 1-2.5", mean / 1000.0);
-    CHECK(ring >= 0.4, "houses are only %.0f%% of the ring's land", 100.0 * ring);
+    /* 0.35 since the cities stood where the real ones do (2026-12-16): LA's edge, no longer pushed off the San Gabriels, runs where its
+     * ring is at its shallowest (2 km of the edge measure, about 1 km of houses before the estates), and its industrial and park
+     * patches take the rest; the user's call, rather than forcing houses against them (0.38 then; 0.42 before) */
+    CHECK(ring >= 0.35, "houses are only %.0f%% of the ring's land", 100.0 * ring);
     CHECK(inner <= 0.1, "houses are %.0f%% of the land 6-8 km in", 100.0 * inner);
 
     /* the inner pockets: round the home centre, clusters of suburb blocks among the estates */

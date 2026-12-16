@@ -315,7 +315,7 @@ static void fill_lots(Filler *f, const Poly *land, float maxLot, DVec2 grain) {
              * the suburbs round its edge, where the skyline steps down */
             b->kind = BK_BLOCK; b->shop = 0;
             float tall = rng_float(&f->rng), h = rng_float(&f->rng);
-            int ring = plan_edge_depth(b->ox, b->oz) < plan_suburb_depth(b->ox, b->oz) || plan_fringe(b->ox, b->oz) >= 0.2f;
+            int ring = bk->depth < plan_suburb_depth(b->ox, b->oz) || plan_fringe(b->ox, b->oz) >= 0.2f;
             H = tall < 0.33f && !ring ? 150.0f + 90.0f * h : 45.0f + 25.0f * h;
         } else if (bk->zone == ZONE_CENTRE) {
             b->shop = 7;
