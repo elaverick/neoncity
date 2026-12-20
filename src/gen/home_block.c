@@ -98,12 +98,18 @@ float home_block_bay(uint32_t h) { return 2.8f + 0.5f * bh(h, 0xBA70u); }
 
 /* HM9b1: a service tower's make (the plan's "HM9b1"): its end, a gap of 3.6-5.0 m, 6.5-8.0 m along x and 7.0-8.5 across, the
  * crown 2.4-3.2 m out of its outer face; the room past the main (and 0.3 m to the plot's end) */
+static int g_svcForce = -1;   /* HM9b2 */
+void home_block_svc_force(int genex) { g_svcForce = genex; }
 void home_block_svc(uint32_t h, HSvc *s) {
     s->end = bh(h, 0x5F00u) < 0.5f;
     s->gap = 3.6f + 1.4f * bh(h, 0x5F01u);
     s->w = 6.5f + 1.5f * bh(h, 0x5F02u);
     s->d = 7.0f + 1.5f * bh(h, 0x5F03u);
     s->out = 2.4f + 0.8f * bh(h, 0x5F04u);
+    /* HM9b2 (the user's: half each by seed): Genex's round shaft w across (square in plan), its drum out round it but never
+     * within 1 m of the end wall */
+    s->genex = g_svcForce >= 0 ? g_svcForce : bh(h, 0x5F05u) < 0.5f;
+    if (s->genex) { s->d = s->w; s->out = fminf(s->out, s->gap - 1.0f); }
     s->room = s->gap + s->w + s->out + 0.3f;
 }
 
@@ -487,6 +493,7 @@ static void choose_brut(BCtx *c) {
         const float room = P[sv.end ? n - 1 : 0].svc;
         if (room + 1e-3f >= sv.room) {
             b->svcEnd = (uint8_t)sv.end; b->svcK = room; b->svcGap = sv.gap; b->svcW = sv.w; b->svcD = sv.d; b->svcOut = sv.out;
+            b->svcGenex = (uint8_t)sv.genex;   /* HM9b2 */
         } else home_repair(g, c->log, "svc", "the plot leaves %.1f m for the tower (%.1f): none", room, sv.room);
         if (L >= 1) { b->balc = BLKB_NONE; b->balcFace = 0; }
         break;
@@ -869,6 +876,7 @@ static void lay(BCtx *c) {
      * the slab's roof deck */
     if (b->svcK > 0.0f) {
         const float t0 = b->svcEnd ? x1 + b->svcGap : x0 - b->svcGap - b->svcW;
+        if (b->svcGenex) b->svcOut = fminf(b->svcOut, z0 - 0.3f);   /* (HM9b2: the drum over the forecourt, inside the street line) */
         const int ti = add_vol(g, HV_WING, HWING_SERVICE, b->svcEnd ? n - 1 : 0, t0, z0, t0 + b->svcW, z0 + b->svcD, b->storeys);
         if (ti >= 0) { g->vol[ti].eaves = g->vol[ti].top = home_block_floor(g, b->storeys) + BLK_SVC_TOP; }
     }
@@ -917,7 +925,7 @@ static void lay(BCtx *c) {
         const HVol *t = &g->vol[vi];
         if (t->role != HV_WING || t->kind != HWING_SERVICE) continue;
         const float xm = 0.5f * (t->x0 + t->x1);
-        const int si = add_site(g, HE_PATH, t->unit, xm - 1.2f, 0.0f, xm + 1.2f, t->z0);
+        const int si = add_site(g, HE_PATH, t->unit, xm - 1.2f, 0.0f, xm + 1.2f, t->z0 - home_block_svc_porch(b, t->z0));   /* (HM9b2: to a porch's front) */
         if (si >= 0) {
             g->site[si].surface = HY_PAVED; g->site[si].door = -1;
             g->site[si].fin = g->ndoor > 0 && g->door[0].path >= 0 ? g->site[g->door[0].path].fin : YF_FLAGS;
@@ -1295,6 +1303,12 @@ int home_block_validate(const HGraph *g, BLog *log) {
                 const float co = b->svcEnd ? t->x1 + b->svcOut : t->x0 - b->svcOut;
                 if (co < X0 - 1e-3f || co > X1 + 1e-3f) ok = reject(log, "svc", "the crown leaves the plot (x %.1f)", co, 0);
                 if (t->top < m->top + 2.0f) ok = reject(log, "svc", "the tower %.1f m over the parapet", t->top - m->top, 0);
+                /* HM9b2: Genex's drum clear of the end wall by 1 m and inside the street line; its shaft square */
+                if (b->svcGenex) {
+                    if (gap - b->svcOut < 1.0f - 1e-3f) ok = reject(log, "svc", "the drum %.1f m from the end wall (at least 1)", gap - b->svcOut, 0);
+                    if (t->z0 - b->svcOut < -1e-3f) ok = reject(log, "svc", "the drum %.1f m past the street line", b->svcOut - t->z0, 0);
+                    if (fabsf((t->x1 - t->x0) - (t->z1 - t->z0)) > 1e-3f) ok = reject(log, "svc", "the round shaft %.1f by %.1f", t->x1 - t->x0, t->z1 - t->z0);
+                }
             }
             if (b->storeys < BLK_SVC_MIN - 1 || b->storeys > BLK_MAX_STOREYS) ok = reject(log, "svc", "%g storeys (%g-26)", b->storeys, BLK_SVC_MIN);
             if (b->storeys % 3 == 2) ok = reject(log, "corridor", "%g storeys: the top two over the last corridor", b->storeys, 0);

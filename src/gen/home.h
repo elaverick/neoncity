@@ -625,12 +625,15 @@ typedef struct HBlock {
      * the gap, the tower and its crown's reach), the gap, the tower along x and across z (flush with the front), the crown's
      * reach out of its outer face */
     uint8_t svcEnd;
+    uint8_t svcGenex;           /* HM9b2: the tower Genex's (D6: a round ribbed shaft svcW across, portholes, a drum svcOut round it) */
     float   svcK, svcGap, svcW, svcD, svcOut;
 } HBlock;
 /* HM9b1: a service tower's make from its block's row seed (plots.c's room and the graph's sizes alike): the end it stands at,
  * the gap, its size, the crown's reach; the room it takes past the main */
-typedef struct HSvc { int end; float gap, w, d, out, room; } HSvc;
+typedef struct HSvc { int end, genex; float gap, w, d, out, room; } HSvc;
 void  home_block_svc(uint32_t h, HSvc *s);
+/* HM9b2: the harness's tower: -1 by seed (half each), 0 Trellick's, 1 Genex's */
+void  home_block_svc_force(int genex);
 #define BLK_SVC_TOP    8.3f   /* HM9b1: the tower's top over the slab's roof deck (the crown's slab 5.9 over it, 2.4 under the top) */
 #define BLK_SVC_CROWN_Y 1.0f  /* ...the crown's underside over the slab's roof deck: a closed base 1.4, the glass 3.0, a slab 0.5 */
 #define BLK_SVC_BRIDGE_W 2.6f /* ...a bridge's width across z, centred BLK_SVC_CORR in from the front */
@@ -642,6 +645,14 @@ uint32_t home_block_corridors(const HBlock *b);
 static inline int home_block_joined(const HBlock *b, int e) { return b->mit[e] > 1e-4f || (b->butt >> e & 1u); }
 /* HM9b1: whether end e faces a service tower across its gap (its wall blank but for the bridges: no end windows, kits, frames) */
 static inline int home_block_svc_end(const HBlock *b, int e) { return b->svcK > 0.0f && b->svcEnd == e; }
+/* HM9b2: a Genex tower's porch at its foot (the entrance's flat front, how far proud of the shaft's front facet at z0: 1.6 m,
+ * less where the forecourt is shallow, 0 none); 0 for Trellick's */
+static inline float home_block_svc_porch(const HBlock *b, float z0) {
+    if (b->svcK <= 0.0f || !b->svcGenex) return 0.0f;
+    const float d = z0 - 2.0f < 1.6f ? z0 - 2.0f : 1.6f;
+    return d < 0.8f ? 0.0f : d;
+}
+#define BLK_SVC_PORCH_W 3.2f   /* HM9b2: the porch's width */
 /* HM9a3: whether a brutalist deck slab carries deep fins up its back (at every second bay line: no loggias there, raw concrete
  * panels, a straight back) */
 static inline int home_block_fins(const HBlock *b) {

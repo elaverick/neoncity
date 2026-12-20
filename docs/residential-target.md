@@ -3135,6 +3135,39 @@ slabs in 581 estates (one in 9.5), 21.0 storeys mean, 6.8 bridges a slab. `--ser
 every storey within one of a corridor, 0 failures; gap 4.3 m mean, the tower 7.3 m over the parapet. The z-fight scan over a
 tower, its bridges and crown found none on them (only the older ground layers' litter). The survey prints `svc_*` views.
 
+## Brutalist blocks: Genex's tower (HM9b2)
+
+Serves D6 (Genex: the round shaft cast in lifts, the column of portholes up it, the drum over the bridge). The user's answers
+(2026-12-20, at HM9b2's start): a variant of HM9b1's tower, not a form of its own (the same `BRF_SERVICE` slab, corridors and
+bridges); half the service slabs by seed, everywhere; round portholes; the drum glazed and lit.
+
+**The make** (home_block.c `home_block_svc`): `HSvc.genex` from the row's seed (0.5; `home_block_svc_force` for the harness),
+kept as `HBlock.svcGenex`. The shaft is square in plan, its diameter the make's 6.5-8.0 m, flush with the front; the drum
+reaches `svcOut` round it, at most the gap less 1 m (so it never comes within 1 m of the slab's end wall) and at most the
+forecourt less 0.3 m (`home_block_svc_porch` gives the porch: 1.6 m proud, less on a shallow forecourt, none under 0.8 m).
+
+**The shell** (home_shell_block.c `add_genex`): the shaft a stack of 20-sided bands, the ground storey one band and two a
+storey above (D6's lifts, about 1.4 m), each 0.06 m wider at its foot than its head (the lifts' ledges, read as ribs), on up
+to the tower's top 2.4 m over the drum, bush-hammered as Trellick's tower. **Portholes** (0.62 m: `hs_opening_round`, the
+opening code's sixteen-sided round, pointed kind 3) in the front facet at each storey's lower half and the back facet at its
+upper half (D2's stagger, D6's single column), one in the outer facet at each lower half under the drum, the stair traced
+behind and lit at night; none behind the drum. **The porch** at the foot: 3.2 m wide (`BLK_SVC_PORCH_W`), flat-fronted, the
+lift lobby glazed across it, a canopy, steps; the street's path ends at its front. **Bridges** as HM9b1's (`svc_bridges`,
+shared), run into the shaft to the circle's chord at their nearer edge; each side's window band stops 0.4 m short of the
+circle on its own face. **The drum** at the boiler house's levels: a closed frustum flaring from the shaft to the drum over
+1.4 m (bush-hammered), a 20-sided glazed band 3.0 m tall, a pane a facet between 0.4 m concrete mullions (lit as a hall), a
+slab 0.5 m over, 0.15 m proud and coped; the shaft's stub over it capped, its three aerials inside the cap.
+**Far:** the shaft and the drum eight-sided prisms, the bridges as HM9b1's. The proxy keeps the wing's square prism.
+**Collision:** the shaft an octagon (three quads: homes.c `block_outlines`), the porch its box.
+
+**Checks**: rule `svc` adds the drum clear of the end wall by 1 m, inside the street line, the shaft square. `city_test
+--home blocks`: 29 Genex towers of 61 service slabs, 0 failures; `--service` 269 of 538; `--service --genex` (also
+`--trellick`; `genex` and `trellick` for `--zfight` and `--home at`; the game's `--home-genex`, `--home-trellick`) 538, 0
+failures, the shaft 7.3 m across, the drum 2.8 m out, the porch 1.6 m. The z-fight scan round a forced Genex tower finds the
+same 2,375 pairs as round Trellick's in the same place (the ground's and props'; none on the tower). Triangles (the survey's,
+past the slab's end wall: tower, bridges and crown): Genex near 9,505 (most 11,167), far 233; Trellick near 1,950, far 115.
+The survey's `svc_up` (from the foot, D6's view) and `svc_crown` (level with the crown) join HM9b1's `svc_*` views.
+
 ## Massing and parts
 
 | Part | Size | Notes |

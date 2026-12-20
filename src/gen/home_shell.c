@@ -1872,6 +1872,16 @@ static int add_opening_arch(Ctx *C, int host, int unit, const double m[2], const
                 const double px = ax + e[0] * (cs + p[0]), pz = az + e[1] * (cs + p[0]);
                 plane_at(s, e[0] * n[0], n[1], e[1] * n[0], px, y1 + p[1], pz, HF_REVEAL);
             }
+    } else if (pointed == 3) {
+        /* HM9b2: a porthole: the circle inscribed in w by y1 - y0, a sixteen-sided polygon (the box's four sides and twelve
+         * tangents between) */
+        const double R = 0.5 * fmin(w, y1 - y0), cs = 0.5 * w, cy = 0.5 * (y0 + y1);
+        for (int k = 0; k < 16; ++k) {
+            if (k % 4 == 0) continue;
+            const double t = PI_D * k / 8.0, ce = cos(t), su = sin(t);
+            const double px = ax + e[0] * (cs + R * ce), pz = az + e[1] * (cs + R * ce), py = cy + R * su;
+            plane_at(s, e[0] * ce, su, e[1] * ce, px, py, pz, HF_REVEAL);
+        }
     } else if (pointed == 2 && rise > 0.02) {
         /* HM5b2c: the kit's half circle (HK_RARCH_*) stretched to w by rise: an ellipse's tangents, three a side */
         const double half = 0.5 * w, cs = 0.5 * w;
@@ -1982,6 +1992,10 @@ void     hs_lift(Solid *s, double dy) { solid_lift(s, dy); }
 int      hs_opening(Ctx *C, int host, int unit, const double m[2], const double e[2], double ax, double az, double w,
                     double y0, double y1, double depth, int back, uint32_t aux) { return add_opening(C, host, unit, m, e, ax, az, w, y0, y1, depth, back, aux); }
 uint32_t hs_opening_aux(double w, double h, int pattern) { return opening_aux(w, h, pattern); }
+int      hs_opening_round(Ctx *C, int host, int unit, const double m[2], const double e[2], double ax, double az, double d,
+                          double y0, double depth, int back, uint32_t aux) {
+    return add_opening_arch(C, host, unit, m, e, ax, az, d, y0, y0 + d, depth, back, aux, 0.0, 3);
+}
 
 /* Whether a box (corners lo, hi) meets any solid (other than the volume's own; a window's ignores the balconies, HM5e2,
  * whose rules keep them off the windows they don't open from) */

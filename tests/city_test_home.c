@@ -601,6 +601,14 @@ static int lk_court_crossed(const Block *b, const HomePlot *p0, const HomePlot *
     return city_block_crossovers(b, (const DVec2 (*)[2])mouth, trim, nm, have, nh, NULL, 0, out, MAX_FRAME_DROPS);
 }
 static void lk_count_face(void *ctx, const HShellFace *f) { LkFaces *c = (LkFaces *)ctx; c->n++; c->garage += f->surf == HF_GARAGE; }
+/* HM9b2: a service tower's triangles (its faces past the main's end wall x xe, outward sg: the tower, its bridges and crown) */
+typedef struct SvcTris { double xe, sg; long tris; } SvcTris;
+static void svc_count_face(void *ctx, const HShellFace *f) {
+    SvcTris *c = (SvcTris *)ctx;
+    double cx = 0.0;
+    for (int k = 0; k < f->n; ++k) cx += f->p[k][0] / f->n;
+    if ((cx - c->xe) * c->sg > 0.01) c->tris += f->n - 2;
+}
 static int home_lockups_survey(int rays, int views) {
     PlanArea *pa = (PlanArea *)malloc(sizeof(PlanArea));
     HomePlot *hp = (HomePlot *)malloc(sizeof(HomePlot) * HOME_MAX_PLOTS);
@@ -1065,6 +1073,8 @@ static int home_blocks_survey(int rays, int views, int force) {
     long balcs[3][BLKB_COUNT] = { { 0 } };
     long forms[BRF_COUNT] = { 0 }, podia = 0, stepped = 0, brutSt[BLK_MAX_STOREYS + 1] = { 0 };   /* HM9a1 */
     long svcN = 0, svcSt = 0, svcBr = 0, svcTop = 0;   /* HM9b1 */
+    long gxN = 0;  double gxOut = 0.0, gxD = 0.0, gxPorch = 0.0;   /* HM9b2 */
+    long svTri[2][2] = { { 0 } }, svTriMax[2][2] = { { 0 } }, svTriN[2] = { 0 };   /* (by kind: Trellick, Genex; near, far) */
     double svcGap = 0.0, svcRise = 0.0;
     int svcShown = 0;
     static const char *const AN[3] = { "apartment", "flats", "brutalist" };
@@ -1182,19 +1192,42 @@ static int home_blocks_survey(int rays, int views, int force) {
                                 if (t) {
                                     svcGap += bb->svcEnd ? t->x0 - m->x1 : m->x0 - t->x1;
                                     svcRise += t->top - m->top; svcTop++;
+                                    if (svTriN[bb->svcGenex] < 40) {   /* (the first 40 of each kind's triangles) */
+                                        for (int lv = 0; lv < 2; ++lv) {
+                                            SvcTris st = { bb->svcEnd ? m->x1 : m->x0, bb->svcEnd ? 1.0 : -1.0, 0 };
+                                            home_shell(G, lv ? HSH_FAR : HSH_NEAR, NULL, svc_count_face, &st, NULL);
+                                            svTri[bb->svcGenex][lv] += st.tris;
+                                            if (st.tris > svTriMax[bb->svcGenex][lv]) svTriMax[bb->svcGenex][lv] = st.tris;
+                                        }
+                                        svTriN[bb->svcGenex]++;
+                                    }
+                                    if (bb->svcGenex) {   /* HM9b2: Genex's: round, its drum clear of the end wall and the street line */
+                                        gxN++; gxOut += bb->svcOut; gxD += t->x1 - t->x0; gxPorch += home_block_svc_porch(bb, t->z0);
+                                        CHECK(fabsf((t->x1 - t->x0) - (t->z1 - t->z0)) < 1e-3f, "block %08x: Genex's shaft not round", b->seed);
+                                        CHECK((bb->svcEnd ? t->x0 - m->x1 : m->x0 - t->x1) - bb->svcOut >= 1.0f - 1e-3f, "block %08x: the drum within 1 m of the end wall", b->seed);
+                                        CHECK(t->z0 - bb->svcOut >= -1e-3f, "block %08x: the drum past the street line", b->seed);
+                                    }
                                     if (!svcShown) {
                                         svcShown = 1;
                                         /* (svc_street: from the street 60 m out, square on the tower; svc_under: under the bridges looking up; svc_air:
                                          * 150 m off the corner at the roof's height; svc_far: 600 m out) */
                                         const float txm = 0.5f * (t->x0 + t->x1), xe = bb->svcEnd ? m->x1 : m->x0, gx = 0.5f * (xe + (bb->svcEnd ? t->x0 : t->x1));
                                         const double H = t->top;
-                                        const struct { const char *nm; float ex, ez, tx, tz; double ey, ty; } V[5] = {
+                                        const float tzm = 0.5f * (t->z0 + t->z1), so = bb->svcEnd ? 1.0f : -1.0f;
+                                        const struct { const char *nm; float ex, ez, tx, tz; double ey, ty; } V[10] = {
                                             { "svc_street", txm - (bb->svcEnd ? 25.0f : -25.0f), m->z0 - 55.0f, 0.5f * (txm + xe), m->z0, 1.6, 0.45 * H },
                                             { "svc_under", gx, m->z0 - 4.0f, gx, m->z0 + 2.0f, 1.6, 30.0 },
                                             { "svc_air", txm + (bb->svcEnd ? 90.0f : -90.0f), m->z0 - 110.0f, 0.5f * (m->x0 + m->x1), m->z1, H, 0.6 * H },
                                             { "svc_back", 0.5f * (m->x0 + m->x1), m->z1 + 70.0f, 0.5f * (m->x0 + m->x1), m->z1, 1.6, 0.5 * H },
-                                            { "svc_far", txm, m->z0 - 600.0f, 0.5f * (txm + xe), m->z0, 20.0, 0.5 * H } };
-                                        for (int v = 0; v < 5; ++v) {
+                                            { "svc_far", txm, m->z0 - 600.0f, 0.5f * (txm + xe), m->z0, 20.0, 0.5 * H },
+                                            /* (HM9b2: svc_up from the tower's foot, D6's, up at its crown; svc_crown level with the crown, 45 m off) */
+                                            { "svc_up", txm + so * 3.0f, t->z0 - 7.0f, txm, tzm, 1.6, H - 6.0 },
+                                            { "svc_crown", txm + so * 32.0f, t->z0 - 32.0f, txm, tzm, H - 3.0, H - 5.0 },
+                                            /* (svc_q from the street off the tower's front corner, 70 m; svc_hi from the air the same way; svc_dist 450 m) */
+                                            { "svc_q", txm + so * 40.0f, t->z0 - 58.0f, txm - so * 6.0f, tzm, 1.6, 0.42 * H },
+                                            { "svc_hi", txm + so * 85.0f, t->z0 - 95.0f, txm - so * 10.0f, tzm, 0.9 * H, 0.6 * H },
+                                            { "svc_dist", txm + so * 260.0f, t->z0 - 370.0f, txm - so * 10.0f, tzm, 12.0, 0.55 * H } };
+                                        for (int v = 0; v < 10; ++v) {
                                             double ex, ez, tx, tz;
                                             home_to_world(G, V[v].ex, V[v].ez, &ex, &ez);
                                             home_to_world(G, V[v].tx, V[v].tz, &tx, &tz);
@@ -1530,6 +1563,10 @@ static int home_blocks_survey(int rays, int views, int force) {
     printf("  HM8c lobby paths checked %ld\n", lobbyPaths);
     printf("  HM9a2b rings %ld: corners closed %ld, rings with every lobby on an apron %ld, gates open %ld, roads in from the street %ld, bays %ld (%.1f a ring), shafts %ld\n",
            es.rings, es.rgCorners, es.rgLobbies, es.rgGates, es.rgRoads, es.rgBays, es.rings ? (double)es.rgBays / es.rings : 0.0, es.rgShafts);
+    for (int kd = 0; kd < 2; ++kd)
+        if (svTriN[kd]) printf("  HM9b2 %s towers (with bridges and crown): near %.0f triangles (most %ld), far %.0f (most %ld), over %ld\n", kd ? "Genex" : "Trellick",
+                               (double)svTri[kd][0] / svTriN[kd], svTriMax[kd][0], (double)svTri[kd][1] / svTriN[kd], svTriMax[kd][1], svTriN[kd]);
+    if (gxN) printf("  HM9b2 Genex towers %ld of %ld: shaft %.1f m across, drum %.1f m out round it, porch %.2f m\n", gxN, svcTop, gxD / gxN, gxOut / gxN, gxPorch / gxN);
     if (svcN) printf("  HM9b1 service slabs %ld (towers %ld): storeys %.1f mean, bridges %.1f a slab, gap %.1f m, tower %.1f m over the parapet\n", svcN, svcTop,
                      (double)svcSt / svcN, (double)svcBr / svcN, svcTop ? svcGap / svcTop : 0.0, svcTop ? svcRise / svcTop : 0.0);
     printf("  HM9a2a horseshoes %ld: joints closed %ld, lobbies in their courts %ld, proxies on their trapezoids %ld\n", es.horseshoes, es.hsJoints, es.hsLobbies,
@@ -2051,6 +2088,8 @@ static int home_cams(int argc, char **argv) {
             else if (strcmp(argv[i], "brutalist") == 0) city_home_force_block(HOME_BRUTALIST);   /* HM9a2b */
             else if (strcmp(argv[i], "ring") == 0) city_home_force_ring(1);
             else if (strcmp(argv[i], "service") == 0) city_home_force_service(1);   /* HM9b1 */
+            else if (strcmp(argv[i], "genex") == 0) { city_home_force_service(1); home_block_svc_force(1); }   /* HM9b2 */
+            else if (strcmp(argv[i], "trellick") == 0) { city_home_force_service(1); home_block_svc_force(0); }
             else if (strcmp(argv[i], "horseshoe") == 0) city_home_force_horseshoe(1);
             else if (strcmp(argv[i], "extras") == 0) city_home_force_extras(15);   /* HM9a3 */
             else if (strcmp(argv[i], "--region") == 0 && i + 1 < argc) {   /* HM7b1c: as --home gates and the game's --home-region */
@@ -2073,6 +2112,8 @@ static int home_cams(int argc, char **argv) {
             else if (strcmp(argv[i], "--horseshoe") == 0) city_home_force_horseshoe(1);   /* HM9a2a: every estate's first brutalist row */
             else if (strcmp(argv[i], "--ring") == 0) city_home_force_ring(1);             /* HM9a2b: ...a ring */
             else if (strcmp(argv[i], "--service") == 0) city_home_force_service(1);       /* HM9b1: every estate's first row a service slab */
+            else if (strcmp(argv[i], "--genex") == 0) home_block_svc_force(1);            /* HM9b2: every service tower Genex's */
+            else if (strcmp(argv[i], "--trellick") == 0) home_block_svc_force(0);         /* ...Trellick's */
             else if (strcmp(argv[i], "--extras") == 0) city_home_force_extras(15);        /* HM9a3: every block's extras */
             else if (strcmp(argv[i], "--kit") == 0 && i + 1 < argc) {   /* HM8b2: every block's kit */
                 if (!city_home_force_kit(argv[++i])) { printf("unknown kit %s\n", argv[i]); return 1; }

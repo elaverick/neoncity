@@ -797,6 +797,18 @@ static int block_outlines(const HGraph *G, double (*v)[4][2], int max, int walk)
             n++;
             continue;
         }
+        /* HM9b2: Genex's round shaft an octagon round it (three quads: the middle band, a trapezoid either side), its porch a box */
+        if (vo->role == HV_WING && vo->kind == HWING_SERVICE && b->svcGenex && n + 3 < max) {
+            const float xc = 0.5f * (vo->x0 + vo->x1), zc = 0.5f * (vo->z0 + vo->z1), r = 0.5f * (vo->x1 - vo->x0), a = 0.41421356f * r;
+            const float Q[3][4][2] = { { { xc - a, zc - r }, { xc + a, zc - r }, { xc + a, zc + r }, { xc - a, zc + r } },
+                                       { { xc - r, zc - a }, { xc - a, zc - r }, { xc - a, zc + r }, { xc - r, zc + a } },
+                                       { { xc + a, zc - r }, { xc + r, zc - a }, { xc + r, zc + a }, { xc + a, zc + r } } };
+            for (int k = 0; k < 3; ++k, ++n)
+                for (int c = 0; c < 4; ++c) home_to_world(G, Q[k][c][0], Q[k][c][1], &v[n][c][0], &v[n][c][1]);
+            const float pd = home_block_svc_porch(b, vo->z0);
+            if (pd > 0.0f) n = outline_rect(G, xc - 0.5f * BLK_SVC_PORCH_W, vo->z0 - pd, xc + 0.5f * BLK_SVC_PORCH_W, zc, v, n, max);
+            continue;
+        }
         /* (S1's towers closed since HM8a's game test: their whole box) */
         n = outline_rect(G, vo->x0, vo->z0, vo->x1, vo->z1, v, n, max);
     }

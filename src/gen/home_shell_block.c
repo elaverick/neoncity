@@ -157,6 +157,18 @@ static void far_brut(Ctx *C) {
     }
 }
 
+/* HM9b2: the far shell's round prism, eight facets (facing +-x, +-z), its walls the stair towers' blank concrete */
+static Solid *far_prism(Ctx *C, int u, int vol, double cx, double cz, double a, double y0, double y1, int top, int bot) {
+    Solid *s = hs_solid_new(C, u, vol, 0);
+    for (int k = 0; k < 8; ++k) {
+        const double t = 0.78539816339744831 * k, nx = cos(t), nz = sin(t);
+        hs_plane(s, nx, 0, nz, cx + nx * a, 0, cz + nz * a, HF_WALL);
+    }
+    hs_plane(s, 0, 1, 0, 0, y1, 0, top);
+    hs_plane(s, 0, -1, 0, 0, y0, 0, bot);
+    hs_lift(s, dyu(C, u));
+    return s;
+}
 static void far_block(Ctx *C) {
     const HGraph *g = C->g;
     const uint32_t rh = far_rhythm(g, g->bk.storeys);
@@ -166,6 +178,14 @@ static void far_block(Ctx *C) {
         if (vi == 0 && g->bk.brut) continue;
         /* (HM9a1: a shaft and a podium blank concrete, as a stair tower) */
         const int stair = v->role == HV_WING && (v->kind == HWING_STAIR || v->kind == HWING_SHAFT || v->kind == HWING_PODIUM || v->kind == HWING_SERVICE);
+        if (v->role == HV_WING && v->kind == HWING_SERVICE && g->bk.svcGenex) {   /* HM9b2: Genex's shaft round (eight facets) */
+            const int u = v->unit < g->nunit ? v->unit : 0;
+            const double rr = 0.5 * (v->x1 - v->x0);
+            Solid *s = far_prism(C, u, vi, 0.5 * (v->x0 + v->x1), 0.5 * (v->z0 + v->z1), rr, 0.0, v->top, HF_FLAT, NOFACE);
+            s->kind = SK_BODY;
+            frame_fin(C, s);
+            continue;
+        }
         if (v->unit == HG_ROW_WIDE && !stair) {
             for (int u = 0; u < g->nunit; ++u) {
                 const double a = fmax(v->x0, g->unit[u].x0), b = fmin(v->x1, g->unit[u].x1);
@@ -193,14 +213,20 @@ static void far_block(Ctx *C) {
         const HVol *m = &g->vol[0];
         const int u = t->unit < g->nunit ? t->unit : 0, e = b->svcEnd;
         const uint32_t corr = home_block_corridors(b);
-        const double xe = e ? m->x1 : m->x0, xi = e ? t->x0 : t->x1, xo = e ? t->x1 : t->x0;
         const double bz0 = m->z0 + BLK_SVC_CORR - 0.5 * BLK_SVC_BRIDGE_W, bz1 = bz0 + BLK_SVC_BRIDGE_W;
+        const double xc = 0.5 * (t->x0 + t->x1), zc = 0.5 * (t->z0 + t->z1), rr = 0.5 * (t->x1 - t->x0);
+        const double cq = sqrt(fmax(0.0, rr * rr - fmax((bz0 - zc) * (bz0 - zc), (bz1 - zc) * (bz1 - zc))));
+        const double xe = e ? m->x1 : m->x0, xi = b->svcGenex ? xc - (e ? 1.0 : -1.0) * (cq - 0.15) : e ? t->x0 : t->x1, xo = e ? t->x1 : t->x0;   /* (HM9b2: into the shaft) */
         for (int k = 2; k < b->storeys; ++k) {
             if (!(corr >> k & 1u)) continue;
             const int bs[6] = { NOFACE, NOFACE, HF_WALL, HF_WALL, HF_FLAT, HF_CEILING };
             frame_fin(C, box(C, u, -1, fmin(xe, xi) - 0.02, home_block_floor(g, k) - 0.45, bz0, fmax(xe, xi) + 0.02, home_block_floor(g, k + 1) + 0.1, bz1, bs));
         }
         const double cy0 = home_block_floor(g, b->storeys) + BLK_SVC_CROWN_Y;
+        if (b->svcGenex) {   /* HM9b2: the drum, eight facets */
+            frame_fin(C, far_prism(C, u, -1, xc, zc, rr + b->svcOut, cy0, cy0 + 4.9, HF_FLAT, HF_CEILING));
+            continue;
+        }
         const int cs[6] = { e ? NOFACE : HF_WALL, e ? HF_WALL : NOFACE, HF_WALL, HF_WALL, HF_FLAT, HF_CEILING };
         frame_fin(C, box(C, u, -1, e ? xo - 0.02 : xo - b->svcOut, cy0, t->z0 - 0.3, e ? xo + b->svcOut : xo + 0.02, cy0 + 4.9, t->z1 + 0.3, cs));
     }
@@ -1582,16 +1608,158 @@ static void svc_slits(Ctx *C, int host, int u, const double N[2], const double E
         stair_window(C, host, u, N, E, ax, az, SVC_SLIT_W, y0, y0 + SVC_SLIT_H, HG_STAIR, HSL_ACROSS, F, H);
     }
 }
+/* HM9b1: the bridges, closed boxes at the corridor storeys from the main's end wall (e's) to the tower: its inner face at the
+ * bridge's front edge xf and back edge xb (a flat face's: both its x; HM9b2: a round shaft's chord at each), the box on to xd
+ * (into the shaft); a window band each side, 0.4 m clear of each end */
+static void svc_bridges(Ctx *C, const BLay *L, int u, int e, double xf, double xb, double xd) {
+    const HVol *m = L->m;
+    const uint32_t corr = home_block_corridors(&C->g->bk);
+    const double FN[2] = { 0.0, -1.0 }, FE[2] = { 1.0, 0.0 }, BN[2] = { 0.0, 1.0 }, BE[2] = { -1.0, 0.0 };
+    const double xe = e ? m->x1 : m->x0;   /* (the main's end wall) */
+    const double bz0 = m->z0 + BLK_SVC_CORR - 0.5 * BLK_SVC_BRIDGE_W, bz1 = bz0 + BLK_SVC_BRIDGE_W;
+    const double ba = fmin(xe, xd) - 0.02, bb = fmax(xe, xd) + 0.02;
+    const double fa = fmin(xe, xf), fb = fmax(xe, xf), ka = fmin(xe, xb), kb = fmax(xe, xb);
+    for (int k = 2; k < L->S; ++k) {
+        if (!(corr >> k & 1u)) continue;
+        const double F = L->F[k], y0 = F - 0.45, y1 = L->F[k + 1] + 0.1;
+        const int bs[6] = { NOFACE, NOFACE, HF_WALL, HF_WALL, HF_FLAT, HF_SOFFIT };
+        Solid *br = box(C, u, -1, ba, y0, bz0, bb, y1, bz1, bs);
+        br->kind = SK_BODY;
+        bush_fin(C, br);
+        const int bh_ = (int)(br - C->s);
+        const double wf = fb - fa - 0.8, wk = kb - ka - 0.8;
+        if (wf >= 0.8) stair_window(C, bh_, u, FN, FE, fa + 0.4, bz0, wf, F + 0.9, F + 2.2, HG_STAIR, HSL_LIFT, -1.0, L->F[k + 1] - F);
+        if (wk >= 0.8) stair_window(C, bh_, u, BN, BE, kb - 0.4, bz1, wk, F + 0.9, F + 2.2, HG_STAIR, HSL_LIFT, -1.0, L->F[k + 1] - F);
+    }
+}
+
+/* HM9b2: an N-sided prism round (cx, cz), facets facing +x first and on round by +z (N a multiple of 4: facets face +-x, +-z),
+ * its apothem a0 at y0 and a1 at y1 (a frustum where they differ); its sides', top's and foot's surfaces */
+#define GX_N    20
+static Solid *prism_n(Ctx *C, int u, int vol, double cx, double cz, double a0, double a1, double y0, double y1, int N, int side, int top, int bot) {
+    Solid *s = hs_solid_new(C, u, vol, 0);
+    const double h = y1 - y0, l = hypot(h, a0 - a1);
+    for (int k = 0; k < N; ++k) {
+        const double t = 2.0 * 3.14159265358979323846 * k / N, nx = cos(t), nz = sin(t);
+        hs_plane(s, nx * h / l, (a0 - a1) / l, nz * h / l, cx + nx * a0, y0, cz + nz * a0, side);
+    }
+    hs_plane(s, 0, 1, 0, 0, y1, 0, top);
+    hs_plane(s, 0, -1, 0, 0, y0, 0, bot);
+    hs_lift(s, dyu(C, u));
+    return s;
+}
+/* HM9b2: a porthole (round, d across, its foot at y0) in host's facet facing m, from ax along e; the stair traced behind */
+#define GX_PORT 0.62
+static void porthole(Ctx *C, int host, int u, const double m[2], const double e[2], double ax, double az, double y0, double fl, double sh) {
+    if (host < 0) return;
+    const uint32_t hc = (uint32_t)fmax(0.0, fmin(31.0, (sh - 2.6) / 0.06 + 0.5));
+    const int o = hs_opening_round(C, host, u, m, e, ax, az, GX_PORT, y0, 0.2, HF_GLASS, hs_opening_aux(GX_PORT, GX_PORT, HG_STAIR) | hc << HOUSE_AUX_STAIRH);
+    const uint32_t off = (uint32_t)fmax(0.0, fmin(30.0, (y0 - fl) / 0.05 + 0.5));
+    if (o >= 0) C->s[o].stair = (uint8_t)(HOUSE_STAIR_SET | (uint32_t)HSL_ACROSS << HOUSE_STAIR_LAYOUT | off);
+}
+/* HM9b2: Genex's tower (D6; the plan's "HM9b2"): its round shaft a stack of GX_N-sided bands two a storey (the lifts it was
+ * cast in), each GX_RIB wider at its foot; a column of portholes in its front and back facets staggered half a storey, one
+ * in its outer facet under the drum, the stair traced behind; a porch at its foot (the lift lobby glazed across its front, a
+ * canopy, steps); the bridges into it; the drum round it at Trellick's crown's levels (a closed frustum flaring out, a glazed
+ * band a pane a facet, lit as a hall, a slab over), the shaft's stub over it capped. Bush-hammered as Trellick's tower. */
+#define GX_RIB 0.06
+static void add_genex(Ctx *C, const BLay *L, int vi) {
+    const HGraph *g = C->g;
+    const HBlock *b = &g->bk;
+    const HVol *t = &g->vol[vi];
+    const int u = t->unit < g->nunit ? t->unit : 0, e = b->svcEnd;
+    const double so = e ? 1.0 : -1.0;
+    const double xc = 0.5 * (t->x0 + t->x1), zc = 0.5 * (t->z0 + t->z1), rr = 0.5 * (t->x1 - t->x0), r = rr - GX_RIB;
+    const double roof = L->F[L->S], cy0 = roof + BLK_SVC_CROWN_Y, cy1 = cy0 + 1.4, cy2 = cy1 + 3.0, cy3 = cy2 + 0.5;
+    const double Rd = rr + b->svcOut;
+    /* the bands: the storeys' halves (the ground storey's from the foot), on at the storey height to the top */
+    enum { GX_MAXB = 2 * (BLK_MAX_STOREYS + 8) + 2 };
+    double yb[GX_MAXB + 1], fl[GX_MAXB], sh[GX_MAXB];   /* (each band's foot; its storey's floor and height) */
+    int nb = 0, half[GX_MAXB];
+    yb[0] = 0.0; fl[0] = L->F[0]; sh[0] = L->F[1] - L->F[0]; half[0] = 0; nb = 1;   /* (the ground storey one band: the door's) */
+    for (int k = 1; k < L->S; ++k)
+        for (int q = 0; q < 2; ++q) { yb[nb] = q ? 0.5 * (L->F[k] + L->F[k + 1]) : L->F[k]; fl[nb] = L->F[k]; sh[nb] = L->F[k + 1] - L->F[k]; half[nb++] = q; }
+    for (double y = roof; y + 0.5 * g->storeyH < t->top - 0.7 && nb < GX_MAXB - 1; y += g->storeyH)
+        for (int q = 0; q < 2 && nb < GX_MAXB - 1; ++q) {
+            yb[nb] = y + 0.5 * q * g->storeyH; fl[nb] = y; sh[nb] = g->storeyH; half[nb++] = q;
+            if (y + 0.5 * (q + 1) * g->storeyH >= t->top - 0.7) break;
+        }
+    yb[nb] = t->top;
+    int band[GX_MAXB];
+    for (int i = 0; i < nb; ++i) {
+        /* (its foot faced: the ledge over the band below, GX_RIB proud of that band's head) */
+        Solid *s = prism_n(C, u, i == 0 ? vi : -1, xc, zc, rr, r, yb[i] - (i == 0 ? 0.6 : 0.0), yb[i + 1], GX_N, HF_WALL, i + 1 == nb ? HF_FLAT : NOFACE, i ? HF_WALL : NOFACE);
+        s->kind = SK_BODY;
+        bush_fin(C, s);
+        band[i] = (int)(s - C->s);
+    }
+    /* the portholes: in the band at each storey's half (front at its first, back its second: D2's stagger), the outer face's
+     * at each first half under the drum; centred in the band */
+    const double FN[2] = { 0.0, -1.0 }, FE[2] = { 1.0, 0.0 }, BN[2] = { 0.0, 1.0 }, BE[2] = { -1.0, 0.0 };
+    const double ON[2] = { so, 0.0 }, OE[2] = { 0.0, so };
+    for (int i = 1; i < nb; ++i) {   /* (from storey 1: the porch at the foot) */
+        const double y0 = yb[i], y1 = yb[i + 1], h = y1 - y0, py = y0 + 0.5 * (h - GX_PORT);
+        if (h < GX_PORT + 0.3 || (y1 > cy0 - 0.2 && y0 < cy3 + 0.2)) continue;   /* (none behind the drum) */
+        if (!half[i]) porthole(C, band[i], u, FN, FE, xc - 0.5 * GX_PORT, zc - rr, py, fl[i], sh[i]);
+        else          porthole(C, band[i], u, BN, BE, xc + 0.5 * GX_PORT, zc + rr, py, fl[i], sh[i]);
+        if (!half[i] && y1 < cy0 - 0.3) porthole(C, band[i], u, ON, OE, xc + so * rr, zc - so * 0.5 * GX_PORT, py, fl[i], sh[i]);
+    }
+    /* the porch: flat-fronted, from the shaft's front facet out pd, the lift lobby glazed across it, a canopy, steps */
+    const double pd = home_block_svc_porch(b, t->z0);
+    {
+        const double F0 = L->F[0], H0 = L->F[1] - F0, top = F0 + fmin(3.2, H0 - 0.1), hw = 0.5 * BLK_SVC_PORCH_W;
+        const double zp = t->z0 - pd, w = BLK_SVC_PORCH_W - 0.8;
+        int host = band[0];
+        if (pd > 0.0) {
+            const int ps[6] = { HF_WALL, HF_WALL, HF_WALL, NOFACE, HF_FLAT, NOFACE };
+            Solid *p = box(C, u, -1, xc - hw, -0.6, zp, xc + hw, top + 0.4, zc, ps);
+            p->kind = SK_BODY;
+            bush_fin(C, p);
+            host = (int)(p - C->s);
+        }
+        /* (no porch: a narrower door in the front facet) */
+        const double dw = pd > 0.0 ? w : 0.9;
+        stair_window(C, host, u, FN, FE, xc - 0.5 * dw, zp, dw, F0 + 0.03, F0 + fmin(2.8, H0 - 0.3), HG_STAIR_DOOR, HSL_LIFT, F0, H0);
+        const int cs[6] = { HF_WALL, HF_WALL, HF_WALL, NOFACE, HF_FLAT, HF_CEILING };
+        frame_fin(C, box(C, u, -1, xc - 0.5 * dw - 0.6, top - 0.3, zp - 1.6, xc + 0.5 * dw + 0.6, top, zp + 0.02, cs));
+        lobby_steps(C, u, 1, zp, -1.0, xc, dw, F0);
+    }
+    /* the bridges: into the shaft, each face's window band to the circle's chord at its edge */
+    {
+        const HVol *m = L->m;
+        const double bz0 = m->z0 + BLK_SVC_CORR - 0.5 * BLK_SVC_BRIDGE_W, bz1 = bz0 + BLK_SVC_BRIDGE_W;
+        const double c0 = sqrt(fmax(0.0, rr * rr - (bz0 - zc) * (bz0 - zc))), c1 = sqrt(fmax(0.0, rr * rr - (bz1 - zc) * (bz1 - zc)));
+        svc_bridges(C, L, u, e, xc - so * c0, xc - so * c1, xc - so * (fmin(c0, c1) - 0.15));
+    }
+    /* the drum: a closed frustum flaring from the shaft to the drum, the glazed band, the slab over (0.15 proud, coped) */
+    {
+        Solid *f = prism_n(C, u, -1, xc, zc, r, Rd, cy0, cy1, GX_N, HF_WALL, NOFACE, NOFACE);
+        bush_fin(C, f);
+        Solid *gr = prism_n(C, u, -1, xc, zc, Rd, Rd, cy1 - 0.01, cy2 + 0.01, GX_N, HF_WALL, NOFACE, NOFACE);
+        frame_fin(C, gr);
+        const int gh = (int)(gr - C->s);
+        const double hw = Rd * tan(3.14159265358979323846 / GX_N), pw = 2.0 * (hw - 0.2);
+        for (int k = 0; k < GX_N && pw >= 0.6; ++k) {
+            const double a = 2.0 * 3.14159265358979323846 * k / GX_N, nx = cos(a), nz = sin(a);
+            const double M[2] = { nx, nz }, E[2] = { -nz, nx };
+            const double px = xc + nx * Rd - E[0] * 0.5 * pw, pz = zc + nz * Rd - E[1] * 0.5 * pw;
+            stair_window(C, gh, u, M, E, px, pz, pw, cy1 + 0.25, cy2 - 0.2, HG_STAIR, HSL_LIFT, -1.0, cy2 - cy1);
+        }
+        frame_fin(C, prism_n(C, u, -1, xc, zc, Rd + 0.15, Rd + 0.15, cy2, cy3, GX_N, HF_WALL, HF_COPING, HF_SOFFIT));
+    }
+    /* the stub's cap */
+    frame_fin(C, prism_n(C, u, -1, xc, zc, r + 0.12, r + 0.12, t->top - 0.01, t->top + 0.35, GX_N, HF_WALL, HF_COPING, HF_SOFFIT));
+}
+
 static void add_service(Ctx *C, const BLay *L) {
     const HGraph *g = C->g;
     const HBlock *b = &g->bk;
     if (b->svcK <= 0.0f) return;
-    const HVol *m = L->m;
-    const uint32_t corr = home_block_corridors(b);
     const double FN[2] = { 0.0, -1.0 }, FE[2] = { 1.0, 0.0 }, BN[2] = { 0.0, 1.0 }, BE[2] = { -1.0, 0.0 };
     for (int vi = 1; vi < g->nvol; ++vi) {
         const HVol *t = &g->vol[vi];
         if (t->role != HV_WING || t->kind != HWING_SERVICE) continue;
+        if (b->svcGenex) { add_genex(C, L, vi); continue; }   /* HM9b2 */
         const int u = t->unit < g->nunit ? t->unit : 0, e = b->svcEnd;
         const double xo = e ? t->x1 : t->x0, xi = e ? t->x0 : t->x1, so = e ? 1.0 : -1.0;   /* (its outer face, inner, outward) */
         const double xm = 0.5 * (t->x0 + t->x1), zm = 0.5 * (t->z0 + t->z1);
@@ -1626,24 +1794,7 @@ static void add_service(Ctx *C, const BLay *L) {
             frame_fin(C, box(C, u, -1, xm - 0.5 * w - 0.6, top - 0.3, t->z0 - 1.8, xm + 0.5 * w + 0.6, top, t->z0 + 0.02, cs));
             lobby_steps(C, u, 1, t->z0, -1.0, xm, w, F0);
         }
-        /* the bridges: closed boxes at the corridor storeys, a window band each side */
-        const double xe = e ? m->x1 : m->x0;   /* (the main's end wall) */
-        const double bz0 = m->z0 + BLK_SVC_CORR - 0.5 * BLK_SVC_BRIDGE_W, bz1 = bz0 + BLK_SVC_BRIDGE_W;
-        const double ba = fmin(xe, xi) - 0.02, bb = fmax(xe, xi) + 0.02;
-        for (int k = 2; k < L->S; ++k) {
-            if (!(corr >> k & 1u)) continue;
-            const double F = L->F[k], y0 = F - 0.45, y1 = L->F[k + 1] + 0.1;
-            const int bs[6] = { NOFACE, NOFACE, HF_WALL, HF_WALL, HF_FLAT, HF_SOFFIT };
-            Solid *br = box(C, u, -1, ba, y0, bz0, bb, y1, bz1, bs);
-            br->kind = SK_BODY;
-            bush_fin(C, br);
-            const int bh_ = (int)(br - C->s);
-            const double wl = bb - ba - 0.04 - 0.8;
-            if (wl >= 0.8) {
-                stair_window(C, bh_, u, FN, FE, ba + 0.42, bz0, wl, F + 0.9, F + 2.2, HG_STAIR, HSL_LIFT, -1.0, L->F[k + 1] - F);
-                stair_window(C, bh_, u, BN, BE, bb - 0.42, bz1, wl, F + 0.9, F + 2.2, HG_STAIR, HSL_LIFT, -1.0, L->F[k + 1] - F);
-            }
-        }
+        svc_bridges(C, L, u, e, xi, xi, xi);
         /* the crown: off the outer face, the tower's width and 0.3 m either side */
         {
             const double c0 = e ? xo - 0.02 : xo - b->svcOut, c1 = e ? xo + b->svcOut : xo + 0.02, z0 = t->z0 - 0.3, z1 = t->z1 + 0.3;
@@ -1969,8 +2120,12 @@ void hs_blocks(DC *d) {
         const int u = t->unit < g->nunit ? t->unit : 0;
         const uint32_t h = hash_combine(g->seed, 0x5FA0u);
         for (int q = 0; q < 3; ++q) {
-            const double x = q & 1 ? t->x1 - 0.7 : t->x0 + 0.7, z = q & 2 ? t->z1 - 0.7 : t->z0 + 0.7;
-            const double p[3] = { x, t->top + (d->C->dy ? d->C->dy[u] : 0.0), z };
+            double x = q & 1 ? t->x1 - 0.7 : t->x0 + 0.7, z = q & 2 ? t->z1 - 0.7 : t->z0 + 0.7, y = t->top;
+            if (b->svcGenex) {   /* HM9b2: on the stub's cap, inside its round */
+                const double a = 2.0944 * q + 0.4, R = 0.5 * (t->x1 - t->x0) - 1.0;
+                x = 0.5 * (t->x0 + t->x1) + R * cos(a); z = 0.5 * (t->z0 + t->z1) + R * sin(a); y = t->top + 0.35;
+            }
+            const double p[3] = { x, y + (d->C->dy ? d->C->dy[u] : 0.0), z };
             hc_begin(d, u);
             hc_push_wall(d, p, 0.0, q & 2 ? 1.0 : -1.0);
             pm_rotate_y(d->pm, (float)((hash_float(hash_combine(h, (uint32_t)q)) - 0.5) * 1.4));
