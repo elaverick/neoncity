@@ -628,7 +628,8 @@ typedef struct Ins { long units, planned, kind[HI_COUNT], wantA, gotA, want[HI_C
                      /* HM5n3b1: arched frames, frames centred on a porch */
                      long arch, centred;
                      /* HM5n3b2: roof rooms through a side slope (glass); towers by make, with a deck; porch stacks, rebuilt in concrete */
-                     long rmSide, rmSideGlass, twFace[HIF_COUNT], twDeck, stacks, stackConc; } Ins;
+                     long rmSide, rmSideGlass, twFace[HIF_COUNT], twDeck, stacks, stackConc;
+                     long framed, pergola, canopy; } Ins;   /* HM10 */
 static Ins g_ins[HS_COUNT];
 /* HM7a: what the yards are laid in, by style: the fronts', backs', paths', drives' and passages' finishes, lawns (and among the
  * well-off colonials and mid-centuries), beds and drains a unit, and the yards' sites checked inside their plots and clear of
@@ -800,8 +801,14 @@ static void survey_ins(const HGraph *g) {
             b->twHead += home_tower_back(g, in) > 0.0f;
             float dx0, dz0, dx1, dz1, dy;
             b->twFace[in->face % HIF_COUNT]++; b->twDeck += home_tower_deck(g, in, &dx0, &dz0, &dx1, &dz1, &dy);   /* HM5n3b2 */
+            float cy, cz0;
+            b->canopy += home_tower_canopy(g, in, &dx0, &dx1, &cy, &cz0, &dz1);   /* HM10 */
         }
         if (in->kind == HI_ROOFROOM && home_wall_side(in->wall)) { b->rmSide++; b->rmSideGlass += in->face == HIF_GLASS; }
+        if (home_box_framed(g, in)) {   /* HM10 */
+            float pd, pt, pz;
+            b->framed++; b->pergola += home_box_pergola(g, in, &pd, &pt, &pz);
+        }
         if (in->kind == HI_UNFINISHED) { b->unCast += in->cage; b->unFull += in->cells == 0xFF; b->unLadder += in->screen; }
         if (in->kind == HI_ROOFROOM) { b->rmDormer += in->raised; b->rmFace[in->face % HIF_COUNT]++; b->rmRound += in->r > 0.05f; }
         if (home_insert_membered(in)) {
@@ -1012,6 +1019,9 @@ static int ins_check(void) {
         const double RS = b->rmSide ? (double)b->rmSide : 1.0, T = b->built[HI_TOWER] ? (double)b->built[HI_TOWER] : 1.0, SK = b->stacks ? (double)b->stacks : 1.0;
         printf(" | %5.2f %5.2f | %5.2f %5.2f | %5.2f %5.2f %5.2f %5.2f | %6ld %5.2f\n", b->arch / F, b->centred / F, b->rmSide / R, b->rmSideGlass / RS,
                b->twFace[HIF_SCREEN] / T, b->twFace[HIF_CONCRETE] / T, b->twFace[HIF_GLASS] / T, b->twDeck / T, b->stacks, b->stackConc / SK);
+        if (b->framed || b->canopy)   /* HM10 */
+            printf("  %-15s HM10: %ld framed boxes (%.2f with a pergola), %.2f of solid towers with a door canopy\n", "", b->framed,
+                   b->pergola / (double)(b->framed ? b->framed : 1), b->canopy / (double)((b->twFace[HIF_SCREEN] + b->twFace[HIF_CONCRETE]) ? b->twFace[HIF_SCREEN] + b->twFace[HIF_CONCRETE] : 1));
         /* HM5n3b2's forms: the craftsman's roof rooms through a side slope (its front-gabled detached houses'), the colonial's
          * towers of all three makes near their draw (glass 0.2, screen 0.5, rubble 0.3), the triple-decker's of screen, about
          * one stack in five of concrete */
@@ -2635,6 +2645,11 @@ int main(int argc, char **argv) {
         for (int s = 0; s < atoi(argv[5]) && found < 12; ++s) {
             const int n = make_row(a, style < 0 ? 0 : style, hash_combine(0x40A1Bu + (uint32_t)a * 7919u, (uint32_t)s), P);
             home_build(P, n, 0.5f, g, NULL);
+            if (strcmp(argv[4], "stackconc") == 0) {   /* (HM10: the rows with a concrete porch stack) */
+                for (int i = 0; i < g->nvol; ++i)
+                    if (home_porch_stack(&g->vol[i]) && home_stack_concrete(g, g->vol[i].unit)) { printf("seed %d: unit %d, a concrete stack\n", s, g->vol[i].unit); found++; break; }
+                continue;
+            }
             for (int i = 0; i < g->nins; ++i) {
                 const HInsert *in = &g->ins[i];
                 if (in->kind != kind) continue;

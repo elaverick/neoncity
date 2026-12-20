@@ -474,6 +474,8 @@ enum {
     PMK_R_WT_FRAME, PMK_R_GAS_MAIN, PMK_R_GAS_BEND, PMK_R_CABLES, PMK_R_POLES,
     /* HM8b3: the blocks' bin stores (pmodel_block.c): bins, a container, a dumpster, a louvred leaf */
     PMK_R_EUROBIN, PMK_R_EUROBIN_DOME, PMK_R_CONTAINER, PMK_R_DUMPSTER, PMK_R_LOUVRE_DOOR,
+    /* HM10: the solid towers' heavier breeze block (pmodel_retrofit.c) */
+    PMK_R_BREEZE_TOWER,
     /* vehicles (pmodel_retrofit.c): the urban pod's pieces, its model's (models.h PM_POD_*) in the car's frame, empty
      * where it isn't loaded: the body, its canopy's glass, and each door with its window */
     PMK_V_POD_BODY, PMK_V_POD_GLASS, PMK_V_POD_DOOR_L, PMK_V_POD_DOOR_L_GLASS, PMK_V_POD_DOOR_R, PMK_V_POD_DOOR_R_GLASS,

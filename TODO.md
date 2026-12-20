@@ -1215,12 +1215,10 @@ The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the targe
     (the user, 2026-12-06: the draw's weights raised: craftsman roof rooms 0.5, colonial towers 1.5, triple-decker towers 1.0).
   - **Offices' glass pyramid** (the user, 2026-12-13, at the HM8a board): taken off slab and point blocks and estates (building.c
     `choose_roofs`); to be reworked for the offices that keep it.
-  - **HM10 cleanup** (the user, 2026-12-06, from the critique against the sheets; the plan's HM10): towers wider with precast joints,
-    a coarser breeze-block scale, a door canopy, a planter and vines, topping out a storey over a gable's eaves; the rubble tower
-    as panel 3 (a glass room projecting at the top floor, the stone on up as a stack); the craftsman's box with its thick frame and
-    louvres, and the pergola roof pavilion; the concrete stack heavier (thick slab edges, darker concrete, planters); weathering.
-    The glass stair tower's three faces each show a stair of their own (HM8a's traced stairwell, house.glsl `houseStairwell`, takes
-    each face as a pane): one stair seen through all three wants the tower's box in its faces (its depth and which face it is).
+  - **HM10b** (the user, 2026-12-20, after HM10's board did not reach the sheets): HM10 (committed as built) made the
+    generic retrofits wider and better finished, but the panels rebuild the house round one signature piece. HM10b: one design
+    per panel (triple-decker, colonial, craftsman, panels 2-6), each free to change its host, verified from its panel's own
+    viewpoint; the pipework retrofit (bundles down the walls) on every North American style. The plan's section "HM10b".
 - **Revisit the sky-visibility denoising** (after HM8a's game test, 2026-12-13): the traced sky's dither hatch under
   galleries, eaves and porches is now averaged out over each pixel's 3x3 on its surface (lighting.glsl `shadowsBegin`),
   which took the high-pass noise on a shaded wall from 11.2% to 7.7%. Some grain is left. More taps and a slower blend in
@@ -1501,7 +1499,7 @@ The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the targe
   - The gates survey's "short" counts leaves at 85 degrees (17 steps of 5 in float); passages all stop at 85.
 - **Yard things (HM7b2, 2026-12-10).** All five board calls kept as built (library cap 530,000; stores a plain box at
   far; lean-tos over the ground floor's window heads; Africa's front-yard drums and cans; the 14 old over-budget near
-  units left for HM10). Leftovers:
+  units left for HM10, within the budget since HM10's leaner second pass). Leftovers:
   - Lines and dryers are bare: laundry on them (and on balconies' rails) is still to come.
   - No bicycles, and shed and store doors never open (no interiors, no E key).
   - The yards have no lights of their own: at night a yard is lit only by the house's windows and lamps.

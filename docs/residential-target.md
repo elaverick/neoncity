@@ -3168,6 +3168,62 @@ same 2,375 pairs as round Trellick's in the same place (the ground's and props';
 past the slab's end wall: tower, bridges and crown): Genex near 9,505 (most 11,167), far 233; Trellick near 1,950, far 115.
 The survey's `svc_up` (from the foot, D6's view) and `svc_crown` (level with the crown) join HM9b1's `svc_*` views.
 
+## North America's retrofits to their sheets (HM10)
+
+**Not signed off:** the user judged HM10's board (2026-12-20) short of the sheets. It is committed as built, the base for
+HM10b, which replaces these generic retrofits on the three styles with one design per panel (the plan's section "HM10b").
+
+Serves the North American sheets' retrofits as the user's critique of HM5n3b2 put them (2026-12-06): colonial 2 (the screen
+tower), 3 (the rubble tower), 6; triple-decker 2 (the concrete stack), 6 (the stair-and-screen tower); craftsman 2 and 6 (the
+framed box, the pergola). The user's answers (2026-12-20): one milestone; a heavier breeze block on the towers only; the
+pergola on the craftsman's framed box, "a deck, posts, slats, lights, a rail", no planter, and no plantings the user has not
+approved (the tower's trough and vine and the stack's troughs, from the user's own HM10 list, put to the board).
+
+**The solid towers** (`place_tower`, home_shell_ins.c `add_tower_solid`): 2.6-3.4 m wide (`TOWER_W0`, `TOWER_W1`; were
+2.0-2.8). Where a wide one won't fit, each bay is tried narrower in 0.3 m steps to 2.4 m (`TOWER_W_LEAST`) and slid up to
+0.7 m either way, which keeps the found shares at HEAD's (colonial 0.61, triple-decker 0.69). Their concrete is **precast
+panels** (`HWC_PRECAST`, house.glsl): 1.5 m by 1.2 m, a dark 25 mm V-joint bevelled in the normal, each panel its own tone,
+and streaks run down from the joints by upkeep. The screen is **the heavier block** (`PMK_R_BREEZE_TOWER`): a 1 m panel of
+four 0.5 m blocks, 0.2 m deep, 70 mm webs, a pierced cross in each, 15 mm set back. The kit's 0.4 m blocks stay everywhere
+else. **A cast canopy** over the door (`home_tower_canopy`): 0.16 m thick, the door's width and 0.3 m each side, out up to
+1 m as the yard allows (0.6 m at least), with a downlight under it; on 0.81 of the colonial's solid towers and 0.92 of the
+triple-decker's. **A trough and a vine** at the foot (the kit's `r_trough`, a clematis or ivy card up the face) on about half,
+none on a lean dressing. **Against a gable** a tower that doesn't rise past the roof stops a storey over the eaves
+(`home_insert_span`), not at the apex.
+
+**The rubble tower as colonial panel 3** (`home_tower_rubble`): the rubble shaft rises to the top floor's floor. There a glass
+room stands on a cast slab, 1.0-1.2 m proud of the shaft (`home_tower_lip`), its roof slab at the eaves, with black steel
+posts. The stone runs on up beside the room as a stack 1.1-1.4 m wide (its side by seed) to the tower's top, capped. There
+is no deck. A one-storey house's rubble tower becomes a screen tower (panel 3's needs a floor to stand the room on).
+
+**The craftsman's framed box** (`home_box_framed`: a glass box at least 1.6 m wide, 1.6-2.2 m deep): a cast frame 0.3 m
+thick round its front, sides, top and foot (`add_framed`), the glass set 0.15 m in, the frame's colour one of four concretes
+(`home_box_frame_col`). A louvred panel (`r_louvre_door`, stretched) closes 0.34-0.5 of the opening at one end. **The
+pergola** (`home_box_pergola`) stands on the box's top where the box is the top storey's under a pitched roof and its top
+reaches 1 m or more clear of the eaves' line. It is free-standing over the deck's front, not run into the slope: the kit's
+`h_pergola` beams and slats on four posts, 2.4 m high, downlights under it and a rail on its three open sides. There is no
+planter. 77 framed boxes in the survey, 0.34 with a pergola.
+
+**The concrete porch stack** (one triple-decker stack in five, as built): slab edges 0.3 m (`STACK_SLAB_C`; the timber
+stacks' stay 0.22) on the decks and the roof. Its concrete is the dark grey cast in forms (`STACK_CONC` 0x2C: `HWC_CAST` with
+`HWC_PRECAST`, a pair no block uses), sooted, with runs down from each deck by upkeep. A cast trough stands behind the
+precast balustrade on about three upper decks in five (three in ten run-down, none lean), its trailing cards over the coping.
+
+**The glass stair tower's one stair:** each of its three faces is a pane of its own. The finish byte carries
+`HOUSE_STAIR_TOWER`, the face (front, left, right) and the tower's other measure (bits 2-5). house.glsl `houseStairwell`
+traces the one stair in the tower's frame from whichever face, with the flights sized to the tower's depth. homes.c swaps
+left and right in a mirrored row.
+
+**The budget:** a unit still over 230 after the lean dressing is dressed leaner again (lean 2): no sills on its back and sides,
+no shutters from its fourth storey up. The 14 rows of big detached houses over it (rowhouse, Georgian, townhouse, villa) are
+now within it.
+
+**Checks:** home_lab 10,000: ok, 0 rows over budget (14 at HEAD), 0 z-fighting; detached near 1,082.8 triangles a house,
+far 62.3 (budget 64). `city_test --zfight` round a triple-decker tower, a colonial tower and a craftsman box (styles
+forced) finds the ground's, litter's and props' pairs alone, none on a precast or framed surface. pmodel rules: the
+tower's block 300 triangles at every level (its budget). home_lab `--find detached tripledecker stackconc N` lists rows with
+a concrete stack.
+
 ## Massing and parts
 
 | Part | Size | Notes |

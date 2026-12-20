@@ -1,6 +1,7 @@
 #include "home_char_internal.h"
 #include "pmodel_house.h"
 #include "pmodel_region.h"
+#include "pmodel_retrofit.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -740,6 +741,7 @@ static void dress_window(DC *d, const HsWin *w) {
     if (k.frame == HK_FRAME_JALOUSIE && !ch(ws, 4u, 0.1f * (float)cs->jalousie)) k.frame = HK_FRAME_CASEMENT;
     k.sill = cs->sill;
     if (d->C->fin[u].wall == HW_SIDING && k.sill != HK_SILL_NONE) k.sill = HK_SILL_TIMBER;
+    if (cs->lean >= 2 && !front) k.sill = HK_SILL_NONE;   /* (HM10: leaner still: the back's and sides' sills go) */
     int head = front ? cs->head : cs->lean ? HK_HEAD_NONE : cs->headBack;
     /* HM5b2a: a head over the ground floor's street windows alone (Japan's hisashi); the shophouse's vent panels over its
      * louvred windows; no hood where the car porch covers the ground floor */
@@ -768,7 +770,7 @@ static void dress_window(DC *d, const HsWin *w) {
         if (!french && k.frame == HK_FRAME_SLIDING && r >= need && !front_blocked(d, w, w->a0 + w->w + 0.5 * HK_AMADO_W, yc, 0.08)) { k.shutters = HK_SHUT_AMADO; k.side = (uint8_t)!plusE; }
         else if (!french && k.frame == HK_FRAME_SLIDING && l >= need && !front_blocked(d, w, w->a0 - 0.5 * HK_AMADO_W, yc, 0.08)) { k.shutters = HK_SHUT_AMADO; k.side = (uint8_t)plusE; }
         else if (k.frame == HK_FRAME_SLIDING && !french) repair(d, HDR_REGION, "no room beside a window %.1f m wide for its storm shutters", u, w->w);
-    } else if (front && cs->shutters) {
+    } else if (front && cs->shutters && !(cs->lean >= 2 && w->storey >= 3)) {   /* (HM10: leaner still, the top storeys' go) */
         double l, r;
         window_room(d, w, &l, &r);
         const double past = cs->head == HK_HEAD_ARCHITRAVE ? HK_ARCHI_B * w->w / HK_ARCHI_W + 0.02 : 0.0;   /* (HM5b2c) */
@@ -1401,6 +1403,21 @@ static void dress_posts(DC *d) {
                 push_along(d, a, dd);
                 if (cs->pcBal || hp->cast) hk_run(d->pm, PMK_H_BALUSTRADE_PC, (float)(r[k].b - r[k].a), 1.0f);   /* HM5b2b: precast, pierced (HM5n3b2: a concrete stack's) */
                 else hk_balustrade(d->pm, (float)(r[k].b - r[k].a));
+                pop(d);
+            }
+            /* HM10: a concrete stack's upper decks: a cast trough behind the balustrade, its plants trailing over the coping
+             * (the triple-decker's panel 2; the user's HM10 list, the trailing cards only), on about three decks in five */
+            const uint32_t th = hash_combine(g->unit[u].seed, 0x10D0u + (uint32_t)hp->storey * 31u + (uint32_t)(hp->x * 10.0));
+            if (hp->cast && hp->storey > 0 && !cs->lean && nr > 0 && r[0].b - r[0].a >= 1.0 && hash_float(th) < (cs->upkeep == HK_RUNDOWN ? 0.3f : 0.6f)) {
+                const double L = fmin(1.4, r[0].b - r[0].a - 0.3), xc = 0.5 * (r[0].a + r[0].b);
+                const double a[3] = { d->sx > 0.0 ? xc + 0.5 * L : xc - 0.5 * L, hp->y0, hp->z + 0.3 };
+                push_wall(d, a, 0.0, -1.0);
+                pm_scale(d->pm, (float)L, 1.0f, 1.0f);
+                pm_place(d->pm, PMK_R_TROUGH);
+                pop(d);
+                const double t[3] = { d->sx > 0.0 ? xc + 0.5 * L : xc - 0.5 * L, hp->y0 + HK_PCB_H, hp->z - 0.1 };
+                push_wall(d, t, 0.0, -1.0);
+                hr_trail(d->pm, (float)L, 0.45f + 0.5f * hash_float(th >> 3), home_trail_species(g->style, th));
                 pop(d);
             }
         }
@@ -2228,10 +2245,13 @@ void hs_dress(Ctx *C, HDress *D) {
     const HDressStats st0 = D->st;
     int count[HG_MAX_UNITS];
     dress_pass(C, D, count);
-    int over = 0;
-    for (int u = 0; u < g->nunit && u < HG_MAX_UNITS; ++u)
-        if (count[u] > home_kit_budget(g, u)) { C->cs[u].lean = 1; over = 1; }
-    if (over && l) {
+    /* (HM10: a unit still over after that dressed leaner still, lean 2: the sills off its back and sides and the shutters off its fourth storey up; the old 14
+     * rows of big detached houses, three storeys of windows all round) */
+    for (int pass = 1; pass <= 2; ++pass) {
+        int over = 0;
+        for (int u = 0; u < g->nunit && u < HG_MAX_UNITS; ++u)
+            if (count[u] > home_kit_budget(g, u)) { C->cs[u].lean = (uint8_t)pass; over = 1; }
+        if (!over || !l) break;
         l->n = n0;
         D->st = st0;
         dress_pass(C, D, count);

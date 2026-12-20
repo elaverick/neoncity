@@ -250,8 +250,10 @@ float home_portico_foot(const HVol *p);
 #define STACK_SLAB 0.22f
 #define STACK_ROOF 0.25f
 #define STACK_COL_IN 0.2f   /* its columns' middles in from its front corners */
-#define STACK_PIER 0.15f   /* HM5n3b2: a concrete stack's piers (half their side) and its concrete (H_CONCRETE: warm grey) */
-#define STACK_CONC 1
+#define STACK_PIER 0.15f   /* HM5n3b2: a concrete stack's piers (half their side) and its concrete (STACK_CONC) */
+#define STACK_CONC 0x2C   /* (HM10: heavier: the dark grey (4), cast in forms (HWC_CAST) and weathered (with HWC_PRECAST, a pair
+                             no block uses: house.glsl's soot runs down from each deck); was the warm grey */
+#define STACK_SLAB_C 0.30f   /* HM10: a concrete stack's decks' and roof's slab edges */
 static inline int home_porch_stack(const HVol *v) { return v && v->role == HV_PORCH && v->kind == HP_VERANDA && v->storeys > 1; }
 #define GARAGE_W1 2.6f   /* (pmodel_region.h HK_GARAGE_W, HK_GARAGE2_W, HK_GARAGE_H) */
 #define GARAGE_W2 5.0f
@@ -888,8 +890,12 @@ float       home_tower_back(const HGraph *g, const HInsert *in);
  * roof it rises to a deck TOWER_DECK over the ridge (home_insert_span's y1; its cap's top the deck, TOWER_CAP over it), its
  * head running back TOWER_BACK_P over a street slope; over a flat roof the glass tower's stair head. */
 #define TOWER_DECK   0.25f
+/* HM10: a solid tower's width (the sheets': colonial 2, 3; triple-decker 6), and the least it is trimmed to */
+#define TOWER_W0      2.6f
+#define TOWER_W1      3.4f
+#define TOWER_W_LEAST 2.4f
 #define TOWER_BACK_P 1.20f
-#define TOWER_LIP    0.30f
+#define TOWER_LIP    0.30f   /* (HM10: no longer the rubble room's: home_tower_lip) */
 #define TOWER_CAP    0.14f
 static inline int home_tower_solid(const HInsert *in) { return in->kind == HI_TOWER && in->face != HIF_GLASS; }
 /* ...its head's box over the roof where it runs back over it or stands proud (x0, x1, y0, y1, z0, z1; 0 where none: a glass
@@ -901,6 +907,23 @@ int         home_tower_deck(const HGraph *g, const HInsert *in, float *x0, float
  * rubble one's glass room's foot (the wall plate's band) */
 int         home_tower_screen(const HGraph *g, const HInsert *in, float *a0, float *a1, float *ya, float *yb);
 float       home_tower_glass_foot(const HGraph *g, const HInsert *in);
+/* HM10: the rubble tower as colonial panel 3: its rubble shaft to the top floor's floor, a glass room there (rx0..rx1) on a
+ * cast slab `lip` proud of the shaft's front, its roof slab's top `roof`; the stone running on up at one side (sx0..sx1, the
+ * tower's depth) as a stack to `top` (its cap over it). 0 where the tower is not a rubble one. */
+typedef struct HTowerRubble { float floor, roof, lip, rx0, rx1, sx0, sx1, top; } HTowerRubble;
+int         home_tower_rubble(const HGraph *g, const HInsert *in, HTowerRubble *r);
+/* ...how far its glass room stands proud of its front (the rubble's; 0 for the others) */
+float       home_tower_lip(const HGraph *g, const HInsert *in);
+/* ...the cast canopy over its door (x0..x1 along its front, its foot y, out z0..z1; 0 where none) */
+int         home_tower_canopy(const HGraph *g, const HInsert *in, float *x0, float *x1, float *y, float *z0, float *z1);
+/* HM10: the craftsman's glass box framed in cast concrete with a louvred panel (its sheet's 2, 6): whether, the frame's
+ * palette entry (H_CONCRETE), and the louvres' run along its front (x0..x1; 0 where none) */
+int         home_box_framed(const HGraph *g, const HInsert *in);
+int         home_box_frame_col(const HGraph *g, const HInsert *in);
+int         home_box_louvres(const HGraph *g, const HInsert *in, float *x0, float *x1);
+/* ...the pergola on its top (a box at the top storey, deep enough): standing on four posts over the deck's front, clear in
+ * front of the eaves or the gable's verge, rising past them (the deck's height, the rafters' top, its back line's z) */
+int         home_box_pergola(const HGraph *g, const HInsert *in, float *deck, float *top, float *zback);
 /* HM5n3b2: unit u's porch stack rebuilt in cast concrete by its owner (the triple-decker's panel 2, about one in five) */
 int         home_stack_concrete(const HGraph *g, int u);
 /* The front windows of unit u's slice of main mi as the shell cuts them (add_windows: a window a bay, sills and heads, a

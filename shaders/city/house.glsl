@@ -895,7 +895,27 @@ vec3 houseStairwell(vec3 n, vec3 V, uint key, vec2 uv, vec2 s, uint fin, uint au
     vec3 T = vec3(-n.z, 0.0, n.x);
     vec3 dp = normalize(vec3(-dot(V, T), -V.y, max(dot(V, n), 0.08)));
     vec3 o, d;
-    if (S.lay == HSL_INTO) {
+    // HM10: a house's glass stair tower (house_surf.h HOUSE_STAIR_TOWER): each of its three faces looks in on the one stair,
+    // in the tower's frame (across its front, up, in from it), the stair centred across it, its flights the tower's depth
+    bool tower = !set && (fin & HOUSE_STAIR_TOWER) != 0u;
+    if (tower) {
+        uint face = fin & 3u;
+        float other = 1.4 + 0.15 * float((fin >> HOUSE_STAIR_OTHER) & 15u);
+        vec3 nf = face == 0u ? n : face == 1u ? T : -T;          // the front's normal
+        vec3 X = vec3(-nf.z, 0.0, nf.x), Z = -nf;
+        float Wt = face == 0u ? s.x + 0.04 : other, Dt = face == 0u ? other : s.x + 0.02;
+        S.fw = clamp(0.5 * (Dt - S.well - 0.1), 0.7, 1.0);
+        S.g = max(0.1, Dt - 2.0 * S.fw - S.well);
+        S.Wd = S.g + 2.0 * S.fw + S.well;
+        float tx = face == 0u ? uv.x + 0.02 : face == 1u ? 0.0 : Wt;
+        float tz = face == 0u ? 0.0 : face == 1u ? Dt - uv.x : uv.x + 0.02;
+        float r = tx + 0.5 * (S.Rl - Wt);
+        o = vec3(mir ? S.Rl - r : r, uv.y + off, clamp(tz, 0.001, S.Wd - 0.01));
+        vec3 rw = -V;
+        rw -= n * max(0.0, dot(rw, n) + 0.08);                     // (still in through the glass)
+        rw = normalize(rw);
+        d = vec3(mir ? -dot(rw, X) : dot(rw, X), rw.y, dot(rw, Z));
+    } else if (S.lay == HSL_INTO) {
         float w = uv.x - (0.5 * s.x - 0.5 * S.Wd);
         o = vec3(S.Rl - 0.001, uv.y + off, mir ? S.Wd - w : w);
         d = vec3(-dp.z, dp.y, mir ? -dp.x : dp.x);
@@ -919,7 +939,8 @@ vec3 houseStairwell(vec3 n, vec3 V, uint key, vec2 uv, vec2 s, uint fin, uint au
     for (int i = 0; i < ns; ++i) {
         float r = ns == 1 ? 0.0 : SW_SPREAD * sqrt((float(i) + 0.5) / float(ns)), a = float(i) * 2.3999632 + rot;
         vec3 di = normalize(d + (cos(a) * t1 + sin(a) * t2) * r);
-        if (S.lay == HSL_INTO) di.x = min(di.x, -0.05); else di.z = max(di.z, 0.05);   // (still in through the glass)
+        if (tower) { if (dot(di, d) < 0.2) di = d; }   // (HM10: a side's ray may run any way in the tower's frame)
+        else if (S.lay == HSL_INTO) di.x = min(di.x, -0.05); else di.z = max(di.z, 0.05);   // (still in through the glass)
         col += swRay(S, o, normalize(di), key, sch, share, warm, dayIn, veilC, aa0);
     }
     col /= float(ns);
@@ -1503,12 +1524,42 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
             float hole = 1.0 - smoothstep(0.011 - px, 0.011 + px, r);
             float lip = smoothstep(0.011, 0.016, r) * (1.0 - smoothstep(0.016, 0.022, r));
             alb *= mix(1.0, 0.3, hole * fade) * mix(1.0, 0.85, lip * fade);
+            if ((col & HWC_PRECAST) != 0u && abs(n.y) <= 0.9) {
+                // HM10: a porch stack's (with HWC_CAST): the rain's soot run down from each deck's edge over the storey
+                // under it (the triple-decker's panel 2), in streaks, heavier the less the house is kept
+                float wet = up == 0u ? 0.45 : up == 1u ? 0.75 : 1.0, sy = mod(uv.y, 2.9);
+                float run = smoothstep(0.35, 0.8, vnoise(vec2(pq.x * 4.0, floor(uv.y / 2.9)), 0x5C0Du)) * smoothstep(0.6, 2.6, sy);
+                alb *= 1.0 - 0.35 * wet * run - 0.08 * wet;
+            }
             if (fade > 0.0 && r < 0.024 && r > 1e-4 && abs(n.y) <= 0.9) {
                 // the dimple's bowl: its normal leans in towards the hole, along the uv's own directions on the wall
                 vec3 Tu = wpx * uvy.y - wpy * uvx.y, Tv = wpy * uvx.x - wpx * uvy.x;
                 Tu = normalize(Tu - n * dot(Tu, n) + 1e-7); Tv = normalize(Tv - n * dot(Tv, n) + 1e-7);
                 float s = 0.7 * fade * smoothstep(0.024, 0.012, r) * smoothstep(0.0, 0.006, r);
                 nn = normalize(nn - (Tu * dv.x + Tv * dv.y) / r * s);
+            }
+        } else if ((col & HWC_PRECAST) != 0u) {
+            // HM10: precast panels (the solid towers' and their slabs', colonial 2, triple-decker 6), 1.5 m by 1.2 m up, a dark
+            // V-joint 25 mm across, its edges bevelled; each panel its own tone, and the joint over it run down its face in
+            // streaks (the rain's off the joint, heavier the less the house is kept)
+            const vec2 P = vec2(1.5, 1.2);
+            vec2 cell = floor(pq / P), lp = pq - cell * P;
+            float jx = min(lp.x, P.x - lp.x), jy = min(lp.y, P.y - lp.y);
+            float joint = min(smoothstep(0.006, 0.0125 + pf.x, jx), smoothstep(0.006, 0.0125 + pf.y, jy));
+            uint ph = hash2i(seed ^ 0x9C10u, int(cell.x), int(cell.y));
+            float wet = up == 0u ? 0.35 : up == 1u ? 0.7 : 1.0;
+            float streak = abs(n.y) > 0.9 ? 0.0 : (1.0 - smoothstep(0.0, mix(0.25, 0.7, hf(ph, 2u)), P.y - lp.y))
+                         * smoothstep(0.35, 0.75, vnoise(vec2(pq.x * 6.0, cell.y), 0x9C11u));
+            alb *= mix(0.42, 1.0, joint) * mix(0.88, 1.08, hf(ph, 1u)) * (1.0 - 0.22 * wet * streak);
+            float fade = 1.0 - smoothstep(0.006, 0.02, max(pf.x, pf.y));
+            const float bw = 0.03;
+            if (fade > 0.0 && abs(n.y) <= 0.9 && (jx < bw || jy < bw)) {
+                // the bevels: the face leans into the joint along the uv's own directions on the wall
+                vec3 Tu = wpx * uvy.y - wpy * uvx.y, Tv = wpy * uvx.x - wpx * uvy.x;
+                Tu = normalize(Tu - n * dot(Tu, n) + 1e-7); Tv = normalize(Tv - n * dot(Tv, n) + 1e-7);
+                vec2 tl = vec2(jx < bw ? (lp.x < 0.5 * P.x ? -1.0 : 1.0) * (1.0 - jx / bw) : 0.0,
+                               jy < bw ? (lp.y < 0.5 * P.y ? -1.0 : 1.0) * (1.0 - jy / bw) : 0.0);
+                nn = normalize(nn + (Tu * tl.x + Tv * tl.y) * 0.6 * fade);
             }
         } else if ((col & HWC_HEX) != 0u) {
             // HM5c2b: Japan's box clad in hexagonal panels (its sheet's panel 4), 0.55 m across their flats

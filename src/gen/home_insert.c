@@ -1,5 +1,7 @@
 #include "home_char_internal.h"
 #include "pmodel_retrofit.h"
+#include "pmodel_house.h"
+#include "pmodel_region.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -159,6 +161,9 @@ static int tower_rises(const HVol *m) { return m->roof == HR_FLAT || m->parapet 
  * plate at least, TOWER_RISE at most) */
 #define TOWER_RISE 5.0f
 static float tower_top(const HInsert *in, const HVol *m) {
+    /* HM10: the rubble's stack 0.6 m over the ridge (2 m over a flat roof's deck) */
+    if (home_tower_solid(in) && in->face == HIF_CONCRETE)
+        return m->eaves + fminf(TOWER_RISE + 1.0f, tower_rises(m) ? 2.0f : fmaxf(TOWER_HEAD, m->top - m->eaves + 0.6f));
     if (tower_rises(m)) return m->eaves + TOWER_HEAD;
     if (!home_tower_solid(in)) return ins_ceiling(m);
     return m->eaves + fminf(TOWER_RISE, fmaxf(TOWER_HEAD, m->top - m->eaves + TOWER_DECK));
@@ -178,6 +183,8 @@ void home_insert_span(const HGraph *g, const HInsert *in, float *y0, float *y1) 
     if (in->kind == HI_TOWER) {
         *y0 = 0.0f;
         *y1 = tower_top(in, m);
+        /* HM10: against a gable (no head back over a slope), a storey over the eaves, never over the apex */
+        if (home_tower_solid(in) && !tower_rises(m) && home_tower_back(g, in) <= 0.0f) *y1 = fminf(*y1, m->eaves + H);
         return;
     }
     *y0 = in->s0 == 0 ? 0.0f : P + (float)in->s0 * H - INS_SLAB;
@@ -1022,6 +1029,7 @@ float home_tower_back(const HGraph *g, const HInsert *in) {
     const HVol *m = home_unit_vol(g, in->vol, in->unit, &own);
     /* HM5n3b2: a solid tower's over a pitched main's street slope (none against a front gable or the colonial's cross gable: it
      * stands clear of it) */
+    if (home_tower_solid(in) && in->face == HIF_CONCRETE) return 0.0f;   /* (HM10: the rubble's stack stands in front) */
     if (home_tower_solid(in) && !tower_rises(m)) {
         float xa, xb;
         if (home_xgable(g, in->unit, &xa, &xb, NULL, NULL) && overlap(xa, xb, in->x0, in->x1, 0.1f)) return 0.0f;
@@ -1031,18 +1039,94 @@ float home_tower_back(const HGraph *g, const HInsert *in) {
 }
 
 float home_tower_glass_foot(const HGraph *g, const HInsert *in) {
+    HTowerRubble R;
+    if (home_tower_rubble(g, in, &R)) return R.floor;
     HVol own;
     return home_unit_vol(g, in->vol, in->unit, &own)->eaves;
+}
+
+int home_tower_rubble(const HGraph *g, const HInsert *in, HTowerRubble *r) {
+    if (!home_tower_solid(in) || in->face != HIF_CONCRETE) return 0;
+    HVol own;
+    const HVol *m = home_unit_vol(g, in->vol, in->unit, &own);
+    float y0, y1;
+    home_insert_span(g, in, &y0, &y1);
+    const uint32_t h = hash_combine(g->unit[in->unit].seed, 0x10AB0u);
+    const float W = in->x1 - in->x0, sw = fminf(1.4f, fmaxf(1.1f, 0.42f * W));
+    const int right = (int)(h & 1u);
+    r->floor = g->plinth + (float)(in->s1 > 0 ? in->s1 : 1) * g->storeyH;
+    r->roof = m->eaves + 0.25f;
+    r->lip = 1.0f + 0.2f * hf(h, 1u);
+    r->sx0 = right ? in->x1 - sw : in->x0; r->sx1 = right ? in->x1 : in->x0 + sw;
+    r->rx0 = right ? in->x0 : in->x0 + sw; r->rx1 = right ? in->x1 - sw : in->x1;
+    r->top = y1;
+    return 1;
+}
+
+/* HM10: the craftsman's framed box (its sheet's 2, 6) */
+int home_box_framed(const HGraph *g, const HInsert *in) {
+    return g->style == HS_CRAFTSMAN && in->kind == HI_BOX && in->face == HIF_GLASS && in->x1 - in->x0 >= 1.6f;
+}
+int home_box_frame_col(const HGraph *g, const HInsert *in) {
+    static const uint8_t C4[4] = { 1, 3, 2, 0 };   /* warm grey, buff, cool grey, pale cream */
+    return C4[hash_combine(g->unit[in->unit].seed, 0x10F0u) & 3u];
+}
+/* ...its louvres over a third to a half of its glass, at the end its seed picks (craftsman 2: the box's street half) */
+int home_box_louvres(const HGraph *g, const HInsert *in, float *x0, float *x1) {
+    if (!home_box_framed(g, in)) return 0;
+    const uint32_t h = hash_combine(g->unit[in->unit].seed, 0x10F1u);
+    const float a = in->x0 + 0.30f, b = in->x1 - 0.30f, w = (b - a) * (0.34f + 0.16f * hf(h, 1u));
+    if (w < 0.6f) return 0;
+    if (h & 1u) { *x0 = a; *x1 = a + w; } else { *x0 = b - w; *x1 = b; }
+    return 1;
+}
+/* ...the pergola (craftsman 2, 6): on a box at the top storey, its back 0.15 m in front of the eaves' or the verge's edge, a
+ * metre deep at least over the deck; its rafters' top 2.4 m over the deck */
+int home_box_pergola(const HGraph *g, const HInsert *in, float *deck, float *top, float *zback) {
+    if (!home_box_framed(g, in)) return 0;
+    HVol own;
+    const HVol *m = home_unit_vol(g, in->vol, in->unit, &own);
+    if (in->s1 + 1 < m->storeys || m->roof == HR_FLAT) return 0;
+    const float zf = in->z - in->depth, zb = in->z - m->overhang - 0.15f;
+    if (zb - (zf + 0.1f) < 1.0f) return 0;
+    float y0, y1;
+    home_insert_span(g, in, &y0, &y1);
+    *deck = y1; *top = y1 + 2.4f; *zback = zb;
+    return 1;
+}
+
+/* HM10: the cast canopy over a solid tower's door (triple-decker 6): the door's width and 0.3 m each side, up to 1 m out, as
+ * far as the yard lets it (0.6 m at least) */
+int home_tower_canopy(const HGraph *g, const HInsert *in, float *x0, float *x1, float *y, float *z0, float *z1) {
+    if (!home_tower_solid(in)) return 0;
+    const float zf = in->z - in->depth, out = fminf(1.0f, zf - home_yard(g->region)->proj - 0.1f), cx = 0.5f * (in->x0 + in->x1);
+    if (out < 0.6f) return 0;
+    *x0 = fmaxf(in->x0, cx - 0.5f * INS_DOOR_W - 0.3f); *x1 = fminf(in->x1, cx + 0.5f * INS_DOOR_W + 0.3f);
+    *y = 0.02f + INS_DOOR_H + 0.22f;
+    *z0 = zf - out; *z1 = zf + 0.05f;
+    return 1;
+}
+
+float home_tower_lip(const HGraph *g, const HInsert *in) {
+    HTowerRubble R;
+    return home_tower_rubble(g, in, &R) ? R.lip : 0.0f;
 }
 
 int home_tower_head(const HGraph *g, const HInsert *in, float *x0, float *x1, float *y0, float *y1, float *z0, float *z1) {
     if (!home_tower_solid(in)) return 0;
     HVol own;
     const HVol *m = home_unit_vol(g, in->vol, in->unit, &own);
-    const float back = home_tower_back(g, in), lip = in->face == HIF_CONCRETE ? TOWER_LIP : 0.0f;
+    const float back = home_tower_back(g, in), lip = home_tower_lip(g, in);
     if (back <= 0.0f && lip <= 0.0f) return 0;
     float ya, yb;
     home_insert_span(g, in, &ya, &yb);
+    HTowerRubble R;
+    if (home_tower_rubble(g, in, &R)) {
+        /* HM10: the glass room proud of the front, the stack beside it on up */
+        *x0 = in->x0; *x1 = in->x1; *y0 = R.floor - 0.3f; *y1 = yb;
+        *z0 = in->z - in->depth - R.lip; *z1 = in->z;
+        return 1;
+    }
     *x0 = in->x0; *x1 = in->x1;
     *y0 = lip > 0.0f ? home_tower_glass_foot(g, in) - 0.25f : m->eaves - 0.2f;
     *y1 = yb;
@@ -1054,10 +1138,10 @@ int home_tower_deck(const HGraph *g, const HInsert *in, float *x0, float *z0, fl
     if (!home_tower_solid(in)) return 0;
     HVol own;
     const HVol *m = home_unit_vol(g, in->vol, in->unit, &own);
-    if (tower_rises(m)) return 0;
+    if (tower_rises(m) || in->face == HIF_CONCRETE) return 0;   /* (HM10: the rubble's stack carries no deck) */
     float ya, yb;
     home_insert_span(g, in, &ya, &yb);
-    const float back = home_tower_back(g, in), lip = in->face == HIF_CONCRETE ? TOWER_LIP : 0.0f;
+    const float back = home_tower_back(g, in), lip = 0.0f;
     *x0 = in->x0 + 0.1f; *x1 = in->x1 - 0.1f;
     *z0 = in->z - in->depth - lip + 0.1f; *z1 = in->z + back - 0.1f;
     *y = yb + TOWER_CAP;
@@ -1497,7 +1581,7 @@ static const char *ins_fault(const HGraph *g, const HInsert *in, int n) {
     /* HM5n3b2: a solid tower's head over the roof clear of the stacks, of the colonial's cross gable and of any roof run up
      * into the street slope there (a bay's, a porch's) */
     if (home_tower_solid(in)) {
-        const float hx0 = in->x0, hx1 = in->x1, hz0 = in->z - in->depth - TOWER_LIP, hz1 = in->z + home_tower_back(g, in);
+        const float hx0 = in->x0, hx1 = in->x1, hz0 = in->z - in->depth - fmaxf(TOWER_LIP, home_tower_lip(g, in)), hz1 = in->z + home_tower_back(g, in);
         for (int i = 0; i < g->nchim; ++i) {
             const HChimney *c = &g->chim[i];
             if (c->top > m->eaves - 0.2f && overlap(c->x - 0.5f * c->w, c->x + 0.5f * c->w, hx0, hx1, 0.3f) &&
@@ -2016,6 +2100,8 @@ static void place(HGraph *g, int mi, int u, int kind, BLog *log) {
     in.s1 = (uint8_t)(in.s0 + ns - 1 < m->storeys - 1 ? in.s0 + ns - 1 : m->storeys - 1);
     static const float D0[HIF_COUNT] = { 0.9f, 0.8f, 0.9f, 1.1f }, D1[HIF_COUNT] = { 1.5f, 1.3f, 1.4f, 1.6f };
     in.depth = kind == HI_ROUND ? 0.9f + 0.6f * depthR : D0[in.face] + (D1[in.face] - D0[in.face]) * depthR;
+    /* HM10: the craftsman's framed box a room deep (its sheet's 2, 6), its pergola over the front of its top */
+    if (g->style == HS_CRAFTSMAN && kind == HI_BOX && in.face == HIF_GLASS) in.depth = 1.6f + 0.6f * depthR;
     in.depth = fminf(in.depth, in.z - reach_min(g));
     /* bays without a balcony first; a balcony is taken in only where no free bay will do */
     for (int pass = 0; pass < 2; ++pass)
@@ -2555,10 +2641,10 @@ static void place_tower(HGraph *g, int mi, int u, BLog *log) {
         /* HM5n3b2: a solid tower in the house's own make, a little broader (a stream of its own: the glass ones keep theirs) */
         Rng q = rng_make(hash_combine(g->unit[u].seed, 0x1C2F6u));
         static const uint8_t CONC[4] = { 0, 3, 1, 2 };   /* pale cream, buff, warm and cool greys (H_CONCRETE) */
-        in.face = (uint8_t)face;
+        in.face = (uint8_t)(face == HIF_CONCRETE && m->storeys < 2 ? HIF_SCREEN : face);   /* (HM10: the rubble's room is upstairs) */
         in.depth = fminf(rng_range(&q, 1.8f, 2.6f), yard);
-        W = rng_range(&q, 2.0f, 2.8f);
-        if (face == HIF_CONCRETE) {
+        W = rng_range(&q, TOWER_W0, TOWER_W1);   /* (HM10: 2.6-3.4 m, the sheets'; was 2.0-2.8) */
+        if (in.face == HIF_CONCRETE) {
             HFinish fin;
             home_finish(g, u, &fin);
             in.fin = HW_RUBBLE;
@@ -2571,6 +2657,7 @@ static void place_tower(HGraph *g, int mi, int u, BLog *log) {
         }
     }
     const char *why = in.depth < 1.4f ? "reach" : NULL;
+    const float least = face != HIF_GLASS ? TOWER_W_LEAST : 1.6f;   /* (HM10: a solid tower no narrower than TOWER_W_LEAST) */
     /* HM5n3b2: beside the colonial's cross gable first, in a strip its front leaves at an end of the main, the drawn bay's end
      * first (its head runs back over the slope there; over the gable's span it stands clear in front of it) */
     float xga, xgb;
@@ -2579,11 +2666,11 @@ static void place_tower(HGraph *g, int mi, int u, BLog *log) {
         for (int k = 0; k < 2; ++k) {
             const int e = (2 * first >= nb) ^ k;
             float x0 = strip[e][0], x1 = strip[e][1];
-            if (x1 - x0 < 1.7f) continue;
+            if (x1 - x0 < least) continue;
             if (x1 - x0 > W) { if (e == 0) x1 = x0 + W; else x0 = x1 - W; }
             HInsert t = in;
             t.x0 = x0; t.x1 = x1;
-            if (!trim_way(g, m, u, &t.x0, &t.x1, 1.7f)) continue;
+            if (!trim_way(g, m, u, &t.x0, &t.x1, least)) continue;
             if (try_add(g, t, -1, log, &why)) return;
         }
     }
@@ -2591,12 +2678,16 @@ static void place_tower(HGraph *g, int mi, int u, BLog *log) {
     const int no = in.depth >= 1.4f ? bay_order(nb, first, 1, order) : 0;
     /* a bay in its way is taken down for it (the brownstone's panel 6: the tower where the bay was) */
     const int bay = unit_bay(g, u, m);
-    for (int o = 0; o < no; ++o) {
+    /* HM10: a solid tower tried narrower (to TOWER_W_LEAST) and slid along its bay off a portico or porch in its way; a
+     * glass one once, as before */
+    static const float SHIFT[5] = { 0.0f, -0.35f, 0.35f, -0.7f, 0.7f };
+    const int nW = face != HIF_GLASS ? 1 + (int)((W - TOWER_W_LEAST) / 0.3f) : 1, nS = face != HIF_GLASS ? 5 : 1;
+    for (int o = 0; o < no * nW * nS; ++o) {
         HInsert t = in;
-        const float c = s0 + bw * ((float)order[o] + 0.5f);
-        t.x0 = fmaxf(a + INS_PARTY, c - 0.5f * W); t.x1 = fminf(b - INS_PARTY, c + 0.5f * W);
-        if (!trim_way(g, m, u, &t.x0, &t.x1, 1.6f)) continue;   /* (HM5n3b1) */
-        if (t.x1 - t.x0 < 1.6f) continue;
+        const float Wt = W - 0.3f * (float)(o / (no * nS)), c = s0 + bw * ((float)order[o % no] + 0.5f) + SHIFT[o / no % nS];   /* (the width kept first) */
+        t.x0 = fmaxf(a + INS_PARTY, c - 0.5f * Wt); t.x1 = fminf(b - INS_PARTY, c + 0.5f * Wt);
+        if (!trim_way(g, m, u, &t.x0, &t.x1, least)) continue;   /* (HM5n3b1) */
+        if (t.x1 - t.x0 < least) continue;
         const int takes = bay >= 0 && overlap(g->vol[bay].x0, g->vol[bay].x1, t.x0, t.x1, 0.05f) ? bay : -1;
         if (takes >= 0) {
             /* over the bay's whole width (its stump never left beside it) */
@@ -2892,6 +2983,60 @@ void hs_inserts(DC *d) {
                 cage_face(d, in->x1 - 0.05, zf + 0.1, 0.0, 1.0, 1.0, 0.0, in->depth - 0.2, ya, yb - ya);
             }
         }
+        /* HM10: the craftsman's framed box: its louvred panel over part of its glass (craftsman 2), its storeys' height, in
+         * front of the glass in the frame's mouth; the pergola on its top where it meets the eaves (2, 6): the rafters from the
+         * gable wall out over the deck, the beam on two posts near its front, downlights under the rafters, a rail round the
+         * deck's open sides (no planter: the user, 2026-12-20) */
+        float lx0, lx1, pd, pt, pz;
+        if (home_box_louvres(g, in, &lx0, &lx1)) {
+            const double ly0 = fy0 + 0.30 + dy, ly1 = fy1 - 0.30 + dy, zl = zf + 0.15 - 0.02;
+            const double p[3] = { d->sx > 0.0 ? lx1 : lx0, ly0, zl };
+            hc_push_wall(d, p, 0.0, -1.0);
+            pm_scale(d->pm, (float)(lx1 - lx0), (float)(ly1 - ly0), 1.0f);
+            /* (dark stained timber, the sheets': brown, a third black; the yard paint's part 0 is red) */
+            const uint8_t part0 = d->pm->part;
+            d->pm->part = hash_float(hash_combine(g->unit[in->unit].seed, 0x10F2u)) < 0.67f ? HYARD_BROWN : HYARD_BLACK;
+            pm_place(d->pm, PMK_R_LOUVRE_DOOR);
+            d->pm->part = part0;
+            hc_pop(d);
+        }
+        const int perg = home_box_pergola(g, in, &pd, &pt, &pz);
+        if (perg) {
+            /* its rafters from a plate at its back line out to the deck's front, the beam near the front; posts under the beam
+             * and under the plate's ends (it stands on its own, clear of the eaves) */
+            const double deck = pd + dy, ytop = pt + dy, P = pz - (zf + 0.1), SZ = P / HK_PERGOLA_D;
+            static const double FM[2] = { 0.0, -1.0 }, FE[2] = { 1.0, 0.0 };
+            const double L = hc_push_run_wall(d, FM, FE, -pz, in->x0 + 0.05, in->x1 - 0.05, ytop, 0.0);
+            pm_scale(d->pm, 1.0f, 1.0f, (float)SZ);
+            hk_run(d->pm, PMK_H_PERGOLA, (float)L, 1.0f);
+            hc_pop(d);
+            const double zbeam = (HK_PERGOLA_D - 0.39) * SZ;
+            for (int s = 0; s < 4; ++s) {
+                const double p[3] = { s & 1 ? in->x1 - 0.15 : in->x0 + 0.15, deck, pz };
+                hc_push_wall(d, p, 0.0, -1.0);
+                pm_translate(d->pm, 0.0f, 0.0f, (float)(s & 2 ? zbeam : 0.06));
+                pm_scale(d->pm, 1.0f, (float)(ytop - deck - (s & 2 ? 0.4 : 0.2)), 1.0f);
+                pm_place(d->pm, PMK_H_PERGOLA_POST);
+                hc_pop(d);
+            }
+            const int nl = W > 2.6 ? 3 : 2;
+            for (int k = 0; k < nl; ++k) {
+                push_at(d, in->x0 + W * (k + 1) / (nl + 1), ytop - 0.2, pz - 0.5 * P, 1.0, 0.0);
+                pm_place(d->pm, PMK_R_DOWNLIGHT);
+                hc_pop(d);
+            }
+            const double plo[3] = { in->x0 - 0.05, deck, zf - 0.05 }, phi[3] = { in->x1 + 0.05, ytop + 0.1, pz + 0.15 };
+            hc_occupy(d, plo, phi);
+            /* the rail: along its front inside the posts, and up each side to the wall */
+            push_at(d, in->x0 + 0.08, deck, zf + 0.08, 1.0, 0.0);
+            hr_rail(d->pm, (float)(W - 0.16));
+            hc_pop(d);
+            for (int s = 0; s < 2; ++s) {
+                push_at(d, s ? in->x1 - 0.08 : in->x0 + 0.08, deck, zf + 0.08, 0.0, 1.0);
+                hr_rail(d->pm, (float)(in->depth - 0.12));
+                hc_pop(d);
+            }
+        }
         /* lights under a hung one: an LED strip along its front, or downlights */
         if (in->s0 > 0 && !cs->lean && hf(h, 1u) < light * keep * (0.6f + 0.6f * g->affluence)) {
             if (in->kind == HI_BOX && hf(h, 2u) < 0.5f) {
@@ -2908,7 +3053,7 @@ void hs_inserts(DC *d) {
             }
         }
         /* plants trailing over a box's top (not a container's) */
-        if (in->kind == HI_BOX && in->face != HIF_CONTAINER && !cs->lean && hf(h, 3u) < trail * keep) {
+        if (in->kind == HI_BOX && in->face != HIF_CONTAINER && !perg && !cs->lean && hf(h, 3u) < trail * keep) {
             const double len = fmin(W - 0.3, 0.8 + 1.6 * hf(h, 4u));
             const double x = d->sx > 0.0 ? in->x1 - 0.15 : in->x0 + 0.15;
             const double p[3] = { x, y1, zf + 0.02 };
@@ -2921,9 +3066,37 @@ void hs_inserts(DC *d) {
             /* HM5n3b2: a screen tower's breeze blocks in its recess's mouth (home_shell_ins.c cuts it: the same rectangle) */
             float a0, a1, ya, yb;
             if (home_tower_screen(g, in, &a0, &a1, &ya, &yb)) {
-                push_at(d, a0, ya + dy, zf + 0.07, 1.0, 0.0);
-                hr_breeze(d->pm, in->cells & 1u, a1 - a0, yb - ya);
+                /* (HM10: the towers' own heavier block, 0.2 m deep, in the 0.3 m recess) */
+                push_at(d, a0, ya + dy, zf + 0.12, 1.0, 0.0);
+                hr_breeze_tower(d->pm, a1 - a0, yb - ya);
                 hc_pop(d);
+            }
+            /* HM10: a downlight under the door's canopy (lit by the house's hours, as the kit's lights) */
+            float cx0, cx1, cy, cz0, cz1;
+            if (home_tower_canopy(g, in, &cx0, &cx1, &cy, &cz0, &cz1)) {
+                push_at(d, 0.5 * (cx0 + cx1), cy + dy, 0.5 * (cz0 + zf), 1.0, 0.0);
+                pm_place(d->pm, PMK_R_DOWNLIGHT);
+                hc_pop(d);
+                /* a cast trough at its foot beside the door and a vine up the tower's face from it, about one in two (the
+                 * user's HM10 list: colonial 2, triple-decker 6; the allowed plants only, the vine cards) */
+                const double cxm = 0.5 * (in->x0 + in->x1), room = 0.5 * W - (0.5 * (cx1 - cx0)) - 0.1;
+                if (home_tower_solid(in) && !cs->lean && room >= 0.55 && hf(h, 9u) < 0.5f * keep) {
+                    const int side = (int)(h >> 7 & 1u);
+                    const double L = fmin(1.2, room), xc = side ? in->x1 - 0.05 - 0.5 * L : in->x0 + 0.05 + 0.5 * L;
+                    const double c[3] = { xc, dy + 0.2, zf - 0.25 }, c2[3] = { xc, dy - 0.05, zf - 0.25 };
+                    (void)cxm;
+                    if (hs_inside(C, c, -1, 0.0) < 0 && hs_inside(C, c2, -1, 0.0) < 0) {
+                        push_at(d, xc + (d->sx > 0.0 ? 0.5 : -0.5) * L, dy, zf - 0.2, 1.0, 0.0);
+                        pm_scale(d->pm, (float)L, 1.0f, 1.0f);
+                        pm_place(d->pm, PMK_R_TROUGH);
+                        hc_pop(d);
+                        const double vh = fmin(fy1 - 0.6, 2.4 + 2.2 * hf(h, 10u));
+                        const double p[3] = { xc, dy + 0.35, zf - 0.02 };
+                        hc_push_wall(d, p, 0.0, -1.0);
+                        hr_vine(d->pm, (float)L, (float)vh, hf(h, 11u) < 0.35f ? HR_VINE_CLEMATIS : HR_VINE_IVY);
+                        hc_pop(d);
+                    }
+                }
             }
             if (in->screen) {
                 const double x = d->sx > 0.0 ? in->x1 + 0.12 : in->x0 - 0.12;
@@ -2932,10 +3105,10 @@ void hs_inserts(DC *d) {
                 pm_place(d->pm, PMK_R_PIPE_FE);
                 hc_pop(d);
             }
-            if (!cs->lean && hf(h, 6u) < trail * keep * 1.2f) {
+            if (!cs->lean && in->face != HIF_CONCRETE && hf(h, 6u) < trail * keep * 1.2f) {   /* (HM10: not over the rubble's stack) */
                 const double len = fmin(W - 0.2, 0.7 + 1.2 * hf(h, 7u));
                 const double x = d->sx > 0.0 ? in->x1 - 0.05 : in->x0 + 0.05;   /* (the wall's frame runs to -x: box tops' as) */
-                const double p[3] = { x, y1 + 0.14, zf - 0.08 - (in->face == HIF_CONCRETE ? TOWER_LIP : 0.0) };
+                const double p[3] = { x, y1 + 0.14, zf - 0.08 };
                 hc_push_wall(d, p, 0.0, -1.0);
                 hr_trail(d->pm, (float)len, 0.8f + 1.4f * hf(h, 8u), home_trail_species(g->style, h + 7u));
                 hc_pop(d);
@@ -2947,7 +3120,7 @@ void hs_inserts(DC *d) {
          * glass room; its deck kept for the retrofit layer's tank) */
         const double zb = in->kind == HI_TOWER ? in->z + home_tower_back(g, in) + 0.1 : in->z + 0.05;
         const int solid = home_tower_solid(in);
-        const double lo[3] = { in->x0 - 0.1, y0 - 0.3, zf - 0.35 - (solid && in->face == HIF_CONCRETE ? TOWER_LIP : 0.0) }, hi[3] = { in->x1 + 0.1, solid ? y1 + TOWER_CAP - 0.02 : y1 + 0.3, zb };
+        const double lo[3] = { in->x0 - 0.1, y0 - 0.3, zf - 0.35 - (solid ? home_tower_lip(g, in) : 0.0) }, hi[3] = { in->x1 + 0.1, solid ? y1 + TOWER_CAP - 0.02 : y1 + 0.3, zb };
         hc_occupy(d, lo, hi);
     }
     hs_stubs(d);   /* HM5c2c2: the starter bars on RCC and self-built roofs */

@@ -341,6 +341,33 @@ void m_r_breeze_diamond(Pm *pm) {
             if (L0) bx(pm, cx - 0.025f, cy - 0.025f, -t * 0.9f, cx + 0.025f, cy + 0.025f, t * 0.9f, 0.0f);   /* the boss */
         }
 }
+/* HM10: the solid towers' block (colonial 2, craftsman 3, triple-decker 4 and 6: chunky pierced block that reads from the
+ * street): two blocks of 0.5 m by two (a panel narrow enough for the triple-decker's strip), webs 70 mm, 0.2 m deep; in each a cross pierced through it, its four corners
+ * solid (the classic cross block). Its faces at z -0.1..0.1. */
+void m_r_breeze_tower(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HBREEZE);
+    const int N = 2;
+    const float B = HR_BREEZE_TW, b = B / (float)N, t = 0.5f * HR_BREEZE_TW_T, w = 0.035f;
+    for (int k = 0; k <= N; ++k) {
+        const float y0 = k == 0 ? 0.0f : k == N ? B - 2.0f * w : b * (float)k - w, y1 = k == 0 ? 2.0f * w : k == N ? B : b * (float)k + w;
+        bx(pm, 0.0f, y0, -t, B, y1, t, 0.0f);
+    }
+    for (int k = 0; k <= N; ++k) {
+        const float x0 = k == 0 ? 0.0f : k == N ? B - 2.0f * w : b * (float)k - w, x1 = k == 0 ? 2.0f * w : k == N ? B : b * (float)k + w;
+        for (int j = 0; j < N; ++j) bx(pm, x0, b * (float)j + w, -t, x1, b * (float)(j + 1) - w, t, 0.0f);
+    }
+    /* each block's four corners (its cross's arms 0.15 m wide between them), set 15 mm back from the webs' face */
+    const float c = 0.5f * (b - 2.0f * w - 0.15f), tc = t - 0.015f;
+    for (int i = 0; i < N; ++i)
+        for (int j = 0; j < N; ++j) {
+            const float ax = b * (float)i + w, ay = b * (float)j + w, bxx = b * (float)(i + 1) - w, byy = b * (float)(j + 1) - w;
+            bx(pm, ax, ay, -tc, ax + c, ay + c, tc, 0.0f);
+            bx(pm, bxx - c, ay, -tc, bxx, ay + c, tc, 0.0f);
+            bx(pm, ax, byy - c, -tc, ax + c, byy, tc, 0.0f);
+            bx(pm, bxx - c, byy - c, -tc, bxx, byy, tc, 0.0f);
+        }
+}
 /* ------------------------------------------------------------- starter bars --- */
 void m_r_rebar(Pm *pm) {
     quiet(pm);
@@ -830,6 +857,15 @@ void hr_breeze(Pm *pm, int kind, float w, float h) {
     for (int j = 0; j < ny; ++j)
         for (int i = 0; i < nx; ++i)
             place_at(pm, kind == 2 ? PMK_R_BREEZE_STAR : kind ? PMK_R_BREEZE_RING : PMK_R_BREEZE_DIAMOND, HR_BREEZE * sx * (float)i, HR_BREEZE * sy * (float)j, 0.0f, sx, sy, 1.0f);
+}
+
+void hr_breeze_tower(Pm *pm, float w, float h) {
+    int nx = (int)floorf(w / HR_BREEZE_TW + 0.5f), ny = (int)floorf(h / HR_BREEZE_TW + 0.5f);
+    if (nx < 1) nx = 1;
+    if (ny < 1) ny = 1;
+    const float sx = w / ((float)nx * HR_BREEZE_TW), sy = h / ((float)ny * HR_BREEZE_TW);
+    for (int j = 0; j < ny; ++j)
+        for (int i = 0; i < nx; ++i) place_at(pm, PMK_R_BREEZE_TOWER, HR_BREEZE_TW * sx * (float)i, HR_BREEZE_TW * sy * (float)j, 0.0f, sx, sy, 1.0f);
 }
 
 void hr_rail(Pm *pm, float len) {

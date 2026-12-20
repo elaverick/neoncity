@@ -34,6 +34,8 @@
 #define HR_PIPE_Z      0.07f   /* a riser's axis off the wall */
 #define HR_BREEZE      1.20f   /* a breeze-block panel (three blocks of 0.4 m square) */
 #define HR_BREEZE_T    0.10f
+#define HR_BREEZE_TW   1.00f   /* HM10: the solid towers' panel: two blocks of 0.5 m square by two, 0.2 m deep, webs 70 mm */
+#define HR_BREEZE_TW_T 0.20f
 #define HR_RAIL_H      1.00f   /* a roof railing */
 #define HR_GATE_W      1.00f   /* a security gate's leaf */
 #define HR_GATE_H      2.10f
@@ -116,6 +118,7 @@ void m_r_tank_poly(Pm *pm);    void m_r_tank_steel(Pm *pm);  void m_r_stand_bay(
 void m_r_pipe_cu(Pm *pm);      void m_r_pipe_fe(Pm *pm);     void m_r_elbow_cu(Pm *pm);   void m_r_elbow_fe(Pm *pm);
 void m_r_valve(Pm *pm);        void m_r_pipe_clip(Pm *pm);
 void m_r_breeze_diamond(Pm *pm); void m_r_breeze_ring(Pm *pm); void m_r_breeze_star(Pm *pm);
+void m_r_breeze_tower(Pm *pm);
 void m_r_rail(Pm *pm);
 void m_r_meter(Pm *pm);        void m_r_lantern(Pm *pm);     void m_r_bulkhead(Pm *pm);
 void m_r_gate_bars(Pm *pm);    void m_r_gate_sheet(Pm *pm);  void m_r_razor(Pm *pm);
@@ -361,6 +364,8 @@ void hr_pipe_clips(Pm *pm, int fe, const float a[3], const float b[3]);
 /* Breeze-block panels over w x h from the origin (its lower left, centred on the frame's z 0), whole panels
  * stretched to fit; kind 0 diamonds, 1 rings, 2 the star lattice (HM5c2b: a mashrabiya's). */
 void hr_breeze(Pm *pm, int kind, float w, float h);
+/* HM10: a solid tower's screen of the heavier block (HR_BREEZE_TW panels), w by h from the origin, face on z 0 */
+void hr_breeze_tower(Pm *pm, float w, float h);
 /* A roof railing along x from 0 to len, its end post at len. */
 void hr_rail(Pm *pm, float len);
 /* Razor wire along x from 0 to len, in coils of about a metre. */

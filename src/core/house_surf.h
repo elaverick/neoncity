@@ -59,6 +59,9 @@
 #define HW_SHINGLE   10   /* HM5n2a: cedar shingles on a wall (house_cedar): the craftsman's gables, the triple-decker's walls */
 #define HW_COUNT     11
 /* HW_CONCRETE's colour: the palette entry (low 3 bits) and these (HM9a3: the brutalist blocks' concretes by part) */
+#define HWC_PRECAST  0x08u   /* HM10: precast panels, 1.5 m by 1.2 m, V-jointed (the solid towers' and their slabs'); with
+                                HWC_CAST, a concrete porch stack's cast concrete weathered: soot run down from each deck
+                                * (8 palette entries: the low 3 bits) */
 #define HWC_HEX      0x10u   /* HM5c2b: Japan's box clad in hexagonal panels */
 #define HWC_CAST     0x20u   /* fair-faced cast concrete (house_concrete_cast), its formwork's joints and tie holes (F12) */
 #define HWC_BUSH     0x40u   /* bush-hammered to its aggregate (house_concrete_bush; F13, F14) */
@@ -160,6 +163,13 @@
 #define HOUSE_STAIR_HALL 31u     /* the floor's last value: HSL_LIFT with no lifts, a hall alone, its floor at the pane's
                                     foot (behind S1's tower; a core whose lift went) */
 #define HOUSE_AUX_STAIRH   26    /* 5 bits */
+/* HM10: a house's glass stair tower's pane (no HOUSE_STAIR_SET), so its three faces trace the one stair in the tower's
+ * frame (house.glsl houseStairwell): which face (low 2 bits: 0 its front; 1 a side whose front's normal is (-n.z, n.x)
+ * in the world, the tower's left as seen from the street; 2 the other side: homes.c swaps 1 and 2 in a mirrored row) and
+ * the tower's other measure (bits 2-5, 1.4 m and 0.15 m a step: the front's its depth, a side's its width; the pane's own
+ * size is the other) */
+#define HOUSE_STAIR_TOWER  0x40u
+#define HOUSE_STAIR_OTHER  2
 #define HG_LEADED    8    /* HM5d1: casements, diamond leaded lights in the top lights (the inter-war's; their cames painted
                              near too, under the kit's frame) */
 

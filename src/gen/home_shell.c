@@ -1127,7 +1127,7 @@ static void add_slabs(Ctx *C, const HVol *v, int vi, int unit, const Roof *R) {
                        R->role[e] == ER_HIGH || R->role[e] == ER_EXT ? NOFACE : conc ? HF_WALL : HF_FASCIA);
         slab_cut(s, R);
         plane_at(s, 0, 1, 0, 0, v->top, 0, HF_FLAT);
-        plane_at(s, 0, -1, 0, 0, R->E, 0, conc ? HF_WALL : HF_SOFFIT);
+        plane_at(s, 0, -1, 0, 0, conc ? fmin(R->E, v->top - STACK_SLAB_C) : R->E, 0, conc ? HF_WALL : HF_SOFFIT);   /* (HM10: 0.3 m edges) */
         if (conc) { s->wallFin = HW_CONCRETE; s->wallCol = STACK_CONC; }
         return;
     }
@@ -3273,7 +3273,7 @@ static void stack_porch(Ctx *C, int u, int pi, const HVol *m, const HVol *p, con
     for (int k = 1; k < p->storeys; ++k) {
         const double y1 = P + k * sh;
         Solid *s = solid_new(C, u, pi, 0);
-        box_planes(s, p->x0, y1 - STACK_SLAB, p->z0, p->x1, y1, m->z0 + EPS_S, conc ? HF_WALL : HF_TRIM, HF_STEP, conc ? HF_WALL : HF_CEILING);
+        box_planes(s, p->x0, y1 - (conc ? STACK_SLAB_C : STACK_SLAB), p->z0, p->x1, y1, m->z0 + EPS_S, conc ? HF_WALL : HF_TRIM, HF_STEP, conc ? HF_WALL : HF_CEILING);
         s->stepFin = conc ? HST_CONCRETE : HST_TIMBER;
         if (conc) { s->wallFin = HW_CONCRETE; s->wallCol = STACK_CONC; }
         solid_lift(s, dyu);
@@ -3285,7 +3285,7 @@ static void stack_porch(Ctx *C, int u, int pi, const HVol *m, const HVol *p, con
     const int n = home_stack_cols(g, p, px);
     (void)d;
     for (int k = 0; k < p->storeys; ++k) {
-        const double y0 = P + k * sh, y1 = k + 1 < p->storeys ? P + (k + 1) * sh - STACK_SLAB : p->eaves;
+        const double y0 = P + k * sh, y1 = k + 1 < p->storeys ? P + (k + 1) * sh - (conc ? STACK_SLAB_C : STACK_SLAB) : p->eaves;
         for (int c = 0; c < n; ++c) {
             if (C->kit) {
                 GROW(C->post, C->npost, C->cappost);

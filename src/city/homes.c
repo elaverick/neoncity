@@ -307,7 +307,11 @@ static void emit_face(void *ctx, const HShellFace *f) {
     const int u = f->unit >= 0 && f->unit < E->g->nunit ? f->unit : 0;
     const float dy = E->r->dy[u];
     m->xy = E->r->base + dy;   /* the unit's ground: what its heights count from (Vertex.base), and its walls' footing */
-    const uint8_t prm[4] = { MAT_HOUSE, (uint8_t)(f->surf | f->wear), f->finish, f->colour };   /* HM6d1: upkeep, street, stain */
+    uint8_t fin = f->finish;
+    /* HM10: a glass stair tower's sides swap in a mirrored row (house_surf.h HOUSE_STAIR_TOWER: in the world's turn) */
+    if (E->sx < 0.0f && f->surf == HF_GLASS && (fin & (HOUSE_STAIR_SET | HOUSE_STAIR_TOWER)) == HOUSE_STAIR_TOWER && (fin & 3u) != 0u)
+        fin = (uint8_t)(fin ^ 3u);
+    const uint8_t prm[4] = { MAT_HOUSE, (uint8_t)(f->surf | f->wear), fin, f->colour };   /* HM6d1: upkeep, street, stain */
     const uint32_t seed = E->g->unit[u].seed;
     const vec3 n = v3(E->sx * f->nrm[0], f->nrm[1], f->nrm[2]);
     vec3 p[HSH_MAXV];
