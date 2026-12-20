@@ -526,7 +526,7 @@ static void choose(BCtx *c) {
     {
         float w[BLKA_COUNT] = { 0.45f, 0.15f, 0.08f, 0.07f, 0.15f, 0.10f };
         if (side - escL < 2) w[BLKA_LANDINGS] = 0.0f;
-        if (zig + 0.3f > beside || g->unit[0].front < b->escW + 1.1f) w[BLKA_DIAGONAL] = 0.0f;
+        if (zig + 0.3f > beside || g->unit[0].front < home_block_zig_out(b) + 1.1f) w[BLKA_DIAGONAL] = 0.0f;
         if (b->storeys > 8) w[BLKA_TOWER] = w[BLKA_LANDINGS] = 0.0f;
         if (b->storeys > 10) w[BLKA_DIAGONAL] = 0.0f;
         if (!flats || b->storeys < 6) w[BLKA_DECK] = 0.0f;
@@ -697,7 +697,7 @@ static void place_bins(BCtx *c) {
     float reach = 1.2f;
     if (b->access == BLKA_TOWER || b->access == BLKA_DECK) reach = fmaxf(reach, b->towerD);
     if (b->access == BLKA_GALLERY || b->access == BLKA_DECK) reach = fmaxf(reach, b->galW);
-    if (b->access == BLKA_DIAGONAL) reach = fmaxf(reach, b->escW + 0.1f);
+    if (b->access == BLKA_DIAGONAL) reach = fmaxf(reach, home_block_zig_out(b) + 0.1f);
     if (b->access != BLKA_TOWER && b->access != BLKA_GALLERY && b->access != BLKA_DIAGONAL)
         reach = fmaxf(reach, b->entrance == BLKE_PORCH ? b->canopyD + 1.0f : b->canopyD);
     if (b->podium) reach += b->podF;   /* (HM9a1: the podium's front) */
@@ -1233,7 +1233,8 @@ int home_block_validate(const HGraph *g, BLog *log) {
             home_block_zigzag(g, u, &a, &e);
             if (a < fmaxf(g->unit[u].x0, m->x0) + 0.3f - 1e-3f || e > fminf(g->unit[u].x1, m->x1) - 0.3f + 1e-3f)
                 ok = reject(log, "stair", "core %g's stair runs out of its section (to %.1f)", u, e);
-            if (m->z0 - 0.05f - b->escW < 0.99f) ok = reject(log, "stair", "a stair %.1f m short of the street line", m->z0 - 0.05f - b->escW, 0);
+            if (m->z0 - 0.05f - home_block_zig_out(b) < 0.99f)
+                ok = reject(log, "stair", "a stair %.1f m short of the street line", m->z0 - 0.05f - home_block_zig_out(b), 0);
         }
     if ((b->access == BLKA_GALLERY || b->access == BLKA_DECK) && m->z0 - b->galW < 0.99f)
         ok = reject(log, "gallery", "a gallery %.1f m short of the street line", m->z0 - b->galW, 0);

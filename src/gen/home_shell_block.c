@@ -1253,17 +1253,20 @@ static int host_at(const BLay *L, const HBlock *b, int k, double x) {
     return L->host[k * L->nb + i];
 }
 
-/* B4 (diagonal): beside each core a stair zigzagging up the front (home_block_zigzag: its run), one lane out from the face:
- * a flight a storey between landings at alternate ends, solid upstands along its outer edge and round the landings, the
- * flats' doors off each floor's landing */
+/* B4 (diagonal): beside each core a stair zigzagging up the front (home_block_zigzag: its run), two lanes out from the face
+ * (home_block_zig_out): a flight a storey between landings at alternate ends, the even storeys' in the lane against the wall,
+ * the odd storeys' in the outer one, so a flight leaves each landing beside the one that reached it (snag 2026-12-20: in one
+ * lane the next flight started over the last's top steps, the landing a dead end beyond them); solid upstands along each
+ * flight's open sides and round the landings, which span both lanes; the flats' doors off each floor's landing */
 static void add_zigzag(Ctx *C, const BLay *L) {
     const HGraph *g = C->g;
     const HBlock *b = &g->bk;
     if (b->access != BLKA_DIAGONAL) return;
     const HVol *m = L->m;
     const double FN[2] = { 0.0, -1.0 }, FE[2] = { 1.0, 0.0 };
-    const double zb = m->z0 - 0.05, za = zb - b->escW;   /* the lane: its outer edge at za */
-    const double T = 0.14;                                /* an upstand's thickness */
+    const double zb = m->z0 - 0.05, zi = zb - b->escW;     /* the lane against the wall: zi..zb */
+    const double zo = zi - BLK_ZIG_GAP, za = zo - b->escW;  /* the outer lane: za..zo, its outer edge at za */
+    const double T = 0.14;                                  /* an upstand's thickness */
     for (int u = 0; u < g->nunit; ++u) {
         float xs, xe;
         home_block_zigzag(g, u, &xs, &xe);
@@ -1290,8 +1293,14 @@ static void add_zigzag(Ctx *C, const BLay *L) {
             const double a0 = from + fsg * (k > 0 ? LAND : 0.0), a1 = (even ? far : near) - fsg * LAND;
             /* (HM8b3: the first flight from the ground, its unit's fall below the footing, not the ground floor's level) */
             const double y0 = k == 0 ? fmin(F, -(double)g->unit[u].fall) : F;
-            flight(C, u, 0, a0, y0, a1, F + H, za + T - 0.01, zb, 0);
-            slope_box(C, u, 0, a0, y0, a1, F + H, za, za + T, BLK_UPSTAND, HF_COPING, HF_WALL);
+            if (even) {   /* against the wall: an upstand on its side to the outer lane */
+                flight(C, u, 0, a0, y0, a1, F + H, zi + T - 0.01, zb, 0);
+                slope_box(C, u, 0, a0, y0, a1, F + H, zi, zi + T, BLK_UPSTAND, HF_COPING, HF_WALL);
+            } else {      /* the outer lane: upstands on both sides */
+                flight(C, u, 0, a0, y0, a1, F + H, za + T - 0.01, zo - T + 0.01, 0);
+                slope_box(C, u, 0, a0, y0, a1, F + H, za, za + T, BLK_UPSTAND, HF_COPING, HF_WALL);
+                slope_box(C, u, 0, a0, y0, a1, F + H, zo - T, zo, BLK_UPSTAND, HF_COPING, HF_WALL);
+            }
         }
     }
 }

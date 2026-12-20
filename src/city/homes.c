@@ -809,7 +809,8 @@ static int block_outlines(const HGraph *G, double (*v)[4][2], int max, int walk)
         for (int u = 0; u < G->nunit; ++u) {
             float xs, xe;
             home_block_zigzag(G, u, &xs, &xe);
-            /* (the first flight's lower half: under its upper half the walker passes) */
+            /* (the first flight's lower half, in the lane against the wall: under its upper half the walker passes, and
+             * under the outer lane's flights) */
             const float L = 0.5f * (xe - xs - BLK_LANDING);
             const float a = b->escEnd ? xs : xe - L, e = b->escEnd ? xs + L : xe;
             n = outline_rect(G, a, m->z0 - 0.05f - b->escW, e, m->z0 - 0.05f, v, n, max);

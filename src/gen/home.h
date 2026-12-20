@@ -739,8 +739,12 @@ float home_block_ring_galw(uint32_t chain);   /* HM9a2b: a ring's decks' width (
 void  home_block_build(const HomePlot *row, int n, float affluence, int first, HGraph *g, BLog *log);
 int   home_block_validate(const HGraph *g, BLog *log);
 int   home_block_upkeep(const HGraph *g);   /* HK_* (home_character.c home_upkeep asks) */
-/* B4's stair up the front beside core u (BLKA_DIAGONAL): its run along x, x0..x1, and its lane's depth out from the face */
+/* B4's stair up the front beside core u (BLKA_DIAGONAL): its run along x, x0..x1 */
 void  home_block_zigzag(const HGraph *g, int u, float *x0, float *x1);
+/* ...and its depth out from the face (snag 2026-12-20): two lanes, the even storeys' flights in the one against the wall,
+ * the odd storeys' in the outer, so each flight leaves a landing beside the one that reached it, not over it */
+#define BLK_ZIG_GAP 0.04f   /* between the lanes' upstands */
+static inline float home_block_zig_out(const HBlock *b) { return 2.0f * b->escW + BLK_ZIG_GAP; }
 #define BLK_STAIR_PITCH 0.62f   /* a flight's rise over its run (about 32 degrees) */
 /* HM8b2: the regions' kits on blocks (home_block_kit.c; ~/.claude/plans/residential-buildings.md "HM8b2"): a block's kit
  * region (its plan region, Britain's split at 15 E: Central and Eastern Europe east of it), the harness's force (-1: by place),
