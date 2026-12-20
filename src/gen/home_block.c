@@ -33,7 +33,7 @@ const char *home_block_finish_name(int f) {
     return f >= 0 && f < BLKF_COUNT ? N[f] : "?";
 }
 const char *home_block_form_name(int f) {
-    static const char *const N[BRF_COUNT] = { "deck slab", "pilotis", "terraced", "point", "horseshoe", "ring" };
+    static const char *const N[BRF_COUNT] = { "deck slab", "pilotis", "terraced", "point", "horseshoe", "ring", "service" };
     return f >= 0 && f < BRF_COUNT ? N[f] : "?";
 }
 const char *home_block_plan_name(int p) {
@@ -62,7 +62,7 @@ int home_block_brut_line(uint32_t h, int cap, float density, int *form, int *pod
     static const float fw[BRF_HORSESHOE] = { 0.35f, 0.25f, 0.15f, 0.14f };   /* (HM9a2a: a horseshoe is plots.c's, never drawn) */
     const int f = pickw(bh(h, 0xB9F0u), fw, BRF_HORSESHOE);
     const float r = bh(h, 0xB9F1u), dn = fminf(1.0f, fmaxf(0.0f, density));
-    const int lo = f == BRF_TERRACE ? 7 : f == BRF_POINT ? 10 : 8, hi = f == BRF_TERRACE ? 9 : BLK_MAX_STOREYS;
+    const int lo = f == BRF_TERRACE ? 7 : f == BRF_POINT ? 10 : 8, hi = f == BRF_TERRACE ? 9 : BLK_BRUT_STOREYS;
     int n = lo + (int)floorf((float)(hi - lo + 1) * r * (0.45f + 0.55f * dn));
     if (n > hi) n = hi;
     if (cap > 0 && n > cap) n = cap;
@@ -96,26 +96,49 @@ static int section_bays(int arch, int form, int storeys, uint32_t h, float bay) 
 
 float home_block_bay(uint32_t h) { return 2.8f + 0.5f * bh(h, 0xBA70u); }
 
+/* HM9b1: a service tower's make (the plan's "HM9b1"): its end, a gap of 3.6-5.0 m, 6.5-8.0 m along x and 7.0-8.5 across, the
+ * crown 2.4-3.2 m out of its outer face; the room past the main (and 0.3 m to the plot's end) */
+void home_block_svc(uint32_t h, HSvc *s) {
+    s->end = bh(h, 0x5F00u) < 0.5f;
+    s->gap = 3.6f + 1.4f * bh(h, 0x5F01u);
+    s->w = 6.5f + 1.5f * bh(h, 0x5F02u);
+    s->d = 7.0f + 1.5f * bh(h, 0x5F03u);
+    s->out = 2.4f + 0.8f * bh(h, 0x5F04u);
+    s->room = s->gap + s->w + s->out + 0.3f;
+}
+
+uint32_t home_block_corridors(const HBlock *b) {
+    uint32_t m = 0;
+    if (b->brut && b->form == BRF_SERVICE)
+        for (int k = 2; k < b->storeys; k += 3) m |= 1u << k;
+    return m;
+}
+
 int home_block_sections(int arch, int form, int storeys, uint32_t h, double len, float bay, float *w, int max) {
+    /* HM9b1: a service slab's tower takes its room past the main at its end, its end section's plot the longer by it */
+    HSvc sv = { 0 };
+    if (arch == HOME_BRUTALIST && form == BRF_SERVICE) { home_block_svc(h, &sv); len -= sv.room; }
     int nb = section_bays(arch, form, storeys, h, bay);
     /* how many sections the block wants: an apartment block 2-5, flats 1-4 (one: a point block); HM9a1: a brutalist point one,
      * a deck slab 2-3 within section 13.6's 60 m, pilotis and terraced 2-4 */
     const float r = bh(h, 0x5EC2u);
     int want = arch == HOME_APARTMENT ? (r < 0.25f ? 2 : r < 0.65f ? 3 : r < 0.9f ? 4 : 5)
                                       : (r < 0.15f ? 1 : r < 0.45f ? 2 : r < 0.85f ? 3 : 4);
-    if (arch == HOME_BRUTALIST) want = form == BRF_POINT || form == BRF_HORSESHOE ? 1 : form == BRF_DECK ? (r < 0.5f ? 2 : 3) : (r < 0.3f ? 2 : r < 0.75f ? 3 : 4);
+    if (arch == HOME_BRUTALIST) want = form == BRF_POINT || form == BRF_HORSESHOE ? 1 : form == BRF_DECK || form == BRF_SERVICE ? (r < 0.5f ? 2 : 3) : (r < 0.3f ? 2 : r < 0.75f ? 3 : 4);
     /* the fewest bays a section keeps: the core and two of flats either side */
     const int core = storeys >= 5 ? 2 : 1, least = core + 4;
     for (;;) {
         const double W = (double)nb * bay;
         int n = (int)floor((len + 1e-6) / W);
         if (n > want) n = want;
-        if (arch == HOME_BRUTALIST && form == BRF_DECK) while (n > 1 && (double)n * W > BLK_DECK_RUN + 1e-3) n--;
+        if (arch == HOME_BRUTALIST && (form == BRF_DECK || form == BRF_SERVICE)) while (n > 1 && (double)n * W > BLK_DECK_RUN + 1e-3) n--;
         if (n > max) n = max;
+        if (arch == HOME_BRUTALIST && form == BRF_SERVICE && n < 2) n = 0;   /* (HM9b1: a slab of two sections at least) */
         if (n >= 1) {
             for (int k = 0; k < n; ++k) w[k] = (float)W;
             /* (HM9a1: a point's shaft stands in a bay of its own at the end, where the plot has it) */
             if (arch == HOME_BRUTALIST && form == BRF_POINT && len >= W + bay - 1e-3) w[0] += bay;
+            if (sv.room > 0.0f) w[sv.end ? n - 1 : 0] += sv.room;   /* (HM9b1) */
             return n;
         }
         if (nb - 2 < least) return 0;
@@ -129,7 +152,7 @@ float home_block_depth_want(int arch, int form, int podium, int storeys, float b
     float back = BLK_BACK_MIN + 2.0f * bh(h, 0xBAC4u);
     if (arch == HOME_BRUTALIST) {
         /* HM9a1: a deck slab 11-13.5 m, pilotis 13.5-15, terraced and points 14-15; the plinth's reach before and behind */
-        body = form == BRF_DECK ? 11.0f + 2.5f * bh(h, 0xDE91u) : form == BRF_PILOTIS ? 13.5f + 1.5f * bh(h, 0xDE91u) : 14.0f + bh(h, 0xDE91u);
+        body = form == BRF_DECK ? 11.0f + 2.5f * bh(h, 0xDE91u) : form == BRF_PILOTIS || form == BRF_SERVICE ? 13.5f + 1.5f * bh(h, 0xDE91u) : 14.0f + bh(h, 0xDE91u);
         if (podium) { *front += 3.5f; back += 3.0f; }
         /* HM9a2a: a horseshoe's facet 10-11.5 m deep, its forecourt the court's (its gallery and a metre and a half) */
         if (form == BRF_HORSESHOE) { body = 10.0f + 1.5f * bh(h, 0xDE91u); *front = 3.4f + 0.6f * bh(h, 0xF0E1u); }
@@ -452,6 +475,22 @@ static void choose_brut(BCtx *c) {
         b->crown = 0;
         if (L >= 1) { b->balc = BLKB_NONE; b->balcFace = 0; }
         break;
+    case BRF_SERVICE: { /* HM9b1, A1/D1/D2 (Trellick): internal corridors every third storey (the cores every block's), loggias on
+                           both faces (the front's at the flats' storeys), raw; its tower past an end, the room its end plot carries */
+        b->access = BLKA_WALKUP;
+        b->depth = P[0].body > 1.0f ? P[0].body : 13.5f + 1.5f * pickr(c, 26u);
+        b->balc = BLKB_LOGGIA; b->balcFace = 3; b->balcAt = BLKBA_ALL; b->balcSpan = 1;
+        b->balcD = 1.4f + 0.4f * rd; b->balcRail = HBL_NONE;
+        b->crown = 0;
+        HSvc sv;
+        home_block_svc(P[0].chain, &sv);
+        const float room = P[sv.end ? n - 1 : 0].svc;
+        if (room + 1e-3f >= sv.room) {
+            b->svcEnd = (uint8_t)sv.end; b->svcK = room; b->svcGap = sv.gap; b->svcW = sv.w; b->svcD = sv.d; b->svcOut = sv.out;
+        } else home_repair(g, c->log, "svc", "the plot leaves %.1f m for the tower (%.1f): none", room, sv.room);
+        if (L >= 1) { b->balc = BLKB_NONE; b->balcFace = 0; }
+        break;
+    }
     default:            /* BRF_POINT, S6 and A33: a lift and a scissor stair, balconies turning the corners, the shaft up an end */
         b->access = BLKA_WALKUP;
         b->depth = 14.0f + pickr(c, 26u);
@@ -519,9 +558,9 @@ static void choose(BCtx *c) {
         b->butt = P[0].butt;
         b->knK = P[g->nunit - 1].knuckle; b->knOut = P[0].knOut;
     }
-    const int most = g->arch == HOME_BRUTALIST ? BLK_MAX_STOREYS : 14;   /* (HM9a1: 20) */
+    const int most = g->arch == HOME_BRUTALIST ? (P[0].form == BRF_SERVICE ? BLK_MAX_STOREYS : BLK_BRUT_STOREYS) : 14;   /* (HM9a1: 20; HM9b1: a service slab 26) */
     b->storeys = (uint8_t)(P[0].storeys < 2 ? 2 : P[0].storeys > most ? most : P[0].storeys);
-    const float W = g->unit[0].x1 - g->unit[0].x0 - (g->nunit == 1 ? b->knK : 0.0f);   /* (HM9a2b: less a lone section's knuckle) */
+    const float W = g->unit[0].x1 - g->unit[0].x0 - (g->nunit == 1 ? b->knK : 0.0f) - P[0].svc;   /* (HM9a2b: less a lone section's knuckle; HM9b1: the tower's room) */
     const int nb = P[0].bays > 0 ? P[0].bays : (int)floorf(W / 3.0f + 0.5f);
     b->bay = W / (float)(nb > 0 ? nb : 1);
     b->lift = b->storeys >= 5;
@@ -760,12 +799,14 @@ static void lay(BCtx *c) {
     if (b->brut && b->form == BRF_POINT && b->shaftD > 0.0f) { if (b->shaftEnd) x1 -= b->shaftD; else x0 += b->shaftD; }
     /* HM9a2b: a ring's side gives its knuckle tower the room past its main */
     if (b->knK > 0.0f) x1 -= b->knK;
+    /* HM9b1: a service slab its tower's (the gap, the tower, its crown's reach) */
+    if (b->svcK > 0.0f) { if (b->svcEnd) x1 -= b->svcK; else x0 += b->svcK; }
     const float z0 = front, z1 = front + b->depth;
     const float zf = z0 - (b->podium ? b->podF : 0.0f);   /* (the street face of the block's foot: the podium's) */
     for (int u = 0; u < n; ++u) {
         const HUnit *un = &g->unit[u];
         float a = fmaxf(un->x0, x0), e = fminf(un->x1, x1);
-        b->cx[u] = b->brut && (b->form == BRF_POINT || b->knK > 0.0f) ? 0.5f * (a + e) : 0.5f * (un->x0 + un->x1);   /* (HM9a1: a point's mid its main, past the shaft) */
+        b->cx[u] = b->brut && (b->form == BRF_POINT || b->knK > 0.0f || b->svcK > 0.0f) ? 0.5f * (a + e) : 0.5f * (un->x0 + un->x1);   /* (HM9a1: a point's mid its main, past the shaft) */
         if (b->cx[u] - 0.5f * home_block_core_w(b) < a) b->cx[u] = a + 0.5f * home_block_core_w(b);
         if (b->cx[u] + 0.5f * home_block_core_w(b) > e) b->cx[u] = e - 0.5f * home_block_core_w(b);
         /* (a core sits on the bay lines: its first bay's edge a whole number of bays from the main's end) */
@@ -824,6 +865,13 @@ static void lay(BCtx *c) {
         const int ki = add_vol(g, HV_WING, HWING_STAIR, n - 1, x1, z0 - b->galW, x1 + b->knK, z1 + b->knOut, b->storeys);
         if (ki >= 0) { g->vol[ki].eaves = m->eaves; g->vol[ki].top = m->top + BLK_KN_OVER; }
     }
+    /* HM9b1: Trellick's service tower, svcGap clear of the main's end, flush with its front (the corridors' side), BLK_SVC_TOP over
+     * the slab's roof deck */
+    if (b->svcK > 0.0f) {
+        const float t0 = b->svcEnd ? x1 + b->svcGap : x0 - b->svcGap - b->svcW;
+        const int ti = add_vol(g, HV_WING, HWING_SERVICE, b->svcEnd ? n - 1 : 0, t0, z0, t0 + b->svcW, z0 + b->svcD, b->storeys);
+        if (ti >= 0) { g->vol[ti].eaves = g->vol[ti].top = home_block_floor(g, b->storeys) + BLK_SVC_TOP; }
+    }
     if (b->brut && b->form == BRF_RING && c->P[0].gate && n >= 2) {
         const float gx = g->unit[0].x1;
         b->gateX0 = gx - b->bay; b->gateX1 = gx + b->bay; b->gateK = 2;
@@ -862,6 +910,17 @@ static void lay(BCtx *c) {
         if (si >= 0) {
             g->site[si].door = (int8_t)(g->ndoor - 1); d->path = (int8_t)si;
             g->site[si].surface = HY_PAVED; g->site[si].fin = pickr(c, 42u) < 0.6f ? YF_FLAGS : YF_CONCRETE;
+        }
+    }
+    /* HM9b1: the service tower's foot the block's main entrance: a path from the street to its door (the lobby paths' finish) */
+    for (int vi = 1; vi < g->nvol && b->svcK > 0.0f; ++vi) {
+        const HVol *t = &g->vol[vi];
+        if (t->role != HV_WING || t->kind != HWING_SERVICE) continue;
+        const float xm = 0.5f * (t->x0 + t->x1);
+        const int si = add_site(g, HE_PATH, t->unit, xm - 1.2f, 0.0f, xm + 1.2f, t->z0);
+        if (si >= 0) {
+            g->site[si].surface = HY_PAVED; g->site[si].door = -1;
+            g->site[si].fin = g->ndoor > 0 && g->door[0].path >= 0 ? g->site[g->door[0].path].fin : YF_FLAGS;
         }
     }
     /* HM8c: a paved apron the whole front long (the lobbies' paths cross it; the estate's ground carries it on round the
@@ -945,6 +1004,11 @@ static void repair(BCtx *c) {
         }
         while (b->storeys > 7 && home_block_floor(g, b->storeys) > BLK_HEIGHT_DEPTH * b->depth) {
             home_repair(g, c->log, "height", "%d storeys over a %.1f m depth: lower", (int)b->storeys, b->depth);
+            b->storeys--;
+        }
+        /* HM9b1: a service slab's top storey within one of a corridor (2, 5, 8 ...: never a top two over the last) */
+        if (b->form == BRF_SERVICE && b->storeys % 3 == 2) {
+            home_repair(g, c->log, "corridor", "%d storeys: the top two over the last corridor: lower", (int)b->storeys, 0);
             b->storeys--;
         }
         int top = 0;
@@ -1217,6 +1281,24 @@ int home_block_validate(const HGraph *g, BLog *log) {
         if (b->form == BRF_TERRACE && depth - b->setback * (float)(b->storeys - b->setFrom) < BLK_TERRACE_TOP - 0.05f)
             ok = reject(log, "terrace", "%.1f m left at the top (at least %.1f)", depth - b->setback * (float)(b->storeys - b->setFrom), BLK_TERRACE_TOP);
         if (b->podium && m->z0 - b->podF < 1.0f) ok = reject(log, "podium", "the podium %.1f m short of the street line", m->z0 - b->podF, 0);
+        /* HM9b1: a service slab's: its tower (a gap at least 3 m wide from the end wall, the bridges' z within it, its crown within
+         * the plot, its top over the roof), 18-26 storeys, every storey within one of a corridor */
+        if (b->form == BRF_SERVICE) {
+            const HVol *t = NULL;
+            for (int i = 1; i < g->nvol; ++i) if (g->vol[i].role == HV_WING && g->vol[i].kind == HWING_SERVICE) t = &g->vol[i];
+            if (!t || b->svcK <= 0.0f) ok = reject(log, "svc", "a service slab without its tower", 0, 0);
+            else {
+                const float gap = b->svcEnd ? t->x0 - m->x1 : m->x0 - t->x1;
+                if (gap < 3.0f - 1e-3f) ok = reject(log, "svc", "the tower %.1f m from the end wall (at least %.0f)", gap, 3.0);
+                const float bz0 = m->z0 + BLK_SVC_CORR - 0.5f * BLK_SVC_BRIDGE_W, bz1 = bz0 + BLK_SVC_BRIDGE_W;
+                if (bz0 < t->z0 + 0.3f - 1e-3f || bz1 > t->z1 - 0.3f + 1e-3f) ok = reject(log, "svc", "the bridges %.1f .. %.1f off the tower's face", bz0, bz1);
+                const float co = b->svcEnd ? t->x1 + b->svcOut : t->x0 - b->svcOut;
+                if (co < X0 - 1e-3f || co > X1 + 1e-3f) ok = reject(log, "svc", "the crown leaves the plot (x %.1f)", co, 0);
+                if (t->top < m->top + 2.0f) ok = reject(log, "svc", "the tower %.1f m over the parapet", t->top - m->top, 0);
+            }
+            if (b->storeys < BLK_SVC_MIN - 1 || b->storeys > BLK_MAX_STOREYS) ok = reject(log, "svc", "%g storeys (%g-26)", b->storeys, BLK_SVC_MIN);
+            if (b->storeys % 3 == 2) ok = reject(log, "corridor", "%g storeys: the top two over the last corridor", b->storeys, 0);
+        }
         /* HM9a2a: a facet's mitres (each half-angle at most 30 degrees), every core whole on its short face and the gallery's
          * edge (its lobby, its stair's windows), the short face at least a core and a bay long */
         if (b->facet) {
@@ -1324,7 +1406,7 @@ void home_block_build(const HomePlot *row, int n, float affluence, int first, HG
             b->hoods = BLKH_NONE; b->plant = 0;
             b->scissor = b->storeys > 6;
             b->podium = 0; b->crown = 0; b->balc = BLKB_NONE; b->balcFace = 0; b->setback = 0.0f;
-            if (b->brut && b->form != BRF_POINT && b->form != BRF_HORSESHOE && b->form != BRF_RING) b->form = BRF_DECK;   /* (a point keeps its shaft's bay) */
+            if (b->brut && b->form != BRF_POINT && b->form != BRF_HORSESHOE && b->form != BRF_RING && b->form != BRF_SERVICE) b->form = BRF_DECK;   /* (a point keeps its shaft's bay; HM9b1: a service slab its tower's room) */
             if (b->facet) { b->access = b->form == BRF_RING ? BLKA_DECK : BLKA_GALLERY; b->depth = c.P[0].body > 1.0f ? c.P[0].body : b->depth; b->tower = 0; }   /* (HM9a2a: the chain's) */
             for (int u = 0; u < HG_MAX_UNITS; ++u) b->secS[u] = b->storeys;
             if (!b->facet) b->depth = fmaxf(10.0f, (float)(b->storeys >= 5 ? 4 : 3) * b->bay);

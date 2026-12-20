@@ -165,7 +165,7 @@ static void far_block(Ctx *C) {
         const HVol *v = &g->vol[vi];
         if (vi == 0 && g->bk.brut) continue;
         /* (HM9a1: a shaft and a podium blank concrete, as a stair tower) */
-        const int stair = v->role == HV_WING && (v->kind == HWING_STAIR || v->kind == HWING_SHAFT || v->kind == HWING_PODIUM);
+        const int stair = v->role == HV_WING && (v->kind == HWING_STAIR || v->kind == HWING_SHAFT || v->kind == HWING_PODIUM || v->kind == HWING_SERVICE);
         if (v->unit == HG_ROW_WIDE && !stair) {
             for (int u = 0; u < g->nunit; ++u) {
                 const double a = fmax(v->x0, g->unit[u].x0), b = fmin(v->x1, g->unit[u].x1);
@@ -185,8 +185,26 @@ static void far_block(Ctx *C) {
             else { s->aux = rh; s->noWin[3] = 1; }
         }
     }
-    /* the galleries and decks: a band a deck storey (slab and upstand as one) */
     const HBlock *b = &g->bk;
+    /* HM9b1: a service tower's bridges and its crown, a box each (the landmark's silhouette) */
+    for (int vi = 1; vi < g->nvol && b->svcK > 0.0f; ++vi) {
+        const HVol *t = &g->vol[vi];
+        if (t->role != HV_WING || t->kind != HWING_SERVICE) continue;
+        const HVol *m = &g->vol[0];
+        const int u = t->unit < g->nunit ? t->unit : 0, e = b->svcEnd;
+        const uint32_t corr = home_block_corridors(b);
+        const double xe = e ? m->x1 : m->x0, xi = e ? t->x0 : t->x1, xo = e ? t->x1 : t->x0;
+        const double bz0 = m->z0 + BLK_SVC_CORR - 0.5 * BLK_SVC_BRIDGE_W, bz1 = bz0 + BLK_SVC_BRIDGE_W;
+        for (int k = 2; k < b->storeys; ++k) {
+            if (!(corr >> k & 1u)) continue;
+            const int bs[6] = { NOFACE, NOFACE, HF_WALL, HF_WALL, HF_FLAT, HF_CEILING };
+            frame_fin(C, box(C, u, -1, fmin(xe, xi) - 0.02, home_block_floor(g, k) - 0.45, bz0, fmax(xe, xi) + 0.02, home_block_floor(g, k + 1) + 0.1, bz1, bs));
+        }
+        const double cy0 = home_block_floor(g, b->storeys) + BLK_SVC_CROWN_Y;
+        const int cs[6] = { e ? NOFACE : HF_WALL, e ? HF_WALL : NOFACE, HF_WALL, HF_WALL, HF_FLAT, HF_CEILING };
+        frame_fin(C, box(C, u, -1, e ? xo - 0.02 : xo - b->svcOut, cy0, t->z0 - 0.3, e ? xo + b->svcOut : xo + 0.02, cy0 + 4.9, t->z1 + 0.3, cs));
+    }
+    /* the galleries and decks: a band a deck storey (slab and upstand as one) */
     const uint32_t decks = home_block_decks(b);
     const HVol *m = &g->vol[0];
     for (int k = 1; k < b->storeys && decks; ++k) {
@@ -488,6 +506,7 @@ static void add_balconies(Ctx *C, const BLay *L) {
             const HBlkBalc *bl = &L->bl[f][q];
             const int u = bl->unit;
             for (int k = 1; k < L->S && k < b->secS[u]; ++k) {   /* (HM9a1: to its wing's top) */
+                if (f == 0 && (home_block_corridors(b) >> k & 1u)) continue;   /* (HM9b1: a corridor's storey on the front) */
                 const double F = L->F[k], sh = home_block_storey_h(g, k);
                 if (carved) {
                     /* a carve a bay (each its own storey's body: a loggia's piers stand between them) */
@@ -563,7 +582,7 @@ static void add_faces(Ctx *C, BLay *L) {
     const HGraph *g = C->g;
     const HBlock *b = &g->bk;
     const HVol *m = L->m;
-    const uint32_t decks = home_block_decks(b);
+    const uint32_t decks = home_block_decks(b), corr = home_block_corridors(b);
     const double FN[2] = { 0.0, -1.0 }, FE[2] = { 1.0, 0.0 }, BN[2] = { 0.0, 1.0 }, BE[2] = { -1.0, 0.0 };
     const int pattern = (b->look >> 7) % 3u == 0 ? HG_PLAIN : HG_CASEMENT;
     const double ww = b->winW;
@@ -613,6 +632,10 @@ static void add_faces(Ctx *C, BLay *L) {
                 /* a flat's door onto the gallery beside the core, a small window beside it */
                 door(C, host, u, FN, FE, bx + 0.35, fz, 0.95, F, F + 2.1);
                 window(C, host, u, FN, FE, bx + 1.55, fz, fmax(0.5, b->bay - 1.95), F + 1.1, F + b->head, pattern, HBW_GALLERY, i, k, F);
+            } else if ((corr >> k) & 1u) {
+                /* HM9b1: a service slab's corridor: a ribbon of high windows across the flats' bays, their doors along its back
+                 * (traced as a lift lobby's), lit at night as the stairs */
+                stair_window(C, host, u, FN, FE, bx + 0.15, fz, b->bay - 0.3, F + 1.3, F + fmin(2.3, sh - 0.4), HG_STAIR, HSL_LIFT, F, sh);
             } else if (k > 0 && L->balcBay[0][i]) {
                 french(C, L, 0, host, u, mid, F, k);   /* HM8b1 */
             } else if (!zig_landing(g, k, mid - 0.5 * ww - 0.25, mid + 0.5 * ww + 0.25)) {
@@ -640,7 +663,7 @@ static void add_faces(Ctx *C, BLay *L) {
         const int ne = (int)floor(D / b->bay + 1e-3);
         for (int e = 0; e < 2; ++e) {
             if ((b->access == BLKA_LANDINGS || b->access == BLKA_DIAGONAL) && b->escEnd == e) continue;
-            if (b->arm[e] > 0.0f || home_block_joined(b, e)) continue;
+            if (b->arm[e] > 0.0f || home_block_joined(b, e) || home_block_svc_end(b, e)) continue;   /* (HM9b1: the bridges' wall blank) */
             const int host = L->endHost[e][k], u = e ? g->nunit - 1 : 0;
             const double mx = e ? m->x1 : m->x0, EN[2] = { e ? 1.0 : -1.0, 0.0 }, EE[2] = { 0.0, e ? 1.0 : -1.0 };
             const double bz = D / ne;
@@ -1544,6 +1567,114 @@ static void add_ring_shafts(Ctx *C, const BLay *L) {
     C->offRun = 0;
 }
 
+/* HM9b1: Trellick's service tower, its bridges and its crown (A1, D1, D2, B10; the plan's "HM9b1"). The tower bush-hammered,
+ * the slab's height and BLK_SVC_TOP over its roof deck: two columns of stair slits on its front and back, staggered half a
+ * storey (D2's), one up its outer face under the crown, the stair traced behind; its foot the block's main entrance (the lift
+ * lobby glazed on the front, a canopy, steps). A closed bridge at every corridor storey from the end wall to the tower's inner
+ * face (B10: a deep beam under, a window band each side, lit as a hall). The crown (the boiler house) off its outer face: a
+ * closed base, a glazed room with concrete mullions (lit as a hall), a slab proud over it; a coping round the tower's top. */
+#define SVC_SLIT_W  0.32
+#define SVC_SLIT_H  1.15
+static void svc_slits(Ctx *C, int host, int u, const double N[2], const double E[2], double ax, double az, const double *ys, const double *hs,
+                      int ny, double half) {
+    for (int q = 0; q < ny; ++q) {
+        const double F = ys[q], H = hs[q], y0 = F + half * H + 0.5 * (0.5 * H - SVC_SLIT_H);
+        stair_window(C, host, u, N, E, ax, az, SVC_SLIT_W, y0, y0 + SVC_SLIT_H, HG_STAIR, HSL_ACROSS, F, H);
+    }
+}
+static void add_service(Ctx *C, const BLay *L) {
+    const HGraph *g = C->g;
+    const HBlock *b = &g->bk;
+    if (b->svcK <= 0.0f) return;
+    const HVol *m = L->m;
+    const uint32_t corr = home_block_corridors(b);
+    const double FN[2] = { 0.0, -1.0 }, FE[2] = { 1.0, 0.0 }, BN[2] = { 0.0, 1.0 }, BE[2] = { -1.0, 0.0 };
+    for (int vi = 1; vi < g->nvol; ++vi) {
+        const HVol *t = &g->vol[vi];
+        if (t->role != HV_WING || t->kind != HWING_SERVICE) continue;
+        const int u = t->unit < g->nunit ? t->unit : 0, e = b->svcEnd;
+        const double xo = e ? t->x1 : t->x0, xi = e ? t->x0 : t->x1, so = e ? 1.0 : -1.0;   /* (its outer face, inner, outward) */
+        const double xm = 0.5 * (t->x0 + t->x1), zm = 0.5 * (t->z0 + t->z1);
+        const double roof = L->F[L->S], cy0 = roof + BLK_SVC_CROWN_Y, cy1 = cy0 + 1.4, cy2 = cy1 + 3.0, cy3 = cy2 + 0.5;
+        const int sf[6] = { HF_WALL, HF_WALL, HF_WALL, HF_WALL, HF_FLAT, NOFACE };
+        Solid *s = box(C, u, vi, t->x0, 0.0, t->z0, t->x1, t->top, t->z1, sf);
+        s->kind = SK_BODY;
+        bush_fin(C, s);
+        const int host = (int)(s - C->s);
+        /* the stair's storeys: the slab's, then on at its storey height up to under the tower's top */
+        double ys[BLK_MAX_STOREYS + 8], hs[BLK_MAX_STOREYS + 8];
+        int ny = 0;
+        for (int k = 1; k < L->S && ny < BLK_MAX_STOREYS + 8; ++k) { ys[ny] = L->F[k]; hs[ny++] = L->F[k + 1] - L->F[k]; }
+        for (double y = roof; y + g->storeyH < t->top - 0.6 && ny < BLK_MAX_STOREYS + 8; y += g->storeyH) { ys[ny] = y; hs[ny++] = g->storeyH; }
+        const double sx = fmin(1.3, 0.5 * (t->x1 - t->x0) - 0.9);
+        svc_slits(C, host, u, FN, FE, xm - sx - 0.5 * SVC_SLIT_W, t->z0, ys, hs, ny, 0.0);
+        svc_slits(C, host, u, FN, FE, xm + sx - 0.5 * SVC_SLIT_W, t->z0, ys, hs, ny, 0.5);
+        svc_slits(C, host, u, BN, BE, xm + sx + 0.5 * SVC_SLIT_W, t->z1, ys, hs, ny, 0.0);
+        svc_slits(C, host, u, BN, BE, xm - sx + 0.5 * SVC_SLIT_W, t->z1, ys, hs, ny, 0.5);
+        {   /* the outer face's column, under the crown */
+            int nk = 0;
+            while (nk < ny && ys[nk] + hs[nk] < cy0 - 0.3) nk++;
+            const double ON[2] = { so, 0.0 }, OE[2] = { 0.0, so };
+            svc_slits(C, host, u, ON, OE, xo, e ? zm - 0.5 * SVC_SLIT_W : zm + 0.5 * SVC_SLIT_W, ys, hs, nk, 0.25);
+        }
+        /* the entrance: the lift lobby glazed across the front, a canopy over it, steps where the floor stands over the path */
+        {
+            const double F0 = L->F[0], H0 = L->F[1] - F0, w = fmin(2.6, t->x1 - t->x0 - 2.0);
+            stair_window(C, host, u, FN, FE, xm - 0.5 * w, t->z0, w, F0 + 0.03, F0 + fmin(2.8, H0 - 0.3), HG_STAIR_DOOR, HSL_LIFT, F0, H0);
+            const double top = F0 + fmin(3.2, H0 - 0.1);
+            const int cs[6] = { HF_WALL, HF_WALL, HF_WALL, NOFACE, HF_FLAT, HF_CEILING };
+            frame_fin(C, box(C, u, -1, xm - 0.5 * w - 0.6, top - 0.3, t->z0 - 1.8, xm + 0.5 * w + 0.6, top, t->z0 + 0.02, cs));
+            lobby_steps(C, u, 1, t->z0, -1.0, xm, w, F0);
+        }
+        /* the bridges: closed boxes at the corridor storeys, a window band each side */
+        const double xe = e ? m->x1 : m->x0;   /* (the main's end wall) */
+        const double bz0 = m->z0 + BLK_SVC_CORR - 0.5 * BLK_SVC_BRIDGE_W, bz1 = bz0 + BLK_SVC_BRIDGE_W;
+        const double ba = fmin(xe, xi) - 0.02, bb = fmax(xe, xi) + 0.02;
+        for (int k = 2; k < L->S; ++k) {
+            if (!(corr >> k & 1u)) continue;
+            const double F = L->F[k], y0 = F - 0.45, y1 = L->F[k + 1] + 0.1;
+            const int bs[6] = { NOFACE, NOFACE, HF_WALL, HF_WALL, HF_FLAT, HF_SOFFIT };
+            Solid *br = box(C, u, -1, ba, y0, bz0, bb, y1, bz1, bs);
+            br->kind = SK_BODY;
+            bush_fin(C, br);
+            const int bh_ = (int)(br - C->s);
+            const double wl = bb - ba - 0.04 - 0.8;
+            if (wl >= 0.8) {
+                stair_window(C, bh_, u, FN, FE, ba + 0.42, bz0, wl, F + 0.9, F + 2.2, HG_STAIR, HSL_LIFT, -1.0, L->F[k + 1] - F);
+                stair_window(C, bh_, u, BN, BE, bb - 0.42, bz1, wl, F + 0.9, F + 2.2, HG_STAIR, HSL_LIFT, -1.0, L->F[k + 1] - F);
+            }
+        }
+        /* the crown: off the outer face, the tower's width and 0.3 m either side */
+        {
+            const double c0 = e ? xo - 0.02 : xo - b->svcOut, c1 = e ? xo + b->svcOut : xo + 0.02, z0 = t->z0 - 0.3, z1 = t->z1 + 0.3;
+            const int bs[6] = { e ? NOFACE : HF_WALL, e ? HF_WALL : NOFACE, HF_WALL, HF_WALL, NOFACE, HF_SOFFIT };
+            bush_fin(C, box(C, u, -1, c0, cy0, z0, c1, cy1, z1, bs));
+            const int gs[6] = { e ? NOFACE : HF_WALL, e ? HF_WALL : NOFACE, HF_WALL, HF_WALL, NOFACE, NOFACE };
+            Solid *gr = box(C, u, -1, c0, cy1 - 0.01, z0, c1, cy2 + 0.01, z1, gs);
+            frame_fin(C, gr);
+            const int gh = (int)(gr - C->s);
+            /* the glass a pane a 1.2 m bay, concrete mullions between (the room's walls), on its three outer faces */
+            const double ON[2] = { so, 0.0 }, OE[2] = { 0.0, so }, H = cy2 - cy1;
+            const int np = (int)fmax(1.0, floor((z1 - z0 - 0.3) / 1.35));
+            const double pw = (z1 - z0 - 0.3) / np;
+            for (int q = 0; q < np; ++q) {
+                const double za = e ? z0 + 0.15 + q * pw + 0.1 : z1 - 0.15 - q * pw - 0.1;
+                stair_window(C, gh, u, ON, OE, e ? c1 : c0, za, pw - 0.2, cy1 + 0.25, cy2 - 0.2, HG_STAIR, HSL_LIFT, -1.0, H);
+            }
+            const double ow = fabs(c1 - c0) - 0.02, ax0 = e ? xo + 0.15 : xo - ow + 0.15;
+            const int ns = (int)fmax(1.0, floor((ow - 0.3) / 1.35));
+            const double sw = (ow - 0.3) / ns;
+            for (int q = 0; q < ns; ++q) {
+                stair_window(C, gh, u, FN, FE, ax0 + q * sw + 0.1, z0, sw - 0.2, cy1 + 0.25, cy2 - 0.2, HG_STAIR, HSL_LIFT, -1.0, H);
+                stair_window(C, gh, u, BN, BE, ax0 + (q + 1) * sw - 0.1, z1, sw - 0.2, cy1 + 0.25, cy2 - 0.2, HG_STAIR, HSL_LIFT, -1.0, H);
+            }
+            const int ss[6] = { HF_WALL, HF_WALL, HF_WALL, HF_WALL, HF_COPING, HF_SOFFIT };
+            frame_fin(C, box(C, u, -1, e ? xo - 0.02 : c0 - 0.15, cy2, z0 - 0.15, e ? c1 + 0.15 : xo + 0.02, cy3, z1 + 0.15, ss));
+        }
+        ring(C, u, t->x0, t->z0, t->x1, t->z1, t->top - 0.01, t->top + 0.45, 0.2, 0.0, 1, 1);
+    }
+}
+
 /* HM9a2a: a facet's joined ends (the plan's "HM9a2a"). Each joined end's mitre is the plane through its long face's corner on
  * the bisector of the chain's angle there, which the neighbour's shares. A solid that ends at a joined end (its end plane, +-x,
  * within a band's reach of the main's end) ends on the mitre instead, so bodies, bands, piers, galleries, parapets and roofs
@@ -1606,6 +1737,7 @@ void hs_shell_block(Ctx *C) {
     add_knuckle(C, &L);     /* HM9a2b */
     add_shaft(C, &L);       /* HM9a1 */
     add_ring_shafts(C, &L); /* HM9a2b board */
+    add_service(C, &L);     /* HM9b1 */
     add_end_stair(C, &L);
     add_zigzag(C, &L);
     add_balconies(C, &L);   /* HM8b1 */
@@ -1829,6 +1961,24 @@ void hs_blocks(DC *d) {
         hr_breeze(d->pm, 2, (float)mw, (float)(yb - ya));
         hc_pop(d);
         hc_done(d);
+    }
+    /* HM9b1: Trellick's aerials on the service tower's roof: three, at its corners inside the coping, half again the houses' size */
+    for (int vi = 1; vi < g->nvol && b->svcK > 0.0f; ++vi) {
+        const HVol *t = &g->vol[vi];
+        if (t->role != HV_WING || t->kind != HWING_SERVICE) continue;
+        const int u = t->unit < g->nunit ? t->unit : 0;
+        const uint32_t h = hash_combine(g->seed, 0x5FA0u);
+        for (int q = 0; q < 3; ++q) {
+            const double x = q & 1 ? t->x1 - 0.7 : t->x0 + 0.7, z = q & 2 ? t->z1 - 0.7 : t->z0 + 0.7;
+            const double p[3] = { x, t->top + (d->C->dy ? d->C->dy[u] : 0.0), z };
+            hc_begin(d, u);
+            hc_push_wall(d, p, 0.0, q & 2 ? 1.0 : -1.0);
+            pm_rotate_y(d->pm, (float)((hash_float(hash_combine(h, (uint32_t)q)) - 0.5) * 1.4));
+            pm_scale(d->pm, 1.5f, 1.5f, 1.5f);
+            pm_place(d->pm, hash_float(hash_combine(h, 8u + (uint32_t)q)) < 0.6f ? PMK_R_AERIAL_YAGI : PMK_R_AERIAL_CROSS);
+            hc_pop(d);
+            hc_done(d);
+        }
     }
     /* B3's balustrade (HM8b3, the user's): fixed to the sides of the flights and landings, 0.03 m out from their edges, posts and
      * balusters upright and the rails along the pitch (stair_rail); round every open edge: the well's two sides, the outer

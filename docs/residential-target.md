@@ -3088,6 +3088,53 @@ The z-fight scan over three brutalist sites with every extra forced finds no gro
 frames' rooms first stacked their sheets in each other's cappings: lifted 5 mm, the side sheets held 3 cm inside the beams).
 Frame (RTX 4080 SUPER, 1600x900, CEE kit, every extra forced): 3.7-7.1 ms over the views, by day, dusk and night.
 
+## Brutalist blocks: the slab with a detached service tower (HM9b1)
+
+Serves A1, D1, D2 (Trellick: the slab, its service tower standing clear of the slab's end, bridges every third storey, the
+boiler house's glazed crown cantilevered off the tower, staggered stair slits) and B10 (under the bridges: deep closed concrete
+beams, a window in each side). The user's answers (2026-12-20, at HM9b's start): a new form with internal corridors every
+third storey; 18-26 storeys for this form only; Trellick's crown and Genex's (D6's round ribbed shaft and drum crown, HM9b2);
+about one estate in ten, on its first row facing the street.
+
+**The form** (home_block.c, `BRF_SERVICE`; never a line's own draw): two or three sections (section 13.6's 60 m at most),
+13.5-15 m deep, raw cast concrete, no podium, no crown on the slab. `BLK_MAX_STOREYS` is 26 (the arrays' size and this form's
+cap), `BLK_BRUT_STOREYS` 20 every other brutalist form's. **Corridors** run inside the front at storeys 2, 5, 8 ...
+(`home_block_corridors`): each serves the storeys either side (Trellick's split levels), so a slab whose top two storeys would
+stand over the last corridor is lowered one (repair and rule `corridor`). The cores stay every block's (stair, lift, a lobby
+at each foot), so section 13.5's escape and lift rules hold unchanged. On the front a corridor storey is a ribbon of high
+windows across every flat's bay (sill 1.3 m, traced as a lift lobby: doors along its back, lit at night); the flats' storeys
+carry loggias (C10's, 1.4-1.8 m) on both faces, none on the front at a corridor storey. Levels 1-2 drop the loggias; level 3
+keeps the form.
+
+**The tower** (`HWING_SERVICE`, a wing of its own past the main's end `svcEnd`): `home_block_svc` makes it from the row's
+seed (`HomePlot.chain`): a gap of 3.6-5.0 m, 6.5-8.0 m along the slab, 7.0-8.5 m across, flush with the front (the corridors'
+side), the crown 2.4-3.2 m out; the end section's plot carries that room (`HomePlot.svc`, `HBlock.svcK`), the main gives it
+back. Its top `BLK_SVC_TOP` (8.3 m) over the slab's roof deck. Bush-hammered (home_shell_block.c `add_service`): two columns
+of stair slits (0.32 x 1.15 m) on its front and back, staggered half a storey (D2's), one up its outer face under the crown,
+the stair traced behind and lit at night; its foot the block's main entrance (the lift lobby glazed on the front, a canopy,
+steps, a flagged path from the street: an `HE_PATH` site); three aerials on its roof (the kit's yagi and cross, half again
+the houses' size). **Bridges** at every corridor storey: closed boxes from the main's end wall to the tower's inner face,
+`BLK_SVC_BRIDGE_W` (2.6 m) wide centred `BLK_SVC_CORR` (1.6 m) in from the front, from 0.45 m under the floor to 0.1 m over
+the next, a window band on each side (lit as a hall), a soffit under; shell solids only, so the walker passes under them.
+The end wall facing the tower is blank (`home_block_svc_end`: no end windows, owners' frames or slogans). **The crown** (the
+boiler house): off the outer face, the tower's width and 0.3 m either side, its underside `BLK_SVC_CROWN_Y` (1.0 m) over the
+roof deck: a closed base 1.4 m, a room glazed 3.0 m on its three outer faces between concrete mullions (lit as a hall), a slab
+0.5 m over, proud 0.15 m. Far: the tower a blank box, each bridge and the crown a box; the proxy a prism for the tower.
+
+**Siting** (plots.c `lay_service`): `EST_SERVICE` (0.10) of estates laid with blocks draw it for their first row (the
+scheme's draw), which becomes brutalist: the service slab at the row's end its tower faces (the tower outward), the rest of the
+row a brutalist line capped at 12 storeys (Trellick's low wing) in the slab's forecourt and depth where 16 m or more remain,
+9-15 m between; alone and centred where they do not. Storeys 18-26 (the estate's density weighting a quarter). Where the slab
+does not fit, the row is laid as a brutalist line in the same depth and forecourt, without a podium. The horseshoe and ring
+draws skip that estate.
+
+**Checks**: rules `svc` (the tower present, at least 3 m clear of the end wall, the bridges on its face, the crown inside the
+plot, the tower over the parapet, 17-26 storeys) and `corridor`. `city_test --home blocks` (12 rays): 0 failures; 61 service
+slabs in 581 estates (one in 9.5), 21.0 storeys mean, 6.8 bridges a slab. `--service` forces every estate's first row
+(`city_test --zfight ... service`, `--home at X Z service`, the game's `--home-service`): 538 slabs, every one with its tower,
+every storey within one of a corridor, 0 failures; gap 4.3 m mean, the tower 7.3 m over the parapet. The z-fight scan over a
+tower, its bridges and crown found none on them (only the older ground layers' litter). The survey prints `svc_*` views.
+
 ## Massing and parts
 
 | Part | Size | Notes |

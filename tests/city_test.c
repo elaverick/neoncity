@@ -1438,6 +1438,7 @@ int main(int argc, char **argv) {
             if (strcmp(argv[i], "nokit") == 0) g_zfNoKit = 1;
             else if (strcmp(argv[i], "brutalist") == 0) city_home_force_block(HOME_BRUTALIST);   /* (HM9a2b: --home blocks brutalist's) */
             else if (strcmp(argv[i], "ring") == 0) city_home_force_ring(1);
+            else if (strcmp(argv[i], "service") == 0) city_home_force_service(1);   /* HM9b1 */
             else if (strcmp(argv[i], "horseshoe") == 0) city_home_force_horseshoe(1);
             else if (strncmp(argv[i], "extras", 6) == 0) city_home_force_extras(argv[i][6] ? atoi(argv[i] + 6) : 15);   /* (HM9a3: extrasN a mask, home.h BLX_*) */
             else if (strcmp(argv[i], "inst") == 0) g_zfInst = 1;

@@ -442,7 +442,7 @@ void hs_block_slogan(DC *d) {
     const int first = lf(h, 2u) < 0.5f;
     for (int t = 0; t < 2; ++t) {
         const int e = t ? !first : first;
-        if (home_block_joined(b, e) || (b->butt >> e & 1u) || b->arm[e] > 0.0f) continue;
+        if (home_block_joined(b, e) || (b->butt >> e & 1u) || b->arm[e] > 0.0f || home_block_svc_end(b, e)) continue;   /* (HM9b1) */
         const int pod = b->podium && b->podE > 0.3f, u = e ? g->nunit - 1 : 0;
         const double dy = dyu(d, u);
         const double mm[2] = { e ? 1.0 : -1.0, 0.0 }, at = e ? m->x1 + (pod ? b->podE : 0.0) : -(m->x0 - (pod ? b->podE : 0.0));

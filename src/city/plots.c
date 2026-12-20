@@ -237,6 +237,8 @@ void city_home_force_extras(int mask) { home_block_force_extras(mask); }   /* HM
 static int g_forceHorse = 0, g_forceRing = 0;
 void city_home_force_horseshoe(int on) { g_forceHorse = on; }
 void city_home_force_ring(int on) { g_forceRing = on; }
+static int g_forceService = 0;
+void city_home_force_service(int on) { g_forceService = on; }   /* HM9b1 */
 int city_home_force_kit(const char *code) {   /* HM8b2 */
     if (!code || !strcmp(code, "off")) { home_block_force_kit(-1); return 1; }
     const int k = home_block_kit_code(code);
@@ -323,6 +325,57 @@ static double lay_blocks(PlotCtx *P, const Strip *s, uint32_t road, const BLine 
         P->rows++;
     }
     return x;
+}
+
+/* HM9b1: Trellick's slab as an estate's first row (the plan's "HM9b1"): the service slab (L's, its sections and tower from hs, the
+ * plots' chain) at the row's end its tower faces, the tower outward; the rest of [a, b] a brutalist line capped at 12 storeys
+ * (Trellick's low wing) where 16 m or more remain, 9-15 m between; alone, centred, where they do not. 0 if the slab does not fit. */
+static int lay_service(PlotCtx *P, const Strip *s, uint32_t road, const BLine *L, double a, double b, uint32_t hs, Rng *r, float density) {
+    float w[HG_MAX_UNITS];
+    const int n = home_block_sections(HOME_BRUTALIST, BRF_SERVICE, L->storeys, hs, b - a, L->bay, w, HG_MAX_UNITS);
+    if (n < 2 || P->n + n > P->max) return 0;
+    double len = 0.0;
+    for (int k = 0; k < n; ++k) len += w[k];
+    HSvc sv;
+    home_block_svc(hs, &sv);
+    const double gapB = rng_range(r, 9.0f, 15.0f), rest = b - a - len - gapB;
+    BLine L2;
+    block_line(&L2, HOME_BRUTALIST, hash_combine(hs, 0x5E7Du), 12, L->court, L->scheme, density);
+    L2.front = L->front; L2.podium = 0; L2.podE = 0.0f;
+    const int beside = rest >= 16.0;
+    double x = beside ? (sv.end ? b - len : a) : a + 0.5 * (b - a - len);
+    if (beside && sv.end) lay_blocks(P, s, road, &L2, a, a + rest, r);   /* (the low wing before it: the plots in order along the row) */
+    if (P->n + n > P->max) return 1;
+    const uint32_t rowSeed = hash_combine(P->bk->seed ^ 0xB10Cu, (uint32_t)P->rows * 2654435761u);
+    for (int k = 0; k < n; ++k) {
+        HomePlot *p = &P->out[P->n++];
+        memset(p, 0, sizeof(*p));
+        p->ox = s->o.x; p->oz = s->o.z;
+        p->tx = (float)s->t.x; p->tz = (float)s->t.z;
+        p->nx = (float)s->n.x; p->nz = (float)s->n.z;
+        p->u0 = (float)x; p->u1 = (float)(x + w[k]);
+        x += w[k];
+        p->depth = (float)s->depth;
+        p->front = L->front;
+        p->seed = hash_combine(hs, (uint32_t)k + 1u);
+        p->road = road;
+        p->row = (uint16_t)P->rows;
+        p->arch = HOME_BRUTALIST;
+        p->unit = (uint8_t)k; p->units = (uint8_t)n;
+        p->storeys = (uint8_t)L->storeys;
+        p->region = (uint8_t)P->region;
+        p->style = (uint8_t)home_style_pick_in(P->region, HOME_DETACHED, P->lat, P->lon, rowSeed, ~0ull);
+        p->back = HPB_OPEN;
+        p->bays = (uint8_t)floorf((w[k] - (k == (sv.end ? n - 1 : 0) ? sv.room : 0.0f)) / L->bay + 0.5f);
+        p->court = L->court;
+        p->scheme = L->scheme;
+        p->form = BRF_SERVICE;
+        p->chain = hs;
+        p->svc = k == (sv.end ? n - 1 : 0) ? sv.room : 0.0f;
+    }
+    P->rows++;
+    if (beside && !sv.end) lay_blocks(P, s, road, &L2, b - rest, b, r);
+    return 1;
 }
 
 /* ---------------------------------------------------------------------------
@@ -665,6 +718,7 @@ static void lay_lockups(PlotCtx *P, const ORect *strips, int nstrips, int lane) 
 #define EST_LOCKS    0.25f  /* a parked court with lock-ups on its near side */
 #define EST_GAPPARK  0.35f  /* a wide gap in the first row a court */
 #define EST_MAXBLK   32
+#define EST_SERVICE  0.10f  /* HM9b1: an estate's first row Trellick's service slab (the user's: about one estate in ten) */
 #define EST_HORSE    0.20f  /* HM9a2a: an estate's first brutalist row a horseshoe (A27): fewer than half fit, so about one estate in twenty */
 #define EST_MOUTHW   3.6    /* the path from its mouth */
 
@@ -1190,9 +1244,19 @@ static void lay_estate(PlotCtx *P) {
         const uint32_t h = hash_combine(scheme, (uint32_t)row + 1u);
         /* (HM9a1, the user: section 13.9's estate weights over the three built, apartments 0.225, flats 0.375, brutalist 0.40) */
         const float ah = hash_float(h);
-        const int arch = g_forceBlock >= 0 ? g_forceBlock : ah < 0.225f ? HOME_APARTMENT : ah < 0.6f ? HOME_FLATS : HOME_BRUTALIST;
+        /* HM9b1: about one estate in ten its first row Trellick's service slab (its tower outward), the rest of the row lower */
+        const int svc = row == 0 && (g_forceService || hash_float(hash_combine(scheme, 0x5E7C0u)) < EST_SERVICE);
+        const int arch = svc ? HOME_BRUTALIST : g_forceBlock >= 0 ? g_forceBlock : ah < 0.225f ? HOME_APARTMENT : ah < 0.6f ? HOME_FLATS : HOME_BRUTALIST;
         BLine L;
         block_line(&L, arch, h, 0, (uint8_t)(row > 0), scheme, bk->density);
+        const uint32_t hsv = hash_combine(scheme, 0x5E7C1u);
+        if (svc) {
+            L.form = BRF_SERVICE; L.podium = 0; L.podE = 0.0f;
+            L.storeys = BLK_SVC_MIN + (int)floorf((float)(BLK_MAX_STOREYS - BLK_SVC_MIN + 1) * hash_float(hash_combine(hsv, 1u)) * (0.75f + 0.25f * fminf(1.0f, fmaxf(0.0f, bk->density))));
+            if (L.storeys > BLK_MAX_STOREYS) L.storeys = BLK_MAX_STOREYS;
+            L.depth = home_block_depth_want(HOME_BRUTALIST, BRF_SERVICE, 0, L.storeys, L.bay, hash_combine(h, 3u), &L.front);
+            horseTried = 1;
+        }
         /* the court before a row after the first: green (a spine along it, the row's front the court's far half: the court
          * 14-24 m between the blocks with the row before's back) or parked (the court's own width, the row's front a
          * forecourt) */
@@ -1289,7 +1353,15 @@ static void lay_estate(PlotCtx *P) {
             q.o = dadd(s.o, dscale(s.n, v));
             const double ul = fmax(l0, l1) + 4.0, ur = fmin(h0, h1) - 4.0;
             const int n0 = P->n;
-            if (ur - ul >= 16.0) lay_blocks(P, &q, road, &L, ul, ur, &r);
+            if (svc && lay_service(P, &q, road, &L, ul, ur, hsv, &r, bk->density)) { }
+            else {
+                if (svc) {   /* (no room for it: the row a brutalist line, in the service row's depth and forecourt, no podium) */
+                    const float fd = L.depth, ff = L.front;
+                    block_line(&L, arch, h, 0, 0, scheme, bk->density);
+                    L.podium = 0; L.podE = 0.0f; L.front = ff; L.depth = fd;
+                }
+                if (ur - ul >= 16.0) lay_blocks(P, &q, road, &L, ul, ur, &r);
+            }
             /* its blocks (each a run of plots of one row) */
             for (int k = n0; k < P->n && Ln->nb < EST_MAXBLK;) {
                 int j = k + 1;

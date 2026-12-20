@@ -1064,6 +1064,9 @@ static int home_blocks_survey(int rays, int views, int force) {
     int nck = 0;   /* HM9a1: each brutalist form's first, a podium's, stepped wings' */
     long balcs[3][BLKB_COUNT] = { { 0 } };
     long forms[BRF_COUNT] = { 0 }, podia = 0, stepped = 0, brutSt[BLK_MAX_STOREYS + 1] = { 0 };   /* HM9a1 */
+    long svcN = 0, svcSt = 0, svcBr = 0, svcTop = 0;   /* HM9b1 */
+    double svcGap = 0.0, svcRise = 0.0;
+    int svcShown = 0;
     static const char *const AN[3] = { "apartment", "flats", "brutalist" };
     EstStats es;
     memset(&es, 0, sizeof(es));
@@ -1136,7 +1139,9 @@ static int home_blocks_survey(int rays, int views, int force) {
                     }
                     /* its graph */
                     city_home_row(p, j - k, G);
-                    if (G->empty || !home_block(G)) { empty++; CHECK(0, "block %08x: a%s %s row of %d sections built nothing", b->seed, est ? "n estate" : " suburb", AN[a], j - k); }
+                    if (G->empty || !home_block(G)) { empty++; CHECK(0, "block %08x: a%s %s row of %d sections built nothing (form %d, %d storeys, depth %.1f, front %.1f, %.1f long)", b->seed, est ? "n estate" : " suburb", AN[a], j - k,
+                                                  p->form, p->storeys, p->depth, p->front, hp[j - 1].u1 - p->u0);
+                                                  if (getenv("NC_BLOCKLOG")) { static HGraph TG; BLog lg = { (char *)calloc(1, 1 << 16), 1 << 16, 0 }; home_build(p, j - k, 0.5f, &TG, &lg); printf("%s", lg.buf); free(lg.buf); } }
                     else {
                         /* HM8c: every lobby's path reaches the street or the estate's ground (a path, footway, spine, aisle) */
                         static EstateGround EP;
@@ -1163,6 +1168,43 @@ static int home_blocks_survey(int rays, int views, int force) {
                             int st = 0;
                             for (int u = 1; u < G->nunit; ++u) st |= G->bk.secS[u] != G->bk.secS[0];
                             stepped += st;
+                            /* HM9b1: a service slab's tower, its bridges (a corridor storey each), every storey within one of a corridor */
+                            if (G->bk.form == BRF_SERVICE) {
+                                const HBlock *bb = &G->bk;
+                                const HVol *t = NULL, *m = &G->vol[0];
+                                for (int v = 1; v < G->nvol; ++v) if (G->vol[v].role == HV_WING && G->vol[v].kind == HWING_SERVICE) t = &G->vol[v];
+                                CHECK(t != NULL, "block %08x: a service slab without its tower", b->seed);
+                                const uint32_t cm = home_block_corridors(bb);
+                                for (int k = 1; k < bb->storeys; ++k)
+                                    CHECK((cm >> k & 1u) || (cm >> (k + 1) & 1u) || (k > 0 && (cm >> (k - 1) & 1u)), "block %08x: storey %d of %d out of reach of a corridor", b->seed, k, bb->storeys);
+                                svcN++; svcSt += bb->storeys;
+                                for (int k = 0; k < 32; ++k) svcBr += cm >> k & 1u;
+                                if (t) {
+                                    svcGap += bb->svcEnd ? t->x0 - m->x1 : m->x0 - t->x1;
+                                    svcRise += t->top - m->top; svcTop++;
+                                    if (!svcShown) {
+                                        svcShown = 1;
+                                        /* (svc_street: from the street 60 m out, square on the tower; svc_under: under the bridges looking up; svc_air:
+                                         * 150 m off the corner at the roof's height; svc_far: 600 m out) */
+                                        const float txm = 0.5f * (t->x0 + t->x1), xe = bb->svcEnd ? m->x1 : m->x0, gx = 0.5f * (xe + (bb->svcEnd ? t->x0 : t->x1));
+                                        const double H = t->top;
+                                        const struct { const char *nm; float ex, ez, tx, tz; double ey, ty; } V[5] = {
+                                            { "svc_street", txm - (bb->svcEnd ? 25.0f : -25.0f), m->z0 - 55.0f, 0.5f * (txm + xe), m->z0, 1.6, 0.45 * H },
+                                            { "svc_under", gx, m->z0 - 4.0f, gx, m->z0 + 2.0f, 1.6, 30.0 },
+                                            { "svc_air", txm + (bb->svcEnd ? 90.0f : -90.0f), m->z0 - 110.0f, 0.5f * (m->x0 + m->x1), m->z1, H, 0.6 * H },
+                                            { "svc_back", 0.5f * (m->x0 + m->x1), m->z1 + 70.0f, 0.5f * (m->x0 + m->x1), m->z1, 1.6, 0.5 * H },
+                                            { "svc_far", txm, m->z0 - 600.0f, 0.5f * (txm + xe), m->z0, 20.0, 0.5 * H } };
+                                        for (int v = 0; v < 5; ++v) {
+                                            double ex, ez, tx, tz;
+                                            home_to_world(G, V[v].ex, V[v].ez, &ex, &ez);
+                                            home_to_world(G, V[v].tx, V[v].tz, &tx, &tz);
+                                            const double gy = city_ground_y(tx, tz), ey = city_ground_y(ex, ez) + SIDEWALK_HEIGHT + V[v].ey, dd = hypot(tx - ex, tz - ez);
+                                            printf("view %s --cam %.2f %.2f %.1f %.1f %.2f   (block %08x, %d storeys)\n", V[v].nm, ex, ez, atan2(tx - ex, -(tz - ez)) * 57.2958,
+                                                   atan2(gy + SIDEWALK_HEIGHT + V[v].ty - ey, dd) * 57.2958, ey, b->seed, bb->storeys);
+                                        }
+                                    }
+                                }
+                            }
                         }
                         if (shells < 12) {
                             LkFaces nf = { 0, 0 }, ff = { 0, 0 };
@@ -1488,6 +1530,8 @@ static int home_blocks_survey(int rays, int views, int force) {
     printf("  HM8c lobby paths checked %ld\n", lobbyPaths);
     printf("  HM9a2b rings %ld: corners closed %ld, rings with every lobby on an apron %ld, gates open %ld, roads in from the street %ld, bays %ld (%.1f a ring), shafts %ld\n",
            es.rings, es.rgCorners, es.rgLobbies, es.rgGates, es.rgRoads, es.rgBays, es.rings ? (double)es.rgBays / es.rings : 0.0, es.rgShafts);
+    if (svcN) printf("  HM9b1 service slabs %ld (towers %ld): storeys %.1f mean, bridges %.1f a slab, gap %.1f m, tower %.1f m over the parapet\n", svcN, svcTop,
+                     (double)svcSt / svcN, (double)svcBr / svcN, svcTop ? svcGap / svcTop : 0.0, svcTop ? svcRise / svcTop : 0.0);
     printf("  HM9a2a horseshoes %ld: joints closed %ld, lobbies in their courts %ld, proxies on their trapezoids %ld\n", es.horseshoes, es.hsJoints, es.hsLobbies,
            es.hsProxies);
     if (es.dense[0]) printf("%s\n", es.dense);
@@ -2006,6 +2050,7 @@ static int home_cams(int argc, char **argv) {
             if (strcmp(argv[i], "--style") == 0 && i + 1 < argc) fs = home_style_find(-1, argv[++i]);
             else if (strcmp(argv[i], "brutalist") == 0) city_home_force_block(HOME_BRUTALIST);   /* HM9a2b */
             else if (strcmp(argv[i], "ring") == 0) city_home_force_ring(1);
+            else if (strcmp(argv[i], "service") == 0) city_home_force_service(1);   /* HM9b1 */
             else if (strcmp(argv[i], "horseshoe") == 0) city_home_force_horseshoe(1);
             else if (strcmp(argv[i], "extras") == 0) city_home_force_extras(15);   /* HM9a3 */
             else if (strcmp(argv[i], "--region") == 0 && i + 1 < argc) {   /* HM7b1c: as --home gates and the game's --home-region */
@@ -2027,6 +2072,7 @@ static int home_cams(int argc, char **argv) {
             else if (strcmp(argv[i], "brutalist") == 0) force = HOME_BRUTALIST;   /* HM9a1 */
             else if (strcmp(argv[i], "--horseshoe") == 0) city_home_force_horseshoe(1);   /* HM9a2a: every estate's first brutalist row */
             else if (strcmp(argv[i], "--ring") == 0) city_home_force_ring(1);             /* HM9a2b: ...a ring */
+            else if (strcmp(argv[i], "--service") == 0) city_home_force_service(1);       /* HM9b1: every estate's first row a service slab */
             else if (strcmp(argv[i], "--extras") == 0) city_home_force_extras(15);        /* HM9a3: every block's extras */
             else if (strcmp(argv[i], "--kit") == 0 && i + 1 < argc) {   /* HM8b2: every block's kit */
                 if (!city_home_force_kit(argv[++i])) { printf("unknown kit %s\n", argv[i]); return 1; }

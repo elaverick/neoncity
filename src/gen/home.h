@@ -83,7 +83,8 @@ enum { HBAY_SQUARE = 0, HBAY_CANTED };
 enum { HWING_ROOM = 0, HWING_GARAGE, HWING_CARPORT, HWING_TOWER, HWING_DRUM,
        HWING_STAIR,     /* HM8a: a block's external stair tower (S1's over a core, B9's at a deck's end) */
        HWING_SHAFT,     /* HM9a1: a brutalist point block's service shaft up an end wall (S6) */
-       HWING_PODIUM };  /* HM9a1: a brutalist block's plinth, the podium under its slab (section 13.6) */
+       HWING_PODIUM,    /* HM9a1: a brutalist block's plinth, the podium under its slab (section 13.6) */
+       HWING_SERVICE }; /* HM9b1: Trellick's detached service tower past a slab's end (its bridges and crown the shell's) */
 /* Boundaries: kinds, and where they run. A railing (HM5e3) is iron or steel bars on a kerb or a dwarf wall: Georgian and
  * brownstone area railings, the Victorian front's. */
 enum { HB_NONE = 0, HB_WALL, HB_HEDGE, HB_FENCE, HB_RAILING, HB_COUNT };
@@ -545,6 +546,7 @@ enum { BLKE_CANOPY = 0, BLKE_PORCH, BLKE_COUNT };
 enum { BRF_DECK = 0, BRF_PILOTIS, BRF_TERRACE, BRF_POINT,
        BRF_HORSESHOE,   /* HM9a2a: a facet of A27's horseshoe (plots.c lays the chain; never a line's own draw) */
        BRF_RING,        /* HM9a2b: a side of A13's ring (plots.c lays the four; never a line's own draw) */
+       BRF_SERVICE,     /* HM9b1: Trellick's slab with its detached service tower (plots.c lays it; never a line's own draw) */
        BRF_COUNT };
 /* HM8b1: balconies as built, one kind a block (the blend's, never by region): S1's inset a bay into the body with bar rails,
  * S2's projecting with solid fronts and planter troughs, C6's strip along a section's flats each storey (a low upstand, a
@@ -619,10 +621,27 @@ typedef struct HBlock {
     uint8_t butt, gateK;
     uint8_t gateRoad;           /* HM9a2b: the gate a road into the court's car park (the estate's aisle; no path or yard of its own) */
     float   knK, knOut, gateX0, gateX1;
+    /* HM9b1: a service slab's (BRF_SERVICE) tower past its main's end svcEnd (0 x0's, 1 x1's): the room it takes there (svcK:
+     * the gap, the tower and its crown's reach), the gap, the tower along x and across z (flush with the front), the crown's
+     * reach out of its outer face */
+    uint8_t svcEnd;
+    float   svcK, svcGap, svcW, svcD, svcOut;
 } HBlock;
+/* HM9b1: a service tower's make from its block's row seed (plots.c's room and the graph's sizes alike): the end it stands at,
+ * the gap, its size, the crown's reach; the room it takes past the main */
+typedef struct HSvc { int end; float gap, w, d, out, room; } HSvc;
+void  home_block_svc(uint32_t h, HSvc *s);
+#define BLK_SVC_TOP    8.3f   /* HM9b1: the tower's top over the slab's roof deck (the crown's slab 5.9 over it, 2.4 under the top) */
+#define BLK_SVC_CROWN_Y 1.0f  /* ...the crown's underside over the slab's roof deck: a closed base 1.4, the glass 3.0, a slab 0.5 */
+#define BLK_SVC_BRIDGE_W 2.6f /* ...a bridge's width across z, centred BLK_SVC_CORR in from the front */
+#define BLK_SVC_CORR   1.6f
+/* HM9b1: which storeys a service slab's corridors run on (bit k: storey k; 2, 5, 8 ...), its bridges with them; 0 on any other */
+uint32_t home_block_corridors(const HBlock *b);
 /* HM9a2a: whether a block's end e is joined to a neighbouring facet (a mitre, never a free end wall; HM9a2b: or butted square
  * on a ring's knuckle tower) */
 static inline int home_block_joined(const HBlock *b, int e) { return b->mit[e] > 1e-4f || (b->butt >> e & 1u); }
+/* HM9b1: whether end e faces a service tower across its gap (its wall blank but for the bridges: no end windows, kits, frames) */
+static inline int home_block_svc_end(const HBlock *b, int e) { return b->svcK > 0.0f && b->svcEnd == e; }
 /* HM9a3: whether a brutalist deck slab carries deep fins up its back (at every second bay line: no loggias there, raw concrete
  * panels, a straight back) */
 static inline int home_block_fins(const HBlock *b) {
@@ -670,7 +689,9 @@ static inline int home_block_balc_carved(int k) { return k == BLKB_INSET || k ==
 #define BLK_HEIGHT_DEPTH   6.0f   /* ...a brutalist block at most 6 times as tall as it is deep */
 #define BLK_DECK_RUN       60.0f  /* ...a deck slab at most 60 m long */
 #define BLK_TERRACE_TOP    6.5f   /* ...a terraced section's depth left at its top storey */
-#define BLK_MAX_STOREYS    20     /* section 13.1: a brutalist block's most */
+#define BLK_BRUT_STOREYS   20     /* section 13.1: a brutalist block's most */
+#define BLK_MAX_STOREYS    26     /* HM9b1: any block's (the user's: a service slab 18-26), the arrays' size */
+#define BLK_SVC_MIN        18
 static inline int home_block(const struct HGraph *g);
 /* the cores' spans along x (unit u's: its middle's coreBays) */
 float home_block_core_w(const HBlock *b);

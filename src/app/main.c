@@ -266,7 +266,8 @@ static bool parse_args(int argc, char **argv, Options *o) {
         }
         else if (strcmp(argv[i], "--home-extras") == 0 && i + 1 < argc) city_home_force_extras(atoi(argv[++i]));   /* HM9a3: 15 all */
         else if (strcmp(argv[i], "--home-horseshoe") == 0) city_home_force_horseshoe(1);   /* HM9a2a: every estate's first brutalist row, where it fits */
-        else if (strcmp(argv[i], "--home-ring") == 0) city_home_force_ring(1);   /* HM9a2b: every estate's first brutalist row a ring, where it fits */
+        else if (strcmp(argv[i], "--home-ring") == 0) city_home_force_ring(1);
+        else if (strcmp(argv[i], "--home-service") == 0) city_home_force_service(1);   /* HM9b1: every estate's first row a service slab, where it fits */   /* HM9a2b: every estate's first brutalist row a ring, where it fits */
         else if (strcmp(argv[i], "--bars") == 0 && i + 1 < argc) {
             if (strcmp(argv[++i], "all") != 0) return false;
             city_force_bars(1);   /* NB8's gate: every site a canopy bar fits */

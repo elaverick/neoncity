@@ -418,6 +418,9 @@ typedef struct HomePlot {
      * road's, into the court's car park) */
     uint8_t  butt, gate;
     float    knuckle, knOut;
+    /* HM9b1: a service slab's (BRF_SERVICE): the room its end section's plot carries past the main for the tower (home_block_svc,
+     * from the row's seed `chain`), 0 on any other plot */
+    float    svc;
 } HomePlot;
 int      city_block_plots(const Block *bk, HomePlot *out, int max);
 /* HM8a: an estate (ZONE_RESIDENTIAL) laid with blocks of flats on plots (half of them, by the block's seed), not lots.c's slabs
@@ -426,6 +429,7 @@ int      city_estate_blocks(const Block *bk);
 int      city_block_homes(const Block *bk);
 void     city_home_force_horseshoe(int on);   /* HM9a2a: the harness's: every estate's first brutalist row a horseshoe where it fits */
 void     city_home_force_ring(int on);        /* HM9a2b: ...a ring where it fits */
+void     city_home_force_service(int on);     /* HM9b1: ...every estate's first row a service slab where it fits */
 void     city_home_force_extras(int mask);   /* HM9a3: the harness's: a brutalist block's extras on every one (home.h BLX_*: 1 spandrels, 2 planted fronts, 4 frames, 8 slogans) */
 void     city_home_force_block(int arch);   /* HM8a: the harness's: every suburb street side and estate row of HOME_APARTMENT, HOME_FLATS or HOME_BRUTALIST (-1 off; -2 no blocks anywhere) */
 int      city_home_force_kit(const char *code);   /* HM8b2: every block's kit (nw cee seu mena eas sea sas ssa lat na; "off" or NULL by place); 0 if unknown */
