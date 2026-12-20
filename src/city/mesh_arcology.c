@@ -1113,7 +1113,7 @@ void emit_arc_frontage(Mesh *m, const BGraph *g, const ALayout *A) {
 
 /* The tier decks seen from outside (base layer): each sky lobby as a lit
  * glazed band round its tier's first floor, and its terrace on the setback
- * roof below, with planters along the tier's foot and lamps out by the edge,
+ * roof below, with lamps out by the edge,
  * warmer and fewer the higher the stratum. */
 void emit_arc_terraces(Mesh *m, const BGraph *g, const ALayout *A) {
     for (int k = 0; k < A->nsky; ++k) {
@@ -1122,7 +1122,7 @@ void emit_arc_terraces(Mesh *m, const BGraph *g, const ALayout *A) {
         const BSection *up = &g->sec[A->tier[t].section], *below = &g->sec[A->tier[t - 1].section];
         const BLoop *l = &up->foot.outer;
         float y0 = sk->y, tt = A->tier[t].t;
-        Mat band = amat(A, ARS_SKYLOBBY, st, tt), planter = amat(A, ARS_CRATE, 12, tt), plant = amat(A, ARS_CRATE, 13, tt), post = amat(A, ARS_METAL, 3, tt);
+        Mat band = amat(A, ARS_SKYLOBBY, st, tt), post = amat(A, ARS_METAL, 3, tt);
         uint8_t lampCol = (uint8_t)(st == AS_HABITAT ? 6 : st == AS_COMMERCE ? 3 : st == AS_CORPORATE ? 7 : 0);
         float pitch = st == AS_CORPORATE ? 3.5f : st == AS_COMMERCE ? 5.0f : 7.0f;
         for (int f = 0; f < l->n; ++f) {
@@ -1137,9 +1137,8 @@ void emit_arc_terraces(Mesh *m, const BGraph *g, const ALayout *A) {
             for (float u = pitch * 0.5f; u < e.len - 1.0f; u += pitch) {
                 /* on the terrace: out over the roof of the tier below, clear of its edge */
                 float px = e.ax + e.ex * u + ox * 1.4f, pz = e.az + e.ez * u + oz * 1.4f;
+                /* (2026-12-20: the planters and their box planting gone, the user's: no blob plants) */
                 if (!bfoot_contains(&below->foot, px, pz) || bfoot_boundary_dist(&below->foot, px, pz, NULL, NULL) < 1.2f || bfoot_contains(&up->foot, px, pz)) continue;
-                emit_box(m, v3(u - 0.8f, y0, 1.0f), v3(u + 0.8f, y0 + 0.65f, 1.7f), F_NOBOT, planter, UV_FACADE);
-                emit_box(m, v3(u - 0.7f, y0 + 0.65f, 1.1f), v3(u + 0.7f, y0 + 0.65f + (st == AS_CORPORATE ? 1.1f : 0.6f), 1.6f), F_NOBOT, plant, UV_FACADE);
                 float qx = e.ax + e.ex * u + ox * 3.6f, qz = e.az + e.ez * u + oz * 3.6f;
                 if (((int)(u / pitch) & 1) || !bfoot_contains(&below->foot, qx, qz) || bfoot_boundary_dist(&below->foot, qx, qz, NULL, NULL) < 0.8f) continue;
                 emit_box(m, v3(u - 0.05f, y0, 3.55f), v3(u + 0.05f, y0 + 2.6f, 3.65f), F_SIDES, post, UV_FACADE);

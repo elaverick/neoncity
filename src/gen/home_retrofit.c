@@ -19,7 +19,7 @@
  *
  * It runs after the character layer on the same near shell, reading its
  * solids and openings and keeping out of what that layer set down (the
- * occupancy: downpipes, dormers, rooflights, shutters, window boxes) and out
+ * occupancy: downpipes, dormers, rooflights, shutters) and out
  * of its own pieces as it goes. Every refusal is a logged repair
  * ("repair char-solar: ...", -tank, -riser, -wall, -terrace).
  * ========================================================================= */

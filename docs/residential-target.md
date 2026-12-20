@@ -274,7 +274,7 @@ shells). Every part is the vocabulary of "The character layer" in the roadmap:
 | Roof edges | rafter tail (craftsman, notched end), knee brace, eaves bracket (Victorian console with scrolls and a drop), bargeboards (scalloped, gothic cusps), finial (turned, with a pendant), half-round and ogee gutters, stop end, swan necks (0.3 and 0.6 m reach), downpipe, clip, shoe, hopper head, ridge tiles (rolls on their bedding; crested) |
 | Walls | string course, plinth, quoins (two courses, long and short), soldier course, timber (half-timbering), hung tiles |
 | Openings | sills (stone with a drip, timber, concrete), lintels (stone, concrete), keystone, segmental brick arch, hood mould with its stops, craftsman casing; frames: sash (two over two, horned), Georgian six over six, inter-war casement (bars in the top lights and across the leaves), craftsman grid (four over one), mid-century low house picture, plastic replacement |
-| Dressings | louvred and panelled shutters, security grille, window box with plants |
+| Dressings | louvred and panelled shutters, security grille (no window boxes: the blob plants went 2026-12-20) |
 | Doors | four-panel, six-panel, craftsman (three lights over a dentil shelf), half-glazed, plastic; knob, letterbox, knocker at L0; sunburst fanlight; doorcases (pilasters, frieze, cornice; pedimented), each with its fanlight |
 | Porches | turned post, craftsman column (tapered on a brick pier with a stone cap), square post, spandrel, balustrade, flat canopy (lead top) and gabled canopy on brackets |
 | Bays | corner post (stretched to the storey), cornice with dentils, apron panel |
@@ -311,7 +311,7 @@ measure plus a tenth. The vignettes (a style's street side dressed over stand-in
 | Inter-war semi (square bay, half-timbered gable, scalloped bargeboards, hung tiles, gabled canopy) | 66 | 18,700 | 8,200 | 2,700 |
 | Roofscape (three dormers, rooflight, vent, gothic bargeboards and finial, four pots, ogee gutter) | 35 | 11,000 | 6,300 | 2,400 |
 | Post-war (plastic windows and door, concrete sills and lintels, flat canopy, a grille) | 31 | 7,400 | 5,300 | 1,500 |
-| Southern (panelled and louvred shutters, a window box, a grille, a fanlight) | 23 | 8,500 | 3,000 | 1,200 |
+| Southern (panelled and louvred shutters, a grille, a fanlight) | 23 | 8,500 | 3,000 | 1,200 |
 
 All within the 150 instances a house. L0 is drawn within 8 m only, L1 to 30 m; a house's L1 dressing is
 2,000-10,000 triangles.
@@ -330,7 +330,7 @@ pair is built as one and shares it; each unit then draws its upkeep and its owne
 |---|---|---|
 | kept | 0.45 + 0.35a | the row's set as built |
 | tired | 72% of the rest | replacements 1.4 times as likely; shutters taken down |
-| run-down | the rest (about 10% at middling affluence) | replacements 1.8 times as likely; grilles on the ground floor (two in five), no window boxes |
+| run-down | the rest (about 10% at middling affluence) | replacements 1.8 times as likely; grilles on the ground floor (two in five) |
 
 | Owners' changes | How often |
 |---|---|
@@ -340,7 +340,6 @@ pair is built as one and shares it; each unit then draws its upkeep and its owne
 | a canopy of their own (flat for gabled, gabled for flat) | 12% |
 | a loft conversion's flat dormer at the back (Britain); a gabled one (craftsman, builder's colonial) | 20-35% by affluence; 10% |
 | a dormer on the street's slope (Victorian gabled, inter-war hipped; a craftsman row's flat ones as built; HM5n2b1: the builder's colonial's three are its row's, not an owner's) | 20%, 20% |
-| window boxes on a kept house's upper street windows (Britain, North America) | 12% |
 | porch posts their own (turned for plain or the other way; spandrels with turned posts, half the time) | 15% |
 | rooflights on the back slope; a soil vent | modern 40%, Britain and southern Europe 20%, else 5%; Britain and North America 50% |
 
@@ -380,7 +379,7 @@ Victorian recess (its head 0.15 m too low) and was hidden under a canopy, the su
 blocked (the body still holds its space), and plastic replacements were set high for the setting (the most placed
 module of all, eight a house). Now: the gables seen from the street (their own and the sides', never the back's)
 take bargeboards, finials and half-timbering; a fanlight shrinks to the room under a recess's head or a porch's
-ceiling (0.3 m at least) and a canopy lifts over it; replacement rates are halved; owners add window boxes and swap
+ceiling (0.3 m at least) and a canopy lifts over it; replacement rates are halved; owners swap
 porch posts. `home_lab` checks it: each North American and British style's signature pieces on at least a set share
 of its units (43 pieces: a Victorian's sashes, hood moulds, bays, gothic bargeboards, finials, fanlights, hoppers,
 brackets, string courses and crested ridges; a Georgian's six over six, keystones and doorcases; an inter-war's
@@ -1082,8 +1081,8 @@ the game: nothing places them until HM5b2.
 
 | Style (sheet, panels) | Modules |
 |---|---|
-| Southern European villa (1, 2, 4, 5) | eared stone architrave; cornice head; round-arched stone surround (plinths, imposts, voussoirs, keystone); timber pergola and its post; terracotta urn |
-| Townhouse (1, 2, 3) | double door under a transom light with an iron fan; roller blind's box and the blind let down from it (the architrave, cornice head and urn shared) |
+| Southern European villa (1, 2, 4, 5) | eared stone architrave; cornice head; round-arched stone surround (plinths, imposts, voussoirs, keystone); timber pergola and its post (the urn taken out with the blob plants, 2026-12-20) |
+| Townhouse (1, 2, 3) | double door under a transom light with an iron fan; roller blind's box and the blind let down from it (the architrave and cornice head shared) |
 | Self-built (1-6) | exposed concrete frame member, proud of the hollow brick, two shuttering boards out of line, leaked grout (the canvas awning shared) |
 | Colonial (1, 2, 4, 5, 6) | carved eave corbel; iron reja with its scrolled crest and finial; stucco window crest (ogees, cartouche, volutes); timber balcony rail with turned balusters; carved balcony bracket (the arched surround, transom door, studded door and lattice grille shared) |
 
@@ -1235,8 +1234,8 @@ over the head); shutters stand beyond an architrave's band.
 
 | Style | What it places (share of units, `home_lab --coverage`, 10,000 rows) | Owners, affluence, upkeep |
 |---|---|---|
-| villa (Southern Europe) | eared architraves and cornice heads round the street's windows (0.67: rows 0.55 + 0.3 affluence); the arched door's studded leaves (0.46) and stone surround (0.28), a transom door in a square one (0.54); rafter tails under the street's and the sides' eaves (0.99); green louvred shutters (0.55); terracotta urns by the door (0.39); a pergola on the front's longest stretch clear of the door and the balcony, just under the first floor (0.13) | urns their own; shutters taken down |
-| townhouse | architraves and cornice heads (0.86); the transom double door (1.00); roller blinds let down to their own heights (0.74 of units: four windows in ten on most owners'); louvred shutters (0.48); an urn by the door (0.32) | blinds and urns their own |
+| villa (Southern Europe) | eared architraves and cornice heads round the street's windows (0.67: rows 0.55 + 0.3 affluence); the arched door's studded leaves (0.46) and stone surround (0.28), a transom door in a square one (0.54); rafter tails under the street's and the sides' eaves (0.99); green louvred shutters (0.55); a pergola on the front's longest stretch clear of the door and the balcony, just under the first floor (0.13) | shutters taken down |
+| townhouse | architraves and cornice heads (0.86); the transom double door (1.00); roller blinds let down to their own heights (0.74 of units: four windows in ten on most owners'); louvred shutters (0.48) | blinds their own |
 | self-built | the concrete frame bare on the front (0.72): beams along each floor and the roof's edge, columns at the front's ends and between its bays, storey by storey, clear of the openings, the balconies' slabs and what stands on the wall; on every clay front, on some rendered ones; a striped canvas awning over the shop (0.22); a plain door behind a barred gate (0.57) | the frame bare on rendered fronts by owner; awnings and gates their own |
 | colonial | carved corbels under the eaves, street and sides, about 0.9 m apart, following the soffit's fall (1.00); rejas on the street's ground-floor windows (0.72); stucco crests over the windows without them (0.41) and over a square door's reveal; the arched door's studded leaves (0.69) under its stone surround (0.54), transom doors in square ones (0.31); the timber balcony and its brackets (0.22, 0.21: the two-storey rows) | rejas and crests by affluence |
 
@@ -2620,7 +2619,7 @@ game's `--home-block apartment|flats|off` forces every estate row and suburb lin
 ## Balconies on blocks (HM8b1)
 
 The council estate sheet's S1 (stacks set a bay into the brick beside the stair tower, black bars, a French window at the
-back) and S2 (two-bay stacks out on solid precast fronts, planter troughs trailing over them), and the picks C6 (a strip
+back) and S2 (two-bay stacks out on solid precast fronts, a trough under a trailing plant on some (bare soil since 2026-12-20)), and the picks C6 (a strip
 along each storey), C8 (deep slabs turning the corner, ironwork) and C10 (deep loggias across the flats, piers between,
 solid painted fronts). One kind a block from the blend, by its seed and its scheme's, never by region (the regions'
 changes to them are HM8b2's).

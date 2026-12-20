@@ -2907,10 +2907,10 @@ int main(int argc, char **argv) {
             { "walled", "h_win_jalousie", 0.5f }, { "walled", "h_door_security", 0.4f },
             /* HM5b2c: Southern Europe's and Latin America's own */
             { "villa:seu", "h_architrave", 0.45f }, { "villa:seu", "h_cornice_head", 0.45f }, { "villa:seu", "h_door_studded_round", 0.3f },
-            { "villa:seu", "h_arch_stone", 0.25f }, { "villa:seu", "h_urn", 0.3f }, { "villa:seu", "h_pergola", 0.08f },
+            { "villa:seu", "h_arch_stone", 0.25f }, { "villa:seu", "h_pergola", 0.08f },
             { "villa:seu", "h_rafter_tail", 0.5f }, { "villa:seu", "h_shutter_louvre", 0.35f },
             { "townhouse", "h_door_transom", 0.8f }, { "townhouse", "h_architrave", 0.6f }, { "townhouse", "h_cornice_head", 0.6f },
-            { "townhouse", "h_blind", 0.4f }, { "townhouse", "h_urn", 0.2f },
+            { "townhouse", "h_blind", 0.4f },
             { "selfbuilt", "h_frame_strip", 0.55f }, { "selfbuilt", "h_awning", 0.15f }, { "selfbuilt", "h_door_security", 0.4f },
             { "colonial", "h_corbel_carved", 0.8f }, { "colonial", "h_reja", 0.45f }, { "colonial", "h_win_crest", 0.3f },
             { "colonial", "h_door_studded_round", 0.4f }, { "colonial", "h_arch_stone", 0.35f }, { "colonial", "h_door_transom", 0.2f },

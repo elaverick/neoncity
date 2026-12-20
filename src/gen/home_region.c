@@ -736,31 +736,6 @@ static void door_crest(DC *d, int u, int mi, const HVol *p) {
     hc_done(d);
 }
 
-/* Terracotta urns by the door, on the ground either side of its steps (the Villa's panels 2, 5; the Townhouse's 1, 4) */
-static void urns(DC *d, int u, int mi, int n) {
-    const HGraph *g = d->g;
-    if (d->doorX[u] > 1e8) return;
-    HVol own;
-    const HVol *m = home_unit_vol(g, mi, u, &own);
-    const double dy = unit_dy(d, u), zf = m->z0, x = d->doorX[u];
-    int dw = g->unit[u].door >= 0 ? 1 : 0;
-    const double steps = dw ? 0.5 * fmin(1.6, g->door[g->unit[u].door].width + 0.5) : 0.5;
-    const double off = fmax(d->doorHalf[u], steps) + 0.3;
-    const uint32_t h = hash_combine(g->unit[u].seed, 0x0A2Bu);
-    int placed = 0;
-    hc_begin(d, u);
-    for (int k = 0; k < 2 && placed < n; ++k) {
-        const double s = ((h >> 3 & 1u) ^ (uint32_t)k) ? 1.0 : -1.0, ux = x + s * off;
-        const double lo[3] = { ux - 0.2, dy + 0.06, zf - 0.52 }, hi[3] = { ux + 0.2, dy + HK_URN_H, zf - 0.06 };
-        if (!open_box(d, lo, hi)) continue;
-        put_front(d, PMK_H_URN, ux, dy, zf, 0.3, 1.0, 1.0);
-        hc_occupy(d, lo, hi);
-        placed++;
-    }
-    if (!placed) hc_repair(d, HDR_REGION, "no room by its door for an urn (%.0f)", u, 0.0);
-    hc_done(d);
-}
-
 static int cut(Ival *r, int n, double x0, double x1, int max);
 /* The villa's pergola on its front, beside the door on the side with more wall (the Villa sheet's panel 4; the vignette's): its
  * rafters from the wall over the ground floor's heads, the beam on two posts */
@@ -1326,10 +1301,9 @@ void hs_region(DC *d) {
         /* HM5b2c */
         case HS_SEU_VILLA:
             if (cs->stoneArch) stone_arch(d, u, mi, p);
-            if (cs->urns) urns(d, u, mi, 2);
             if (cs->pergola) pergola(d, u, mi);
             break;
-        case HS_TOWNHOUSE: if (cs->urns) urns(d, u, mi, 1); break;
+        case HS_TOWNHOUSE: break;
         case HS_COLONIAL:
             if (cs->stoneArch) stone_arch(d, u, mi, p);
             if (cs->doorCrest) door_crest(d, u, mi, p);

@@ -928,8 +928,8 @@ Lobby planters hold plants grown by `src/gen/plant.c` (LPLS-1.19; see the README
   repeated plants as instances would keep them at medium detail.
 - **Planters** are plain stone boxes, always 0.55 m tall; long troughs, round pots and pot
   materials picked with the lobby's palette would vary them.
-- **Elsewhere:** the arcologies' planters (`AX_PLANT`, the sky-lobby terraces) and roof gardens
-  are still boxes, and parks have no trees. The same generator could fill them.
+- **Elsewhere:** the roof gardens are still boxes, and parks have no trees. The same generator could
+  fill them (the sky-lobby terraces' box planters were taken out 2026-12-20; `AX_PLANT` is rooftop plant, machinery).
 - **Light:** plants are lit by the lobby's panels only. The coves and wall slots don't reach them,
   and they cast no shadow on the floor.
 - **Motion:** no sway (spec section 12). An HVAC draught on the outer fronds and leaves would do.
@@ -1290,8 +1290,7 @@ The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the targe
     units); its slab is the shell's concrete-topped one, not boards. Panel 3's arcade of round arches is not built.
   - The townhouse's arches stay circles: its transom door stands to the springing under the shell's boards (panel 1's glazed
     fan over the leaves is not built).
-  - The villa's pergola stands on the ground floor's front only (0.10; panel 4's over an upper terrace is not built); urns go
-    by the door, not on the gate's piers.
+  - The villa's pergola stands on the ground floor's front only (0.10; panel 4's over an upper terrace is not built).
   - Architraves and crests give way to lintels round narrow windows (0.9 m) with neighbours close: the commonest of the
     region repairs in home_lab (0.04-0.11 a house, by archetype).
   - Corbels follow the eaves only (none under a gable's verge).
@@ -1411,8 +1410,9 @@ The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the targe
     balcony's rail or an insertion's face would do the rest.
   - The UK's modern style has no retrofit dressing at all, so no bins (nor numbers, condensers, dishes).
 - **The vines' leftovers** (HMv: the cards with steep parallax, `docs/residential-target.md` "The vines"):
-  - The troughs' and trailing plants' leaves are still HM5c1's clumps, crude beside the vines. The atlas's
-    columns could dress them too (a trough's plant as a short card; trailing plants as the columns hung upside down).
+  - The blob plants are gone (2026-12-20, the user: "pots with weird blobby bushes that look like cartoons"): the troughs'
+    shrubs, window boxes, urns, vendors' planters and the arcology terraces' planters. A trough is bare soil, kept only
+    under a vine or a trailing plant. Any planting to come is the vines' cards or plant.c's, never clumps.
   - A tall vine (8-12 m up a three- or four-storey front) shows its 2.5 m tile repeating: each column starts at its own
     height, but one plant's flowers come round again. A second sheet per plant, or a tile twice as tall, would answer it.
   - The wall seen through a vine's gaps takes no shadow from its leaves (the cards cast none, and the wall is shaded

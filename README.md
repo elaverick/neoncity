@@ -488,7 +488,7 @@ brackets, scalloped and gothic bargeboards, finials; half-round and ogee gutters
 string courses, plinths, quoins, soldier courses, mock-Tudor timbers, hung tiles; stone, timber and concrete sills,
 stone and concrete lintels, keystones, segmental brick arches, hood moulds and craftsman casings; sash (two over
 two, horned), Georgian six over six, inter-war casement, craftsman grid, mid-century low house picture and plastic replacement
-frames; louvred and panelled shutters, security grilles, window boxes; four-panel, six-panel, craftsman,
+frames; louvred and panelled shutters, security grilles; four-panel, six-panel, craftsman,
 half-glazed and plastic doors with their furniture, sunburst fanlights, doorcases flat or pedimented; turned,
 craftsman (tapered on a brick pier) and square porch posts, spandrels, balustrades; flat and gabled door canopies
 on brackets; bays' corner posts, cornices and aprons; gabled, hipped and flat dormers; four kinds of chimney pot, a
@@ -509,7 +509,7 @@ A row's set (`home_char_set`, `HCharSet` in `home_shell.h`) comes from its style
 heads for the street's windows and the rest, the door and its surround, the gutters and their colour, hoppers or
 swan necks, the eaves (brackets, rafter tails, knee braces), the street's gables (bargeboards, finials,
 half-timbering), ridge tiles plain or crested, the front's reliefs (plinth, string course, cornice, quoins, a band of
-hung tiles), shutters, window boxes, grilles, porch posts, spandrels, balustrades, door canopies. A row was built as
+hung tiles), shutters, grilles, porch posts, spandrels, balustrades, door canopies. A row was built as
 one, so its units share that set; then each unit's upkeep (mostly kept, some tired, a few run-down) and its owner
 vary it: plastic or vinyl replacement windows (front and back, or the back first), a door of their own, plastic
 gutters where the row's were iron, shutters taken down, a loft conversion's dormer at the back, rooflights, a soil

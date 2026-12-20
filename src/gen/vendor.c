@@ -359,7 +359,7 @@ static int dress(VGen *G, const VFrame *F, const VendorFinger *ctx, int n, Rng *
     }
     dw[VI_EXTRACTOR - VI_DECOR_FIRST] *= T->cooking ? 3.0f : 0.3f;
     dw[VI_DGAS - VI_DECOR_FIRST] *= T->cooking == 2 ? 0.0f : 0.5f;     /* cooks get their own bottles */
-    dw[VI_PLANTER - VI_DECOR_FIRST] *= v->cls == VC_RICH ? 3.0f : 0.5f;
+    dw[VI_PLANTER - VI_DECOR_FIRST] = 0.0f;   /* (2026-12-20: no blob plants, the user's; the lobby plants are plant.c's) */
     dw[VI_MENUBOARD - VI_DECOR_FIRST] *= T->cooking || v->cls == VC_RICH ? 2.5f : 0.7f;
     dw[VI_CHAIR - VI_DECOR_FIRST] *= vendor_is_kit(v->archetype) ? 0.3f : 1.0f;
     for (int k = 0, tries = 0; k < want && tries < want * 4 + 4; ++tries) {
@@ -378,6 +378,7 @@ static int dress(VGen *G, const VFrame *F, const VendorFinger *ctx, int n, Rng *
         if (s == VSIG_SHRINE && !T->cooking) sw[s] *= 0.4f;
         if (s == VSIG_FISHRACK && v->trade != VT_NOODLE && v->trade != VT_SOUP) sw[s] *= 0.2f;
         if (s == VSIG_DEADNEON) sw[s] = v->cls == VC_RICH ? 0.1f : 1.2f;
+        if (s == VSIG_PLANTERS) sw[s] = 0.0f;   /* (as the planters above) */
         for (int i = 0; i < n; ++i) if (ctx[i].signature == s) sw[s] = 0.0f;
     }
     for (int tries = 0; tries < VSIG_COUNT; ++tries) {

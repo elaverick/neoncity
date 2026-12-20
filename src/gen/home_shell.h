@@ -104,7 +104,7 @@ typedef struct HCharSet {
                                                         half-timbering; a band of hung tiles between the storeys */
     uint8_t ridge;                                   /* 0 none, 1 rolls, 2 crested */
     uint8_t quoins, string, plinth, cornice;         /* the front's reliefs */
-    uint8_t shutters, boxes, grilles;                /* HK_SHUT_* on the street's windows; window boxes; grilles (1 the
+    uint8_t shutters, grilles;                       /* HK_SHUT_* on the street's windows; grilles (1 the
                                                         ground floor's street windows, 2 every ground floor window) */
     uint8_t post, spandrels, balustrade, canopy;     /* porch posts (HK_POST_*), spandrels, a balustrade; HCC_* */
     uint8_t dormer, dormerBack;                      /* 0 none, or 1 + HK_DORMER_*: the street's slope, the back's */
@@ -132,7 +132,7 @@ typedef struct HCharSet {
     uint8_t security, cctv;                          /* a barred security door; cameras on the gate's piers */
     /* HM5b2c, Southern Europe and Latin America: */
     uint8_t blinds;                                  /* tenths of the street windows with a roller blind let down (townhouse) */
-    uint8_t urns, pergola;                           /* terracotta urns by the door; a pergola on the front (villa) */
+    uint8_t pergola;                                 /* a pergola on the front (villa) */
     uint8_t strips;                                  /* the self-built's concrete frame bare on its front */
     uint8_t stoneArch, doorCrest;                    /* a round arched door's stone surround; a stucco crest over a square
                                                         door's reveal (the colonial's) */

@@ -1648,29 +1648,27 @@ static void dress_balconies(DC *d) {
                     }
                     break;
                 }
-                case BLKB_FRONT: {   /* S2's troughs along the top of its solid front, most planted, some trailing over it */
+                case BLKB_FRONT: {   /* S2's solid front: a trough along its top where a plant trails over it */
                     const float keep = up == HK_RUNDOWN ? 0.45f : up == HK_TIRED ? 0.7f : 0.9f;
                     if (hash_float(hash_combine(h, 1u)) >= keep) break;
                     const double yt = y1 + BLK_UPSTAND, L = B->x1 - B->x0 - 0.24;
                     if (L < 0.6) break;
-                    const int ns = (int)fmax(1.0, floor(L / 1.5 + 0.5));
-                    const double seg = L / ns;
-                    for (int s2 = 0; s2 < ns; ++s2) {
-                        const double p[3] = { B->x0 + 0.12 + s2 * seg, yt, zf - out * 0.06 }, dir[3] = { 1.0, 0.0, 0.0 };
-                        hc_push_along(d, p, dir);
-                        pm_scale(d->pm, (float)seg, 1.0f, 0.55f);
-                        pm_place(d->pm, PMK_R_TROUGH);
-                        hc_pop(d);
-                    }
-                    if (hash_float(hash_combine(h, 2u)) < 0.55f) {
-                        /* (the kit's x runs the row's -x on the front, +x on the back: from that end) */
-                        const double len = fmin(L, 0.8 + 1.6 * hash_float(hash_combine(h, 3u)));
-                        const int fromX1 = (f == 0) == (d->sx > 0.0);
-                        const double p[3] = { fromX1 ? B->x1 - 0.12 : B->x0 + 0.12, yt + 0.05, zf - out * 0.01 };
-                        hc_push_wall(d, p, 0.0, out);
-                        hr_trail(d->pm, (float)len, 0.4f + 0.6f * hash_float(hash_combine(h, 4u)), home_trail_species(g->style, h));
-                        hc_pop(d);
-                    }
+                    /* (snag 2026-12-20: the troughs' blob shrubs gone; a trough only under a plant trailing over the front,
+                     * its bare soil that plant's) */
+                    if (hash_float(hash_combine(h, 2u)) >= 0.55f) break;
+                    /* (the kit's x runs the row's -x on the front, +x on the back: from that end) */
+                    const double len = fmin(L, 0.8 + 1.6 * hash_float(hash_combine(h, 3u)));
+                    const int fromX1 = (f == 0) == (d->sx > 0.0);
+                    const double ta = fromX1 ? B->x1 - 0.12 - len : B->x0 + 0.12;
+                    const double p0[3] = { ta, yt, zf - out * 0.06 }, dir[3] = { 1.0, 0.0, 0.0 };
+                    hc_push_along(d, p0, dir);
+                    pm_scale(d->pm, (float)len, 1.0f, 0.55f);
+                    pm_place(d->pm, PMK_R_TROUGH);
+                    hc_pop(d);
+                    const double p[3] = { fromX1 ? B->x1 - 0.12 : B->x0 + 0.12, yt + 0.05, zf - out * 0.01 };
+                    hc_push_wall(d, p, 0.0, out);
+                    hr_trail(d->pm, (float)len, 0.4f + 0.6f * hash_float(hash_combine(h, 4u)), home_trail_species(g->style, h));
+                    hc_pop(d);
                     break;
                 }
                 default: break;

@@ -98,7 +98,7 @@ enum {
     PMAT_HRAIN,        /* rainwater goods: gutters, downpipes, hoppers (black, white, grey or brown: the instance's) */
     PMAT_HLEAD,        /* lead and zinc: flashings, a flat dormer's or canopy's top, cowls */
     PMAT_HIRON,        /* black ironmongery: grilles, door furniture, brackets, a rooflight's frame */
-    PMAT_HPLANT,       /* a window box's plants */
+    PMAT_HPLANT,       /* (none left: the blob plants went 2026-12-20; kept for the shaders' numbering) */
     PMAT_HGLASS,       /* glass the kit carries itself (dormers, fanlights, a door's lights): the shells' glass */
     PMAT_HTIMBER,      /* dark stained timber: half-timbering, exposed rafters */
     PMAT_HUPVC,        /* white plastic: replacement windows and doors */
@@ -110,7 +110,7 @@ enum {
     PMAT_HPOLY,        /* rotomoulded tank plastic: black, a few blue or green */
     PMAT_HSOLAR,       /* a solar panel's cells under glass (its uv the panel's metres: the cell grid) */
     PMAT_HBREEZE,      /* breeze blocks and pierced concrete, pale, some painted */
-    PMAT_HBLOOM,       /* flowers on vines and in troughs: bougainvillea's magenta, some orange, white */
+    PMAT_HBLOOM,       /* (none left, as PMAT_HPLANT: the troughs' flowers) */
     PMAT_HLED,         /* an LED strip's or a downlight's diffuser: warm white by night (it glows) */
     PMAT_HLAMP,        /* a lantern's or a bulkhead's glass: a warm lamp by night (it glows) */
     /* HMv: the vines */
@@ -370,7 +370,7 @@ enum {
     PMK_H_SILL_STONE, PMK_H_SILL_TIMBER, PMK_H_SILL_CONCRETE, PMK_H_LINTEL_STONE, PMK_H_LINTEL_CONCRETE, PMK_H_KEYSTONE,
     PMK_H_ARCH_BRICK, PMK_H_HOOD_MOULD, PMK_H_CASING,
     PMK_H_WIN_SASH, PMK_H_WIN_GEORGIAN, PMK_H_WIN_CASEMENT, PMK_H_WIN_GRID, PMK_H_WIN_PICTURE, PMK_H_WIN_UPVC,
-    PMK_H_SHUTTER_LOUVRE, PMK_H_SHUTTER_PANEL, PMK_H_GRILLE, PMK_H_WINDOW_BOX,
+    PMK_H_SHUTTER_LOUVRE, PMK_H_SHUTTER_PANEL, PMK_H_GRILLE,
     PMK_H_DOOR_4P, PMK_H_DOOR_6P, PMK_H_DOOR_CRAFT, PMK_H_DOOR_HALF, PMK_H_DOOR_UPVC,
     PMK_H_FANLIGHT, PMK_H_DOORCASE, PMK_H_DOORCASE_PED,
     PMK_H_POST_TURNED, PMK_H_POST_CRAFT, PMK_H_POST_SQUARE, PMK_H_SPANDREL, PMK_H_BALUSTRADE,
@@ -415,10 +415,10 @@ enum {
     PMK_H_ARCH_SURROUND, PMK_H_GIRIH, PMK_H_MASHRABIYA, PMK_H_WIND_TOWER, PMK_H_DOOR_STUDDED, PMK_H_DOOR_STUDDED_ARCH,
     PMK_H_GRILLE_LATTICE, PMK_H_WATERSPOUT, PMK_H_WIN_JALOUSIE, PMK_H_DOOR_SECURITY, PMK_H_CCTV,
     /* HM5b1c: Southern Europe and Latin America (pmodel_region.c). The villa and townhouse: a stone architrave and its
-     * cornice head, a round-arched stone surround, a pergola and its post, a terracotta urn, a double door under a
+     * cornice head, a round-arched stone surround, a pergola and its post, a double door under a
      * transom, a roller blind's box and blind. The self-built house: an exposed frame member. The colonial house: a
      * carved eave corbel, an iron reja, a stucco window crest, a timber balcony's balusters and its carved bracket. */
-    PMK_H_ARCHITRAVE, PMK_H_CORNICE_HEAD, PMK_H_ARCH_STONE, PMK_H_PERGOLA, PMK_H_PERGOLA_POST, PMK_H_URN,
+    PMK_H_ARCHITRAVE, PMK_H_CORNICE_HEAD, PMK_H_ARCH_STONE, PMK_H_PERGOLA, PMK_H_PERGOLA_POST,
     PMK_H_DOOR_TRANSOM, PMK_H_BLIND_BOX, PMK_H_BLIND, PMK_H_FRAME_STRIP,
     PMK_H_CORBEL_CARVED, PMK_H_REJA, PMK_H_WIN_CREST, PMK_H_BALUSTER_TIMBER, PMK_H_BRACKET_TIMBER,
     /* HM5b2c: the studded leaves under a round arch (the colonial's and the Southern European villa's arched doors) */

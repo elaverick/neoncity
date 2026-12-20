@@ -789,7 +789,7 @@ static void vig_victorian(Pm *pm) {
     pm_push(pm); pm_translate(pm, bx0, pl, 0.0f); hk_bay(pm, &b); pm_pop(pm);
     /* the door with a fanlight, the window over it with its hood mould */
     pm_push(pm); pm_translate(pm, 3.9f, pl, 0.0f); hk_door(pm, HK_DOOR_4P, HK_CASE_NONE, 0.9f, 2.15f, 0.14f); pm_pop(pm);
-    HkWindow w = { HK_FRAME_SASH, HK_SILL_STONE, HK_HEAD_HOOD, 0, 0, 0, 0.9f, 1.6f, 0.14f };
+    HkWindow w = { HK_FRAME_SASH, HK_SILL_STONE, HK_HEAD_HOOD, 0, 0, 0.9f, 1.6f, 0.14f };
     pm_push(pm); pm_translate(pm, 3.9f, pl + sh + 0.8f, 0.0f); hk_window(pm, &w); pm_pop(pm);
     pm_push(pm); pm_translate(pm, 0.0f, pl + sh - 0.1f, 0.0f); hk_run(pm, PMK_H_STRING_COURSE, W, 0.0f); pm_pop(pm);
     pm_push(pm); pm_translate(pm, 0.0f, 0.0f, 0.0f); hk_run(pm, PMK_H_PLINTH, W, 0.0f); pm_pop(pm);
@@ -823,7 +823,7 @@ static void vig_georgian(Pm *pm) {
     for (int f = 0; f < 3; ++f)
         for (int k = 0; k < 3; ++k) {
             if (f == 0 && k == 2) continue;
-            HkWindow w = { HK_FRAME_GEORGIAN, HK_SILL_STONE, f == 2 ? HK_HEAD_LINTEL : HK_HEAD_KEYSTONE, 0, 0, 0, 0.95f, hgt[f], 0.14f };
+            HkWindow w = { HK_FRAME_GEORGIAN, HK_SILL_STONE, f == 2 ? HK_HEAD_LINTEL : HK_HEAD_KEYSTONE, 0, 0, 0.95f, hgt[f], 0.14f };
             pm_push(pm); pm_translate(pm, xs[k], pl + sh * (float)f + sill[f], 0.0f); hk_window(pm, &w); pm_pop(pm);
         }
     si_box(pm, SI_DARK, 4.7f, 0.0f, 0.0f, 5.9f, 0.15f, 0.35f);
@@ -882,7 +882,7 @@ static void vig_craftsman(Pm *pm) {
     pm_push(pm); pm_translate(pm, 0.55f, deck, 2.25f); hk_balustrade(pm, 1.0f); pm_pop(pm);
     pm_push(pm); pm_translate(pm, 2.3f, deck, 0.0f); hk_door(pm, HK_DOOR_CRAFT, HK_CASE_NONE, 0.9f, 2.05f, 0.1f); pm_pop(pm);
     for (int k = 0; k < 2; ++k) {
-        HkWindow w = { HK_FRAME_GRID, HK_SILL_TIMBER, HK_HEAD_CASING, 0, 0, 0, 1.0f, 1.4f, 0.10f };
+        HkWindow w = { HK_FRAME_GRID, HK_SILL_TIMBER, HK_HEAD_CASING, 0, 0, 1.0f, 1.4f, 0.10f };
         pm_push(pm); pm_translate(pm, k ? 7.1f : 5.5f, deck + 0.9f, 0.0f); hk_window(pm, &w); pm_pop(pm);
     }
 }
@@ -924,7 +924,7 @@ static void vig_interwar(Pm *pm) {
     pm_push(pm); pm_translate(pm, bc, eaves + half * tp + 0.02f, b.proj + 0.27f); hk_bargeboards(pm, HK_BARGE_SCALLOP, half + 0.25f, pitch, 1); pm_pop(pm);
     /* the tile-hung band between the storeys on the right, the casement over it */
     pm_push(pm); pm_translate(pm, 3.3f, pl + 2.35f, 0.0f); hk_hung_tiles(pm, 2.2f, 1.1f); pm_pop(pm);
-    HkWindow w = { HK_FRAME_CASEMENT, HK_SILL_TIMBER, HK_HEAD_NONE, 0, 0, 0, 1.2f, 1.0f, 0.1f };
+    HkWindow w = { HK_FRAME_CASEMENT, HK_SILL_TIMBER, HK_HEAD_NONE, 0, 0, 1.2f, 1.0f, 0.1f };
     pm_push(pm); pm_translate(pm, 4.35f, pl + sh + 0.8f, 0.0f); hk_window(pm, &w); pm_pop(pm);
     pm_push(pm); pm_translate(pm, 4.35f, pl, 0.0f); hk_door(pm, HK_DOOR_HALF, HK_CASE_NONE, 0.9f, 2.05f, 0.1f); pm_pop(pm);
     pm_push(pm); pm_translate(pm, 4.35f, pl + 2.25f, 0.0f); pm_place(pm, PMK_H_CANOPY_GABLE); pm_pop(pm);
@@ -988,7 +988,7 @@ static void vig_postwar(Pm *pm) {
     si_wall(pm, SI_RENDER, 0.0f, 0.0f, W, eaves, 0.25f, o, 5, 0.08f);
     for (int k = 0; k < 5; ++k) {
         if (k == 1) continue;
-        HkWindow w = { HK_FRAME_UPVC, HK_SILL_CONCRETE, HK_HEAD_CONCRETE, 0, k == 0, 0, 1.2f, 1.2f, 0.08f };
+        HkWindow w = { HK_FRAME_UPVC, HK_SILL_CONCRETE, HK_HEAD_CONCRETE, 0, k == 0, 1.2f, 1.2f, 0.08f };
         pm_push(pm); pm_translate(pm, 0.5f * (o[k][0] + o[k][2]), o[k][1], 0.0f); hk_window(pm, &w); pm_pop(pm);
     }
     pm_push(pm); pm_translate(pm, 3.0f, pl, 0.0f); hk_door(pm, HK_DOOR_UPVC, HK_CASE_NONE, 0.9f, 2.05f, 0.08f); pm_pop(pm);
@@ -1001,18 +1001,18 @@ static void vig_postwar(Pm *pm) {
     pm_push(pm); pm_translate(pm, -0.2f, ry, rz); hk_ridge(pm, 0, W + 0.4f); pm_pop(pm);
 }
 
-/* 7. Shutters and the southern dressings: render, panelled shutters, louvred ones, a window box, a grille, flat
+/* 7. Shutters and the southern dressings: render, panelled shutters, louvred ones, a grille, flat
  * sills, a pedimented door (fanlight alone over it). */
 static void vig_shutters(Pm *pm) {
     const float W = 5.6f, pl = 0.2f, sh = 3.1f, top = 6.6f;
     const float o[5][4] = { { 0.9f, pl + 0.8f, 1.9f, pl + 2.1f }, { 3.75f, pl, 4.75f, pl + 2.2f }, { 0.95f, pl + sh + 0.6f, 1.85f, pl + sh + 2.2f },
                             { 3.8f, pl + sh + 0.6f, 4.7f, pl + sh + 2.2f }, { 0, 0, 0, 0 } };
     si_wall(pm, SI_RENDER, 0.0f, 0.0f, W, top, 0.3f, o, 4, 0.12f);
-    HkWindow a = { HK_FRAME_CASEMENT, HK_SILL_STONE, HK_HEAD_NONE, HK_SHUT_PANEL, 0, 1, 1.0f, 1.3f, 0.12f };
+    HkWindow a = { HK_FRAME_CASEMENT, HK_SILL_STONE, HK_HEAD_NONE, HK_SHUT_PANEL, 0, 1.0f, 1.3f, 0.12f };
     pm_push(pm); pm_translate(pm, 1.4f, pl + 0.8f, 0.0f); hk_window(pm, &a); pm_pop(pm);
-    HkWindow b = { HK_FRAME_SASH, HK_SILL_STONE, HK_HEAD_LINTEL, HK_SHUT_LOUVRE, 0, 0, 0.9f, 1.6f, 0.12f };
+    HkWindow b = { HK_FRAME_SASH, HK_SILL_STONE, HK_HEAD_LINTEL, HK_SHUT_LOUVRE, 0, 0.9f, 1.6f, 0.12f };
     pm_push(pm); pm_translate(pm, 1.4f, pl + sh + 0.6f, 0.0f); hk_window(pm, &b); pm_pop(pm);
-    HkWindow c = { HK_FRAME_SASH, HK_SILL_STONE, HK_HEAD_LINTEL, 0, 1, 0, 0.9f, 1.6f, 0.12f };
+    HkWindow c = { HK_FRAME_SASH, HK_SILL_STONE, HK_HEAD_LINTEL, 0, 1, 0.9f, 1.6f, 0.12f };
     pm_push(pm); pm_translate(pm, 4.25f, pl + sh + 0.6f, 0.0f); hk_window(pm, &c); pm_pop(pm);
     pm_push(pm); pm_translate(pm, 4.25f, pl, 0.0f); hk_door(pm, HK_DOOR_6P, HK_CASE_FANLIGHT, 1.0f, 2.2f, 0.12f); pm_pop(pm);
     pm_push(pm); pm_translate(pm, 0.0f, top - 0.2f, 0.0f); hk_run(pm, PMK_H_BAY_CORNICE, W, 1.0f); pm_pop(pm);
@@ -1035,7 +1035,7 @@ static void vig_retrofit_flat(Pm *pm) {
     si_box(pm, SI_RENDER, 0.25f, deck, -D, W - 0.25f, top, -D + 0.25f);
     for (int k = 0; k < 4; ++k) {
         if (k == 1) continue;
-        HkWindow w = { HK_FRAME_CASEMENT, HK_SILL_NONE, HK_HEAD_CONCRETE, 0, k == 0, 0, o[k][2] - o[k][0], 1.2f, 0.1f };
+        HkWindow w = { HK_FRAME_CASEMENT, HK_SILL_NONE, HK_HEAD_CONCRETE, 0, k == 0, o[k][2] - o[k][0], 1.2f, 0.1f };
         pm_push(pm); pm_translate(pm, 0.5f * (o[k][0] + o[k][2]), o[k][1], 0.0f); hk_window(pm, &w); pm_pop(pm);
     }
     pm_push(pm); pm_translate(pm, 4.2f, pl, 0.0f); hk_door(pm, HK_DOOR_4P, HK_CASE_NONE, 1.0f, 2.2f, 0.1f); pm_pop(pm);
@@ -1071,7 +1071,7 @@ static void vig_retrofit_pitched(Pm *pm) {
     si_wall(pm, SI_BRICK, 0.0f, 0.0f, W, eaves, 0.3f, o, 4, 0.1f);
     for (int k = 0; k < 4; ++k) {
         if (k == 1) continue;
-        HkWindow w = { HK_FRAME_CASEMENT, HK_SILL_CONCRETE, HK_HEAD_SOLDIER, 0, 0, 0, o[k][2] - o[k][0], 1.2f, 0.1f };
+        HkWindow w = { HK_FRAME_CASEMENT, HK_SILL_CONCRETE, HK_HEAD_SOLDIER, 0, 0, o[k][2] - o[k][0], 1.2f, 0.1f };
         pm_push(pm); pm_translate(pm, 0.5f * (o[k][0] + o[k][2]), o[k][1], 0.0f); hk_window(pm, &w); pm_pop(pm);
     }
     pm_push(pm); pm_translate(pm, 3.75f, pl, 0.0f); hk_door(pm, HK_DOOR_HALF, HK_CASE_NONE, 0.9f, 2.1f, 0.1f); pm_pop(pm);
@@ -1202,7 +1202,7 @@ static void vig_china(Pm *pm) {
     pm_push(pm); pm_translate(pm, 0.0f, 0.0f, bz);
     si_wall(pm, SI_RENDER, 0.0f, 0.0f, 7.0f, 9.6f, 0.3f, bo, 4, 0.1f);
     for (int k = 0; k < 4; ++k) {
-        HkWindow w = { HK_FRAME_GRID, HK_SILL_CONCRETE, HK_HEAD_NONE, 0, 0, 0, bo[k][2] - bo[k][0], bo[k][3] - bo[k][1], 0.1f };
+        HkWindow w = { HK_FRAME_GRID, HK_SILL_CONCRETE, HK_HEAD_NONE, 0, 0, bo[k][2] - bo[k][0], bo[k][3] - bo[k][1], 0.1f };
         pm_push(pm); pm_translate(pm, 0.5f * (bo[k][0] + bo[k][2]), bo[k][1], 0.0f); hk_window(pm, &w); pm_pop(pm);
         put(pm, PMK_H_CAGE, 0.5f * (bo[k][0] + bo[k][2]), bo[k][1] - 0.15f, 0.0f, bo[k][2] - bo[k][0] + 0.3f, bo[k][3] - bo[k][1] + 0.3f);
     }
@@ -1219,7 +1219,7 @@ static void vig_korea(Pm *pm) {
     si_box(pm, SI_DARK, 0.0f, gh - 0.25f, -9.0f, W, gh, 0.0f);   /* the deck over the parking */
     si_box(pm, SI_RENDER, 0.0f, 0.0f, -9.0f, W, gh, -8.7f);
     for (int k = 0; k < 6; ++k) {
-        HkWindow w = { HK_FRAME_UPVC, HK_SILL_CONCRETE, HK_HEAD_NONE, 0, 0, 0, o[k][2] - o[k][0], o[k][3] - o[k][1], 0.1f };
+        HkWindow w = { HK_FRAME_UPVC, HK_SILL_CONCRETE, HK_HEAD_NONE, 0, 0, o[k][2] - o[k][0], o[k][3] - o[k][1], 0.1f };
         pm_push(pm); pm_translate(pm, 0.5f * (o[k][0] + o[k][2]), o[k][1], 0.0f); hk_window(pm, &w); pm_pop(pm);
     }
     for (int k = 0; k < 3; ++k) {
@@ -1268,7 +1268,7 @@ static void vig_shophouse(Pm *pm) {
     for (int s = 0; s < 2; ++s) { pm_push(pm); pm_translate(pm, s ? 2.85f : 2.15f, 0.15f, 0.0f); hk_door(pm, HK_DOOR_4P, HK_CASE_NONE, 0.7f, 2.6f, 0.15f); pm_pop(pm); }
     put(pm, PMK_H_PINTU_PAGAR, 2.5f, 0.15f, 0.0f, 1.0f, 1.0f);
     for (int k = 1; k < 3; ++k) {
-        HkWindow w = { HK_FRAME_CASEMENT, HK_SILL_STONE, HK_HEAD_NONE, 0, 1, 0, 1.0f, 1.3f, 0.15f };
+        HkWindow w = { HK_FRAME_CASEMENT, HK_SILL_STONE, HK_HEAD_NONE, 0, 1, 1.0f, 1.3f, 0.15f };
         pm_push(pm); pm_translate(pm, 0.5f * (so[k][0] + so[k][2]), so[k][1], 0.0f); hk_window(pm, &w); pm_pop(pm);
     }
     pm_pop(pm);
@@ -1287,7 +1287,7 @@ static void vig_linkhouse(Pm *pm) {
     pm_push(pm); pm_translate(pm, 1.05f, pl, 0.0f); hk_door(pm, HK_DOOR_4P, HK_CASE_NONE, 0.9f, 2.2f, 0.1f); pm_pop(pm);
     for (int k = 1; k < 4; ++k) {
         const float cx = 0.5f * (o[k][0] + o[k][2]), w = o[k][2] - o[k][0];
-        HkWindow hw = { HK_FRAME_GRID, HK_SILL_CONCRETE, HK_HEAD_NONE, 0, k == 1 ? 1 : 0, 0, w, o[k][3] - o[k][1], 0.1f };
+        HkWindow hw = { HK_FRAME_GRID, HK_SILL_CONCRETE, HK_HEAD_NONE, 0, k == 1 ? 1 : 0, w, o[k][3] - o[k][1], 0.1f };
         pm_push(pm); pm_translate(pm, cx, o[k][1], 0.0f); hk_window(pm, &hw); pm_pop(pm);
         if (k > 1) put(pm, PMK_H_WIN_HOOD, o[k][0] - 0.1f, o[k][3] + 0.25f, 0.0f, w + 0.2f, 1.0f);
     }
@@ -1321,7 +1321,7 @@ static void vig_rcc(Pm *pm) {
     si_wall(pm, SI_RENDER, 0.0f, 0.0f, W, top, 0.25f, (const float (*)[4])o, n, 0.12f);
     for (int k = 2; k < n; ++k) {
         const float w = o[k][2] - o[k][0], h = o[k][3] - o[k][1], cx = 0.5f * (o[k][0] + o[k][2]);
-        HkWindow hw = { HK_FRAME_CASEMENT, HK_SILL_CONCRETE, HK_HEAD_NONE, 0, 0, 0, w, h, 0.12f };
+        HkWindow hw = { HK_FRAME_CASEMENT, HK_SILL_CONCRETE, HK_HEAD_NONE, 0, 0, w, h, 0.12f };
         pm_push(pm); pm_translate(pm, cx, o[k][1], 0.0f); hk_window(pm, &hw); pm_pop(pm);
         put(pm, PMK_H_GRILLE_ORN, cx, o[k][1] - 0.05f, 0.03f, w + 0.1f, h + 0.1f);
         si_box(pm, SI_DARK, o[k][0] - 0.25f, o[k][3] + 0.12f, 0.0f, o[k][2] + 0.25f, o[k][3] + 0.2f, 0.6f);   /* the chajja */
@@ -1351,7 +1351,7 @@ static void vig_bungalow(Pm *pm) {
     const float o[3][4] = { { 1.0f, 0.9f, 2.4f, 2.7f }, { 4.3f, deck, 5.7f, deck + 2.5f }, { 7.6f, 0.9f, 9.0f, 2.7f } };
     si_wall(pm, SI_RENDER, 0.0f, 0.0f, W, eh, 0.3f, o, 3, 0.12f);
     for (int k = 0; k < 3; k += 2) {
-        HkWindow hw = { HK_FRAME_CASEMENT, HK_SILL_STONE, HK_HEAD_NONE, 0, 1, 0, o[k][2] - o[k][0], o[k][3] - o[k][1], 0.12f };
+        HkWindow hw = { HK_FRAME_CASEMENT, HK_SILL_STONE, HK_HEAD_NONE, 0, 1, o[k][2] - o[k][0], o[k][3] - o[k][1], 0.12f };
         pm_push(pm); pm_translate(pm, 0.5f * (o[k][0] + o[k][2]), o[k][1], 0.0f); hk_window(pm, &hw); pm_pop(pm);
     }
     for (int s = 0; s < 2; ++s) { pm_push(pm); pm_translate(pm, s ? 5.35f : 4.65f, deck, 0.0f); hk_door(pm, HK_DOOR_4P, HK_CASE_NONE, 0.7f, 2.5f, 0.12f); pm_pop(pm); }
@@ -1382,7 +1382,7 @@ static void vig_mena(Pm *pm) {
     put(pm, PMK_H_ARCH_SURROUND, cx, 0.0f, 0.0f, 1.0f, 1.0f);
     put(pm, PMK_H_DOOR_STUDDED_ARCH, cx, 0.0f, -0.12f, 1.0f, 1.0f);
     for (int k = 3; k < 5; ++k) {
-        HkWindow w = { HK_FRAME_GRID, HK_SILL_STONE, HK_HEAD_NONE, 0, 1, 0, o[k][2] - o[k][0], o[k][3] - o[k][1], 0.15f };
+        HkWindow w = { HK_FRAME_GRID, HK_SILL_STONE, HK_HEAD_NONE, 0, 1, o[k][2] - o[k][0], o[k][3] - o[k][1], 0.15f };
         pm_push(pm); pm_translate(pm, 0.5f * (o[k][0] + o[k][2]), o[k][1], 0.0f); hk_window(pm, &w); pm_pop(pm);
     }
     put(pm, PMK_H_MASHRABIYA, 2.2f, 4.0f, 0.0f, 1.0f, 1.0f);
@@ -1484,7 +1484,7 @@ static void si_arch_fill(Pm *pm, int part, float cx, float y0, float R, float S,
 }
 /* a window dressed the Southern European way: its frame, an architrave stretched to it, a cornice head on top if asked */
 static void seu_window(Pm *pm, float cx, float y, float w, float h, int frame, int shutters, int cornice) {
-    HkWindow hw = { (uint8_t)frame, HK_SILL_STONE, HK_HEAD_NONE, (uint8_t)shutters, 0, 0, w, h, 0.12f };
+    HkWindow hw = { (uint8_t)frame, HK_SILL_STONE, HK_HEAD_NONE, (uint8_t)shutters, 0, w, h, 0.12f };
     pm_push(pm); pm_translate(pm, cx, y, 0.0f); hk_window(pm, &hw); pm_pop(pm);
     const float sx = w / HK_ARCHI_W, sy = h / HK_ARCHI_H;
     put(pm, PMK_H_ARCHITRAVE, cx, y, 0.0f, sx, sy);
@@ -1513,7 +1513,6 @@ static void vig_villa_seu(Pm *pm) {
     si_box(pm, SI_DARK, cx - R - 0.3f, 0.0f, 0.0f, cx + R + 0.3f, pl, 0.6f);   /* the step */
     put(pm, PMK_H_ARCH_STONE, cx, pl, 0.0f, 1.0f, 1.0f);
     pm_push(pm); pm_translate(pm, cx, pl, 0.0f); hk_door(pm, HK_DOOR_6P, HK_CASE_NONE, 2.0f * R, S, 0.15f); pm_pop(pm);
-    for (int k = 0; k < 2; ++k) put(pm, PMK_H_URN, k ? cx + R + 0.55f : cx - R - 0.55f, 0.0f, 0.45f, 1.0f, 1.0f);
     for (int k = 1; k < 6; ++k) {
         if (k == 4) continue;
         seu_window(pm, 0.5f * (o[k][0] + o[k][2]), o[k][1], o[k][2] - o[k][0], o[k][3] - o[k][1], HK_FRAME_CASEMENT, HK_SHUT_LOUVRE, k >= 3);
@@ -1552,7 +1551,6 @@ static void vig_townhouse(Pm *pm) {
     }
     seu_window(pm, 4.3f, o[1][1], 1.2f, 1.9f, HK_FRAME_CASEMENT, 0, 0);
     put(pm, PMK_H_GRILLE, 4.3f, o[1][1] - 0.05f, 0.0f, 1.3f, 2.0f);
-    put(pm, PMK_H_URN, 0.45f, 0.0f, 0.35f, 1.0f, 1.0f);
     for (int k = 2; k < n; ++k) {
         const float cx = 0.5f * (o[k][0] + o[k][2]), w = o[k][2] - o[k][0], h = o[k][3] - o[k][1];
         seu_window(pm, cx, o[k][1], w, h, HK_FRAME_FRENCH, 0, k < 4);
@@ -1593,7 +1591,7 @@ static void vig_selfbuilt(Pm *pm) {
     si_wall(pm, SI_BRICK, 0.0f, 0.0f, W, top, 0.25f, (const float (*)[4])o, n, 0.1f);
     for (int k = 2; k < n; ++k) {
         const float w = o[k][2] - o[k][0], h = o[k][3] - o[k][1], cx = 0.5f * (o[k][0] + o[k][2]);
-        HkWindow hw = { HK_FRAME_GRID, HK_SILL_CONCRETE, HK_HEAD_NONE, 0, 0, 0, w, h, 0.1f };
+        HkWindow hw = { HK_FRAME_GRID, HK_SILL_CONCRETE, HK_HEAD_NONE, 0, 0, w, h, 0.1f };
         pm_push(pm); pm_translate(pm, cx, o[k][1], 0.0f); hk_window(pm, &hw); pm_pop(pm);
         put(pm, PMK_H_GRILLE, cx, o[k][1] - 0.05f, 0.0f, w + 0.1f, h + 0.1f);
     }
@@ -1629,7 +1627,7 @@ static void vig_colonial(Pm *pm) {
     put(pm, PMK_H_WIN_CREST, cx, S + R + 0.32f, 0.0f, 1.0f, 1.0f);
     for (int k = 1; k < 3; ++k) {
         const float wx = 0.5f * (o[k][0] + o[k][2]);
-        HkWindow hw = { HK_FRAME_CASEMENT, HK_SILL_STONE, HK_HEAD_NONE, 0, 0, 0, 1.2f, 1.6f, 0.15f };
+        HkWindow hw = { HK_FRAME_CASEMENT, HK_SILL_STONE, HK_HEAD_NONE, 0, 0, 1.2f, 1.6f, 0.15f };
         pm_push(pm); pm_translate(pm, wx, o[k][1], 0.0f); hk_window(pm, &hw); pm_pop(pm);
         put(pm, PMK_H_REJA, wx, o[k][1] - 0.1f, 0.0f, 1.1f, 1.1f);
     }
@@ -1653,14 +1651,14 @@ static void vig_colonial2(Pm *pm) {
     put(pm, PMK_H_WIN_CREST, cx, (HK_ARCHI_H + HK_ARCHI_B) * sy, 0.0f, 1.0f, 1.0f);
     for (int k = 1; k < 3; ++k) {
         const float wx = 0.5f * (o[k][0] + o[k][2]);
-        HkWindow hw = { HK_FRAME_CASEMENT, HK_SILL_STONE, HK_HEAD_NONE, 0, 0, 0, 1.2f, 1.5f, 0.15f };
+        HkWindow hw = { HK_FRAME_CASEMENT, HK_SILL_STONE, HK_HEAD_NONE, 0, 0, 1.2f, 1.5f, 0.15f };
         pm_push(pm); pm_translate(pm, wx, o[k][1], 0.0f); hk_window(pm, &hw); pm_pop(pm);
         put(pm, PMK_H_REJA, wx, o[k][1] - 0.1f, 0.0f, 1.1f, 1.7f / HK_REJA_H);
         put(pm, PMK_H_WIN_CREST, wx, o[k][3] + 0.1f, 0.0f, 0.9f, 0.9f);
     }
     for (int k = 3; k < 6; ++k) {
         const float wx = 0.5f * (o[k][0] + o[k][2]);
-        HkWindow hw = { HK_FRAME_FRENCH, HK_SILL_NONE, HK_HEAD_NONE, 0, 0, 0, o[k][2] - o[k][0], o[k][3] - o[k][1], 0.15f };
+        HkWindow hw = { HK_FRAME_FRENCH, HK_SILL_NONE, HK_HEAD_NONE, 0, 0, o[k][2] - o[k][0], o[k][3] - o[k][1], 0.15f };
         pm_push(pm); pm_translate(pm, wx, o[k][1], 0.0f); hk_window(pm, &hw); pm_pop(pm);
     }
     /* the balcony: its floor on brackets, the rail round it */
@@ -1716,14 +1714,14 @@ static void vig_craftsman_na(Pm *pm) {
     si_gable(pm, SI_SIDING, 0.0f, W, wall, rise, 0.25f);
     pm_push(pm); pm_translate(pm, cx, deck, 0.0f); hk_door(pm, HK_DOOR_CRAFT, HK_CASE_NONE, 0.9f, 2.05f, 0.1f); pm_pop(pm);
     for (int k = 1; k < 5; ++k) {
-        HkWindow w = { HK_FRAME_GRID, HK_SILL_TIMBER, HK_HEAD_CASING, 0, 0, 0, 1.0f, 1.4f, 0.1f, 0, 0.0f, 0.0f };
+        HkWindow w = { HK_FRAME_GRID, HK_SILL_TIMBER, HK_HEAD_CASING, 0, 0, 1.0f, 1.4f, 0.1f, 0, 0.0f, 0.0f };
         pm_push(pm); pm_translate(pm, 0.5f * (o[k][0] + o[k][2]), o[k][1], 0.0f); hk_window(pm, &w); pm_pop(pm);
     }
     /* the gable: a ribbon of three windows, the stick truss over them */
     for (int k = 0; k < 3; ++k) {
         const float x = cx - 1.1f + 1.1f * (float)k, y = wall + 0.3f;
         pm_mat(pm, PMAT_HGLASS); pm_box(pm, x - 0.5f, y, -0.01f, x + 0.5f, y + 1.4f, 0.004f);
-        HkWindow w = { HK_FRAME_GRID, k == 1 ? HK_SILL_TIMBER : HK_SILL_NONE, HK_HEAD_NONE, 0, 0, 0, 1.0f, 1.4f, 0.0f, 0, 0.0f, 0.0f };
+        HkWindow w = { HK_FRAME_GRID, k == 1 ? HK_SILL_TIMBER : HK_SILL_NONE, HK_HEAD_NONE, 0, 0, 1.0f, 1.4f, 0.0f, 0, 0.0f, 0.0f };
         pm_push(pm); pm_translate(pm, x, y, 0.0f); hk_window(pm, &w); pm_pop(pm);
     }
     {
@@ -1789,7 +1787,7 @@ static void vig_midcentury(Pm *pm) {
     {
         const float o[1][4] = { { 0.9f, pl + 0.8f, 2.9f, pl + 2.1f } };
         si_wall(pm, SI_BRICK, 0.0f, pl, gx0, eaves - pl, 0.25f, o, 1, 0.1f);
-        HkWindow w = { HK_FRAME_PICTURE, HK_SILL_NONE, HK_HEAD_NONE, 0, 0, 0, 2.0f, 1.3f, 0.1f, 0, 0.0f, 0.0f };
+        HkWindow w = { HK_FRAME_PICTURE, HK_SILL_NONE, HK_HEAD_NONE, 0, 0, 2.0f, 1.3f, 0.1f, 0, 0.0f, 0.0f };
         pm_push(pm); pm_translate(pm, 1.9f, pl + 0.8f, 0.0f); hk_window(pm, &w); pm_pop(pm);
     }
     /* the window wall: tall lights, a transom at the eaves, the gable's triangle glazed over it up to the rake */
@@ -1862,7 +1860,7 @@ static void vig_buildercolonial(Pm *pm) {
         }
     si_wall(pm, SI_BRICK, 0.0f, 0.0f, W, eaves, 0.3f, (const float (*)[4])o, n, 0.12f);
     for (int k = 1; k < n; ++k) {
-        HkWindow w = { HK_FRAME_GEORGIAN, HK_SILL_STONE, HK_HEAD_LINTEL, HK_SHUT_LOUVRE, 0, 0, 1.0f, 1.6f, 0.12f, 0, 0.0f, 0.0f };
+        HkWindow w = { HK_FRAME_GEORGIAN, HK_SILL_STONE, HK_HEAD_LINTEL, HK_SHUT_LOUVRE, 0, 1.0f, 1.6f, 0.12f, 0, 0.0f, 0.0f };
         pm_push(pm); pm_translate(pm, 0.5f * (o[k][0] + o[k][2]), o[k][1], 0.0f); hk_window(pm, &w); pm_pop(pm);
     }
     /* the doorway: the six-panel door, a sidelight each side, the fanlight across them */
@@ -1923,7 +1921,7 @@ static void vig_spanish(Pm *pm) {
     {
         const float o[1][4] = { { 1.4f, 0.9f, 2.8f, 2.5f } };
         pm_push(pm); pm_translate(pm, 0.0f, 0.0f, fz); si_wall(pm, SI_RENDER, 0.0f, 0.0f, 4.6f, eaves, 0.5f, o, 1, 0.15f); pm_pop(pm);
-        HkWindow w = { HK_FRAME_CASEMENT, HK_SILL_NONE, HK_HEAD_NONE, 0, 0, 0, 1.4f, 1.6f, 0.15f, 0, 0.0f, 0.0f };
+        HkWindow w = { HK_FRAME_CASEMENT, HK_SILL_NONE, HK_HEAD_NONE, 0, 0, 1.4f, 1.6f, 0.15f, 0, 0.0f, 0.0f };
         pm_push(pm); pm_translate(pm, 2.1f, 0.9f, fz); hk_window(pm, &w); pm_pop(pm);
         put(pm, PMK_H_REJA, 2.1f, 0.8f, fz, 1.4f / HK_REJA_W, 1.15f);
         /* the gable stepping up to the bell's niche: a round-headed opening, the bell in it */
@@ -1955,7 +1953,7 @@ static void vig_spanish(Pm *pm) {
         const float o[2][4] = { { 6.3f, 0.2f, 7.3f, 2.4f }, { 8.6f, 0.9f, 9.8f, 2.4f } };
         si_wall(pm, SI_RENDER, 4.6f, 0.0f, 6.5f, eaves, 0.3f, o, 2, 0.12f);
         put(pm, PMK_H_DOOR_STUDDED, 6.8f, 0.2f, -0.12f, 1.0f / HK_ARCH_W, 2.2f / HK_STUD_H);
-        HkWindow w = { HK_FRAME_CASEMENT, HK_SILL_NONE, HK_HEAD_NONE, 0, 0, 0, 1.2f, 1.5f, 0.12f, 0, 0.0f, 0.0f };
+        HkWindow w = { HK_FRAME_CASEMENT, HK_SILL_NONE, HK_HEAD_NONE, 0, 0, 1.2f, 1.5f, 0.12f, 0, 0.0f, 0.0f };
         pm_push(pm); pm_translate(pm, 9.2f, 0.9f, 0.0f); hk_window(pm, &w); pm_pop(pm);
         si_box(pm, SI_DARK, 4.6f, 0.0f, 0.0f, 11.1f, 0.2f, fz - 0.5f);   /* the loggia's tiled floor */
         put(pm, PMK_H_LANTERN_IRON, 7.8f, 2.3f, 0.0f, 1.0f, 1.0f);
@@ -1994,7 +1992,7 @@ static void vig_tripledecker(Pm *pm) {
     si_wall(pm, SI_SIDING, 0.0f, base, W, eaves - base, 0.25f, (const float (*)[4])o, 6, 0.1f);
     for (int s = 0; s < 3; ++s) {
         pm_push(pm); pm_translate(pm, 2.45f, base + sh * (float)s, 0.0f); hk_door(pm, HK_DOOR_4P, HK_CASE_NONE, 0.9f, 2.05f, 0.1f); pm_pop(pm);
-        HkWindow w = { HK_FRAME_SASH, HK_SILL_TIMBER, HK_HEAD_CASING, 0, 0, 0, 0.9f, 1.5f, 0.1f, 0, 0.0f, 0.0f };
+        HkWindow w = { HK_FRAME_SASH, HK_SILL_TIMBER, HK_HEAD_CASING, 0, 0, 0.9f, 1.5f, 0.1f, 0, 0.0f, 0.0f };
         pm_push(pm); pm_translate(pm, 3.75f, o[2 * s + 1][1], 0.0f); hk_window(pm, &w); pm_pop(pm);
     }
     /* the porches: floors and ceilings, boxed columns, balustrades across their fronts */
@@ -2033,7 +2031,7 @@ static void vig_tripledecker(Pm *pm) {
     pm_push(pm); pm_translate(pm, half, eaves, 0.0f); hk_pediment(pm, half, pitch, 0.6f); pm_pop(pm);
     si_gable(pm, SI_SIDING, 0.0f, W, eaves + H, rise, 0.25f);
     {
-        HkWindow w = { HK_FRAME_SASH, HK_SILL_TIMBER, HK_HEAD_CASING, 0, 0, 0, 0.8f, 1.2f, 0.1f, 0, 0.0f, 0.0f };
+        HkWindow w = { HK_FRAME_SASH, HK_SILL_TIMBER, HK_HEAD_CASING, 0, 0, 0.8f, 1.2f, 0.1f, 0, 0.0f, 0.0f };
         pm_mat(pm, PMAT_HGLASS); pm_box(pm, half - 0.4f, eaves + H + 0.6f, -0.01f, half + 0.4f, eaves + H + 1.8f, 0.004f);
         pm_push(pm); pm_translate(pm, half, eaves + H + 0.6f, 0.0f); hk_window(pm, &w); pm_pop(pm);
     }
@@ -2079,7 +2077,7 @@ static void vig_brownstone(Pm *pm) {
     put(pm, PMK_H_DOOR_HOOD, dx, pf + S + R, 0.0f, (HK_ADOOR_W + 0.1f) / HK_DHOOD_W, 1.0f);
     for (int k = 1; k < n; ++k) {
         const float cx = 0.5f * (o[k][0] + o[k][2]), w = o[k][2] - o[k][0], h = o[k][3] - o[k][1];
-        HkWindow hw = { HK_FRAME_SASH, HK_SILL_STONE, HK_HEAD_NONE, 0, k >= 9 ? HK_GRILLE_BARS : 0, 0, w, h, 0.14f, 0, 0.0f, 0.0f };
+        HkWindow hw = { HK_FRAME_SASH, HK_SILL_STONE, HK_HEAD_NONE, 0, k >= 9 ? HK_GRILLE_BARS : 0, w, h, 0.14f, 0, 0.0f, 0.0f };
         pm_push(pm); pm_translate(pm, cx, o[k][1], 0.0f); hk_window(pm, &hw); pm_pop(pm);
         if (k >= 9) continue;
         put(pm, k < 3 ? PMK_H_HOOD_PEDIMENT : PMK_H_HOOD_FLAT, cx, o[k][3], 0.0f, w / HK_WHOOD_W, 1.0f);

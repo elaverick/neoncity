@@ -42,7 +42,7 @@
  * HM5b1c, Southern Europe and Latin America (no new materials: stone, trim, door paint, timber, iron, clay, cement):
  *
  *   Villa        a stone architrave (eared) with a cornice head over the windows; a round-arched stone surround with a
- *                keystone for the door; a timber pergola and its posts (panel 4); a terracotta urn (panels 2, 5)
+ *                keystone for the door; a timber pergola and its posts (panel 4)
  *   Townhouse    the architrave and cornice head shared; a tall double door under a transom light; a roller blind's
  *                box and the blind let down from it (panel 3); the urn by the door
  *   Self-built   an exposed concrete frame member, proud of the hollow brick, its shuttering's marks on it (panels 1-6);
@@ -138,7 +138,6 @@
 #define HK_RARCH_W     1.50f   /* a round arch's opening, jamb to jamb */
 #define HK_RARCH_SPRING 2.10f  /* its springing over the opening's foot */
 #define HK_PERGOLA_D   2.60f   /* a pergola's rafters out from the wall */
-#define HK_URN_H       0.75f   /* a terracotta urn's height to its lip */
 #define HK_DDOOR_W     1.30f   /* a double door with its transom: the opening */
 #define HK_DDOOR_H     3.00f
 #define HK_TRANSOM_H   0.60f   /* ...the transom light's share of it */
@@ -200,7 +199,7 @@ void m_h_door_studded(Pm *pm); void m_h_door_studded_arch(Pm *pm); void m_h_gril
 void m_h_win_jalousie(Pm *pm); void m_h_door_security(Pm *pm); void m_h_cctv(Pm *pm);
 /* HM5b1c */
 void m_h_architrave(Pm *pm);   void m_h_cornice_head(Pm *pm);  void m_h_arch_stone(Pm *pm);
-void m_h_pergola(Pm *pm);      void m_h_pergola_post(Pm *pm);  void m_h_urn(Pm *pm);
+void m_h_pergola(Pm *pm);      void m_h_pergola_post(Pm *pm);
 void m_h_door_transom(Pm *pm); void m_h_blind_box(Pm *pm);     void m_h_blind(Pm *pm);
 void m_h_frame_strip(Pm *pm);
 void m_h_corbel_carved(Pm *pm); void m_h_reja(Pm *pm);         void m_h_win_crest(Pm *pm);
@@ -304,7 +303,6 @@ float hk_arch_apex(float grow);
  *   pergola              a run x 0..1 (whole metres): rafters from the wall (z 0) out HK_PERGOLA_D, their top at y 0; the
  *                        beam under them centred HK_PERGOLA_D - 0.39 out, its underside at y -0.40
  *   pergola_post         standing, y 0..1 stretched (to the beam's underside), 0.13 square
- *   urn                  standing on y 0 centred, HK_URN_H to its lip, 0.26 m round its belly
  *   door_transom         in an opening HK_DDOOR_W x HK_DDOOR_H: frame, two panelled leaves, the transom's glass and fan
  *                        over HK_TRANSOM_H; the leaves' faces z 0..0.07
  *   blind_box            a run x 0..1 over an opening's head (y 0..0.22), out 0.2

@@ -26,7 +26,6 @@
 /* ---------------------------------------------------------------- helpers --- */
 /* the retrofit kit keeps no support loops either (pmodel_house.c's quiet) */
 static void quiet(Pm *pm) { pm->support = 0.0f; pm->maxlen = 0.0f; }
-static float rnd(uint32_t *h) { *h = *h * 1664525u + 1013904223u; return (float)(*h >> 8) / 16777216.0f; }
 static int segs(const Pm *pm, int base, int lo) { return pm_segs(pm, base, lo); }
 static void bx(Pm *pm, float x0, float y0, float z0, float x1, float y1, float z1, float bevel) {
     const float c[3] = { 0.5f * (x0 + x1), 0.5f * (y0 + y1), 0.5f * (z0 + z1) };
@@ -54,14 +53,6 @@ static void frustum(Pm *pm, float y0, float y1, float a, float b, int s) {
     pm_lathe(pm, p, 4, s, 0, 0);
     pm_pop(pm);
 }
-/* A clump of leaves: a squat blob of radius r and height h (a leaf mass seen from the street), standing on y 0. */
-static void clump(Pm *pm, float x, float y, float z, float r, float h, float flat) {
-    PmProf p[4] = { { 0, 0, 0 }, { r, 0.25f * h, 0 }, { 0.7f * r, 0.8f * h, 0 }, { 0, h, 0 } };
-    pm_push(pm); pm_translate(pm, x, y, z); pm_scale(pm, 1.0f, 1.0f, flat);
-    pm_lathe(pm, p, 4, segs(pm, 7, 4), 0, 0);
-    pm_pop(pm);
-}
-
 /* ------------------------------------------------------------------- roof --- */
 /* A panel in its aluminium frame, its middle at (cx, 0, 0): clamps to its feet, the cells under the glass. The
  * sheets' panels are framed black glass in a grid of cells (house.glsl draws the cells over HPOLY's metres). */
@@ -636,25 +627,20 @@ void m_r_bulkhead(Pm *pm) {
 }
 
 /* ----------------------------------------------------------------- plants --- */
-/* Plants stand for the sheets' vines and trailing greenery: clumps of leaves (squat blobs), stems, and
- * flowers as small bright clumps; never a card, so they cast and catch the city's light as the rest of the kit does. */
-/* A concrete trough along x with shrubs and a few flowers. */
+/* The plants are the vines' cards (hr_vine, hr_trail, from the user's art). The clumps of leaves that stood in troughs,
+ * window boxes and urns read as cartoon blobs and are gone (the user, 2026-12-20): a trough holds bare soil, the vine
+ * climbing or trailing from it its only plant. */
+/* A concrete trough along x: its walls 0.35 m tall round a bed of soil 0.04 m under their tops. */
 void m_r_trough(Pm *pm) {
     quiet(pm);
     pm_mat(pm, PMAT_HCEMENT);
-    bx(pm, 0.0f, 0.0f, -0.17f, 1.0f, 0.35f, 0.17f, 0.01f);
-    pm_mat(pm, PMAT_HPLANT);
-    uint32_t h = 0x7206u;
-    const int n = L2 ? 3 : L1 ? 5 : 8;
-    for (int k = 0; k < n; ++k) {
-        pm->part = (uint8_t)k;
-        clump(pm, (0.5f + (float)k) / (float)n, 0.3f, -0.06f + 0.12f * rnd(&h), 0.12f + 0.05f * rnd(&h), 0.22f + 0.18f * rnd(&h), 1.0f);
-    }
-    if (!L2) {
-        pm_mat(pm, PMAT_HBLOOM);
-        for (int k = 0; k < (L0 ? 5 : 2); ++k) clump(pm, 0.1f + 0.8f * rnd(&h), 0.45f + 0.12f * rnd(&h), -0.08f + 0.16f * rnd(&h), 0.04f, 0.05f, 1.0f);
-    }
-    pm->part = 0;
+    const float W = 0.035f, top = 0.35f, soil = 0.30f, bv = L0 ? 0.005f : 0.0f;
+    if (L2) { bx(pm, 0.0f, 0.0f, -0.17f, 1.0f, top, 0.17f, 0.0f); return; }   /* (far: a block) */
+    bx(pm, 0.0f, 0.0f, -0.17f, 1.0f, soil, 0.17f, 0.0f);   /* the body under the soil, its walls round it */
+    bx(pm, 0.0f, soil, -0.17f, 1.0f, top, -0.17f + W, bv); bx(pm, 0.0f, soil, 0.17f - W, 1.0f, top, 0.17f, bv);
+    bx(pm, 0.0f, soil, -0.17f + W, W, top, 0.17f - W, bv); bx(pm, 1.0f - W, soil, -0.17f + W, 1.0f, top, 0.17f - W, bv);
+    pm_mat(pm, PMAT_HSOIL);
+    bx(pm, W, soil, -0.17f + W, 1.0f - W, soil + 0.01f, 0.17f - W, 0.0f);
 }
 /* HM5n3a: a raised bed's soil: x 0..1 and z 0..1 (stretched over the bed), its rim at y 0 against the bed's walls, mounded
  * a few centimetres to the middle and lumpy (a grid of heights: its normals from their slopes). */

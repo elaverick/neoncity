@@ -1169,21 +1169,6 @@ void m_h_pergola_post(Pm *pm) { quiet(pm);
     bx(pm, -0.08f, 0.0f, -0.08f, 0.08f, 0.012f, 0.08f, 0.0f);
     if (!L2) for (int s = 0; s < 2; ++s) { const float x = s ? 0.065f : -0.071f; bx(pm, x, 0.012f, -0.04f, x + 0.006f, 0.12f, 0.04f, 0.0f); }
 }
-/* A terracotta urn (the Villa's panels 2, 5; the Townhouse's by the doors): a foot, a swelling belly, a narrow neck and a
- * rolled lip, standing on y 0 centred, HK_URN_H tall; earth and a low plant in its mouth. */
-void m_h_urn(Pm *pm) { quiet(pm);
-    pm_mat(pm, PMAT_HCLAY);
-    const float H = HK_URN_H;
-    const PmProf p[13] = { { 0.0f, 0.0f, 1 }, { 0.11f, 0.0f, 1 }, { 0.12f, 0.04f, 1 }, { 0.1f, 0.06f, 1 }, { 0.2f, 0.2f * H, 0 },
-                           { 0.26f, 0.5f * H, 0 }, { 0.22f, 0.75f * H, 0 }, { 0.14f, 0.88f * H, 0 }, { 0.15f, 0.94f * H, 1 },
-                           { 0.17f, H, 1 }, { 0.13f, H, 1 }, { 0.12f, H - 0.04f, 1 }, { 0.0f, H - 0.04f, 1 } };
-    const int sg = segs(pm, 16, 6);
-    if (L2) { const PmProf q[6] = { p[0], p[1], p[5], p[7], p[9], { 0.0f, H, 1 } }; pm_lathe(pm, q, 6, sg, 0.0f, 0.0f); return; }
-    pm_lathe(pm, p, 13, sg, 0.0f, 0.0f);
-    pm_mat(pm, PMAT_HPLANT);
-    const PmProf e[5] = { { 0.0f, H - 0.03f, 1 }, { 0.115f, H - 0.03f, 1 }, { 0.11f, H + 0.05f, 0 }, { 0.06f, H + 0.11f, 0 }, { 0.0f, H + 0.12f, 1 } };
-    pm_lathe(pm, e, 5, sg, 0.0f, 0.0f);
-}
 /* A tall timber double door under a transom light (the Townhouse's panels 1-6, the Colonial's 2, 4, 6; in an opening
  * HK_DDOOR_W x HK_DDOOR_H): a frame and transom bar; two leaves of fielded panels (a short one low, a tall one, a short
  * one high); the transom's glass behind an iron fan; knobs and a knocker. */

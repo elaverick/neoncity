@@ -69,11 +69,10 @@ static void row_set(const HGraph *g, HCharSet *s) {
     case HS_SPANISH:
         /* HM5n2b2 (its sheet's panels 1, 2, 5): casements deep in the stucco, no sills; rejas on the street's ground windows on
          * most rows; the arched doors in the kit's studded leaves (a square one a transom door); no gutters: rafter tails and the
-         * barrel tiles' ends along the eaves; iron lanterns by the door or on the arcade's piers; planters under some windows;
+         * barrel tiles' ends along the eaves; iron lanterns by the door or on the arcade's piers;
          * a flat row's tiled coping and canales */
         s->frame = s->frameBack = HK_FRAME_CASEMENT; s->sill = HK_SILL_NONE; s->door = HK_DOOR_TRANSOM; s->studded = 1;
         s->gutter = 255; s->rain = HKR_BROWN; s->grilles = ch(h, 2, 0.7f) ? 1 : 0; s->grille = HK_GRILLE_REJA;
-        s->boxes = ch(h, 3, 0.3f);   /* iron-bracketed planters under the street's windows */
         s->eaves = HCE_RAFTERS; s->tileEnds = 1; s->ilantern = (uint8_t)ch(h, 4, 0.8f); s->spouts2 = ch(h, 5, 0.6f);
         s->post = HK_POST_SQUARE; s->canopy = HCC_FLAT;
         break;
@@ -160,22 +159,22 @@ static void row_set(const HGraph *g, HCharSet *s) {
     case HS_SEU_VILLA:
         /* green louvred shutters; eared architraves under cornice heads round the street's windows on most rows (stone lintels
          * on the rest and round the back); rafter tails under the eaves, quoins on some; the arched door in the kit's studded
-         * leaves under its stone surround, a square one a transom door; urns by the door, a pergola on some fronts */
+         * leaves under its stone surround, a square one a transom door; a pergola on some fronts */
         s->frame = s->frameBack = HK_FRAME_CASEMENT; s->sill = HK_SILL_STONE; s->headBack = HK_HEAD_LINTEL;
         s->head = ch(h, 9, 0.55f + 0.3f * aff) ? HK_HEAD_ARCHITRAVE : HK_HEAD_LINTEL;
         s->door = HK_DOOR_TRANSOM; s->studded = 1; s->stoneArch = 1;
         s->rain = HKR_BROWN; s->shutters = ch(h, 3, 0.7f) ? HK_SHUT_LOUVRE : 0;
-        s->boxes = ch(h, 5, 0.4f); s->grilles = ch(h, 6, 0.4f) ? 1 : 0; s->quoins = ch(h, 7, 0.4f);
-        s->eaves = HCE_RAFTERS; s->urns = ch(h, 10, 0.5f); s->pergola = ch(h, 11, 0.2f + 0.2f * aff);
+        s->grilles = ch(h, 6, 0.4f) ? 1 : 0; s->quoins = ch(h, 7, 0.4f);
+        s->eaves = HCE_RAFTERS; s->pergola = ch(h, 11, 0.2f + 0.2f * aff);
         break;
     case HS_TOWNHOUSE:
         /* tall casements in eared architraves under cornice heads (most rows), louvred shutters, roller blinds let down in
-         * some (the owners'); the transom double door; an urn by some doors */
+         * some (the owners'); the transom double door */
         s->frame = s->frameBack = HK_FRAME_CASEMENT; s->sill = HK_SILL_STONE; s->headBack = HK_HEAD_LINTEL;
         s->head = ch(h, 5, 0.85f) ? HK_HEAD_ARCHITRAVE : HK_HEAD_LINTEL;
         s->door = HK_DOOR_TRANSOM; s->rain = HKR_BROWN;
-        s->shutters = ch(h, 2, 0.6f) ? HK_SHUT_LOUVRE : 0; s->boxes = ch(h, 3, 0.4f); s->string = 1; s->plinth = ch(h, 4, 0.5f);
-        s->cornice = 1; s->urns = ch(h, 6, 0.3f);
+        s->shutters = ch(h, 2, 0.6f) ? HK_SHUT_LOUVRE : 0; s->string = 1; s->plinth = ch(h, 4, 0.5f);
+        s->cornice = 1;
         break;
     /* HM5b2a, East and South-East Asia (the plan's "HM5b2" table; the sheets' panel 1 first) */
     case HS_JAPAN:
@@ -288,7 +287,7 @@ static void row_set(const HGraph *g, HCharSet *s) {
         s->frame = s->frameBack = HK_FRAME_CASEMENT; s->sill = HK_SILL_STONE; s->headBack = HK_HEAD_LINTEL;
         s->head = ch(h, 5, 0.25f + 0.35f * aff) ? HK_HEAD_CREST : HK_HEAD_LINTEL;
         s->door = HK_DOOR_TRANSOM; s->studded = 1; s->stoneArch = 1; s->doorCrest = ch(h, 6, 0.3f + 0.4f * aff);
-        s->grilles = ch(h, 3, 0.55f + 0.4f * aff) ? 1 : 0; s->grille = HK_GRILLE_REJA; s->boxes = ch(h, 4, 0.2f);
+        s->grilles = ch(h, 3, 0.55f + 0.4f * aff) ? 1 : 0; s->grille = HK_GRILLE_REJA;
         s->rain = HKR_BROWN; s->eaves = HCE_CORBELS;
         break;
     /* HM5d2: Glasgow's tenements (their sheet's panel 1): tall sashes on stone sills, eared architraves round the street's
@@ -373,9 +372,8 @@ void home_char_set(const HGraph *g, int unit, HCharSet *s) {
     if (s->rain == HKR_IRON && ch(o, 6u, 0.3f * worn)) s->rain = ch(o, 7u, 0.6f) ? HKR_GREY : HKR_WHITE;
     else if (ch(o, 8u, 0.12f)) s->rain = (uint8_t)pick(o, 9u, 4);
     if (s->rain != HKR_IRON) s->hopper = s->hopper && ch(o, 10u, 0.5f);
-    /* shutters taken down, window boxes their own */
+    /* shutters taken down */
     if (s->shutters && ch(o, 11u, 0.2f * worn)) s->shutters = 0;
-    s->boxes = ((s->boxes && ch(o, 12u, 0.6f)) || ((uk || na) && s->upkeep == HK_KEPT && ch(o, 21u, 0.12f))) && s->upkeep != HK_RUNDOWN;
     /* porch posts their own: a turned post for a plain one or the other way (not a craftsman's columns, nor round ones) */
     if (s->post != HK_POST_CRAFT && s->post != HK_POST_ROUND && s->post != HK_POST_TAPER && s->post != HK_POST_BOXED && !regional && !seuLat && g->style != HS_SPANISH && ch(o, 22u, 0.15f))
         s->post = s->post == HK_POST_TURNED ? HK_POST_SQUARE : HK_POST_TURNED;
@@ -420,14 +418,12 @@ void home_char_set(const HGraph *g, int unit, HCharSet *s) {
         if (s->security) s->security = !ch(o, 38u, 0.15f);
         else s->security = ch(o, 38u, 0.2f);
         break;
-    /* HM5b2c: the owners' own (Southern Europe's, Latin America's): urns, blinds let down, an awning, a barred gate; the
+    /* HM5b2c: the owners' own (Southern Europe's, Latin America's): blinds let down, an awning, a barred gate; the
      * self-built's frame left bare on a clay front, on some rendered ones too */
     case HS_SEU_VILLA:
-        s->urns = s->urns ? !ch(o, 40u, 0.2f) : ch(o, 40u, 0.2f);
         s->pergola = s->pergola ? !ch(o, 45u, 0.4f) : ch(o, 45u, 0.15f);   /* (not every neighbour's: a pergola is an owner's) */
         break;
     case HS_TOWNHOUSE:
-        s->urns = s->urns ? !ch(o, 40u, 0.2f) : ch(o, 40u, 0.1f);
         s->blinds = ch(o, 41u, 0.8f) ? (uint8_t)(3 + pick(o, 42u, 4)) : 0;
         break;
     case HS_SELFBUILT: {
@@ -509,7 +505,6 @@ const char *home_dress_rule(int r) {
  * Placing
  * ------------------------------------------------------------------------- */
 
-static int region_boxes_ground(const HGraph *g);
 
 /* instances a house (docs/residential-target.md "Budgets"): HM5's 150, and HM5c1's retrofit kit on top of it (the
  * user's sheets put tanks, solar, risers, meters, lights and plants on every house) */
@@ -816,8 +811,6 @@ static void dress_window(DC *d, const HsWin *w) {
         !front_blocked(d, w, w->a0 + 0.5 * w->w, 0.5 * (w->y0 + w->y1), HK_CAGE_D + 0.05) &&
         !front_blocked(d, w, w->a0 - 0.1, w->y1 + 0.1, HK_CAGE_D) && !front_blocked(d, w, w->a0 + w->w + 0.1, w->y0 - 0.1, HK_CAGE_D))
         k.grille = HK_GRILLE_CAGE;
-    k.box = (uint8_t)(!french && front && cs->boxes && !cs->lean && !k.grille && w->kind != HSW_RIBBON && (w->storey >= 1 || region_boxes_ground(d->g)) &&
-                      ch(d->g->unit[u].seed, 0xB0u + (uint32_t)(w->a0 * 10.0) + w->storey * 97u, 0.6f));
     const double c = w->a0 + 0.5 * w->w;
     const double p[3] = { w->m[0] * w->at + w->e[0] * c, w->y0, w->m[1] * w->at + w->e[1] * c };
     begin(d, u);
@@ -826,7 +819,7 @@ static void dress_window(DC *d, const HsWin *w) {
     pop(d);
     done(d);
     d->D->st.windows++;
-    /* what stands proud of the wall round it: its shutters, its box */
+    /* what stands proud of the wall round it: its shutters, its grille, its head */
     if (k.shutters == HK_SHUT_AMADO) occupy_wall(d, w, w->a0 - HK_AMADO_W - 0.05, w->a0 + w->w + HK_AMADO_W + 0.05, w->y0 - 0.1, w->y1 + 0.1, 0.16);
     else if (k.shutters) occupy_wall(d, w, w->a0 - 0.8 * w->w - 0.05, w->a0 + 1.8 * w->w + 0.05, w->y0 - 0.05, w->y1 + 0.05, 0.12);
     if (k.grille == HK_GRILLE_CAGE) occupy_wall(d, w, w->a0 - 0.2, w->a0 + w->w + 0.2, w->y0 - 0.2, w->y1 + 0.2, HK_CAGE_D + 0.08);
@@ -836,7 +829,6 @@ static void dress_window(DC *d, const HsWin *w) {
         occupy_wall(d, w, w->a0 - band, w->a0 + w->w + band, w->y0 - 0.05, w->y1 + 0.45, 0.2);
     } else if (head == HK_HEAD_CREST) occupy_wall(d, w, w->a0 - 0.2, w->a0 + w->w + 0.2, w->y1, w->y1 + 0.78, 0.12);
     if (k.grille == HK_GRILLE_REJA) occupy_wall(d, w, w->a0 - 0.08, w->a0 + w->w + 0.08, w->y0 - 0.1, w->y1 + HK_REJA_CREST, HK_REJA_D + 0.05);
-    if (k.box) occupy_wall(d, w, w->a0 - 0.1, w->a0 + w->w + 0.1, w->y0 - 0.45, w->y0 + 0.4, 0.32);
     /* HM5n2c: the brownstone's hoods on consoles (its sheet's panel 1): a pediment over the parlour floor's street windows on
      * most rows, flat cornice hoods over the rest, scaled across to the window; where the wall over it is free to the hood's top
      * (under the next storey's sill, the wall head's cornice, a balcony's slab, what an insertion or the kit stands there) */
@@ -2223,12 +2215,11 @@ int hc_free(const DC *d, const double lo[3], const double hi[3]) {
  * The driver
  * ------------------------------------------------------------------------- */
 
-static int region_boxes_ground(const HGraph *g) { return g->region == PLAN_REGION_SEU || g->region == PLAN_REGION_LAT; }
 
 static void dress_pass(Ctx *C, HDress *D, int *count);
 
 /* The budget (150 instances a house): a unit over it is dressed again leaner (HCharSet.lean: no heads on its back and
- * sides, no quoins, string course or crest, bare hips, sparser rafter tails, no window boxes, rooflight or vent), and only
+ * sides, no quoins, string course or crest, bare hips, sparser rafter tails, no rooflight or vent), and only
  * if that is still over is the repair logged. */
 void hs_dress(Ctx *C, HDress *D) {
     const HGraph *g = C->g;

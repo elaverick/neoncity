@@ -10,7 +10,7 @@
  * adds, as instances of shared modules (NB2): eaves (rafter tails, knee braces, brackets), bargeboards and
  * finials, gutters and downpipes, ridge tiles; string courses, plinths, quoins, soldier courses, half-timbering,
  * hung tiles; sills, lintels, keystones, arches and hood moulds; frames with their glazing bars; shutters,
- * grilles, window boxes; doors, fanlights and doorcases; porch posts, spandrels, balustrades and door
+ * grilles; doors, fanlights and doorcases; porch posts, spandrels, balustrades and door
  * canopies; bays' posts, cornices and aprons; dormers; chimney caps and pots, vent pipes and rooflights.
  *
  * Frames (each module's own):
@@ -75,7 +75,7 @@ void m_h_lintel_stone(Pm *pm);  void m_h_lintel_concrete(Pm *pm); void m_h_keyst
 void m_h_arch_brick(Pm *pm);    void m_h_hood_mould(Pm *pm);    void m_h_casing(Pm *pm);
 void m_h_win_sash(Pm *pm);      void m_h_win_georgian(Pm *pm);  void m_h_win_casement(Pm *pm);
 void m_h_win_grid(Pm *pm);      void m_h_win_picture(Pm *pm);   void m_h_win_upvc(Pm *pm);
-void m_h_shutter_louvre(Pm *pm); void m_h_shutter_panel(Pm *pm); void m_h_grille(Pm *pm); void m_h_window_box(Pm *pm);
+void m_h_shutter_louvre(Pm *pm); void m_h_shutter_panel(Pm *pm); void m_h_grille(Pm *pm);
 void m_h_door_4p(Pm *pm);       void m_h_door_6p(Pm *pm);       void m_h_door_craft(Pm *pm);
 void m_h_door_half(Pm *pm);     void m_h_door_upvc(Pm *pm);
 void m_h_fanlight(Pm *pm);      void m_h_doorcase(Pm *pm);      void m_h_doorcase_ped(Pm *pm);
@@ -121,7 +121,7 @@ enum { HK_SHUT_NONE = 0, HK_SHUT_LOUVRE, HK_SHUT_PANEL, HK_SHUT_AMADO };
 /* grilles (HM5b2): straight bars, China's projecting cage, an ornamental grille, a timber lattice, a reja */
 enum { HK_GRILLE_NONE = 0, HK_GRILLE_BARS, HK_GRILLE_CAGE, HK_GRILLE_ORN, HK_GRILLE_LATTICE, HK_GRILLE_REJA };
 typedef struct HkWindow {
-    uint8_t frame, sill, head, shutters, grille, box;
+    uint8_t frame, sill, head, shutters, grille;
     float   w, h;        /* the opening */
     float   reveal;      /* the glass's depth behind the wall's face */
     uint8_t side;        /* an amado's side (HK_SHUT_AMADO) */

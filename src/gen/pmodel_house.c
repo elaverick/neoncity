@@ -15,7 +15,7 @@
  *   walls       string courses, plinths, quoins, soldier courses, timbers,
  *               hung tiles
  *   openings    sills, lintels, keystones, arches, hood moulds, casings,
- *               frames, shutters, grilles, window boxes
+ *               frames, shutters, grilles
  *   doors       leaves, fanlights, doorcases
  *   porches     posts, spandrels, balustrades, canopies; bays' parts
  *   roofscape   dormers, pots, caps, vent pipes, rooflights
@@ -720,32 +720,6 @@ void m_h_grille(Pm *pm) { quiet(pm);
         pm_pop(pm);
     }
 }
-/* A window box (x 0..1, its top at y 0, against the wall's face): a painted timber trough on two iron brackets,
- * soil and plants spilling over its edge. */
-void m_h_window_box(Pm *pm) { quiet(pm);
-    pm_mat(pm, PMAT_HTRIM);
-    bx(pm, 0.0f, -0.18f, 0.0f, 1.0f, 0.0f, 0.2f, 0.004f);
-    pm_mat(pm, PMAT_HIRON);
-    for (int k = 0; k < 2; ++k) {
-        const float x = k ? 0.85f : 0.15f;
-        const float s[3][2] = { { 0.0f, -0.18f }, { 0.0f, -0.36f }, { 0.17f, -0.18f } };
-        run_x(pm, s, 3, x - 0.012f, x + 0.012f);
-    }
-    pm_mat(pm, PMAT_HPLANT);
-    uint32_t h = 0x7B0Bu;
-    const int n = L2 ? 3 : L1 ? 6 : 11;
-    for (int k = 0; k < n; ++k) {
-        const float x = 0.06f + 0.88f * ((float)k + 0.3f + 0.4f * rnd(&h)) / (float)n, z = 0.06f + 0.1f * rnd(&h);
-        const float r = 0.07f + 0.05f * rnd(&h), hh = 0.12f + 0.14f * rnd(&h);
-        pm->part = (uint8_t)k;
-        pm_push(pm); pm_translate(pm, x, -0.03f, z);
-        PmProf p[5] = { { 0, 0, 0 }, { r, 0.02f, 0 }, { 0.95f * r, 0.45f * hh, 0 }, { 0.5f * r, 0.85f * hh, 0 }, { 0, hh, 0 } };
-        pm_lathe(pm, p, 5, segs(pm, 9, 5), 0, 0);
-        pm_pop(pm);
-    }
-    pm->part = 0;
-}
-
 /* ------------------------------------------------------------------ doors --- */
 /* Door leaves HK_DOOR_W x HK_DOOR_H, centred, their foot at y 0, their back on the door's plane (z 0): stiles and
  * rails 45 mm proud, panels between at 25 mm with raised fields; furniture at L0. */
@@ -1503,7 +1477,6 @@ void hk_window(Pm *pm, const HkWindow *w) {
         break;
     }
     }
-    if (w->box) { pm_push(pm); pm_translate(pm, -hw - 0.05f, -0.1f, 0.0f); pm_scale(pm, w->w + 0.1f, 1.0f, 1.0f); pm_place(pm, PMK_H_WINDOW_BOX); pm_pop(pm); }
 }
 
 void hk_door(Pm *pm, int kind, int surround, float w, float h, float recess) {
@@ -1673,7 +1646,7 @@ void hk_bay(Pm *pm, const HkBay *b) {
             pm_frame(pm, o, ex, ey, ez);
             const float light = len - 0.13f;
             if (light >= 0.4f) {
-                HkWindow w = { b->frame, b->sill, HK_HEAD_NONE, 0, 0, 0, light, b->headH - b->sillH, 0.08f };
+                HkWindow w = { b->frame, b->sill, HK_HEAD_NONE, 0, 0, light, b->headH - b->sillH, 0.08f };
                 pm_push(pm); pm_translate(pm, 0.0f, b->sillH, 0.0f); hk_window(pm, &w); pm_pop(pm);
                 if (b->sillH > 0.5f) {
                     pm_push(pm); pm_translate(pm, 0.0f, 0.12f, 0.0f); pm_scale(pm, light, (b->sillH - 0.22f) / 0.7f, 1.0f); pm_place(pm, PMK_H_BAY_APRON); pm_pop(pm);

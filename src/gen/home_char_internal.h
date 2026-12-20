@@ -5,7 +5,7 @@
  * shell (home_retrofit.c, HM5c1): the dressing's context and the placing helpers. Not part of home_shell.h. */
 
 /* A box (the row's frame) something the kit set down holds that is not one of the shell's solids: a downpipe, a
- * dormer, a rooflight, a pair of shutters, a window box, a meter, a riser. Later pieces keep out of them. */
+ * dormer, a rooflight, a pair of shutters, a meter, a riser. Later pieces keep out of them. */
 typedef struct HcBox { double lo[3], hi[3]; } HcBox;
 #define HC_MAX_OCC 256
 
