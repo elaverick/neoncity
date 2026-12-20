@@ -376,6 +376,109 @@ void hs_block_letters(DC *d) {
     }
 }
 
+/* --------------------------------------------------------- planted fronts --- */
+
+/* HM9a3 (F3, the Barbican's): a third of the brutalist schemes (home_block.c b->planted; BLX_PLANTED every one) have their
+ * tenants' troughs along the decks' and galleries' copings, about two flats in five (fewer the worse kept), each a trough on
+ * the coping in front of a flat (two bays) with a plant trailing over the front from it (S2's on its balconies' fronts) */
+void hs_block_planted(DC *d) {
+    const HGraph *g = d->g;
+    const HBlock *b = &g->bk;
+    const HVol *m = &g->vol[0];
+    const uint32_t decks = home_block_decks(b);
+    if (!b->brut || !b->planted || !decks) return;
+    const int up = home_block_upkeep(g);
+    const float share = up == HK_KEPT ? 0.45f : up == HK_TIRED ? 0.35f : 0.2f;
+    const int S = b->storeys < BLK_MAX_STOREYS ? b->storeys : BLK_MAX_STOREYS;
+    const int nb = (int)floor((m->x1 - m->x0) / b->bay + 1e-3);
+    double X0 = m->x0, X1 = m->x1;
+    if (home_block_deck_towers(b)) { X0 += b->towerW; X1 -= b->towerW; }
+    const double zo = m->z0 - b->galW, zf = zo - BLK_BRUT_DRIP, zc = zo + 0.5 * (BLK_BRUT_FRONT - BLK_BRUT_DRIP + 0.02);
+    const int fromX1 = d->sx > 0.0;   /* (the kit's x runs the row's -x on the front: from that end) */
+    for (int k = 1; k < S; ++k) {
+        if (!((decks >> k) & 1u)) continue;
+        const double yt = home_block_floor(g, k) + BLK_UPSTAND + 0.06;
+        for (int i = 0; i + 1 < nb; i += 2) {
+            const double xa = fmax(X0 + 0.15, m->x0 + i * b->bay + 0.12), xb = fmin(X1 - 0.15, m->x0 + (i + 2) * b->bay - 0.12);
+            if (xb - xa < 1.2) continue;
+            const int u = unit_at(g, 0.5 * (xa + xb));
+            if (b->secS[u] <= k || unit_at(g, xa) != u || unit_at(g, xb) != u) continue;
+            if (!home_block_in_run(g, m->z0, xa, xb, 0.1)) continue;   /* (HM9a2a) */
+            const uint32_t h = lh(g, 0xF3A1u + (uint32_t)k * 64u, (uint32_t)i);
+            if (lf(h, 1u) >= share) continue;
+            const double dy = dyu(d, u), len = fmin(xb - xa, 0.9 + 1.5 * lf(h, 2u));
+            const double ta = fromX1 ? xb - len : xa;
+            hc_begin(d, u);
+            const double p0[3] = { ta, yt + dy, zc }, dir[3] = { 1.0, 0.0, 0.0 };
+            hc_push_along(d, p0, dir);
+            pm_scale(d->pm, (float)len, 0.8f, 0.7f);
+            pm_place(d->pm, PMK_R_TROUGH);
+            hc_pop(d);
+            const double p[3] = { fromX1 ? xb : xa, yt + 0.05 + dy, zf + 0.01 };   /* (S2's: from over the lip) */
+            hc_push_wall(d, p, 0.0, -1.0);
+            hr_trail(d->pm, (float)len, 0.5f + 0.9f * lf(h, 3u), home_trail_species(g->style, h));
+            hc_pop(d);
+            hc_done(d);
+            ST(planted, 1);
+        }
+    }
+}
+
+/* ---------------------------------------------------------------- slogans --- */
+
+/* HM9a3 (G3, the sheets' panel 3): a slogan painted on a brutalist block's blank wall at the foot, a block in five (the
+ * harness's BLX_SLOGAN every one): an end wall's ground storey (the podium's where it has one), clear of every opening and of
+ * anything standing in front (the kit's frames), one or two lines across most of it, a bulkhead over it (the landlord's: on at
+ * night). Recorded for the shell, which lays it on its wall as a tag face (home_shell.c slogan_face); its letters the
+ * shader's (house.glsl houseSlogan). */
+void hs_block_slogan(DC *d) {
+    const HGraph *g = d->g;
+    const HBlock *b = &g->bk;
+    const HVol *m = &g->vol[0];
+    if (!b->brut || b->ground == BLKG_VOID) return;
+    const uint32_t h = lh(g, 0x63A0u, 0u);
+    if (!(home_block_forced_extras() & BLX_SLOGAN) && lf(h, 1u) >= 0.2f) return;
+    const double F0 = home_block_floor(g, 0), F1 = home_block_floor(g, 1);
+    const int first = lf(h, 2u) < 0.5f;
+    for (int t = 0; t < 2; ++t) {
+        const int e = t ? !first : first;
+        if (home_block_joined(b, e) || (b->butt >> e & 1u) || b->arm[e] > 0.0f) continue;
+        const int pod = b->podium && b->podE > 0.3f, u = e ? g->nunit - 1 : 0;
+        const double dy = dyu(d, u);
+        const double mm[2] = { e ? 1.0 : -1.0, 0.0 }, at = e ? m->x1 + (pod ? b->podE : 0.0) : -(m->x0 - (pod ? b->podE : 0.0));
+        const double za = m->z0 - (pod ? b->podF : 0.0), zb = m->z1 + (pod ? b->podB : 0.0);
+        const double D = zb - za, top = fmin(F0 + 3.0, F1 - 0.45);
+        for (int q = 0; q < 12; ++q) {
+            /* widest first, two lines where it is short (or the hash says), then narrower and off centre */
+            const double W = floor(fmin(7.5, (D - 1.0) * (1.0 - 0.07 * q)) * 4.0) / 4.0;
+            if (W < 2.5) break;
+            int n = W < 4.0 || lf(h, 3u) < 0.4f ? 2 : 1;
+            if (n == 2 && top - 0.45 - (2.0 * HOUSE_SLOGAN_LINE + 0.1) < F0 + 0.7) n = 1;   /* (two lines too tall for a low storey: one) */
+            const double H = n * HOUSE_SLOGAN_LINE + 0.1, y0 = top - 0.45 - H + dy;
+            if (y0 < F0 + 0.7 + dy) continue;
+            const double zc = 0.5 * (za + zb) + (q & 1 ? 1.0 : -1.0) * 0.1 * (q / 2) * (D - W);
+            const double a = e ? zc : -zc;   /* (e = (-mz, mx): +x's runs +z, -x's -z) */
+            if (!wall_holds(d->C, mm, at, a - 0.5 * W - 0.1, a + 0.5 * W + 0.1, y0 - 0.05, y0 + H + 0.5)) continue;
+            const double x = mm[0] * at;
+            const double lo[3] = { x - 0.6, y0 - 0.05, zc - 0.5 * W - 0.2 }, hi[3] = { x + 0.6, y0 + H + 0.5, zc + 0.5 * W + 0.2 };
+            if (!hc_free(d, lo, hi)) continue;   /* (the kit's frames: home_block_kit.c frames_plan) */
+            Ctx *C = d->C;
+            C->slogan.on = 1;
+            C->slogan.m[0] = mm[0]; C->slogan.m[1] = mm[1]; C->slogan.at = at;
+            C->slogan.a0 = a - 0.5 * W; C->slogan.a1 = a + 0.5 * W; C->slogan.y0 = y0; C->slogan.y1 = y0 + H;
+            C->slogan.code = (uint8_t)(((uint32_t)(W * 4.0 + 0.5) & 31u) | (uint32_t)(n - 1) << 5);
+            hc_begin(d, u);
+            push_face(d, x + mm[0] * 0.02, y0 + H + 0.3, zc, mm[0], 0.0);
+            pm_place(d->pm, PMK_R_BULKHEAD);
+            hc_pop(d);
+            hc_done(d);
+            ST(slogans, 1);
+            return;
+        }
+    }
+    ST(sloganNoRoom, 1);
+}
+
 /* ------------------------------------------------------------- bin stores --- */
 
 /* the bins' colours (PMAT_HBIN: house.glsl's table; home_retrofit.c BC_*), a part's body (low four bits) and lid (high four) */

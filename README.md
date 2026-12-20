@@ -2094,6 +2094,8 @@ procedural noise. All are ambientCG (CC0), packed at 1024 from the 2K downloads:
 | `house_brick` | [Bricks097](https://ambientcg.com/view?id=Bricks097) | houses' old stock brick (the pre-war styles); later houses take `facade_brick` |
 | `house_render` | [Plaster007](https://ambientcg.com/view?id=Plaster007) | houses' painted render and stucco, stained |
 | `house_roughcast` | [Concrete035](https://ambientcg.com/view?id=Concrete035) | houses' pebbledash and roughcast, concrete block |
+| `house_concrete_cast` | [Concrete036](https://ambientcg.com/view?id=Concrete036) | brutalist blocks' cast concrete (formwork and tie holes drawn over) |
+| `house_concrete_bush` | [Concrete037](https://ambientcg.com/view?id=Concrete037) | brutalist blocks' bush-hammered piers, columns, podiums and towers |
 | `house_siding` | [WoodSiding009](https://ambientcg.com/view?id=WoodSiding009) | houses' painted lap siding |
 | `house_slate` | [RoofingTiles003](https://ambientcg.com/view?id=RoofingTiles003) | houses' slate roofs |
 | `house_concrete_tile` | [RoofingTiles009](https://ambientcg.com/view?id=RoofingTiles009) | houses' concrete-tile roofs, sooted |

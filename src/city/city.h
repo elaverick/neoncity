@@ -426,6 +426,7 @@ int      city_estate_blocks(const Block *bk);
 int      city_block_homes(const Block *bk);
 void     city_home_force_horseshoe(int on);   /* HM9a2a: the harness's: every estate's first brutalist row a horseshoe where it fits */
 void     city_home_force_ring(int on);        /* HM9a2b: ...a ring where it fits */
+void     city_home_force_extras(int mask);   /* HM9a3: the harness's: a brutalist block's extras on every one (home.h BLX_*: 1 spandrels, 2 planted fronts, 4 frames, 8 slogans) */
 void     city_home_force_block(int arch);   /* HM8a: the harness's: every suburb street side and estate row of HOME_APARTMENT, HOME_FLATS or HOME_BRUTALIST (-1 off; -2 no blocks anywhere) */
 int      city_home_force_kit(const char *code);   /* HM8b2: every block's kit (nw cee seu mena eas sea sas ssa lat na; "off" or NULL by place); 0 if unknown */
 /* HM7b1a: a suburb block's back lane (Block.back): a band down the block's middle between its rows' backs, square to the

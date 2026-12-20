@@ -754,6 +754,55 @@ static void wall_tags(Ctx *C, int si, const HShellFace *tmpl, const SPoly *F, co
     }
 }
 
+/* HM9a3 (G3): the slogan the dressing recorded (C->slogan), on the wall face F it lies on whole: a tag face (STAIN | STREET,
+ * the wall's shading 12 mm proud) whose tag is its lower left corner in uv cm as a tag's, with HOUSE_SLOGAN_TAG over it, and
+ * whose weight is its width in 0.25 m and its lines (house.glsl paints the letters) */
+static void slogan_face(Ctx *C, const HShellFace *tmpl, const SPoly *F, const double *n, const double *h, double u0) {
+    const double *m = C->slogan.m;
+    if (fabs(m[0] - n[0]) + fabs(m[1] - n[2]) > 0.02 || F->n < 3) return;
+    double c[3] = { 0.0, 0.0, 0.0 }, ya = 1e30, yb = -1e30;
+    for (int q = 0; q < F->n; ++q) { for (int k = 0; k < 3; ++k) c[k] += F->p[q][k] / F->n; ya = fmin(ya, F->p[q][1]); yb = fmax(yb, F->p[q][1]); }
+    if (fabs(n[0] * c[0] + n[2] * c[2] - C->slogan.at) > 0.02 || C->slogan.y0 < ya - 0.01 || C->slogan.y1 > yb + 0.01) return;
+    const double e[2] = { -m[1], m[0] };
+    const int unit = tmpl->unit >= 0 && tmpl->unit < C->g->nunit ? tmpl->unit : 0;
+    const double dy = C->dy ? C->dy[unit] : 0.0;
+    /* its corners, and the face's u over them (u along h, which runs either way along e) */
+    double P[4][3], ua = 1e30, ub = -1e30;
+    const double ca[4] = { C->slogan.a0, C->slogan.a1, C->slogan.a1, C->slogan.a0 }, cy[4] = { C->slogan.y0, C->slogan.y0, C->slogan.y1, C->slogan.y1 };
+    for (int q = 0; q < 4; ++q) {
+        P[q][0] = m[0] * C->slogan.at + e[0] * ca[q]; P[q][1] = cy[q]; P[q][2] = m[1] * C->slogan.at + e[1] * ca[q];
+        const double u = dot3(P[q], h);
+        ua = fmin(ua, u); ub = fmax(ub, u);
+    }
+    double fa = 1e30, fb = -1e30;
+    for (int q = 0; q < F->n; ++q) { const double u = dot3(F->p[q], h); fa = fmin(fa, u); fb = fmax(fb, u); }
+    if (ua < fa - 0.01 || ub > fb + 0.01) return;
+    const int xcm = (int)floor((ua - u0) * 100.0 + 0.5), ycm = (int)floor((C->slogan.y0 - dy) * 100.0 + 0.5);
+    if (xcm < 0 || xcm > 4095 || ycm < 0 || ycm > 511) return;
+    C->slogan.on = 2;
+    HShellFace g = *tmpl;
+    g.n = 4;
+    g.wear = (uint8_t)((tmpl->wear & ~(HOUSE_SURF_STAIN | HOUSE_SURF_STREET)) | HOUSE_SURF_STREET | HOUSE_SURF_STAIN);
+    g.tag = (uint32_t)xcm | (uint32_t)ycm << 12 | HOUSE_SLOGAN_TAG;
+    SPoly Q;
+    Q.n = 4;
+    memcpy(Q.p, P, sizeof(P));
+    if (poly_area2(&Q, n) < 0.0)
+        for (int q = 0; q < 2; ++q) {
+            double tt[3];
+            memcpy(tt, Q.p[q], sizeof(tt)); memcpy(Q.p[q], Q.p[3 - q], sizeof(tt)); memcpy(Q.p[3 - q], tt, sizeof(tt));
+        }
+    for (int q = 0; q < 4; ++q) {
+        for (int j = 0; j < 3; ++j) g.p[q][j] = (float)(Q.p[q][j] + n[j] * 0.012);
+        g.uv[q][0] = (float)(dot3(Q.p[q], h) - u0);
+        g.uv[q][1] = (float)(Q.p[q][1] - dy);
+        g.wgt[q] = (int8_t)(C->slogan.code & 127u);
+    }
+    C->fn(C->ctx, &g);
+    C->st.faces++;
+    C->st.tris += 2;
+}
+
 /* HM6d2: a slope's uv frame (emit_piece's for a face neither upright nor level) */
 void hs_slope_frame(const double n[3], double h[3], double b[3]) {
     h[0] = n[2]; h[1] = 0.0; h[2] = -n[0];
@@ -946,6 +995,9 @@ static void emit_all(Ctx *C) {
             /* HM6d1: graffiti on a street-facing wall, placed whole (wall_tags) */
             if (np > 0 && C->kit && s->surf[i] == HF_WALL && !s->neg && fabs(n[1]) < 0.05 && (n[2] < -0.7 || home_lockup(C->g) || home_block(C->g)))
                 wall_tags(C, si, &tmpl, &face, n, h, u0);
+            /* HM9a3: a brutalist block's slogan, on the wall it was placed on */
+            if (np > 0 && C->kit && C->slogan.on == 1 && s->surf[i] == HF_WALL && !s->neg && fabs(n[1]) < 0.05)
+                slogan_face(C, &tmpl, &face, n, h, u0);
         }
     }
 }

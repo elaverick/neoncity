@@ -79,6 +79,8 @@ void   hs_block_kit(DC *d);
 void   hs_block_streaks(DC *d);
 void   hs_block_lamps(DC *d);
 void   hs_block_letters(DC *d);
+void   hs_block_slogan(DC *d);    /* HM9a3 (G3) */
+void   hs_block_planted(DC *d);   /* HM9a3 (F3) */
 void   hs_block_bins(DC *d);
 
 /* home_balcony.c (HM5e2): the balconies' rails, glazing, consoles and what owners put on them (before the retrofit layer,

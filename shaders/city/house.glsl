@@ -32,7 +32,7 @@ int houseWallSet(uint fin, uint col) {
     if (fin == HW_RENDER) return (col & 15u) == 15u ? PBR_HOUSE_ROUGHCAST : PBR_HOUSE_RENDER;
     if (fin == HW_SIDING) return PBR_HOUSE_SIDING;
     if (fin == HW_STONE)  return PBR_FACADE_STONE;
-    if (fin == HW_CONCRETE) return PBR_CONCRETE;
+    if (fin == HW_CONCRETE) return (col & HWC_ENAMEL) != 0u ? PBR_KIT_PAINT : (col & HWC_BUSH) != 0u ? PBR_HOUSE_CONCRETE_BUSH : (col & HWC_CAST) != 0u ? PBR_HOUSE_CONCRETE_CAST : PBR_CONCRETE;
     if (fin == HW_CLAY)   return PBR_HOUSE_CLAY_BLOCK;
     if (fin == HW_TIMBER) return PBR_HOUSE_CHARRED;
     if (fin == HW_RUBBLE) return PBR_HOUSE_RUBBLE;
@@ -1085,6 +1085,80 @@ vec3 houseGarageDoor(vec3 p, vec3 n, vec3 V, vec2 uv, vec2 uvx, vec2 uvy, vec2 s
     return alb * diff + spec;
 }
 
+/* HM9a3 (G3): a slogan painted by hand on a brutalist block's blank wall, in the city's way with lettering (no real text, as
+ * its signs): capitals of a pseudo-Latin hand, a few strokes each from a stencil of sixteen (the box's sides, its middles, its
+ * diagonals, a bowl), in words along centred, ragged lines; painted on its tag face (src/gen/home_shell.c
+ * slogan_face) over the wall's own shading. */
+float sloganGlyph(uint h, vec2 q) {
+    // the strokes each letter shape uses (bits: 0 left, 1 right, 2 stem, 3 top, 4 middle, 5 foot, 6 and 7 the diagonals, 8 V's left, 9 V's
+    // right, 10 A's left, 11 A's right, 12 K's arm, 13 K's leg, 14 a bowl, 15 a half middle)
+    // (A E F H I K L M N O T U V X Z, a barred bowl, C, R, F's kin, an open A)
+    const uint M[20] = uint[](0x0C10u, 0x0039u, 0x8009u, 0x0013u, 0x002Cu, 0x3001u, 0x0021u, 0x0303u, 0x0043u, 0x4000u,
+                              0x000Cu, 0x0023u, 0x0300u, 0x00C0u, 0x00A8u, 0x4004u, 0x0029u, 0x800Bu, 0x0019u, 0x8C00u);
+    uint mask = M[h % 20u];
+    float d = 1e9;
+    if ((mask & 0x0001u) != 0u) d = min(d, segDist(q, vec2(0.0, 0.0), vec2(0.0, 1.0)));
+    if ((mask & 0x0002u) != 0u) d = min(d, segDist(q, vec2(1.0, 0.0), vec2(1.0, 1.0)));
+    if ((mask & 0x0004u) != 0u) d = min(d, segDist(q, vec2(0.5, 0.0), vec2(0.5, 1.0)));
+    if ((mask & 0x0008u) != 0u) d = min(d, segDist(q, vec2(0.0, 1.0), vec2(1.0, 1.0)));
+    if ((mask & 0x0010u) != 0u) d = min(d, segDist(q, vec2(0.0, 0.5), vec2(1.0, 0.5)));
+    if ((mask & 0x0020u) != 0u) d = min(d, segDist(q, vec2(0.0, 0.0), vec2(1.0, 0.0)));
+    if ((mask & 0x0040u) != 0u) d = min(d, segDist(q, vec2(0.0, 1.0), vec2(1.0, 0.0)));
+    if ((mask & 0x0080u) != 0u) d = min(d, segDist(q, vec2(0.0, 0.0), vec2(1.0, 1.0)));
+    if ((mask & 0x0100u) != 0u) d = min(d, segDist(q, vec2(0.0, 1.0), vec2(0.5, 0.0)));
+    if ((mask & 0x0200u) != 0u) d = min(d, segDist(q, vec2(0.5, 0.0), vec2(1.0, 1.0)));
+    if ((mask & 0x0400u) != 0u) d = min(d, segDist(q, vec2(0.0, 0.0), vec2(0.5, 1.0)));
+    if ((mask & 0x0800u) != 0u) d = min(d, segDist(q, vec2(0.5, 1.0), vec2(1.0, 0.0)));
+    if ((mask & 0x1000u) != 0u) d = min(d, segDist(q, vec2(0.0, 0.45), vec2(1.0, 1.0)));
+    if ((mask & 0x2000u) != 0u) d = min(d, segDist(q, vec2(0.3, 0.6), vec2(1.0, 0.0)));
+    if ((mask & 0x4000u) != 0u) d = min(d, abs(length((q - 0.5) * vec2(2.0, 2.0)) - 1.0) * 0.5);
+    if ((mask & 0x8000u) != 0u) d = min(d, segDist(q, vec2(0.0, 0.5), vec2(0.6, 0.5)));
+    return d;
+}
+// the paint's cover (0-1) at P (metres from the plate's lower left) of a slogan W wide in n lines
+float sloganPaint(vec2 P, float px, float W, int n, uint h) {
+    const float LH = HOUSE_SLOGAN_LINE, CW = HOUSE_SLOGAN_CELL;
+    int j = n - 1 - int(floor((P.y - 0.05) / LH));   // (from the top line)
+    if (j < 0 || j >= n || P.y < 0.05) return 0.0;
+    int maxC = int(floor((W - 0.2) / CW));
+    uint hl = hash_combine(h, 0x510Au + uint(j));
+    int len = maxC - int(hf(hl, 1u) * float(maxC) * 0.45);   // (ragged)
+    float x0 = 0.5 * (W - float(len) * CW);
+    int c = int(floor((P.x - x0) / CW));
+    if (c < 0 || c >= len) return 0.0;
+    // words of 2-7 letters, a space between: walk the line to this cell
+    int at = 0, w = 0;
+    bool space = false;
+    for (int t = 0; t < 32; ++t) {
+        int wl = 2 + int(hf(hl, 10u + uint(t)) * 6.0);
+        if (c < at + wl) { space = false; w = t; break; }
+        if (c == at + wl) { space = true; break; }
+        at += wl + 1;
+    }
+    if (space) return 0.0;
+    uint hg = hash_combine(hl, uint(c) * 131u + uint(w));
+    // the hand: each letter a little off its line and turned, sized unevenly
+    vec2 cell = vec2(P.x - x0 - float(c) * CW, P.y - 0.05 - float(n - 1 - j) * LH);
+    vec2 g0 = vec2(0.06 + 0.03 * (hf(hg, 2u) - 0.5), 0.07 + 0.05 * (hf(hg, 3u) - 0.5));
+    float sz = mix(0.88, 1.1, hf(hg, 4u)), a = (hf(hg, 5u) - 0.5) * 0.14;
+    vec2 q = (cell - g0) / (vec2(0.28, 0.40) * sz);
+    q = vec2(cos(a) * (q.x - 0.5) - sin(a) * (q.y - 0.5), sin(a) * (q.x - 0.5) + cos(a) * (q.y - 0.5)) + 0.5;
+    float dist = sloganGlyph(hg >> 3, q) * 0.32 * sz;   // (metres, roughly)
+    float stroke = 0.03 * mix(0.8, 1.2, vnoise(P * 7.0, 0x510Bu));   // (a roller's half-width, uneven)
+    float cover = 1.0 - smoothstep(stroke - px, stroke + px, dist);
+    return cover * mix(0.75, 1.0, vnoise(P * 30.0, 0x510Cu));   // (dry-brushed)
+}
+
+// the slogan's paint over the wall at q (metres from its lower left) of its code (width in 0.25 m, lines - 1): cream or white
+// emulsion, sooted, the older faded; its cover in .a
+vec4 houseSlogan(vec2 q, uint code, uint h) {
+    float W = float(code & 31u) * 0.25;
+    int nl = int((code >> 5) & 3u) + 1;
+    float px = max(fwidth(q.x), fwidth(q.y)) + 1e-4;
+    float a = sloganPaint(q, px, W, nl, h) * mix(0.7, 0.95, hf(h, 0x510Du));
+    return vec4(houseSoot(hf(h, 0x510Eu) < 0.6 ? vec3(0.66, 0.61, 0.48) : vec3(0.70, 0.70, 0.67)), a);
+}
+
 vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint aux) {
     vec3 V = -normalize(rel);
     gLocalHouse = p;
@@ -1365,6 +1439,7 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
     vec3 B = abs(n.y) > 0.9 ? vec3(0.0, 0.0, -1.0) : vec3(0.0, 1.0, 0.0);
     vec2 q = abs(n.y) > 0.9 ? vec2(gWorld.x, gWorld.z) : vec2(uv.x, -uv.y);
     vec2 qx = dFdx(q), qy = dFdy(q);   // here, in uniform control flow, for the tiles' parallax
+    vec3 wpx = dFdx(gWorld), wpy = dFdy(gWorld);   // (and HM9a3's tie holes' bowls)
     float along = dot(gWorld.xz, T.xz);
     // HM5b2d (house_surf.h HOUSE_AUX_ZONE on, near walls and reveals alone): a tiled street face's render margins; the
     // unit's lower zone (a painted plinth band, a tile dado, the rendered ground storey under charred timber) below
@@ -1410,7 +1485,32 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
         // cast concrete's panels (HM5c2): a joint every 1.2 m along and 0.6 m up (on a level face, in the world's x and z)
         vec2 pq = abs(n.y) > 0.9 ? gWorld.xz : uv;
         vec2 pf = abs(n.y) > 0.9 ? vec2(fw.x) : fw;
-        if ((col & 0x10u) != 0u) {
+        if ((col & (HWC_ENAMEL | HWC_BUSH)) != 0u) {
+            // HM9a3: a spandrel's enamel (its gloss below) and bush-hammered concrete: their sets alone, no joints
+            if ((col & HWC_BUSH) != 0u) alb *= 1.06;   // (the struck face paler: its aggregate's)
+        } else if ((col & HWC_CAST) != 0u) {
+            // HM9a3 (F12): fair-faced concrete cast in plywood forms 1.8 m by 0.9 m, a fine joint where two met (the grout's
+            // run darkening it), each pour its own tone, six tie holes a form (3 by 2), each a plugged dimple 3 cm across
+            const vec2 P = vec2(1.8, 0.9);
+            vec2 cell = floor(pq / P), lp = pq - cell * P;
+            float joint = min(hStripe(pq.x / P.x, 0.004, 0.996, pf.x / P.x), hStripe(pq.y / P.y, 0.008, 0.992, pf.y / P.y));
+            float bleed = min(smoothstep(0.0, 0.06, min(lp.x, P.x - lp.x)), smoothstep(0.0, 0.05, min(lp.y, P.y - lp.y)));
+            uint ph = hash2i(seed ^ 0xF12Cu, int(cell.x), int(cell.y));
+            alb *= mix(0.55, 1.0, joint) * mix(0.9, 1.0, bleed) * mix(0.9, 1.07, hf(ph, 1u));
+            vec2 hc = (floor(lp / vec2(0.6, 0.45)) + 0.5) * vec2(0.6, 0.45), dv = lp - hc;
+            float r = length(dv), px = max(pf.x, pf.y);
+            float fade = 1.0 - smoothstep(0.008, 0.03, px);   // (far: the dimples' average shade only)
+            float hole = 1.0 - smoothstep(0.011 - px, 0.011 + px, r);
+            float lip = smoothstep(0.011, 0.016, r) * (1.0 - smoothstep(0.016, 0.022, r));
+            alb *= mix(1.0, 0.3, hole * fade) * mix(1.0, 0.85, lip * fade);
+            if (fade > 0.0 && r < 0.024 && r > 1e-4 && abs(n.y) <= 0.9) {
+                // the dimple's bowl: its normal leans in towards the hole, along the uv's own directions on the wall
+                vec3 Tu = wpx * uvy.y - wpy * uvx.y, Tv = wpy * uvx.x - wpx * uvy.x;
+                Tu = normalize(Tu - n * dot(Tu, n) + 1e-7); Tv = normalize(Tv - n * dot(Tv, n) + 1e-7);
+                float s = 0.7 * fade * smoothstep(0.024, 0.012, r) * smoothstep(0.0, 0.006, r);
+                nn = normalize(nn - (Tu * dv.x + Tv * dv.y) / r * s);
+            }
+        } else if ((col & HWC_HEX) != 0u) {
             // HM5c2b: Japan's box clad in hexagonal panels (its sheet's panel 4), 0.55 m across their flats
             const float S = 0.55;
             vec2 hp = pq / S, R = vec2(1.0, 1.7320508), Hh = 0.5 * R;
@@ -1436,6 +1536,7 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
         nn = g.n;
         specK = (fin == HW_TIMBER ? 0.03 : 0.04) * grainSpec(g);
     }
+    if (fin == HW_CONCRETE && (col & HWC_ENAMEL) != 0u && surf != HF_COPING) { shin = 70.0; specK = 0.2; }   // HM9a3: F1's enamel
     if (zoneD > 0.0 && zoneD < 0.012 && zf - 1u != HW_TILE) alb *= 0.72;   // a painted band's edge, the flashing over a storey
     if (fin == HW_RENDER && spallN > 0u && surf != HF_COPING) {
         // spalled render (HM5b2d, by upkeep): the paint flaked to the pale lime coat, deeper to the masonry under it (old
@@ -1492,7 +1593,19 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
     // a tag (HM6d1): a face of its own over a street wall, a square placed whole on the wall (src/gen/home_shell.c wall_tags);
     // painted by the district's level (the city's rule) and the upkeep, never on a kept house in the richer districts (the
     // same draw the placement kept it by). The piece is turned a little and sized to stay inside its square.
-    if (stain && street && pbrLoaded(PBR_GRAFFITI)) {
+    // HM9a3 (G3): a slogan's tag face (src/gen/home_shell.c slogan_face): its letters over the concrete
+    if (stain && street && (gHouseTag & HOUSE_SLOGAN_TAG) != 0u) {
+        uint code = uint(round(gHouseStain * 127.0));
+        vec2 q2 = uv - vec2(float(gHouseTag & 4095u), float((gHouseTag >> 12) & 511u)) * 0.01;
+        vec3 px = dFdx(gWorld), py = dFdy(gWorld);
+        // (the way u runs over the wall in the world, the uv Jacobian's sign in: a mirrored row's runs right to left as seen)
+        vec3 Tu = (px * uvy.y - py * uvx.y) * sign(uvx.x * uvy.y - uvy.x * uvx.y);
+        if (dot(Tu, cross(-n, vec3(0.0, 1.0, 0.0))) < 0.0) q2.x = float(code & 31u) * 0.25 - q2.x;
+        vec4 sl = houseSlogan(q2, code, hash_combine(seed, gHouseTag));
+        alb = mix(alb, sl.rgb, sl.a);
+        specK *= 1.0 - 0.6 * sl.a;
+    }
+    if (stain && street && (gHouseTag & HOUSE_SLOGAN_TAG) == 0u && pbrLoaded(PBR_GRAFFITI)) {
         float lvl = graffitiLevel();
         float k = up == 0u ? (lvl < 0.35 ? 0.0 : 0.2) : up == 1u ? 0.6 : 1.0;
         uint tk = hash_combine(hash_combine(seed, 0x7A61u), gHouseTag);

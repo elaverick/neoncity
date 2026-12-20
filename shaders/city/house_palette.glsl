@@ -21,6 +21,8 @@ const vec3 H_BLOCK[6] = vec3[](vec3(0.36, 0.35, 0.33), vec3(0.24, 0.24, 0.23), v
 // painted ones the South Asian and Latin American sheets show (a faded pink, mint, ochre)
 const vec3 H_CONCRETE[8] = vec3[](vec3(0.60, 0.58, 0.53), vec3(0.52, 0.50, 0.46), vec3(0.47, 0.48, 0.48), vec3(0.60, 0.54, 0.44),
                                   vec3(0.34, 0.34, 0.33), vec3(0.60, 0.42, 0.40), vec3(0.46, 0.56, 0.48), vec3(0.62, 0.49, 0.28));
+// HM9a3: a brutalist block's enamelled spandrel panels (F1, Golden Lane's): vermilion and orange
+const vec3 H_SPANDREL[2] = vec3[](vec3(0.56, 0.085, 0.04), vec3(0.66, 0.24, 0.05));
 // HM5b2d: glazed tiles (HW_TILE: each set's mean, which the far shells and the proxies show; near, the house_tile_* sets),
 // bare clay brick (house_clay_block's tints) and charred timber (house_charred's)
 const vec3 H_TILE[6] = vec3[](vec3(0.34, 0.35, 0.43), vec3(0.42, 0.38, 0.34), vec3(0.39, 0.33, 0.22), vec3(0.33, 0.32, 0.29),
@@ -59,7 +61,7 @@ vec3 houseWallColour(uint fin, uint c) {
     if (fin == HW_RENDER) return houseSoot(H_RENDER[c & 15u]);
     if (fin == HW_SIDING) return houseSoot(H_SIDING[c % 12u]);
     if (fin == HW_STONE)  return H_STONE[c & 3u];
-    if (fin == HW_CONCRETE) return houseSoot(H_CONCRETE[c & 7u]);
+    if (fin == HW_CONCRETE) return (c & HWC_ENAMEL) != 0u ? houseSoot(H_SPANDREL[c & 1u]) : houseSoot(H_CONCRETE[c & 7u]);
     if (fin == HW_TILE)   return H_TILE[min(c & 7u, 5u)];
     if (fin == HW_CLAY)   return H_CLAYB[c & 3u];
     if (fin == HW_TIMBER) return H_TIMBER[c & 3u];

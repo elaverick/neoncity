@@ -1299,6 +1299,52 @@ static int home_blocks_survey(int rays, int views, int force) {
                                        est ? "estate" : "suburb", G->bk.storeys, home_block_form_name(G->bk.form), j - k);
                             }
                         }
+                        /* HM9a3: the concrete and the kit, each from where it shows (graph points, home_to_world): a deck slab's back
+                         * (its fins, G1's frames) and its front (F3's troughs, the heavy deck fronts), an end at its foot (G3's
+                         * slogan), under a pilotis slab (the pier heads), a point's shaft mouth (S6's screen), a front up close
+                         * (F1's spandrels); with --extras forced on every block, so each is there to see */
+                        if (G->bk.brut) {
+                            static int shownA3[8];
+                            const HVol *m0 = &G->vol[0];
+                            const float xm = 0.5f * (m0->x0 + m0->x1), zm = 0.5f * (m0->z0 + m0->z1);
+                            const float h = home_block_floor(G, G->bk.storeys);
+                            /* name, look at (x, y over the ground, z), from (x, z) and an eye over the ground */
+                            struct { const char *nm; int ok; float lx, ly, lz, ex, ez, ey; } V[7] = {
+                                { "a3_back", G->bk.form == BRF_DECK, xm, 0.45f * h, m0->z1, xm + 12.0f, m0->z1 + 34.0f, 1.7f },
+                                { "a3_end", G->bk.ground != BLKG_VOID && G->bk.form != BRF_RING && G->bk.form != BRF_HORSESHOE,
+                                  m0->x0, 0.35f * h, zm, m0->x0 - 26.0f, zm - 12.0f, 1.7f },
+                                { "a3_slogan", G->bk.ground != BLKG_VOID && G->bk.form != BRF_RING && G->bk.form != BRF_HORSESHOE,
+                                  m0->x0, 2.2f, zm, m0->x0 - 11.0f, zm - 3.0f, 1.7f },
+                                { "a3_decks", G->bk.access == BLKA_DECK || G->bk.access == BLKA_GALLERY, xm, home_block_floor(G, 3) + 1.0f, m0->z0,
+                                  xm + 9.0f, m0->z0 - 16.0f, 1.7f },
+                                { "a3_piers", G->bk.form == BRF_PILOTIS, m0->x0 + 9.0f, 2.6f, zm, m0->x0 + 2.0f, m0->z0 - 9.0f, 1.7f },
+                                { "a3_screen", G->bk.form == BRF_POINT, 0, 0, 0, 0, 0, 0 },
+                                { "a3_spandrel", G->bk.spandrel != 0, xm, home_block_floor(G, 2) + 1.0f, m0->z0, xm + 6.0f, m0->z0 - 14.0f, 1.7f },
+                            };
+                            if (V[5].ok) {   /* (the shaft: its mouth's middle, from out along the end) */
+                                V[5].ok = 0;
+                                for (int vi = 1; vi < G->nvol; ++vi) {
+                                    const HVol *s = &G->vol[vi];
+                                    if (s->role != HV_WING || s->kind != HWING_SHAFT) continue;
+                                    const int e = G->bk.shaftEnd;
+                                    const float xo = e ? s->x1 : s->x0, zc = 0.5f * (s->z0 + s->z1);
+                                    V[5].ok = 1; V[5].lx = xo; V[5].ly = 0.4f * s->top; V[5].lz = zc;
+                                    V[5].ex = xo + (e ? 22.0f : -22.0f); V[5].ez = zc - 6.0f; V[5].ey = 1.7f;
+                                    break;
+                                }
+                            }
+                            for (int q = 0; q < 7; ++q) {
+                                if (!V[q].ok || shownA3[q] >= 2) continue;
+                                shownA3[q]++;
+                                double lx, lz, ex, ez;
+                                home_to_world(G, V[q].lx, V[q].lz, &lx, &lz);
+                                home_to_world(G, V[q].ex, V[q].ez, &ex, &ez);
+                                const double gy = city_ground_y(ex, ez) + SIDEWALK_HEIGHT, ey = gy + V[q].ey, ly = city_ground_y(lx, lz) + SIDEWALK_HEIGHT + V[q].ly;
+                                printf("view %s%d --cam %.2f %.2f %.1f %.1f %.2f   (%s, %s, %d storeys, kit %s)\n", V[q].nm, shownA3[q], ex, ez,
+                                       atan2(lx - ex, -(lz - ez)) * 57.2958, atan2(ly - ey, hypot(lx - ex, lz - ez)) * 57.2958, ey,
+                                       est ? "estate" : "suburb", home_block_form_name(G->bk.form), G->bk.storeys, home_block_kit_name(home_block_kit(G)));
+                            }
+                        }
                         /* HM9a2a: a horseshoe's first two: through its mouth, in its court, from behind, from the air; its centre
                          * for the z-fight scan */
                         /* HM9a2b: a ring's first two: through its street gate, in its court, a corner from outside, from the
@@ -1961,6 +2007,7 @@ static int home_cams(int argc, char **argv) {
             else if (strcmp(argv[i], "brutalist") == 0) city_home_force_block(HOME_BRUTALIST);   /* HM9a2b */
             else if (strcmp(argv[i], "ring") == 0) city_home_force_ring(1);
             else if (strcmp(argv[i], "horseshoe") == 0) city_home_force_horseshoe(1);
+            else if (strcmp(argv[i], "extras") == 0) city_home_force_extras(15);   /* HM9a3 */
             else if (strcmp(argv[i], "--region") == 0 && i + 1 < argc) {   /* HM7b1c: as --home gates and the game's --home-region */
                 const char *v = argv[++i];
                 for (int r = 0; r < PLAN_REGION_COUNT; ++r)
@@ -1980,6 +2027,7 @@ static int home_cams(int argc, char **argv) {
             else if (strcmp(argv[i], "brutalist") == 0) force = HOME_BRUTALIST;   /* HM9a1 */
             else if (strcmp(argv[i], "--horseshoe") == 0) city_home_force_horseshoe(1);   /* HM9a2a: every estate's first brutalist row */
             else if (strcmp(argv[i], "--ring") == 0) city_home_force_ring(1);             /* HM9a2b: ...a ring */
+            else if (strcmp(argv[i], "--extras") == 0) city_home_force_extras(15);        /* HM9a3: every block's extras */
             else if (strcmp(argv[i], "--kit") == 0 && i + 1 < argc) {   /* HM8b2: every block's kit */
                 if (!city_home_force_kit(argv[++i])) { printf("unknown kit %s\n", argv[i]); return 1; }
             }

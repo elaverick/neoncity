@@ -181,6 +181,11 @@ typedef struct KLay {
     /* per window (Ctx.win): what its owner set on it (WK_*), its condenser (AC_*), whether its storey's slot took it */
     uint8_t *wk, *ac;
     int     *winAt;       /* (face 0/1, bay, storey) -> its window, -1 none */
+    /* HM9a3 (G1): the owners' rooms on steel frames up the back: each stack's bays i0..i1-1 and storeys k0..k1, its depth out;
+     * framed[i] the back's bay i's stack + 1 (0 none) */
+    struct { int f, i0, i1, k0, k1, u; double a0, a1, D; uint32_t h; } fr[3];   /* (HM9a3: f 1 the back, 2 x0's end, 3 x1's) */
+    int nfr;
+    uint8_t framed[KB_MAX];
 } KLay;
 enum { WK_NONE = 0, WK_CAGE, WK_GRILLE, WK_ORN, WK_BOX, WK_WAC };
 enum { AC_NONE = 0, AC_UNDER, AC_LEFT, AC_RIGHT, AC_CLUSTER, AC_WANT };   /* (AC_WANT: no room by its window: a cluster's or none) */
@@ -235,6 +240,17 @@ static int face_open(const KLay *K, int f, int k) {
     if (f != 0) return 1;
     if (K->b->access == BLKA_DIAGONAL) return 0;
     return !((K->decks >> k) & 1u);
+}
+
+/* HM9a3 (G1): the back's bay i at storey k behind a frame's room or deck; a bay line i on the back taken by a fin or a frame */
+static int framed_at(const KLay *K, int i, int k) {
+    if (i < 0 || i >= KB_MAX || !K->framed[i]) return 0;
+    const int s = K->framed[i] - 1;
+    return k >= K->fr[s].k0 && k <= K->fr[s].k1;
+}
+static int back_line_taken(const KLay *K, int i) {
+    if (home_block_fins(K->b) && i % 2 == 0) return 1;
+    return (i < KB_MAX && K->framed[i]) || (i > 0 && i - 1 < KB_MAX && K->framed[i - 1]);
 }
 
 /* ------------------------------------------------------------- placing --- */
@@ -330,11 +346,13 @@ static void enclose(DC *d, const KLay *K, int change, const Look *L, double cx, 
             /* a small window in the boxing: the sheet under it, either side and over it */
             const double wy0 = ylo + 1.05, wy1 = fmin(yhi - 0.2, ylo + 1.95), ww = 0.9;
             panel(d, PMK_R_ENC_SHEET, L->sheet, cx, cz, ylo, mx, mz, w, wy0 - ylo, -0.5 * HB_SHEET);
-            panel(d, PMK_R_ENC_SHEET, L->sheet, cx, cz, wy1, mx, mz, w, yhi - wy1, -0.5 * HB_SHEET);
+            panel(d, PMK_R_ENC_SHEET, L->sheet, cx, cz, wy1 + 0.005, mx, mz, w, yhi - wy1 - 0.005, -0.5 * HB_SHEET);
             const double sw = 0.5 * (w - ww);
             for (int s = -1; s <= 1; s += 2) {
                 const double off = s * (0.5 * ww + 0.5 * sw);
-                panel(d, PMK_R_ENC_SHEET, L->sheet, cx + mz * off, cz - mx * off, wy0, mx, mz, sw, wy1 - wy0, -0.5 * HB_SHEET);
+                /* (5 mm over the sheet under it, the sheet over them 5 mm over theirs: no foot's edge in a capping's plane: HM9a3's
+                 * z-fight scan) */
+                panel(d, PMK_R_ENC_SHEET, L->sheet, cx + mz * off, cz - mx * off, wy0 + 0.005, mx, mz, sw, wy1 - wy0 - 0.005, -0.5 * HB_SHEET);
             }
             panel(d, PMK_R_ENC_LIGHTS, L->frame, cx, cz, wy0, mx, mz, ww, wy1 - wy0, 0.0);
             return;
@@ -363,6 +381,204 @@ static void lean_roof(DC *d, const Look *L, double x0, double x1, double zw, dou
     pm_scale(d->pm, (float)(x1 - x0), (float)len, 1.0f);
     place(d, PMK_R_ENC_SHEET, L->sheet);
     hc_pop(d);
+}
+
+/* ----------------------------------------------------------- frames (HM9a3) --- */
+
+#define FR_DMIN 2.0    /* a frame's depth out from its wall */
+#define FR_DMAX 2.4
+#define FR_COL  0.14   /* its columns' and beams' steel */
+#define FR_BEAM 0.20
+
+/* a stack's point a along its wall, o out from it (the row's x, z): the back's a runs +x, an end's along (mz, -mx) */
+static void fr_at(const KLay *K, int s, double a, double o, double *x, double *z) {
+    const HVol *m = K->m;
+    switch (K->fr[s].f) {
+    case 1:  *x = a; *z = m->z1 + o; break;
+    case 2:  *x = m->x0 - o; *z = a; break;
+    default: *x = m->x1 + o; *z = -a; break;
+    }
+}
+static void fr_n(const KLay *K, int s, double *nx, double *nz) {
+    const int f = K->fr[s].f;
+    *nx = f == 2 ? -1.0 : f == 3 ? 1.0 : 0.0;
+    *nz = f == 1 ? 1.0 : 0.0;
+}
+
+/* whether an end of the block is free for a stack: blank (no windows across it), nothing built against it (a stair tower, a
+ * shaft, a podium, an arm, a facet's neighbour, a deck's towers, a stair climbing it); its plot ends at its end, but
+ * src/city/plots.c lay_blocks leaves 9-15 m between blocks, room for two stacks facing */
+static int fr_end_free(const KLay *K, int e) {
+    const HGraph *g = K->g;
+    const HBlock *b = K->b;
+    const HVol *m = K->m;
+    if (hash_float(hash_combine(b->look, 0xE9D5u)) < 0.4f) return 0;   /* (home_shell_block.c add_main's end windows) */
+    if (home_block_joined(b, e) || (b->butt >> e & 1u) || b->arm[e] > 0.0f || (b->podium && b->podE > 0.3f)) return 0;
+    if (home_block_deck_towers(b) || ((b->access == BLKA_LANDINGS || b->access == BLKA_DIAGONAL) && b->escEnd == e)) return 0;
+    for (int vi = 1; vi < g->nvol; ++vi) {
+        const HVol *v = &g->vol[vi];
+        if (e ? v->x1 > m->x1 + 0.05 : v->x0 < m->x0 - 0.05) return 0;   /* (a wing standing past the end) */
+    }
+    return 1;
+}
+
+/* G1 (Tbilisi's): the owners' rooms hung on steel frames up a brutalist block, in the post-Soviet, Middle Eastern, Latin
+ * American, South Asian and African kits (a block in four, more as its upkeep falls; the harness's BLX_FRAMES anywhere): one to
+ * three stacks, each two bays of one section's flats on the back (between the fins where it has them; not over its
+ * balconies) or the middle of a free blank end, from the first floor up two to six storeys, 2.0-2.4 m out. Laid out before
+ * the windows' draws, which leave the windows behind a back stack bare. */
+static void frames_plan(KLay *K) {
+    const HGraph *g = K->g;
+    const HBlock *b = K->b;
+    const HVol *m = K->m;
+    if (!b->brut || K->lean || b->setback > 0.0f || b->form == BRF_TERRACE) return;
+    const int forced = (home_block_forced_extras() & BLX_FRAMES) != 0;
+    const int region = K->kit == BKIT_CEE || K->kit == BKIT_MENA || K->kit == BKIT_LAT || K->kit == BKIT_SAS || K->kit == BKIT_SSA;
+    if (!forced && !region) return;
+    const int up = home_block_upkeep(g);
+    const float share = 0.65f * (up == HK_KEPT ? 0.6f : up == HK_TIRED ? 1.2f : 1.8f);   /* (of the blocks with room, ~2 in 5: a block in four) */
+    if (!forced && kf(kh(g, 0x61A0u, 0u), 1u) >= share) return;
+    const int want = 1 + (int)(kf(kh(g, 0x61A0u, 1u), 1u) * 2.999f);
+    const int fins = home_block_fins(b);
+    /* the candidates: the back's bay pairs (i), then the ends (-1 x0's, -2 x1's) */
+    int cand[KB_MAX + 2], nc = 0;
+    for (int i = 0; i + 1 < K->nb; ++i) {
+        if (fins && i % 2) continue;   /* (between two fins) */
+        if (K->core[i] || K->core[i + 1] || K->balcBay[1][i] || K->balcBay[1][i + 1]) continue;
+        const int u = unit_of_x(g, m->x0 + (i + 0.5) * b->bay);
+        if (unit_of_x(g, m->x0 + (i + 1.5) * b->bay) != u || b->secS[u] < 4) continue;
+        if (m->z1 + FR_DMAX + 1.0 > g->unit[u].depth) continue;
+        cand[nc++] = i;
+    }
+    const double Dz = m->z1 - m->z0;
+    for (int e = 0; e < 2; ++e)
+        if (Dz >= 4.0 && b->secS[e ? g->nunit - 1 : 0] >= 4 && fr_end_free(K, e)) cand[nc++] = -1 - e;
+    for (int t = 0; t < 16 && K->nfr < want && nc > 0; ++t) {
+        const int c = cand[(int)(kf(kh(g, 0x61A1u, (uint32_t)t), 1u) * (float)nc) % nc];
+        const int s = K->nfr;
+        if (c >= 0) {
+            /* (a bay at least between two stacks) */
+            if (K->framed[c] || K->framed[c + 1] || (c > 0 && K->framed[c - 1]) || (c + 2 < KB_MAX && K->framed[c + 2])) continue;
+            K->fr[s].f = 1; K->fr[s].u = unit_of_x(g, m->x0 + (c + 0.5) * b->bay);
+            K->fr[s].a0 = m->x0 + c * b->bay + 0.3; K->fr[s].a1 = m->x0 + (c + 2) * b->bay - 0.3;
+            K->fr[s].i0 = c; K->fr[s].i1 = c + 2;
+        } else {
+            const int e = -1 - c;
+            int taken = 0;
+            for (int q = 0; q < K->nfr; ++q) taken |= K->fr[q].f == 2 + e;
+            if (taken) continue;
+            const double w = fmin(2.0 * b->bay, Dz - 1.6), zc = 0.5 * (m->z0 + m->z1);
+            K->fr[s].f = 2 + e; K->fr[s].u = e ? g->nunit - 1 : 0;
+            K->fr[s].a0 = e ? -zc - 0.5 * w : zc - 0.5 * w; K->fr[s].a1 = K->fr[s].a0 + w;
+            K->fr[s].i0 = K->fr[s].i1 = -1;
+        }
+        const int u = K->fr[s].u;
+        const uint32_t h = kh(g, 0x61A2u, (uint32_t)(c + 8));
+        int k1 = 2 + (int)(kf(h, 1u) * 5.0f);
+        if (k1 > b->secS[u] - 2) k1 = b->secS[u] - 2;
+        if (k1 < 1) continue;
+        /* (over a podium's back the stack stands on its roof, from the storey over it) */
+        const int onPod = K->fr[s].f == 1 && b->podium && b->podB > 0.3f;
+        if (onPod && k1 < 2) continue;
+        K->fr[s].k0 = 1 + onPod; K->fr[s].k1 = k1; K->fr[s].h = h;
+        K->fr[s].D = FR_DMIN + (FR_DMAX - FR_DMIN) * kf(h, 2u);
+        if (c >= 0) K->framed[c] = K->framed[c + 1] = (uint8_t)(s + 1);
+        K->nfr++;
+        /* (taken, the ground up: the slogans keep clear) */
+        double xa, za, xb, zb;
+        fr_at(K, s, K->fr[s].a0, 0.0, &xa, &za);
+        fr_at(K, s, K->fr[s].a1, K->fr[s].D, &xb, &zb);
+        const double lo[3] = { fmin(xa, xb), -1.0, fmin(za, zb) }, hi[3] = { fmax(xa, xb), 200.0, fmax(za, zb) };
+        hc_occupy(K->d, lo, hi);
+        if (g_stats) g_stats->frames++;
+    }
+}
+
+/* a steel member: the box over the stack's a0..a1 along its wall, y0..y1, o0..o1 out */
+static void steel(KLay *K, int s, double a0, double y0, double o0, double a1, double y1, double o1) {
+    double xa, za, xb, zb;
+    fr_at(K, s, a0, o0, &xa, &za);
+    fr_at(K, s, a1, o1, &xb, &zb);
+    const double x0 = fmin(xa, xb), x1 = fmax(xa, xb), z0 = fmin(za, zb), z1 = fmax(za, zb);
+    const double p[3] = { x0, y0, 0.5 * (z0 + z1) }, dir[3] = { 1.0, 0.0, 0.0 };
+    hc_push_along(K->d, p, dir);
+    pm_scale(K->d->pm, (float)(x1 - x0), (float)(y1 - y0), (float)(z1 - z0));
+    place(K->d, PMK_R_YARD_STEEL, 0);
+    hc_pop(K->d);
+}
+/* a tube rail from (a, o) len long, along the wall (along 1) or out from it */
+static void frame_rail(KLay *K, int s, double a, double y, double o, int along, double len) {
+    if (len < 0.3) return;
+    double x, z, nx, nz;
+    fr_at(K, s, a, o, &x, &z);
+    fr_n(K, s, &nx, &nz);
+    const double p[3] = { x, y, z }, dir[3] = { along ? nz : nx, 0.0, along ? -nx : nz };
+    hc_push_along(K->d, p, dir);
+    hk_run(K->d->pm, PMK_R_RAIL, (float)len, 2.0f);
+    hc_pop(K->d);
+}
+
+/* each stack: two steel columns at its outer corners from the ground, a beam round three sides of each floor with a plate on them;
+ * at each storey the owner's room (sheet walls, its front's window, the top one's lean-to roof) or an open deck (rails) */
+static void frames(KLay *K) {
+    DC *d = K->d;
+    for (int s = 0; s < K->nfr; ++s) {
+        const int u = K->fr[s].u, k0 = K->fr[s].k0, k1 = K->fr[s].k1;
+        const uint32_t h = K->fr[s].h;
+        const double dy = dyu(d, u), D = K->fr[s].D, C = FR_COL, a0 = K->fr[s].a0, a1 = K->fr[s].a1;
+        double nx, nz;
+        fr_n(K, s, &nx, &nz);
+        const Look L = owner_look(K, h);
+        uint8_t room[BLK_MAX_STOREYS + 2] = { 0 };
+        for (int k = k0; k <= k1; ++k) room[k] = kf(h, 0x10u + (uint32_t)k) < (k == k1 ? 0.75f : 0.55f);
+        const double top = room[k1] ? K->F[k1 + 1] + dy - 0.1 : K->F[k1] + dy + 1.1;
+        const double foot = k0 > 1 ? K->F[1] + dy : dy - 0.5;   /* (the ground, or a podium's roof) */
+        hc_begin(d, u);
+        /* (the columns a centimetre proud of the beams and the roof all round: no face shared) */
+        steel(K, s, a0 - 0.01, foot, D - C - 0.01, a0 + C + 0.01, top, D + 0.01);
+        steel(K, s, a1 - C - 0.01, foot, D - C - 0.01, a1 + 0.01, top, D + 0.01);
+        for (int k = k0; k <= k1; ++k) {
+            const double F = K->F[k] + dy, sh = K->F[k + 1] - K->F[k];
+            steel(K, s, a0, F - FR_BEAM - 0.06, D - C, a1, F - 0.06, D);
+            steel(K, s, a0, F - FR_BEAM - 0.06, 0.0, a0 + C, F - 0.06, D - C);
+            steel(K, s, a1 - C, F - FR_BEAM - 0.06, 0.0, a1, F - 0.06, D - C);
+            steel(K, s, a0 + 0.02, F - 0.06, 0.005, a1 - 0.02, F, D - 0.02);
+            if (room[k]) {
+                const double yh = F + sh - 0.1;
+                double x, z;
+                fr_at(K, s, 0.5 * (a0 + a1), D - C - 0.04, &x, &z);
+                /* (its sides 3 cm inside the side beams, clear of their capping's lip, from the wall to the front's back; the
+                 * front between them, its ends 5 mm into theirs) */
+                enclose(d, K, BKC_BOXED, &L, x, z, nx, nz, a1 - a0 - 2.0 * C - 0.075, F, 0, yh);
+                const double ow = D - C - 0.04 - 0.5 * HB_SHEET - 0.01;
+                fr_at(K, s, a0 + C + 0.03, 0.01 + 0.5 * ow, &x, &z);
+                panel(d, PMK_R_ENC_SHEET, L.sheet, x, z, F, -nz, nx, ow, yh - F, -0.5 * HB_SHEET);
+                fr_at(K, s, a1 - C - 0.03, 0.01 + 0.5 * ow, &x, &z);
+                panel(d, PMK_R_ENC_SHEET, L.sheet, x, z, F, nz, -nx, ow, yh - F, -0.5 * HB_SHEET);
+                if (k == k1) {   /* the lean-to roof, from the wall down and out over the frame (lean_roof's, along any wall) */
+                    const double len = sqrt((D + 0.12) * (D + 0.12) + 0.15 * 0.15);
+                    const double ey[3] = { nx * (D + 0.12) / len, -0.15 / len, nz * (D + 0.12) / len }, ex[3] = { nz, 0.0, -nx };
+                    fr_at(K, s, a0 + 0.03, 0.0, &x, &z);
+                    const double p[3] = { x, yh + 0.15, z };
+                    push_xy(d, p, ex, ey);
+                    pm_scale(d->pm, (float)(a1 - a0 - 0.06), (float)len, 1.0f);
+                    place(d, PMK_R_ENC_SHEET, L.sheet);
+                    hc_pop(d);
+                }
+            } else {
+                /* (the owner's door out to it, knocked through the wall: between a back stack's two windows, on an end its middle) */
+                double x, z;
+                fr_at(K, s, 0.5 * (a0 + a1), 0.0, &x, &z);
+                push_face(d, x, F, z, nx, nz);
+                hk_door(d->pm, HK_DOOR_UPVC, HK_CASE_NONE, 0.9f, 2.05f, -0.03f);
+                hc_pop(d);
+                frame_rail(K, s, a0 + C, F, D - 0.5 * C, 1, a1 - a0 - 2.0 * C);
+                frame_rail(K, s, a0 + 0.5 * C, F, 0.05, 0, D - C - 0.05);
+                frame_rail(K, s, a1 - 0.5 * C, F, 0.05, 0, D - C - 0.05);
+            }
+        }
+        hc_done(d);
+    }
 }
 
 /* --------------------------------------------------------------- balconies --- */
@@ -490,6 +706,7 @@ static void window_draws(KLay *K) {
         const HsWin *w = &C->win[wi];
         if (!w->bkind || w->bkind == HBW_FRENCH) continue;
         const int f = win_face(w), k = w->storey;
+        if (f == 1 && framed_at(K, w->bbay, k)) continue;   /* HM9a3: behind an owner's room or deck on its frame */
         const uint32_t h = owner(K->g, f, w->bbay >= 0 ? w->bbay : -(int)(1 + floor(fabs(w->a0))), k);
         const uint32_t hw = hash_combine(h, (uint32_t)wi * 0x9E37u + 17u);
         const int open = f >= 2 || face_open(K, f, k), gallery = w->bkind == HBW_GALLERY;
@@ -509,7 +726,8 @@ static void window_draws(KLay *K) {
         /* a condenser: a flat's share at this window (two a flat); none on a gallery's face or the ground's */
         else if (open && !gallery && k >= 1 && !wac && kf(hw, 0x3103u) < 0.5f * P->ac * K->rich) {
             const double room = 0.5 * (b->bay - w->w);
-            if (f < 2 && b->hoods == BLKH_NONE && room >= HR_AC_W + 0.25) K->ac[wi] = kf(hw, 0x3104u) < 0.5f ? AC_LEFT : AC_RIGHT;
+            /* (HM9a3: never beside a window between deep fins) */
+            if (f < 2 && b->hoods == BLKH_NONE && room >= HR_AC_W + 0.25 && !(f == 1 && home_block_fins(b))) K->ac[wi] = kf(hw, 0x3104u) < 0.5f ? AC_LEFT : AC_RIGHT;
             else if (w->y0 - w->floorY >= 0.75) K->ac[wi] = AC_UNDER;
             else K->ac[wi] = AC_WANT;
         }
@@ -597,6 +815,7 @@ static void windows(KLay *K) {
         const HsWin *w = &C->win[wi];
         if (!w->bkind || w->bkind == HBW_FRENCH) continue;
         const int f = win_face(w), k = w->storey, u = w->unit >= 0 ? w->unit : 0;
+        if (f == 1 && framed_at(K, w->bbay, k)) continue;   /* HM9a3 */
         const uint32_t hw = hash_combine(owner(K->g, f, w->bbay >= 0 ? w->bbay : -(int)(1 + floor(fabs(w->a0))), k), (uint32_t)wi * 0x9E37u + 17u);
         const double c = w->a0 + 0.5 * w->w, x = w->m[0] * w->at + w->e[0] * c, z = w->m[1] * w->at + w->e[1] * c;
         const double gh = w->y1 - w->y0;
@@ -993,6 +1212,7 @@ static void risers_cables(KLay *K) {
             if (!P->risers || K->lean) break;
             /* at a line between two flats' bays (neither a core's), clear of the balconies */
             if (K->core[i] || K->core[i - 1] || K->balcBay[f][i] || K->balcBay[f][i - 1]) continue;
+            if (f == 1 && back_line_taken(K, i)) continue;   /* (HM9a3: a fin or a frame there) */
             int s0, p0, s1, p1;
             const int u0 = home_block_flat(g, i - 1, &s0, &p0), u1 = home_block_flat(g, i, &s1, &p1);
             if (u0 == u1 && s0 == s1 && p0 == p1) continue;
@@ -1027,6 +1247,7 @@ static void risers_cables(KLay *K) {
             if (kf(kh(g, 0xCAB0u + (uint32_t)f, (uint32_t)k), 1u) >= 0.55f) continue;
             for (int i = 0; i < K->nb; ++i) {
                 if (K->core[i] || K->balcBay[f][i]) continue;
+                if (f == 1 && (home_block_fins(b) || K->framed[i])) continue;   /* (HM9a3: across the fins or a frame) */
                 if (k >= bay_storeys(g, m->x0, b->bay, i)) continue;   /* (HM9a1) */
                 const int u = unit_of_x(g, m->x0 + (i + 0.5) * b->bay);
                 const double dy = dyu(d, u), y = K->F[k] + dy + 0.02, xa = m->x0 + i * b->bay, xb = xa + b->bay;
@@ -1043,6 +1264,7 @@ static void risers_cables(KLay *K) {
         /* one dropping down a pier from the top storey's band to the first's */
         for (int i = 1; i < K->nb; ++i) {
             if (K->core[i] || K->core[i - 1] || K->balcBay[f][i] || K->balcBay[f][i - 1]) continue;
+            if (f == 1 && back_line_taken(K, i)) continue;   /* (HM9a3) */
             if (kf(kh(g, 0xCAB2u + (uint32_t)f, (uint32_t)i), 1u) >= 0.25f) continue;
             const int u = unit_of_x(g, m->x0 + (i + 0.5) * b->bay);
             const double dy = dyu(d, u), x = m->x0 + i * b->bay - off - 0.12;
@@ -1068,9 +1290,11 @@ void hs_block_kit(DC *d) {
     KLay K;
     klay(&K, d);
     balconies(&K);
+    frames_plan(&K);   /* HM9a3 (G1) */
     window_draws(&K);
     clusters(&K);
     windows(&K);
+    frames(&K);
     roofs(&K);
     gas_main(&K);
     risers_cables(&K);

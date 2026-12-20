@@ -233,6 +233,7 @@ static double lay_rows(PlotCtx *P, const Strip *s, uint32_t road, int arch, doub
 
 static int g_forceBlock = -1;   /* (-2: no blocks anywhere, the A/B's) */
 void city_home_force_block(int arch) { g_forceBlock = home_arch_block(arch) || arch == -2 ? arch : -1; }
+void city_home_force_extras(int mask) { home_block_force_extras(mask); }   /* HM9a3 */
 static int g_forceHorse = 0, g_forceRing = 0;
 void city_home_force_horseshoe(int on) { g_forceHorse = on; }
 void city_home_force_ring(int on) { g_forceRing = on; }

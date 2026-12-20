@@ -58,6 +58,11 @@
                              parapets and chimney masses */
 #define HW_SHINGLE   10   /* HM5n2a: cedar shingles on a wall (house_cedar): the craftsman's gables, the triple-decker's walls */
 #define HW_COUNT     11
+/* HW_CONCRETE's colour: the palette entry (low 3 bits) and these (HM9a3: the brutalist blocks' concretes by part) */
+#define HWC_HEX      0x10u   /* HM5c2b: Japan's box clad in hexagonal panels */
+#define HWC_CAST     0x20u   /* fair-faced cast concrete (house_concrete_cast), its formwork's joints and tie holes (F12) */
+#define HWC_BUSH     0x40u   /* bush-hammered to its aggregate (house_concrete_bush; F13, F14) */
+#define HWC_ENAMEL   0x80u   /* a spandrel's enamelled panel (F1): the low bit H_SPANDREL's entry, glossy, no set */
 
 /* Tile sets (HW_TILE's colour, low 3 bits): the materials house_tile_<set>, the user's art (tools/tile_pack.py), in this order */
 #define HWT_AZULEJO_A   0   /* blue and white */
@@ -190,6 +195,12 @@
 #define HN_JAPAN     4   /* Japan's name board: pale timber, the family's name brushed down it */
 #define HN_PAINTED   5   /* a painted metal plate: pale numerals on green, red or black, chipped */
 #define HN_COUNT     6
+/* HM9a3 (G3): a slogan painted on a brutalist block's blank wall: a tag face (src/gen/home_shell.c slogan_face) whose tag
+ * carries HOUSE_SLOGAN_TAG over its corner, its weight its width in 0.25 m (low 5 bits) and its lines - 1 (the next 2);
+ * house.glsl houseSlogan paints the letters */
+#define HOUSE_SLOGAN_TAG  0x800000u    /* (under 2^24: the vertex carries the tag as a float) */
+#define HOUSE_SLOGAN_LINE 0.56         /* a line's height (m), its letters 0.4 tall */
+#define HOUSE_SLOGAN_CELL 0.42         /* a letter's cell along the line (m) */
 
 /* The character kit (HM4: src/gen/pmodel_house.c, materials PMAT_HTRIM on; shaders/city/house.glsl shadeHouseKit):
  * what a house kit instance carries of its unit's finishes, so its parts take the shell's colours. In the

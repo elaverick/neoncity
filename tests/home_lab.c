@@ -1734,7 +1734,8 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
  * HM8a: blocks of flats (src/gen/home_block.c, home_shell_block.c)
  *
  *   home_lab --blocks [seeds] [out_dir] [verbose_seed]   apartment blocks and blocks of flats, `seeds` each
- *   home_lab --blockview ARCH SEED OUT.png YAW [PITCH [LOD|kit]]   one block, large (ARCH apartment or flats)
+ *   home_lab --blockview ARCH SEED OUT.png YAW [PITCH [LOD|kit [EXTRAS [KIT]]]]   one block, large (ARCH apartment or flats;
+ *       HM9a3: EXTRAS home_block_force_extras's mask, KIT a region's kit forced, -1 none)
  *
  * Synthetic plots as plots.c lays them: a run of core sections (home_block_sections) a block's depth deep
  * (home_block_depth_want, now and then deeper so an L or a U has room), a third in a suburb (flats at most 10 storeys).
@@ -1805,6 +1806,8 @@ static void block_view(int argc, char **argv) {
     HomePlot P[HG_MAX_UNITS];
     HGraph *g = (HGraph *)malloc(sizeof(HGraph));
     const int n = make_block(arch, block_seed(ba, atoi(argv[3])), P);
+    if (argc > 8) home_block_force_extras(atoi(argv[8]));   /* HM9a3 */
+    if (argc > 9) home_block_force_kit(atoi(argv[9]));
     char *gb = (char *)malloc(1 << 16);
     BLog glog = { gb, 1 << 16, 0 };
     gb[0] = 0;
@@ -1834,6 +1837,8 @@ static void block_view(int argc, char **argv) {
     draw_shell(&im, 0, 0, im.w, im.h, &L, (float)atof(argv[5]), argc > 6 ? (float)atof(argv[6]) : 15.0f);
     stbi_write_png(argv[4], im.w, im.h, 3, im.p, im.w * 3);
     printf("%d faces, %d triangles, %d solids, %d openings, %d windows; %d flats\n", L.n, hs.tris, hs.solids, hs.openings, hs.windows, block_flats(g));
+    home_block_force_extras(0);
+    home_block_force_kit(-1);
     free(gb);
 }
 
@@ -1859,7 +1864,7 @@ static int block_kits(int arch, int seeds, HGraph *g, HDress *D1, PmInstances *I
     for (int kit = 0; kit < BKIT_COUNT; ++kit) {
         home_block_force_kit(kit);
         long cnt[NM] = { 0 }, blocksWith[NM] = { 0 }, inst = 0, flats = 0, signs = 0, sections = 0;
-        long balcN = 0, balcC[BKC_COUNT] = { 0 };
+        long balcN = 0, balcC[BKC_COUNT] = { 0 }, framedB = 0, spandB = 0, plantB = 0;
         int blocks = 0, maxUnit = 0, over = 0;
         HBlockKitStats ks;
         memset(&ks, 0, sizeof(ks));
@@ -1877,7 +1882,9 @@ static int block_kits(int arch, int seeds, HGraph *g, HDress *D1, PmInstances *I
             sections += g->nunit;
             flats += block_flats(g);
             L.n = 0;
+            const long fr0 = ks.frames;
             dress_row(g, dy, s & 1 ? -1.0f : 1.0f, I1, D1, &L, NULL);
+            framedB += ks.frames > fr0; spandB += g->bk.spandrel != 0; plantB += g->bk.planted != 0;   /* (HM9a3) */
             inst += D1->st.instances;
             if (D1->st.maxUnit > maxUnit) maxUnit = D1->st.maxUnit;
             over += D1->st.repairs[HDR_BUDGET] > 0;
@@ -1909,6 +1916,10 @@ static int block_kits(int arch, int seeds, HGraph *g, HDress *D1, PmInstances *I
         printf("         lived in: %.1f parapet streaks, %.1f gallery lamps, %.1f void deck lamps, %.1f balcony lamps a block; banks %.2f a block (%.1f modules each), cores %.2f no room, %.2f inside; stores %.2f a block\n",
                ls.streaks / Bk, ls.galleryLamps / Bk, ls.voidLamps / Bk, ls.balcLamps / Bk, ls.banks / Bk, ls.banks ? (double)ls.bankMods / ls.banks : 0.0,
                ls.bankNoRoom / Bk, ls.bankInside / Bk, ls.stores / Bk);
+        if (arch == HOME_BRUTALIST)   /* HM9a3 */
+            printf("         %s: frames %.2f a block (%.0f%% of blocks), slogans %.2f (%.2f with no room), planted troughs %.1f; spandrels on %.0f%%, planted schemes %.0f%%\n",
+                   home_block_forced_extras() ? "forced" : "the concrete and kit", ks.frames / Bk, 100.0 * framedB / Bk, ls.slogans / Bk, ls.sloganNoRoom / Bk,
+                   ls.planted / Bk, 100.0 * spandB / Bk, 100.0 * plantB / Bk);
         printf("         blocks with:");
         for (int q = 0; q < NM; ++q) if (blocksWith[q]) printf(" %s %.0f%%", M[q].name, 100.0 * blocksWith[q] / Bk);
         printf("\n");
@@ -2131,6 +2142,11 @@ static int block_lab(int seeds, const char *out, int verbose) {
         printf("  dressed: %.1f kit instances a block (a section's most %d; %d blocks over a section's budget), %.2f ms a block (shell and kit); %d improper\n",
                (double)inst / (dressed ? dressed : 1), maxUnit, overBudget, dms / (dressed ? dressed : 1), improper);
         failures += block_kits(arch, seeds >= 400 ? seeds / 8 : seeds, g, &D1, &I1);   /* HM8b2 */
+        if (arch == HOME_BRUTALIST) {   /* HM9a3: the extras forced on every block, their coverage by kit */
+            home_block_force_extras(BLX_SPANDREL | BLX_PLANTED | BLX_FRAMES | BLX_SLOGAN);
+            failures += block_kits(arch, seeds >= 400 ? seeds / 8 : seeds, g, &D1, &I1);
+            home_block_force_extras(0);
+        }
 
         if (out) {
             /* a sheet of twelve blocks each way: near shells from the street's corner, and from above */

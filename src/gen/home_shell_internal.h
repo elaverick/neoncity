@@ -146,6 +146,9 @@ typedef struct Ctx {
     HsStack *stack; int nstack, capstack;
     HsRoof *roof;  int nroof, caproof;
     HsDrip *drip;  int ndrip, capdrip;     /* HM6d2 */
+    /* HM9a3 (G3): a brutalist block's slogan (home_block_lived.c hs_block_slogan): on the wall m.(x, z) = at, along e = (-m.z, m.x)
+     * from a0 to a1, y0 to y1 (dy in); its width in 0.25 m and its lines - 1 (house_surf.h HOUSE_SLOGAN_*); on 1 to place, 2 placed */
+    struct { int on; double m[2], at, a0, a1, y0, y1; uint8_t code; } slogan;
     HsPatch *patch; int npatch, cappatch;
 } Ctx;
 

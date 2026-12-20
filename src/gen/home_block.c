@@ -293,6 +293,11 @@ typedef struct BCtx {
     uint32_t        own, scheme;
 } BCtx;
 
+/* HM9a3: the harness's forced extras (home.h BLX_*) */
+static int g_force_extras = 0;
+void home_block_force_extras(int mask) { g_force_extras = mask > 0 ? mask : 0; }
+int  home_block_forced_extras(void) { return g_force_extras; }
+
 /* A choice's random number: the scheme's four times in five (an estate's blocks built at once), else the block's own */
 static float pickr(const BCtx *c, uint32_t k) {
     const uint32_t from = bh(c->own, k ^ 0x5C4Eu) < 0.8f ? c->scheme : c->own;
@@ -380,7 +385,14 @@ static void choose_brut(BCtx *c) {
     const int brick = (b->form == BRF_DECK || b->form == BRF_TERRACE) && pickr(c, 71u) < 0.25f;
     b->finish = brick ? BLKF_BRICK : BLKF_PANEL;
     b->fin = brick ? HW_BRICK : HW_CONCRETE;
-    b->col = brick ? (uint8_t)(pickr(c, 72u) < 0.5f ? 4 : 1) : b->frameCol;
+    b->col = brick ? (uint8_t)(pickr(c, 72u) < 0.5f ? 4 : 1) : (uint8_t)(b->frameCol | HWC_CAST);   /* (HM9a3: F12's cast) */
+    /* HM9a3: F1's enamelled spandrels on one scheme in six (the user's), vermilion or orange; F3's planted deck fronts on one in
+     * three: each the scheme's own draw, so an estate matches (levels 2-3 none) */
+    {
+        const int fx = home_block_forced_extras();
+        b->spandrel = L < 2 && ((fx & BLX_SPANDREL) || bh(c->scheme, 0xF1A0u) < 1.0f / 6.0f) ? (uint8_t)(1 + (bh(c->scheme, 0xF1A1u) < 0.5f)) : 0;
+        b->planted = L < 2 && ((fx & BLX_PLANTED) || bh(c->scheme, 0xF3A0u) < 1.0f / 3.0f);
+    }
     b->colour = BLKC_NONE;
     b->hoods = BLKH_NONE;
     b->ground = BLKG_FLATS;

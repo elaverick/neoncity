@@ -606,6 +606,9 @@ typedef struct HBlock {
     uint8_t mitBack;
     uint8_t facet, nfacet;      /* 1.. of n (0: no facet) */
     uint8_t tower;              /* BRF_HORSESHOE: its core's overrun raised as a service tower (A27) */
+    /* HM9a3: F1's enamelled spandrels under the flats' windows and on the loggias' fronts (0 none, else 1 + H_SPANDREL's entry:
+     * the scheme's), the deck fronts planted (F3: the scheme's) */
+    uint8_t spandrel, planted;
     uint32_t look;
     /* HM9a2a: the chain's centre (world) and the annulus its ground is sampled over (HomePlot's) */
     double  ccx, ccz;
@@ -620,6 +623,11 @@ typedef struct HBlock {
 /* HM9a2a: whether a block's end e is joined to a neighbouring facet (a mitre, never a free end wall; HM9a2b: or butted square
  * on a ring's knuckle tower) */
 static inline int home_block_joined(const HBlock *b, int e) { return b->mit[e] > 1e-4f || (b->butt >> e & 1u); }
+/* HM9a3: whether a brutalist deck slab carries deep fins up its back (at every second bay line: no loggias there, raw concrete
+ * panels, a straight back) */
+static inline int home_block_fins(const HBlock *b) {
+    return b->brut && b->form == BRF_DECK && !(b->balcFace & 2u) && b->setback <= 0.0f && b->finish == BLKF_PANEL;
+}
 /* HM9a2b: whether x0..x1 (along the main) at storey k meets a ring side's gate (its passage through the foot) */
 static inline int home_block_in_gate(const HBlock *b, double x0, double x1, int k) {
     return b->gateK && k < b->gateK && x0 < b->gateX1 - 1e-3 && x1 > b->gateX0 + 1e-3;
@@ -649,6 +657,8 @@ static inline int home_block_balc_carved(int k) { return k == BLKB_INSET || k ==
 #define BLK_PIER_W     0.30f   /* a pier of the frame between bays (brick infill), its face proud by BLK_BAND_OUT */
 #define BLK_SLAB       0.22f   /* a gallery's, deck's, landing's slab */
 #define BLK_UPSTAND    1.05f   /* a gallery's or deck's solid upstand over its slab */
+#define BLK_BRUT_FRONT 0.22f   /* HM9a3: a brutalist's upstand (B2, B4) */
+#define BLK_BRUT_DRIP  0.04f   /* ...its coping's drip, proud of the front (the coping 0.06 over the upstand) */
 #define BLK_COLUMN     0.45f   /* a void deck's columns (square) */
 #define BLK_BALC_OUT_APT   1.8f   /* HM8b1, section 13.5: a projecting balcony's reach, apartment blocks */
 #define BLK_BALC_OUT_FLATS 2.4f   /* ...flats */
@@ -709,6 +719,15 @@ typedef struct HGraph {
     HBlock   bk;                       /* HM8a: a block of flats' (arch HOME_APARTMENT, HOME_FLATS) */
 } HGraph;
 static inline int home_block(const HGraph *g) { return home_arch_block(g->arch); }
+/* HM9a3 (S6 as drawn): a point block's shaft t: its outer face's mouth for the pierced screen (its width across the shaft, 0 none:
+ * too narrow), from the first floor to SHAFT_MOUTH_TOP under its top, SHAFT_MOUTH_D deep to the stair's glass */
+#define SHAFT_MOUTH_SIDE 0.4
+#define SHAFT_MOUTH_TOP  0.9
+#define SHAFT_MOUTH_D    0.35
+static inline double home_block_shaft_mouth(const HGraph *g, const HVol *t) {
+    const double w = (double)(t->z1 - t->z0) - 2.0 * SHAFT_MOUTH_SIDE;
+    return g->bk.brut && g->bk.form == BRF_POINT && w >= 1.2 ? w : 0.0;
+}
 
 /* HM8a: blocks of flats (home_block.c). Storeys by archetype (cap: the most, the suburbs' 10); a run of len metres cut into
  * core sections (plots.c lays a plot a section): how many, their widths into w (whole bays: *bay a bay), 0 where not even
@@ -757,6 +776,10 @@ int   home_block_bin_make(int kit);
 void  home_block_bin_size(int make, int n, float *W, float *D, float *H);
 const char *home_block_bin_name(int make);
 void  home_block_force_kit(int kit);
+/* HM9a3: the harness's (home_lab, city_test; one thread): every brutalist block takes these where it can (BLX_*), -1 none */
+enum { BLX_SPANDREL = 1, BLX_PLANTED = 2, BLX_FRAMES = 4, BLX_SLOGAN = 8 };
+void  home_block_force_extras(int mask);
+int   home_block_forced_extras(void);
 const char *home_block_kit_name(int kit);
 int   home_block_kit_code(const char *code);   /* -1 if none */
 /* bay i's flat: its section (returned), the side of its core (0 the low x) and its pair of bays counted out from the core */
@@ -771,11 +794,11 @@ float home_block_kit_rate(const struct HGraph *g);
 /* the lab's (home_lab --blocks; one thread): while set, the kit counts the flats' own windows it drew for (not French
  * windows), the open ones (on a face with room in front: a cage's or a box's), each draw (none, cage, grille, ornamental
  * grille, box cage, window unit) and each condenser by where it went (a row, a cluster, none for want of room) */
-typedef struct HBlockKitStats { long windows, open, wk[6], acRow, acCluster, acLost; } HBlockKitStats;
+typedef struct HBlockKitStats { long windows, open, wk[6], acRow, acCluster, acLost, frames; } HBlockKitStats;   /* (HM9a3: frames, G1's stacks) */
 void  home_block_kit_stats(HBlockKitStats *s);
 /* HM8b3: what home_block_lived.c set down (the lab's): parapet streaks, gallery and deck lamps, a void deck's, balconies' (the
  * owners'), letter-box banks and their modules, cores whose bank found no room by the door (or wanted more than eight) */
-typedef struct HBlockLivedStats { long streaks, galleryLamps, voidLamps, balcLamps, banks, bankMods, bankNoRoom, bankInside, stores; } HBlockLivedStats;
+typedef struct HBlockLivedStats { long streaks, galleryLamps, voidLamps, balcLamps, banks, bankMods, bankNoRoom, bankInside, stores, slogans, sloganNoRoom, planted; } HBlockLivedStats;   /* (HM9a3: G3's slogans, F3's troughs) */
 void  home_block_lived_stats(HBlockLivedStats *s);
 #define BLK_LANDING     1.15f   /* a landing's length along its flights */
 

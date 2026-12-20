@@ -264,6 +264,7 @@ static bool parse_args(int argc, char **argv, Options *o) {
             else if (strcmp(v, "off") == 0) city_home_force_block(-2);   /* (the A/B: the estates' slabs, no blocks) */
             else return false;
         }
+        else if (strcmp(argv[i], "--home-extras") == 0 && i + 1 < argc) city_home_force_extras(atoi(argv[++i]));   /* HM9a3: 15 all */
         else if (strcmp(argv[i], "--home-horseshoe") == 0) city_home_force_horseshoe(1);   /* HM9a2a: every estate's first brutalist row, where it fits */
         else if (strcmp(argv[i], "--home-ring") == 0) city_home_force_ring(1);   /* HM9a2b: every estate's first brutalist row a ring, where it fits */
         else if (strcmp(argv[i], "--bars") == 0 && i + 1 < argc) {

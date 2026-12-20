@@ -3025,6 +3025,69 @@ brutalist ring` and `--home at X Z brutalist ring` force them too; the scan over
 and the lamp columns' own coplanar caps, both older than the ring. Frame (RTX 4080 SUPER, 1600x900): 3.9-6.6 ms at the gates,
 in the courts and the car park, round the corners; 5.6 ms from the first board's aerial, as before the shafts.
 
+## Brutalist blocks: the concrete and the kit (HM9a3)
+
+Serves F12 (smooth fair-faced concrete, tie holes in a grid), F13/F14 (bush-hammered, the aggregate out), F1 (Golden Lane's
+red and orange spandrels), F3 (the Barbican's planted gallery fronts), C4/C5 (round piers and their heads), B2/B4 (heavy deck
+fronts), S6 (the point block's stair behind its pierced screen), G1 (Tbilisi's owners' rooms on steel frames), G3
+(Aylesbury's painted slogans) and G8 (Sakaide's tanks). The user's answers (2026-12-20, at the start): one milestone; the
+concretes by part (F12's cast on the walls and slab faces, F13's bush-hammered on the piers, columns, podium and towers); F1's
+spandrels on about one block in six, whole estates matching; S6's screen as drawn, lit from behind at night.
+
+**The concretes**: two ambientCG sets, `house_concrete_cast` (Concrete036, dark and mottled) and `house_concrete_bush`
+(Concrete037, struck to its aggregate), chosen by flags on `HW_CONCRETE`'s colour (house_surf.h `HWC_CAST`, `HWC_BUSH`,
+`HWC_ENAMEL`; `HWC_HEX` stays Japan's hexagons). Cast: the shader draws the formwork over it (1.8 x 0.9 m panels, a fine
+joint, six tie holes a panel as dark dimples with their normals into the hole, each pour its own tone). Bush-hammered: no
+joints. A brutalist block's frame and concrete bodies are cast; its pilotis' piers, void-deck columns, podium and its stair,
+deck, knuckle and service towers and shafts bush-hammered. The brick quarter keeps its brick between a cast frame. Far shells
+and proxies keep the palette colour. F14's smooth arrises were left out (a sharp edge reads the same from the street).
+
+**Spandrels (F1)**: one scheme in six (the estate's hash, so an estate matches), levels 0-1 only: an enamelled panel under
+every flat's window on both long faces (not the decks' or galleries' small windows), from just over the floor to the sill,
+the window's width and 0.1 m each side, 3 cm proud, vermilion or orange a scheme (`H_SPANDREL`), glossy, sooted as every
+painted colour.
+
+**Heavy kit** (home_shell_block.c): the pilotis' octagonal piers flare to 1.6 times their width over their top 0.45 m under a
+square cap 0.25 m deep (the plan's 0.7 m flare looked top-heavy on the 3 m storey); the void decks' columns 0.6 m square;
+brutalist deck and gallery fronts 0.22 m thick (`BLK_BRUT_FRONT`) with a downstand beam 0.35 m under the slab's edge and a
+drip coping 4 cm proud (`BLK_BRUT_DRIP`); deep fins (0.2 x 0.7 m) on every second bay line of a deck slab's or terrace's back
+where it has no loggias, the first floor to the parapet. **S6's screen**: the point's shaft opens a tall mouth on its outer
+face from the first floor to 0.9 m under its top, 0.4 m of concrete each side, the kit's star breeze blocks in it
+(`hr_breeze` kind 2) and the glazed stair behind, lit at night (`home_block_shaft_mouth`).
+
+**Owners' rooms on steel frames (G1)** (home_block_kit.c `frames_plan`, `frames`): the CEE, MENA, LAT, SAS and SSA kits,
+on a share of brutalist blocks that grows as upkeep falls (0.65 times 0.6, 1.2 or 1.8 by kept, tired or run-down: a block in
+four there), never at the lean level, on setbacks or terraces. One to three stacks, each a bay pair on the back between the
+fins (clear of cores and back balconies) or a blank free end (no end windows, not joined, butted or under a tower, no stair
+there). A stack: two steel columns 0.14 m from the ground (from the podium's roof where it stands over one), beams 0.2 m at
+each floor, 2.0-2.4 m out, two to six storeys from the first or second. Each storey an owner's room (the kit's boxed
+enclosure: sheet sides, a window across the front, a lean-to sheet roof on the top room) or an open deck with a rail and the
+owner's door through the wall. Windows, condensers and risers keep off the stacks; the stack's footprint is taken in the
+dressing's occupancy list.
+
+**Slogans (G3)** (home_block_lived.c `hs_block_slogan`, home_shell.c `slogan_face`, house.glsl `houseSlogan`): a brutalist
+block in five whose ground storey is not a void deck: on an end wall (the podium's when there is one) clear of every opening
+and of anything standing before it, one or two centred ragged lines up to 7.5 m wide, letters 0.4 m tall, in the city's
+pseudo-Latin capitals (twenty stroke glyphs in words of two to seven, each letter jittered and turned; no real text, as
+every sign in the city), roller-painted in cream or white emulsion, faded by age, a bulkhead 0.3 m over it (lit at night).
+The dressing records it; the shell lays a tag face over it on the wall (12 mm proud, as the graffiti's, `HOUSE_SLOGAN_TAG`
+in the tag over its corner, its width and lines in the weight) and the shader paints it over the concrete. A plate in the
+kit was tried first: the kit's depth prepass ignores `discard`, so its cut-out showed black.
+
+**Planted fronts (F3)**: a scheme in three plants its decks' fronts: on each two-bay length of a deck's coping, by upkeep
+(0.45, 0.35, 0.2 of them), a trough with a trailing plant over the front (the snag's rule: the trailing cards only).
+**Tanks (G8)**: every region's brutalist roofs carry their tanks already (HM8b2), checked. G8's planted landings have no
+place: brutalist access is decks, galleries or walk-up cores, so there are no outside landings.
+
+**Checks**: `home_lab --blocks` prints a brutalist line per kit (frames, slogans and those with no room, troughs, spandrels,
+planted schemes) and repeats it with every extra forced; `--blockview ... EXTRAS` forces them (`BLX_*` mask), as the game's
+`--home-extras N`, `city_test --zfight ... extras[N]` and `--home at ... extras`. Over 160 blocks a kit, 0 failures, no
+section over its budget: frames on 24% of blocks in the G1 kits (0.42 stacks a block), none elsewhere; slogans 0.12-0.14 a
+block; 1.5 troughs a block; spandrels on 16% of blocks, planting on 31% of schemes. Every recorded slogan reached its wall.
+The z-fight scan over three brutalist sites with every extra forced finds no group the same scan at HEAD does not (the
+frames' rooms first stacked their sheets in each other's cappings: lifted 5 mm, the side sheets held 3 cm inside the beams).
+Frame (RTX 4080 SUPER, 1600x900, CEE kit, every extra forced): 3.7-7.1 ms over the views, by day, dusk and night.
+
 ## Massing and parts
 
 | Part | Size | Notes |
@@ -3065,6 +3128,8 @@ craftsman roofs sheet.
 | Wire-cut brick | `facade_brick` (Bricks085, the city's) | cleaner, later | post-war, modern, North American and the rest |
 | Render and stucco | `house_render` ([Plaster007](https://ambientcg.com/view?id=Plaster007)) | rain-stained, blotched | everywhere |
 | Pebbledash, roughcast, concrete block | `house_roughcast` ([Concrete035](https://ambientcg.com/view?id=Concrete035)) | mottled, dark | render colour f, every block wall |
+| Cast concrete (F12) | `house_concrete_cast` ([Concrete036](https://ambientcg.com/view?id=Concrete036)) | dark, mottled, the formwork and tie holes drawn over | brutalist blocks' frames and bodies (`HWC_CAST`); the spandrels' enamel is the kit's paint (`HWC_ENAMEL`) |
+| Bush-hammered concrete (F13) | `house_concrete_bush` ([Concrete037](https://ambientcg.com/view?id=Concrete037)) | struck to the aggregate | brutalist piers, columns, podiums, towers and shafts (`HWC_BUSH`) |
 | Painted lap siding | `house_siding` ([WoodSiding009](https://ambientcg.com/view?id=WoodSiding009)) | paint dulled, boards' edges grimed | na craftsman, builder's colonial, mid-century low house, tripledecker; uk modern; Japan |
 | Stone (ashlar, brownstone) | `facade_stone` (Tiles143, the city's) | stained limestone | rowhouse, seu, mena |
 | Slate | `house_slate` ([RoofingTiles003](https://ambientcg.com/view?id=RoofingTiles003)) | streaked dark grey | uk, rowhouse, Japan |
