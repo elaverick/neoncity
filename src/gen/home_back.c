@@ -361,7 +361,8 @@ void home_back_gates(HGraph *g, int level, BLog *log) {
                  * drum's crown pipe): the gate stands behind it, its leaf swinging clear */
                 {
                     const int rs = home_td_run_side(g, u);
-                    if (rs && (s ? rs > 0 : rs < 0)) z += home_unit_design(g, u) == 2 ? TD2_GATE_BACK : TD3_GATE_BACK;
+                    const int dz = home_unit_design(g, u);   /* (HM10b2b: 4-6's runs further back, TD_RUN_BACK: the gate stays) */
+                    if (rs && (s ? rs > 0 : rs < 0) && dz <= 3) z += dz == 2 ? TD2_GATE_BACK : TD3_GATE_BACK;
                 }
                 /* the house's side nearest the line at z */
                 float hx = s ? un->x0 : un->x1;

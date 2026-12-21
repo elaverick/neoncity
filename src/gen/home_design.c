@@ -39,12 +39,13 @@ static const HDesign DESIGNS[] = {
       "the front clad in concrete and brick, a flat roof", "built (HM10b2a)", -1, TD_CAM(0.52f, 0.83f, 0.11f) },
     { HS_TRIPLEDECKER, 3, 0, -1, -1, 0, "the drum: a concrete drum the full height in the bay's place, "
       "ribbon glass, louvres, the stack rebuilt in steel under a cantilevered slab", "built (HM10b2a)", -1, TD_CAM(0.53f, 0.81f, 0.12f) },
-    { HS_TRIPLEDECKER, 4, K(HI_FRAME), -1, HIS_CHAMFER, HDF_CENTRED, "the buttresses: two raked concrete buttresses flanking the stack, "
-      "breeze block in their heads, a solar pergola on a flat roof", "a portal frame round the porch stack", -1, TD_CAM(0.50f, 0.86f, 0.17f) },
+    /* (HM10b2b: 4, 5 and 6 built, their own: the porch stack marks their hand, the bay's or the tower's across it) */
+    { HS_TRIPLEDECKER, 4, 0, -1, -1, 0, "the buttresses: two raked concrete buttresses flanking the stack, "
+      "breeze block in cutouts through the inner one, a solar canopy on a flat roof", "built (HM10b2b)", -1, TD_CAM(0.50f, 0.86f, 0.17f) },
     { HS_TRIPLEDECKER, 5, 0, -1, -1, 0, "the cornice slab: the gable replaced by a flat roof under a deep bracketed cornice, "
-      "the stack's posts square concrete piers", "nothing (the house as built)", -1, TD_CAM(0.53f, 0.81f, 0.07f) },
-    { HS_TRIPLEDECKER, 6, K(HI_TOWER), HIF_SCREEN, -1, 0, "the tower: a solid concrete tower with a breeze strip, slits and a "
-      "sloping leg, a flat slab cantilevered over the stack", "the stair-and-screen tower (HM5n3b2, HM10)", +1, TD_CAM(0.52f, 0.82f, 0.12f) },
+      "the stack's posts square concrete piers", "built (HM10b2b)", -1, TD_CAM(0.53f, 0.81f, 0.07f) },
+    { HS_TRIPLEDECKER, 6, 0, -1, -1, 0, "the tower: a solid concrete tower with a breeze strip, slits and a "
+      "raked buttress, the door at its foot, a flat slab cantilevered over the stack", "built (HM10b2b)", -1, TD_CAM(0.52f, 0.82f, 0.12f) },
     /* the colonial (HS_BUILDERCOLONIAL) */
     { HS_BUILDERCOLONIAL, 1, 0, -1, -1, 0, "the house as built", "the house as built", +1, COL_CAM(14.0f, 0.52f, 0.98f, 0.23f) },
     { HS_BUILDERCOLONIAL, 2, K(HI_TOWER), HIF_SCREEN, -1, 0, "the breeze tower: a concrete tower between the main and the garage, "
@@ -103,7 +104,7 @@ const HDesign *home_design_forced(int style) { return g_forced && g_forced->styl
  * ------------------------------------------------------------------------- */
 
 int home_design_drawn(int style) { return style == HS_TRIPLEDECKER; }
-int home_design_built(int style, int panel) { return style == HS_TRIPLEDECKER && (panel == 2 || panel == 3); }
+int home_design_built(int style, int panel) { return style == HS_TRIPLEDECKER && panel >= 2 && panel <= 6; }   /* (HM10b2b: all five) */
 
 int home_design_draw(const HGraph *g, int u) {
     if (!home_design_drawn(g->style) || g->arch != HOME_DETACHED || u < 0 || u >= g->nunit) return 0;

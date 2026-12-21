@@ -24,6 +24,12 @@ Bugs to fix one by one, each committed and pushed before the next. Fixed ones le
    roof above. Found by HM10b2a's kit scan (`city_test --zfight 8180.5 7467.8 2 inst --design tripledecker 2`: the forced
    style's gabled semis by the slice's design house, which HM10b2a does not touch; the cornice's line is HM5n3b2's). Drop
    the cornice a centimetre under the roof's top, or stop the roof's top at the cornice's back.
+4. **The canted bay's kit overlapping at its mitres.** The triple-decker's canted bay as built: its sash windows
+   (PMK_H_WIN_SASH), timber sills (PMK_H_SILL_TIMBER) and bay cornices (PMK_H_BAY_CORNICE) each overlap their neighbour's
+   downward faces where the bay's faces meet (30, 42 and 69 pairs, facing down: seen from below at the bay's foot or from a
+   window under it). A fence board against a gate's brace (PMK_R_FENCE_BOARD, PMK_R_GATE_BRACE, 24 pairs) at the back. Found
+   by HM10b2b's kit scan (`city_test --zfight 8200.3 7468.7 6 inst --design tripledecker 1`, and the same groups under every
+   design that keeps the bay); not HM10b2b's. Mitre the pieces at the bay's angles, or stop each short of the next's.
 
 ## Daylight quality issues
 
@@ -1228,7 +1234,11 @@ The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the targe
     HM10b0 (the contract and harness) signed off 2026-12-21: the lists in docs/residential-panels-na.md;
     HM10b1 (pipework) signed off 2026-12-21: runs stay where the walls allow (mostly side walls), each later design places
     its panel's run at its own corner; HM10b2a (the triple-decker's panels 2 and 3) signed off 2026-12-21: the
-    bay's red brick spandrels dropped at the board, every canted bay's third face glazed; next HM10b2b (panels 4 and 5).
+    bay's red brick spandrels dropped at the board, every canted bay's third face glazed; HM10b2b (panels 4, 5 and 6)
+    signed off 2026-12-21 with the board's calls as built: the house as built always gabled, TD6's door in its tower and its buttress to the slab (the user's
+    answers); the buttresses plumb piers raked towards the pavement alone, and TD4's breeze in cutouts through its inner
+    buttress against the bay, the ground's an open gap with a black iron rail (the user's corrections in the lab); next
+    HM10b3a (the colonial's panels 2 and 3).
 - **Revisit the sky-visibility denoising** (after HM8a's game test, 2026-12-13): the traced sky's dither hatch under
   galleries, eaves and porches is now averaged out over each pixel's 3x3 on its surface (lighting.glsl `shadowsBegin`),
   which took the high-pass noise on a shaded wall from 11.2% to 7.7%. Some grain is left. More taps and a slower blend in

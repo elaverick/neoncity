@@ -96,9 +96,15 @@ field to frame the house the panel's way. Captures: `python tools/panel_capture.
 11. [K] aerials on the drum's top.
 
 ### TD4: the buttresses
-1. Two parallel raked concrete buttresses flanking the stack, leaning to the right, about 1.4 m deep at the foot and
-   0.6 m at the top, panelled.
-2. Breeze block in the wedge between the right buttress and the bay (its upper two storeys).
+1. Two parallel raked concrete buttresses flanking the stack, panelled: plumb across the front, each raked towards the
+   pavement alone, its front about 1.2 m past the stack's slabs at the foot and 0.15 m at the top (amended at HM10b2b,
+   2026-12-21, at the user's word: the list's "leaning to the right, about 1.4 m deep at the foot and 0.6 m at the top"
+   was built as a lean along the front; a buttress stands out from its wall and leans nowhere else).
+2. Breeze block in cutouts through the right (inner) buttress, which stands against the bay: an opening through it a
+   storey, framed in its concrete, breeze-filled on the upper two; at the ground the opening left open (the gap), a
+   black-painted steel rail across it in the buttress's plane (amended at HM10b2b, 2026-12-21, at the user's word, from the
+   panel marked up: the list's "in the wedge between the right buttress and the bay" was built as a wedge of its own; there
+   is none).
 3. The decks spanning between the buttresses, with rails.
 4. A solar glass pergola over the roof deck, lit beneath (about 8 downlights).
 5. The bay framed in concrete bands at each floor.
@@ -117,8 +123,9 @@ field to frame the house the panel's way. Captures: `python tools/panel_capture.
 
 ### TD6: the tower
 1. A solid concrete tower on the right (0.36 W), a storey over the roof, in precast panels.
-2. A raked buttress on the tower's left, from the ground to the second floor: TD4's buttress, less pronounced (slimmer and
-   less raked); one kit piece with TD4's at other parameters.
+2. A raked buttress on the tower's left, from the ground up to the stack's roof slab (amended at HM10b2b, 2026-12-21: the
+   panel draws it to the slab; the list had "to the second floor"): TD4's buttress, less pronounced (slimmer and less raked);
+   one kit piece with TD4's at other parameters, plumb across the front and raked towards the pavement alone as TD4's.
 3. A breeze strip up the tower's front (an X pattern, 0.12 W wide, from the first floor to the top).
 4. Slit windows up the tower's side.
 5. The entrance in the tower's foot with a flat canopy and a downlight.
@@ -126,6 +133,10 @@ field to frame the house the panel's way. Captures: `python tools/panel_capture.
 7. The stack kept to its decks and rails.
 8. [K] an AC box on the tower's top.
 9. Pipes on the far right with cabinets.
+10. (Not on the confirmed list, added at HM10b2b and marked on its board for the user's word: the main's front clad in the
+    tower's precast panels behind the stack, as the panel draws it. The entrance moved into the tower's foot, the tower the
+    common stair, at the user's word at HM10b2b's start: the stack's ground deck railed across, the ground flat's own door
+    onto it.)
 
 ## Colonial
 

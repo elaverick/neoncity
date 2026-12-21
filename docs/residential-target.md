@@ -3377,6 +3377,94 @@ it is cut into, not the house's main one.
 slab 0.25, posts 0.13, cantilever 0.50. `city_test --zfight X Z R inst --design tripledecker N` scans a forced design. Neither
 design's houses carry any pairs.
 
+## The triple-decker's buttresses, cornice slab and tower (HM10b2b)
+
+Panels 4, 5 and 6 are built designs too, so the sheet's five designs all build themselves. The house as built (panel 1) is
+always gabled: HM5n2c's four-in-ten flat roof under a bracketed cornice is retired (the user, 2026-12-21), and the flat roof
+with its bracketed cornice is design 5's alone. Measured over the lab's 10,000 rows: designs 2 0.125, 3 0.093, 4 0.088, 5
+0.172, 6 0.095, none 0.427. Design 4 falls back to design 2 where its ground deck can't hold the stair. Rows the rules reject
+are retried with fresh draws, and design 5 (the lightest) always passes, so it gains what 4 and 6 lose. Forced on the slice,
+design 4 builds on 425 of the 435 detached triple-deckers, 5 on all of them, and 6 on 423.
+
+**The buttresses** (`HTdButt`, `home_td_butts`): piers in precast, plumb across the front (x0 to x1 all the way up) and raked
+towards the pavement alone. Each one's front is zf at the ground and zt at its top, `home_butt_front` between; its back is
+2 cm into the main. This is the user's reading of the panels (2026-12-21): a buttress stands out from its wall and leans
+nowhere else; the first build also leaned them along the front. The walk outlines, the yard's clutter and the bins keep off
+their feet (homes.c, home_things.c).
+
+**Design 4, the buttresses** (panel 4):
+- The bay moves to the far corner: 0.30 of the front (1.9-2.4 m), 0.1 m in from the corner. It rises as a precast block to the
+  parapet's coping with cast bands at each floor, and its windows are framed as design 2's are.
+- Two buttresses flank the stack, both to the main's top, each one's front 1.2 m past the stack's slabs at its foot
+  (`TD_BUTT_FOOT`, less where the front yard is short, 0.6 m clear of the street's line) and 0.15 m at its top. The inner one
+  is 0.6 m across and stands against the bay, 2 cm into its side. The outer one stands at the stack's free corner, 0.3 m in
+  from the stack's side, and runs out past the side wall as far as the side yard spares, up to 0.5 m across in all
+  (`HVol.butt`).
+- The inner buttress's cutouts (`HTdCut`, `home_td_cuts`), the panel's (the user marked them up, 2026-12-21): an opening
+  through it at each storey, 0.3 m in from its raked front and from the main's front, from 0.1 m over each upper deck to
+  0.1 m under the slab over it, so the slabs' ends stay whole and frame them. Their front edges rake with the buttress, and
+  their reveals take its precast. The upper ones are filled with the kit's ring breeze blocks in its middle plane (the
+  blocks run on into the concrete behind the raked edge). The ground's is the gap, open over the ground deck, with a
+  black-painted iron rail (`hk_rail`) across it in the same plane and the front door seen through it. There is no wedge
+  between the buttress and the bay: the first build had one, with its own breeze panels, porch and door.
+- The stack cast (slabs 0.35 m). The decks span from buttress to buttress with one line of piers at the upper decks' middle,
+  and the ground deck's stair stands between the buttresses with the front door behind it. The kit's timber balustrades sit
+  between the cuts, a downlight under each slab between each pair of stops. The upper flats' doors are in the outer half.
+- A steel rail along the stack's roof between the buttresses' tops, and round the main's deck from the inner buttress to the
+  far corner and back.
+- The solar canopy (`hr_solar_canopy`) is 2.4 m clear over the stack's roof. It runs from the stack's middle over the inner
+  buttress's top and 0.6 m on over the bay's top (`TD4_CANOPY_BAY`): 0.47 of the front, the panel's about half. Its posts
+  stand on the stack's roof and the buttress's top, with its back pair on the deck, and its corner over the bay is carried out
+  with no post. Eight downlights are under its glass. They glow but light nothing: a unit's three lamps (homes.c
+  `LAMPS_A_UNIT`) go to its door and its decks.
+- A precast plant box and a steel tank on the roof. The run goes 2.2 m back down the far side (`TD_RUN_BACK`), clear of the
+  side passage's gate.
+
+**Design 5, the cornice slab** (panel 5), the lightest:
+- The body, its shingle and the bay are kept. The main is flat under the kit's bracketed cornice at 1.3 times its size
+  (`TD5_CORN_S`): 1.11 m tall, reaching 0.87 m, its top the parapet's, along the front and down the free sides. The bay's top
+  and the stack's roof sit under its foot, the stack's 0.30 m under.
+- The stack's posts are square panelled concrete piers, 0.42 m (`hs_td5_pier`: recessed panels between corner fillets, a base
+  and a capital). The ground deck's piers stand on stone pedestals, with the kit's balustrades between the piers.
+- A steel tank on the roof. The run goes 2.2 m back down the right side. Its pipes rise through the cornice slab, as the
+  panel's pipes rise into its underside, and their clips and flanges stay under its foot. The risers run into the wall under
+  the cornice's foot instead of over the parapet.
+
+**Design 6, the tower** (panel 6):
+- The tower is a wing (`HWING_TDTOWER`, `hs_td_tower`) in the bay's place. It is 0.36 of the front (2.2-2.8 m) and 0.15 m past
+  the side wall where the side yard holds it. Its front is flush with the stack's, and it runs 1.2 m into the main. It rises
+  2.6 m over the deck to a cap, as the stair to the roof, with a door onto the roof at its back. It is in precast panels, and
+  the main's front behind the stack takes them too.
+- The front door is in the tower's foot, set 0.9 m back in a reveal under a flat canopy with a downlight. The stoop, the path
+  and the meter follow it. The stack's ground deck is railed across, with the ground flat's own door onto it.
+- A breeze strip in the kit's star blocks runs up the tower's front from the first floor: 0.12 of the front, 0.25 m deep.
+  Slits run up its front from the first floor and down its side.
+- One buttress on the tower's side, from the ground to the stack's roof slab (the panel's; the list's "to the second floor"
+  was amended): 0.5 m across, its front 1.2 m past the stack's front at its foot, its top 0.05 m behind the slab's edge.
+  The tower's door canopy stops behind its raked front, and the door's reveal and the strip's recess take the tower's
+  precast (`tt_host_fin`).
+- The stack in the kit's boxed columns: its free corner's, and one at the ground deck's middle. Its balustrades stop at the
+  columns' plinths, and it has doors on every deck. Its roof is a slab cantilevered 0.5 m with downlights.
+- The aircon on a pad on the tower's cap (aircon.glb). The run goes 2.2 m back down the far side.
+
+**Cost**: detached near 1,087.9 triangles a house (budget 1,090), far 62.8 (64); no unit over its kit budget of 230.
+
+**Checks**: `home_lab --panel tripledecker 4|5|6` measures the proportions and fails out of range:
+- TD4: deck 0.72, roof line 0.30, the inner buttress 0.60 across and 0.02 into the bay's side, the outer 0.50, their feet
+  1.20 m past the stack's front and their tops 0.15; the cutouts one a storey, breeze in all but the ground's, 1.62 m deep
+  and 2.36 m tall at the least; the bay 0.30 of the front, the canopy 0.47 of it.
+- TD5: roof line 0.70, cornice 1.11 tall reaching 0.87, the stack's roof 0.30 under its foot, piers 0.42.
+- TD6: tower 0.36 of the front, its cap 2.60 over the deck, the strip 0.12, the buttress 0.50 across, its foot 1.20 past the
+  stack's front and its top 0.05 behind the slab's edge, the slab's cantilever 0.50.
+
+The kit's scan round each forced design (`city_test --zfight 8200.3 7468.7 6 inst --design tripledecker N`) finds none of the
+designs' own pieces against each other, but for the iron rail's end post (its top and the handrail's, both at the rail's
+height inside the post's cap: every `hk_rail` with an end post has them). The panel view's search (`home_panel_view`) now
+aims each sight line just in front of what of the house stands out of its front there, and lets the house's own buttresses
+hide the front beside them from the panel's corner (`panel_sees`). With `ZF_TRIS` set it now prints each kit triangle's instance's origin and axes.
+What it does find is in the house as built too: the canted bay's sash windows, timber sills and bay cornices, whose undersides
+overlap at the bay's mitres, and a fence board against a gate's brace. These are filed as a snag.
+
 ## Massing and parts
 
 | Part | Size | Notes |

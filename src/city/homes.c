@@ -957,6 +957,12 @@ int city_home_outlines(ChunkGen *g, int ri, double (*v)[4][2], int max, int walk
             n++;
         }
     }
+    /* HM10b2b: the triple-decker's buttresses' feet (designs 4 and 6) */
+    for (int u = 0; u < G->nunit && n < max; ++u) {
+        HTdButt bt[2];
+        const int nb = home_td_butts(G, u, bt);
+        for (int i = 0; i < nb && n < max; ++i) n = outline_rect(G, bt[i].x0, bt[i].zf, bt[i].x1, bt[i].z1, v, n, max);
+    }
     /* HM5c2: insertions standing on the ground (in a bay's place) */
     for (int i = 0; i < G->nins && n < max; ++i) {
         const HInsert *in = &G->ins[i];

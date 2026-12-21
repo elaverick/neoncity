@@ -429,7 +429,7 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
             /* (HM5n2b2: but a Spanish tower, the original house's: its sheet's panels 2 and 5) */
             if (v->top > p->top - 0.05f && !home_tower(v)) REJECT("height", "%s %d (%.2f m) reaches its main's top (%.2f)", nm, i, v->top, p->top);
             /* (HM10b2a: the drum's flat cap; the concrete front's bay, carried up to the parapet's coping) */
-            const int tdBlock = v->role == HV_BAY && g->style == HS_TRIPLEDECKER && v->unit < g->nunit && g->unit[v->unit].design == 2;
+            const int tdBlock = v->role == HV_BAY && g->style == HS_TRIPLEDECKER && v->unit < g->nunit && (g->unit[v->unit].design == 2 || g->unit[v->unit].design == 4);
             if ((v->roof == HR_LEAN || (v->roof == HR_FLAT && v->role != HV_OUTRIGGER)) && v->top > p->eaves - 0.05f + 1e-3f && !home_tower(v) && !tdBlock)
                 REJECT("height", "%s %d (%.2f m) rises over its main's eaves (%.2f)", nm, i, v->top, p->eaves);
             if (v->role == HV_EXTENSION && (v->eaves > p->eaves || v->storeys > 1)) REJECT("extension", "rear extension %d is not lower than its main", i);
@@ -477,11 +477,13 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
         if (v->gtop && (g->style != HS_SPANISH || v->role != HV_MAIN || v->roof != HR_GABLE || v->ridgeX)) REJECT("bell gable", "%s %d has a bell gable", home_role_name(v->role), i);
         if (!home_tower(v)) continue;
         const HVol *p = v->parent >= 0 ? &g->vol[v->parent] : NULL;
-        /* (HM10b2a: and the triple-decker's drum, its design 3's) */
-        const int tdDrum = g->style == HS_TRIPLEDECKER && v->kind == HWING_DRUM && v->unit < g->nunit && g->unit[v->unit].design == 3;
+        /* (HM10b2a: and the triple-decker's drum, its design 3's; HM10b2b: its tower, design 6's) */
+        const int tdDrum = g->style == HS_TRIPLEDECKER && v->unit < g->nunit &&
+                           ((v->kind == HWING_DRUM && g->unit[v->unit].design == 3) || (v->kind == HWING_TDTOWER && g->unit[v->unit].design == 6));
         if ((g->style != HS_SPANISH && !tdDrum) || !p || p->role != HV_MAIN) { REJECT("tower", "wing %d is a tower on a %s", i, home_style_name(g->style)); continue; }
         if (v->z0 > p->z0 + 0.1f || v->z1 > 0.5f * (p->z0 + p->z1) + 0.5f) REJECT("tower", "tower %d is not at its main's front", i);
-        if (v->x0 > p->x0 + 0.05f && v->x1 < p->x1 - 0.05f) REJECT("tower", "tower %d is not at a corner", i);
+        const float ct = tdDrum && v->kind == HWING_TDTOWER ? TD6_TOWER_OUT + 0.05f : 0.05f;   /* (HM10b2b: the tower in from the side where the yard is short) */
+        if (v->x0 > p->x0 + ct && v->x1 < p->x1 - ct) REJECT("tower", "tower %d is not at a corner", i);
         if (v->eaves < p->eaves + 0.5f) REJECT("tower", "tower %d (eaves %.2f) does not rise over its main (%.2f)", i, v->eaves, p->eaves);
     }
     /* no volume overlaps another unless attached to it */
@@ -582,16 +584,19 @@ static int check_doors(const HGraph *g, int mi, BLog *log) {
             const HVol *p = &g->vol[i];
             if (p->role == HV_PORCH && p->unit == k && p->x0 <= d0 + HEPS && p->x1 >= d1 - HEPS && fabsf(p->z1 - d->z) < HEPS) porch = i;
         }
-        if (porch < 0 && home_door_balcony(g, k) < 0 && home_door_insert(g, k) < 0) REJECT("porch", "unit %d's door has no porch, canopy, balcony or box over it", k);
+        /* (HM10b2b: or at the back of the triple-decker's tower's reveal under its canopy, its design 6's) */
+        const HVol *tw = d->vol >= 0 && d->vol < g->nvol && g->vol[d->vol].role == HV_WING && g->vol[d->vol].kind == HWING_TDTOWER ? &g->vol[d->vol] : NULL;
+        if (tw && (fabsf(d->z - (tw->z0 + TD6_REVEAL)) > HEPS || d0 < tw->x0 + 0.2f || d1 > tw->x1 - 0.2f)) REJECT("door wall", "unit %d's door is not in its tower's reveal", k);
+        if (porch < 0 && !tw && home_door_balcony(g, k) < 0 && home_door_insert(g, k) < 0) REJECT("porch", "unit %d's door has no porch, canopy, balcony or box over it", k);
         const int recessed = porch >= 0 && home_porch_recessed(g->vol[porch].kind);
-        if (!recessed && fabsf(d->z - m->z0) > HEPS) REJECT("door wall", "unit %d's door is not in the front wall", k);
+        if (!recessed && !tw && fabsf(d->z - m->z0) > HEPS) REJECT("door wall", "unit %d's door is not in the front wall", k);
         /* opens_on: a path to the street that crosses no building (the volumes' own outlines) */
         if (d->path < 0 || d->path >= g->nsite || g->site[d->path].kind != HE_PATH) { REJECT("path", "unit %d's door has no path", k); continue; }
         const HSite *p = &g->site[d->path];
         if (p->z0 > HEPS) REJECT("path", "unit %d's path stops %.2f m short of the street", k, p->z0);
         if (p->x0 > d->x - 0.3f || p->x1 < d->x + 0.3f) REJECT("path", "unit %d's path misses its door", k);
         if (p->x0 < u->x0 - HEPS || p->x1 > u->x1 + HEPS) REJECT("path", "unit %d's path leaves its plot", k);
-        const float reach = porch >= 0 && !recessed && g->vol[porch].kind != HP_CANOPY ? g->vol[porch].z0 : m->z0;
+        const float reach = tw ? tw->z0 : porch >= 0 && !recessed && g->vol[porch].kind != HP_CANOPY ? g->vol[porch].z0 : m->z0;
         if (p->z1 < reach - HEPS) REJECT("path", "unit %d's path stops %.2f m short of its door", k, reach - p->z1);
         for (int i = 0; i < g->nvol; ++i) {
             const HVol *v = &g->vol[i];

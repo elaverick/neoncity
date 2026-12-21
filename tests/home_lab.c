@@ -829,7 +829,7 @@ static void survey_ins(const HGraph *g) {
     for (int i = 0; i < g->nvol; ++i) {
         if (home_porch_stack(&g->vol[i])) { b->stacks++; b->stackConc += home_stack_concrete(g, g->vol[i].unit); }
         if (g->vol[i].role == HV_WING && g->vol[i].kind == HWING_DRUM && g->style == HS_TRIPLEDECKER) g_drums[g->style]++;
-        if (home_porch_stack(&g->vol[i]) && home_stack_concrete(g, g->vol[i].unit)) {   /* (design 2's stacks, and those with their breeze) */
+        if (home_porch_stack(&g->vol[i]) && home_stack_concrete(g, g->vol[i].unit) && home_unit_design(g, g->vol[i].unit) == 2) {   /* (design 2's stacks, and those with their breeze; HM10b2b: 4's breeze is in its inner buttress's cutouts) */
             float xa, xb;
             g_breeze[g->style][0]++;
             g_breeze[g->style][1] += home_stack_breeze(g, g->vol[i].unit, &xa, &xb);
@@ -1050,7 +1050,7 @@ static int ins_check(void) {
             printf("FAIL: tripledecker: %ld of %ld towers of screen\n", b->twFace[HIF_SCREEN], b->built[HI_TOWER]); failures++;
         }
         if (st == HS_TRIPLEDECKER && b->stacks >= 50 && (b->stackConc < 0.1 * b->stacks || b->stackConc > 0.3 * b->stacks)) {
-            printf("FAIL: tripledecker: %ld of %ld porch stacks of concrete (about one in five)\n", b->stackConc, b->stacks); failures++;
+            printf("FAIL: tripledecker: %ld of %ld porch stacks of concrete (designs 2 and 4: about one in four)\n", b->stackConc, b->stacks); failures++;
         }
         /* HM10b2a: the designs drawn (a unit's, its detached houses'), the drums found (3s whose drum did not fit build as 2) */
         if (home_design_drawn(st) && b->units) {
@@ -2694,7 +2694,18 @@ static int lab_panel(int argc, char **argv) {
         /* (built the panel's way round: its signature on the panel's side) */
         if (!g->empty && home_design_has(g, 0, D) == 2 && (!D->hand || home_design_hand(g, 0, D) == D->hand)) seed = s;
     }
-    if (seed < 0) { printf("design %s %d: on none of %d rows\n", home_style_name(D->style), D->panel, tried); return 1; }
+    if (seed < 0) {
+        /* (HM10b2b: and the first row's build log, why) */
+        printf("design %s %d: on none of %d rows; the first's log:\n", home_style_name(D->style), D->panel, tried);
+        char *gb = (char *)malloc(1 << 16);
+        BLog glog = { gb, 1 << 16, 0 };
+        gb[0] = 0;
+        const int n = make_row(0, D->style, hash_combine(0x40A1Bu, (uint32_t)from), P);
+        home_build(P, n, 0.5f, g, &glog);
+        printf("%s(design %d, empty %d)\n", gb, g->nunit > 0 ? g->unit[0].design : -1, g->empty);
+        free(gb);
+        return 1;
+    }
     FaceList L = { 0 };
     float dy[HG_MAX_UNITS] = { 0 };
     PmMesh M = { 0 };
@@ -2776,9 +2787,76 @@ static int lab_panel(int argc, char **argv) {
 #define PROP(name, val, lo, hi) do { const double v_ = (val); const int ok_ = v_ >= (lo) && v_ <= (hi); bad += !ok_; \
         printf("  %-44s %6.2f  (%.2f..%.2f)%s\n", name, v_, (double)(lo), (double)(hi), ok_ ? "" : "  OUT OF RANGE"); } while (0)
     const int dsg = home_unit_design(g, 0);
-    if (D->style == HS_TRIPLEDECKER && (dsg == 2 || dsg == 3)) {
+    const HVol *pstack = NULL;
+    for (int i = 0; i < g->nvol; ++i) if (g->vol[i].role == HV_PORCH && home_porch_stack(&g->vol[i])) pstack = &g->vol[i];
+    if (D->style == HS_TRIPLEDECKER && dsg >= 2) {
+        const int wall = dsg == 2 || dsg == 5;   /* (a parapet wall; the rest a slab's edge and a rail) */
         PROP("the roof: its deck over the old wall plate (m)", m->eaves - (m->y0 + g->plinth + m->storeys * g->storeyH), 0.6, 0.9);
-        PROP("the roof line over the old eaves (m)", m->top - m->eaves, dsg == 2 ? 0.5 : 0.25, dsg == 2 ? 0.75 : 0.35);
+        PROP("the roof line over the old eaves (m)", m->top - m->eaves, wall ? 0.5 : 0.25, wall ? 0.75 : 0.35);
+    }
+    /* HM10b2b: the cornice slab (TD5): the cornice's height and reach (the panel's 0.6 m slab on brackets, 0.8 m out), the
+     * stack's roof under its foot, the piers */
+    if (D->style == HS_TRIPLEDECKER && dsg == 5) {
+        PROP("cornice: its height (m)", TD5_CORN_H, 0.95, 1.25);
+        PROP("cornice: its reach (m)", TD5_CORN_D + 0.06 * TD5_CORN_S, 0.68, 0.92);
+        if (pstack) PROP("stack: its roof under the cornice's foot (m)", (m->eaves - TD5_CORN_DROP) - pstack->top, 0.15, 0.6);
+        else { printf("  no porch stack  OUT OF RANGE\n"); bad++; }
+        PROP("stack: its piers (m)", 2.0 * TD5_PIER, 0.36, 0.50);
+    }
+    /* HM10b2b: the buttresses (TD4): their feet and tops, the inner against the bay, its cutouts, the bay over the front; the tower (TD6): its
+     * width and rise, its strip, its buttress, the stack's slab's cantilever */
+    if (D->style == HS_TRIPLEDECKER && (dsg == 4 || dsg == 6)) {
+        HTdButt bt[2];
+        const int nb = home_td_butts(g, 0, bt);
+        const float W = m->x1 - m->x0;
+        if (nb != (dsg == 4 ? 2 : 1)) { printf("  %d buttresses  OUT OF RANGE\n", nb); bad++; }
+        else if (dsg == 4) {
+            const HVol *bay = NULL;
+            for (int i = 0; i < g->nvol; ++i) if (g->vol[i].role == HV_BAY) bay = &g->vol[i];
+            /* (plumb, raked only towards the pavement: across the front the same all the way up) */
+            PROP("inner buttress: across the front (m)", bt[0].x1 - bt[0].x0, 0.5, 0.7);
+            PROP("outer buttress: across the front (m)", bt[1].x1 - bt[1].x0, 0.3, 0.6);
+            if (pstack) {
+                PROP("buttresses: their feet past the stack's front (m)", pstack->z0 - bt[0].zf, 0.9, 1.5);
+                PROP("buttresses: their tops past the stack's front (m)", pstack->z0 - bt[0].zt, 0.05, 0.3);
+            }
+            const int east = bay && bay->x0 + bay->x1 > bt[0].x0 + bt[0].x1;   /* (the bay on the inner buttress's +x side) */
+            const float in = !bay ? 0.0f : east ? bay->x0 : bay->x1;
+            if (bay) {
+                PROP("inner buttress: into the bay's side (m)", east ? bt[0].x1 - in : in - bt[0].x0, 0.0, 0.05);
+                PROP("the bay over the front", (bay->x1 - bay->x0) / W, 0.26, 0.38);
+            } else { printf("  no bay  OUT OF RANGE\n"); bad++; }
+            if (pstack) {   /* (its cutouts: one a storey, breeze in all but the ground's) */
+                HTdCut cut[4];
+                const int nc = home_td_cuts(g, 0, cut);
+                int nbz = 0;
+                float dmin = 1e9f, hmin = 1e9f;
+                for (int k = 0; k < nc; ++k) { nbz += cut[k].breeze; dmin = fminf(dmin, cut[k].zb - cut[k].zf1); hmin = fminf(hmin, cut[k].y1 - cut[k].y0); }
+                PROP("inner buttress: its cutouts, one a storey", (float)nc, pstack->storeys, pstack->storeys);
+                PROP("inner buttress: its breeze-filled cutouts (all but the ground's)", (float)nbz, pstack->storeys - 1, pstack->storeys - 1);
+                PROP("inner buttress: its cutouts' least depth along it (m)", dmin, 0.8, 2.6);
+                PROP("inner buttress: its cutouts' least height (m)", hmin, 2.0, 2.8);
+            }
+            if (pstack && bay) {   /* (the canopy: from the stack's middle over the inner buttress to the bay, as home_region.c lays it) */
+                PROP("solar canopy: over the front", (fabsf(in - 0.5f * (pstack->x0 + pstack->x1)) + TD4_CANOPY_BAY) / W, 0.45, 0.62);
+            }
+        } else {
+            const int ti = home_td_tower(g, 0);
+            if (ti < 0) { printf("  no tower  OUT OF RANGE\n"); bad++; }
+            else {
+                const HVol *tw = &g->vol[ti];
+                PROP("tower: over the front", (tw->x1 - tw->x0) / W, 0.30, 0.42);
+                PROP("tower: its cap over the deck (m)", tw->top - m->eaves, 2.3, 2.9);
+                PROP("tower: its strip over the front", TD6_STRIP, 0.09, 0.15);
+            }
+            PROP("buttress: across the front (m)", bt[0].x1 - bt[0].x0, 0.4, 0.6);
+            if (pstack) PROP("buttress: its foot past the stack's front (m)", pstack->z0 - bt[0].zf, 0.9, 1.5);
+            float cx0, cz0, cx1;
+            if (pstack && home_stack_cant(g, 0, &cx0, &cz0, &cx1)) {
+                PROP("stack: its slab's cantilever (m)", pstack->z0 - cz0, 0.4, 0.6);
+                PROP("buttress: its top behind the slab's edge (m)", bt[0].zt - cz0, 0.0, 0.15);
+            } else { printf("  no cantilevered slab  OUT OF RANGE\n"); bad++; }
+        }
     }
     if (D->style == HS_TRIPLEDECKER && dsg == 2) {
         PROP("stack: its decks' slabs (m)", STACK_SLAB_C, 0.30, 0.40);

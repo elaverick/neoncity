@@ -84,7 +84,9 @@ enum { HWING_ROOM = 0, HWING_GARAGE, HWING_CARPORT, HWING_TOWER, HWING_DRUM,
        HWING_STAIR,     /* HM8a: a block's external stair tower (S1's over a core, B9's at a deck's end) */
        HWING_SHAFT,     /* HM9a1: a brutalist point block's service shaft up an end wall (S6) */
        HWING_PODIUM,    /* HM9a1: a brutalist block's plinth, the podium under its slab (section 13.6) */
-       HWING_SERVICE }; /* HM9b1: Trellick's detached service tower past a slab's end (its bridges and crown the shell's) */
+       HWING_SERVICE,   /* HM9b1: Trellick's detached service tower past a slab's end (its bridges and crown the shell's) */
+       HWING_TDTOWER }; /* HM10b2b: the triple-decker's tower (its design 6, its sheet's panel 6) in the bay's place: the common
+                           stair, the door at its foot, a storey over the roof (home_shell_td.c) */
 /* Boundaries: kinds, and where they run. A railing (HM5e3) is iron or steel bars on a kerb or a dwarf wall: Georgian and
  * brownstone area railings, the Victorian front's. */
 enum { HB_NONE = 0, HB_WALL, HB_HEDGE, HB_FENCE, HB_RAILING, HB_COUNT };
@@ -176,11 +178,13 @@ typedef struct HVol {
     float   pitch, overhang;             /* degrees; the eaves' overhang (m) */
     uint8_t low;                         /* HM10b2a: a flat main's parapet a low upstand under a rail (HVOL_LOW over its deck:
                                             the triple-decker's drum design, its sheet's panel 3), not a parapet wall */
+    uint8_t butt;                        /* HM10b2b: a porch stack's outer buttress's reach past the side wall (cm: the
+                                            triple-decker's design 4, TD4_OUT_MAX at most) */
 } HVol;
 #define HVOL_LOW 0.3f
 static inline int home_carport(const HVol *v) { return v->role == HV_WING && v->kind == HWING_CARPORT; }
 /* HM5n2b2: a tower wing (the Spanish house's bell tower or round tower: panels 2, 5), allowed up past its main's roof */
-static inline int home_tower(const HVol *v) { return v->role == HV_WING && (v->kind == HWING_TOWER || v->kind == HWING_DRUM); }
+static inline int home_tower(const HVol *v) { return v->role == HV_WING && (v->kind == HWING_TOWER || v->kind == HWING_DRUM || v->kind == HWING_TDTOWER); }
 /* HM5n2b2: the bell gable's outline (its sheet's panel 1): none, curved shoulders under a round-topped tier, or steps under a
  * flat-topped one */
 enum { HBG_NONE = 0, HBG_CURVED, HBG_STEPPED };
@@ -961,6 +965,25 @@ int         home_stack_breeze(const HGraph *g, int u, float *xa, float *xb);   /
 int         home_td_run_side(const HGraph *g, int u);
 /* ...a steel stack's roof slab: its plan past the stack's (x0, z0, x1 in the row's frame; its back the main's front), 0 none */
 int         home_stack_cant(const HGraph *g, int u, float *x0, float *z0, float *x1);
+/* HM10b2b: the triple-decker's raked buttresses (designs 4 and 6): each a cast pier from the ground (y 0) to y1, plumb and
+ * x0..x1 along the front all the way up, raked only towards the pavement: its front zf at the foot, zt at the top (each
+ * past the stack's front, z0), its back z1 (into the main's front). b[0] the inner (by the bay, or the tower), b[1] design
+ * 4's outer at the stack's free corner. The count (0 none). (Amended at the user's word: the panels' raked faces are their
+ * fronts seen from the front-left, not sides leaning along the front.) */
+typedef struct HTdButt { float x0, x1, y1, zf, zt, z1; } HTdButt;
+int         home_td_butts(const HGraph *g, int u, HTdButt b[2]);
+static inline float home_butt_front(const HTdButt *b, float y) {
+    const float t = b->y1 > 0.0f ? fminf(fmaxf(y / b->y1, 0.0f), 1.0f) : 0.0f;
+    return b->zf + (b->zt - b->zf) * t;
+}
+/* ...a buttressed stack's deck k's clear span along x at its floor (between the buttresses' faces; the stack's own else: 0) */
+int         home_td_deck(const HGraph *g, int u, int k, float *x0, float *x1);
+/* ...a stack's columns at storey k (home_stack_cols' the ground's): a buttressed one's (4: its piers between, one line up the
+ * decks, none at the ground's stair; 6: its free corner's and the middle, the tower's end the buttress) */
+int         home_stack_cols_at(const HGraph *g, const HVol *p, int k, float *x);
+/* ...the design 6's tower (HWING_TDTOWER), or -1; the precast panels' colour of a design's (4, 6) cast parts */
+int         home_td_tower(const HGraph *g, int u);
+uint8_t     home_td_precast(const HGraph *g, int u);
 /* HM10b2a: the triple-decker's drum (design 3, its sheet's panel 3), wing vi: its middle and radius on plan, its storeys'
  * bands (a rubble base to `base`; each storey k's ribbon glass sill[k]..head[k], a precast spandrel over it to the next sill;
  * the clerestory clere0..clere1 over the last; its cap's foot and top). 0 where vi is no triple-decker's drum. */
@@ -971,6 +994,67 @@ int         home_td_drum(const HGraph *g, int vi, HTdDrum *D);
 #define TD_DRUM_IN   0.10f   /* its glass in from its bands */
 #define TD_DRUM_NOSE 0.06f   /* a nosing ring's reach past the bands (at each band's foot) */
 #define TD_DRUM_RISE 1.10f   /* its cap's top over the main's deck */
+/* HM10b2b: the cornice slab (the triple-decker's design 5, its sheet's panel 5): the kit's bracketed cornice at the panel's
+ * size (TD5_CORN_S times the kit's: 1.1 m tall, 0.8 m out), its top the parapet's (0.7 m over the deck), so its foot
+ * TD5_CORN_DROP under the wall plate; the bay's top and the stack's roof under its foot (the stack's TD5_STACK_GAP more);
+ * the stack's posts square panelled concrete piers (TD5_PIER their half side: a recessed panel each face between corner
+ * fillets TD5_PIER_FIL across, a base and a capital TD5_PIER_CAP high and TD5_PIER_OUT proud; the ground deck's on a stone
+ * pedestal TD5_PED over the deck) */
+#define TD_RUN_BACK    2.2f   /* HM10b2b: designs 4-6's service runs at least this far back down their side walls (their panels') */
+#define TD5_CORN_S     1.3f
+#define TD5_CORN_H     (BCORNICE_H * TD5_CORN_S)
+#define TD5_CORN_D     (BCORNICE_D * TD5_CORN_S)
+#define TD5_CORN_DROP  (TD5_CORN_H - 0.7f)
+#define TD5_STACK_GAP  0.30f
+#define TD5_PIER       0.21f
+#define TD5_PIER_FIL   0.06f
+#define TD5_PIER_REC   0.035f
+#define TD5_PIER_CAP   0.18f
+#define TD5_PIER_OUT   0.05f
+#define TD5_PED        0.45f
+/* HM10b2b: the buttresses' (the triple-decker's design 4, its sheet's panel 4): its bay TD4_BAY_F of the front (TD4_BAY_MIN to
+ * _MAX) at the far corner, TD4_BAY_IN off it; the inner buttress between the stack and the bay, TD4_IN_W wide, against the
+ * bay's side (2 cm into it); the outer at the stack's free corner, TD4_OUT_IN inside the side wall's line and out past it as
+ * far as the side yard spares up to TD4_OUT_W in all (HVol.butt); each one's front TD_BUTT_FOOT past the stack's slabs' edges
+ * at its foot (as the front yard holds it, TD_BUTT_YARD clear of the street's line), TD4_BUTT_TOP at its top. (Amended at the
+ * user's word: no wedge between the inner buttress and the bay; its breeze blocks are cutouts through the buttress.) */
+#define TD4_BAY_F      0.30f
+#define TD4_BAY_MIN    1.9f
+#define TD4_BAY_MAX    2.4f
+#define TD4_BAY_IN     0.1f
+#define TD4_IN_W       0.6f
+#define TD4_OUT_IN     0.3f
+#define TD4_OUT_W      0.5f
+#define TD4_OUT_MAX    (TD4_OUT_W - TD4_OUT_IN)
+#define TD4_BUTT_TOP   0.15f
+/* ...the inner buttress's cutouts: an opening through it at each storey, TD4_CUT_EDGE in from its raked front and from the
+ * main's front (clear of the bay), from TD4_CUT_SILL over each upper deck's floor (the ground's: just over its own) to
+ * TD4_CUT_HEAD under the slab over it (each deck's end); the upper ones filled with breeze blocks in its middle, the ground's
+ * (the gap) open, a black steel rail across it. The front zf0 at y0 and zf1 at y1 (raked as the buttress's). */
+typedef struct HTdCut { float y0, y1, zb, zf0, zf1; int breeze; } HTdCut;
+int         home_td_cuts(const HGraph *g, int u, HTdCut c[4]);
+#define TD4_CUT_EDGE   0.3f
+#define TD4_CUT_SILL   0.10f
+#define TD4_CUT_HEAD   0.10f
+#define TD4_CANOPY_BAY 0.6f   /* the solar canopy on over the bay's top past the inner buttress (the panel's: about half the front) */
+#define TD_BUTT_FOOT   1.2f
+#define TD_BUTT_YARD   0.6f
+/* HM10b2b: the tower's (design 6, panel 6): TD6_TOWER_F of the front (TD6_TOWER_MIN to _MAX) at the far corner, TD6_TOWER_OUT
+ * past the side wall where the side yard holds it (else as far in), its front flush with the stack's, TD6_TOWER_BACK into
+ * the main, its cap TD6_TOWER_RISE over the main's deck; its buttress against the tower's face, TD6_BUTT_W wide, its front
+ * TD_BUTT_FOOT past the stack's at its foot, its top under the stack's roof slab TD6_BUTT_IN behind the slab's edge; the door's reveal TD6_REVEAL deep; the breeze strip TD6_STRIP of the front wide
+ * (from the second floor), TD6_STRIP_IN deep */
+#define TD6_TOWER_F    0.36f
+#define TD6_TOWER_MIN  2.2f
+#define TD6_TOWER_MAX  2.8f
+#define TD6_TOWER_OUT  0.15f
+#define TD6_TOWER_BACK 1.2f
+#define TD6_TOWER_RISE 2.6f
+#define TD6_BUTT_W     0.5f
+#define TD6_BUTT_IN    0.05f
+#define TD6_REVEAL     0.9f
+#define TD6_STRIP      0.12f
+#define TD6_STRIP_IN   0.25f
 
 /* HM10b0 (home_design.c; the plan's "HM10b"): North America's retrofits as their panels' own designs, one a panel of the
  * triple-decker's, colonial's and craftsman's sheets (docs/residential-panels-na.md lists each panel's features). Panel 1 is

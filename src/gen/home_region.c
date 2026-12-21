@@ -1079,7 +1079,8 @@ static void colonial(DC *d, int u, int mi, const HVol *p) {
 
 /* HM5n2c: the triple-decker (its sheet's panels 1, 5). A cornice run (the kit's `module`, `D` its reach, foot at y) along a wall's
  * face (m, at) from sa to sb (along e), where it is clear of what stands there. */
-static void cornice_run(DC *d, int module, double H, double D, const double m[2], double at, double sa, double sb, double y) {
+/* (HM10b2b: S its section's scale, the triple-decker's design 5's cornice at the panel's size: H and D already scaled) */
+static void cornice_run(DC *d, int module, double H, double D, double S, const double m[2], double at, double sa, double sb, double y) {
     const double e[2] = { -m[1], m[0] };
     const double p0[3] = { m[0] * at + e[0] * sa, y + 0.5 * H, m[1] * at + e[1] * sa }, dir[3] = { e[0], 0.0, e[1] };
     const double off[3] = { m[0] * 0.5 * D, 0.0, m[1] * 0.5 * D };
@@ -1087,6 +1088,7 @@ static void cornice_run(DC *d, int module, double H, double D, const double m[2]
     const int n = hc_clear_runs(d->C, p0, dir, off, 0.0, sb - sa, 0.1, 0.4, r, 8);
     for (int k = 0; k < n; ++k) {
         const double L = hc_push_run_wall(d, m, e, at, sa + r[k].a, sa + r[k].b, y, 0.0);
+        if (S != 1.0) pm_scale(d->pm, 1.0f, (float)S, (float)S);
         hk_run(d->pm, module, (float)L, 1.0f);
         hc_pop(d);
     }
@@ -1142,15 +1144,227 @@ static void td_louvre(DC *d, const double c[3], double mx, double mz, double w, 
     hc_pop(d);
 }
 
+/* the kit's timber balustrade along x from x0 (along z where alongZ), len long, on y */
+static void td_bal(DC *d, double x0, double z0, double len, double y, int alongZ) {
+    if (len < 0.3) return;
+    const double a[3] = { x0, y, z0 }, dd[3] = { alongZ ? 0.0 : 1.0, 0.0, alongZ ? 1.0 : 0.0 };
+    hc_push_along(d, a, dd);
+    hk_balustrade(d->pm, (float)len);
+    hc_pop(d);
+}
+
+/* HM10b2b: the buttressed stacks' (designs 4 and 6, the sheet's panels 4 and 6): each deck's front balustraded from buttress face
+ * to face between its piers or posts (the ground's of 4 open at its stair; 6's ground deck railed across, its front door in
+ * the tower) and 6's free side back from its corner post; a downlight under the slab over each deck between them. Design 4:
+ * the stack's roof railed between the buttresses' tops, the main's deck railed round from the inner buttress to the far corner
+ * and back to the stack's side; ring breeze blocks in the inner buttress's upper cutouts and a black iron rail across its
+ * ground one (the gap), all in its middle plane; the solar canopy over the deck's front from the stack's middle to the inner
+ * buttress.
+ * Design 6: the main's deck railed round to the tower; the star blocks in the tower's strip, a downlight under its door's
+ * canopy, the aircon on its cap. */
+static void td_buttressed(DC *d, int u, const HVol *m, const HVol *p) {
+    const HGraph *g = d->g;
+    const HUnit *un = &g->unit[u];
+    const int dsg = home_unit_design(g, u);
+    HTdButt bt[2];
+    const int nb = home_td_butts(g, u, bt);
+    if (!nb) return;
+    const double dy = unit_dy(d, u), P = g->plinth, sh = g->storeyH, z = p->z0 + STACK_COL_IN;
+    /* (6's posts the kit's boxed columns, the triple-decker's always: their plinths' half side, as dress_posts cuts its rails) */
+    const double half = dsg == 4 ? STACK_PIER : 0.19, slab = dsg == 4 ? STACK_SLAB_C : STACK_SLAB;
+    const int towards = 0.5f * (bt[0].x0 + bt[0].x1) > 0.5f * (p->x0 + p->x1) ? 1 : -1;   /* (the inner buttress's side) */
+    double sa = 1e9, sb = -1e9;   /* the ground deck's stair's opening (design 4's: its front door behind it) */
+    if (dsg == 4 && un->door >= 0) {
+        const HDoor *dr = &g->door[un->door];
+        const double sw = fmin(1.6, dr->width + 0.5);
+        sa = dr->x - 0.5 * sw - 0.05; sb = dr->x + 0.5 * sw + 0.05;
+    }
+    for (int k = 0; k < p->storeys && k < 4; ++k) {
+        float a, b, px[3];
+        if (!home_td_deck(g, u, k, &a, &b)) continue;
+        const int n = home_stack_cols_at(g, p, k, px);
+        /* (a free corner's run starts at its post) */
+        double lo = a, hi = b;
+        if (dsg == 6 && n == 2) { if (towards > 0) lo = px[0]; else hi = px[1]; }
+        /* the cuts along it: its columns, the stair */
+        double cut[8][2];
+        int nc = 0;
+        for (int c = 0; c < n; ++c) { cut[nc][0] = px[c] - half; cut[nc][1] = px[c] + half; nc++; }
+        if (k == 0 && sb > sa) { cut[nc][0] = sa; cut[nc][1] = sb; nc++; }
+        for (int i = 1; i < nc; ++i)
+            for (int j = i; j > 0 && cut[j][0] < cut[j - 1][0]; --j) { double t0 = cut[j][0], t1 = cut[j][1]; cut[j][0] = cut[j - 1][0]; cut[j][1] = cut[j - 1][1]; cut[j - 1][0] = t0; cut[j - 1][1] = t1; }
+        const double y = P + k * sh + dy;
+        double x = lo;
+        for (int i = 0; i <= nc; ++i) {
+            const double e = i < nc ? cut[i][0] : hi;
+            if (e - x > 0.3) td_bal(d, x, z, e - x, y, 0);
+            if (i < nc) x = fmax(x, cut[i][1]);
+        }
+        /* 6's free side, from the corner post back to the main's wall (none at a party line) */
+        if (dsg == 6 && n == 2) {
+            const double cx = towards > 0 ? px[0] : px[1];
+            td_bal(d, cx, z + half, p->z1 - 0.06 - (z + half), y, 1);
+        }
+        /* a downlight under the slab over this deck between each pair of its stops */
+        const double soffit = (k + 1 < p->storeys ? P + (k + 1) * sh - slab : p->top - STACK_SLAB_C) + dy;
+        double s0 = a;
+        for (int c = 0; c <= n; ++c) {
+            const double s1 = c < n ? px[c] : b;
+            if (s1 - s0 > 0.8) td_downlight(d, 0.5 * (s0 + s1), soffit, 0.5 * (p->z0 + p->z1));
+            s0 = s1;
+        }
+    }
+    const double xs = towards > 0 ? m->x0 : m->x1;   /* (the stack's side wall) */
+    const double sg = towards;
+    if (dsg == 4 && nb == 2) {
+        const HVol *bay = NULL;
+        for (int i = 0; i < g->nvol; ++i) if (g->vol[i].unit == u && g->vol[i].role == HV_BAY) bay = &g->vol[i];
+        if (!bay) return;
+        const double in = towards > 0 ? bay->x0 : bay->x1;
+        /* the stack's roof railed between the buttresses' tops */
+        {
+            const double xa = towards > 0 ? bt[1].x1 : bt[0].x1, xb = towards > 0 ? bt[0].x0 : bt[1].x0;
+            td_rail(d, xa + 0.02, p->z0 + 0.08, xb - xa - 0.04, p->top + dy, 0);
+        }
+        /* the main's deck railed round its upstand from the inner buttress to the far corner, back and up the stack's side */
+        {
+            const double r = 0.1, xf = towards > 0 ? m->x1 - r : m->x0 + r, xn = xs + sg * r, zf = m->z0 + r, zb = m->z1 - r;
+            const double q[5][2] = { { in + sg * 0.02, zf }, { xf, zf }, { xf, zb }, { xn, zb }, { xn, m->z0 + 0.1 } };
+            td_rail_path(d, q, 5, m->top + dy);
+        }
+        /* the inner buttress's cutouts (home_td_cuts), in its middle plane: breeze blocks filling each upper one, from the cut's
+         * front at its sill (its head's front raked back over them: the blocks run on into the concrete) to its back; a black
+         * steel rail across the ground's (the gap), behind the raked edge at its own height */
+        {
+            HTdCut cut[4];
+            const int nc = home_td_cuts(g, u, cut);
+            const double xm = 0.5 * (bt[0].x0 + bt[0].x1);
+            for (int k = 0; k < nc; ++k) {
+                const HTdCut *c = &cut[k];
+                if (c->breeze) {
+                    const double za = fmax(c->zf0, home_butt_front(&bt[0], c->y1) + 0.05), zb = c->zb;
+                    const double q[3] = { xm, c->y0 + dy, d->sx > 0.0 ? zb : za };
+                    hc_push_wall(d, q, 1.0, 0.0);
+                    hr_breeze(d->pm, 1, (float)(zb - za), (float)(c->y1 - c->y0));
+                    hc_pop(d);
+                } else {
+                    const double t = fmin(HK_RAIL_H / (c->y1 - c->y0), 1.0), za = c->zf0 + (c->zf1 - c->zf0) * t + 0.03;
+                    const double a[3] = { xm, c->y0 + dy, za }, dd[3] = { 0.0, 0.0, 1.0 };
+                    hc_push_along(d, a, dd);
+                    hk_rail(d->pm, 0, (float)(c->zb - 0.03 - za), 1);
+                    hc_pop(d);
+                }
+            }
+        }
+        /* the solar canopy: over the stack's roof and the deck's front, from the stack's middle over the inner buttress's top and
+         * on over the bay's top (the panel's, about half the front), its posts on the stack's roof, the buttress's top and the
+         * deck behind; none in front of the bay (its corner there carried out from the buttress's) */
+        {
+            const double reach = TD4_CANOPY_BAY;
+            const double xa = towards > 0 ? 0.5 * (p->x0 + p->x1) : in - reach, xb = towards > 0 ? in + reach : 0.5 * (p->x0 + p->x1);
+            const double z0 = p->z0 + 0.25, dep = fmin(m->z0 + 1.5 - z0, 4.0), w = xb - xa, h = 2.4, rise = 0.2;
+            if (w > 1.2 && dep > 1.5) {
+                const double q[3] = { xa + 0.5 * w, p->top + dy, z0 + 0.5 * dep };
+                /* (each post's foot: its x the frame's, d->sx times the row's) */
+                const int nx = w > 3.6 ? 1 + (int)ceil(w / 3.6) : 2;
+                const double bx = 0.5 * (bt[0].x0 + bt[0].x1);   /* (the inner buttress's top's middle) */
+                float feet[16];
+                int onButt = 0;
+                for (int i = 0; i < nx && i < 8; ++i) {
+                    const double lx = -0.5 * w + 0.5 * HR_POST + (w - HR_POST) * i / (nx - 1), x = q[0] + d->sx * lx;
+                    const int butt = x > bt[0].x0 - 0.02 && x < bt[0].x1 + 0.02, past = (x - bx) * towards > 0.0 && !butt;
+                    feet[2 * i] = butt ? (float)(m->top - p->top) : past ? (float)h : 0.0f;   /* (a foot at its top: no post) */
+                    feet[2 * i + 1] = (float)(m->eaves - p->top);
+                    onButt |= butt;
+                }
+                hc_push_wall(d, q, 0.0, 1.0);
+                hr_solar_canopy(d->pm, (float)w, (float)dep, (float)h, (float)rise, 1, nx <= 8 ? feet : NULL);
+                if (!onButt) {   /* (a post of its own on the buttress's top, under the front beam) */
+                    const float foot = (float)(m->top - p->top), top = (float)h - HR_BEAM_H;
+                    pm_push(d->pm);
+                    pm_translate(d->pm, (float)(d->sx * (bx - q[0])), foot, (float)(-0.5 * dep + 0.5 * HR_POST));
+                    pm_scale(d->pm, 1.0f, top - foot, 1.0f);
+                    pm_place(d->pm, PMK_R_FRAME_POST);
+                    pm_pop(d->pm);
+                }
+                /* (the panel's about eight points of light under its glass: at a third and two thirds up it, between the
+                 * kit's rafters (three across where it has only its end pair), the kit's on its front beam and middle rafters
+                 * besides) */
+                {
+                    double cx[8];
+                    int ncx = 0;
+                    if (nx == 2) for (int c = 0; c < 3; ++c) cx[ncx++] = w * ((c + 0.5) / 3.0 - 0.5);
+                    else for (int i = 0; i + 1 < nx && ncx < 8; ++i) cx[ncx++] = -0.5 * w + 0.5 * HR_POST + (w - HR_POST) * (i + 0.5) / (nx - 1);
+                    for (int r = 1; r <= 2; ++r)
+                        for (int c = 0; c < ncx; ++c) {
+                            const float s = (float)r / 3.0f;
+                            pm_push(d->pm);
+                            pm_translate(d->pm, (float)cx[c], (float)(h + rise * s), (float)(dep * (s - 0.5)));   /* (under the panels) */
+                            pm_place(d->pm, PMK_R_DOWNLIGHT);
+                            pm_pop(d->pm);
+                        }
+                }
+                hc_pop(d);
+                const double lo[3] = { xa, p->top + dy, z0 }, hi[3] = { xb, p->top + h + rise + 0.3 + dy, z0 + dep };
+                hc_occupy(d, lo, hi);
+            }
+        }
+        /* (the stack and the buttresses out to their feet) */
+        const double lo[3] = { fmin(bt[0].x0, bt[1].x0) - 0.1, P + dy, fmin(bt[0].zf, bt[1].zf) - 0.1 }, hi[3] = { fmax(bt[0].x1, bt[1].x1) + 0.1, m->top + 1.1 + dy, p->z1 };
+        hc_occupy(d, lo, hi);
+        return;
+    }
+    if (dsg != 6) return;
+    const int ti = home_td_tower(g, u);
+    if (ti < 0) return;
+    const HVol *v = &g->vol[ti];
+    /* the main's deck railed round from the tower's side at the front to its back */
+    {
+        const double r = 0.1, xn = xs + sg * r, xf = towards > 0 ? m->x1 - r : m->x0 + r, zf = m->z0 + r, zb = m->z1 - r;
+        const double xt = towards > 0 ? v->x0 - 0.02 : v->x1 + 0.02;
+        const double q[5][2] = { { xt, zf }, { xn, zf }, { xn, zb }, { xf, zb }, { xf, v->z1 + 0.1 } };
+        td_rail_path(d, q, 5, m->top + dy);
+    }
+    /* the strip's star blocks in its mouth */
+    {
+        const int east = towards > 0;
+        const double sw = TD6_STRIP * (m->x1 - m->x0), far = east ? v->x1 - 0.35 : v->x0 + 0.35;
+        const double x0 = east ? far - sw : far, x1 = east ? far : far + sw, y0 = P + sh + 0.1, y1 = v->top - 0.25 - 0.3;
+        if (y1 - y0 > 1.5) {
+            const double q[3] = { d->sx > 0.0 ? x1 : x0, y0 + dy, v->z0 + 0.06 };
+            hc_push_wall(d, q, FRONT_M[0], FRONT_M[1]);
+            hr_breeze(d->pm, 2, (float)(x1 - x0), (float)(y1 - y0));
+            hc_pop(d);
+        }
+    }
+    /* a downlight under its door's canopy */
+    if (un->door >= 0 && g->door[un->door].vol == ti) td_downlight(d, g->door[un->door].x, P + 2.6 + dy, v->z0 - 0.4);
+    /* the aircon on its cap, on a pad, facing the street */
+    {
+        const double q[3] = { 0.5 * (v->x0 + v->x1), v->top + dy, v->z0 + 0.35 * (v->z1 - v->z0) };
+        hc_push_wall(d, q, FRONT_M[0], FRONT_M[1]);
+        pm_place(d->pm, PMK_R_AC_PAD);
+        pm_translate(d->pm, 0.0f, HR_AC_PAD_H, 0.15f);
+        pm_place(d->pm, PMK_R_AIRCON);
+        hc_pop(d);
+        const double lo[3] = { v->x0, v->top + dy, v->z0 }, hi[3] = { v->x1, v->top + 1.5 + dy, v->z1 };
+        hc_occupy(d, lo, hi);
+    }
+    const double lo[3] = { bt[0].x0 - 0.1, P + dy, fmin(p->z0 - STACK_CANT, bt[0].zf - 0.1) }, hi[3] = { bt[0].x1 + 0.1, p->top + dy, p->z1 };
+    hc_occupy(d, lo, hi);
+}
+
 static void td_design(DC *d, int u, int mi, const HVol *p) {
     const HGraph *g = d->g;
     const int dsg = home_unit_design(g, u);
-    if (dsg != 2 && dsg != 3) return;
+    if (dsg < 2 || dsg == 5) return;
     const HVol *m = &g->vol[mi];
     const HUnit *un = &g->unit[u];
     const double dy = unit_dy(d, u), P = g->plinth, sh = g->storeyH;
+    /* HM10b2b: the buttressed (4, 6) */
+    if (home_porch_stack(p) && p->unit == u && dsg >= 4) td_buttressed(d, u, m, p);
     /* the stack */
-    if (home_porch_stack(p) && p->unit == u) {
+    if (home_porch_stack(p) && p->unit == u && dsg <= 3) {
         float px[3], xa = 0.0f, xb = 0.0f;
         const int n = home_stack_cols(g, p, px), breeze = dsg == 2 && home_stack_breeze(g, u, &xa, &xb);
         const double half = dsg == 2 ? STACK_PIER : STACK_POST_S, z = p->z0 + STACK_COL_IN, slab = dsg == 2 ? STACK_SLAB_C : STACK_SLAB_S;
@@ -1394,13 +1608,16 @@ static void tripledecker(DC *d, int u, int mi, const HVol *p) {
         }
         /* the stack's roof: the entablature carried round its front, returned at its corners */
         if (home_porch_stack(p) && !home_stack_concrete(g, u)) dentil_run(d, FRONT_M, -(p->z0 - 0.05), p->x0 - 0.05, p->x1 + 0.05, p->top - PED_CORNICE_H + dy, 1, 1);   /* (HM5n3b2: a concrete one's slab bare) */
-    } else if (m->roof == HR_FLAT && m->parapet == 2 && g->level < 2 && !home_unit_design(g, u)) {   /* (HM10b2a: a design's roof has none) */
+    } else if (m->roof == HR_FLAT && m->parapet == 2 && g->level < 2 && (!home_unit_design(g, u) || home_unit_design(g, u) == 5)) {
         /* panel 5: the bracketed cornice at the wall head along the front (on past the free corners, the sides' butted to it)
-         * and down the free sides, its top the parapet's: over the stack's roof and the bay's top, unbroken */
-        const double y = m->eaves - BCORNICE_DROP + dy, D = BCORNICE_D;
-        cornice_run(d, PMK_H_CORNICE_BRACKET, BCORNICE_H, D, FRONT_M, -m->z0, sa - (freeA ? D : 0.0), sb + (freeB ? D : 0.0), y);
-        if (freeA) { const double mw[2] = { -1.0, 0.0 }; cornice_run(d, PMK_H_CORNICE_BRACKET, BCORNICE_H, D, mw, -m->x0, -m->z1, -m->z0, y); }
-        if (freeB) { const double me[2] = { 1.0, 0.0 }; cornice_run(d, PMK_H_CORNICE_BRACKET, BCORNICE_H, D, me, m->x1, m->z0, m->z1, y); }
+         * and down the free sides, its top the parapet's: over the stack's roof and the bay's top, unbroken (HM10b2a: a
+         * design's roof has none; HM10b2b: but design 5's, the cornice slab, at the panel's size: TD5_CORN_S of the kit's) */
+        const int td5 = home_unit_design(g, u) == 5;
+        const double S = td5 ? TD5_CORN_S : 1.0, H = BCORNICE_H * S, D = BCORNICE_D * S;
+        const double y = m->eaves - (td5 ? TD5_CORN_DROP : BCORNICE_DROP) + dy;
+        cornice_run(d, PMK_H_CORNICE_BRACKET, H, D, S, FRONT_M, -m->z0, sa - (freeA ? D : 0.0), sb + (freeB ? D : 0.0), y);
+        if (freeA) { const double mw[2] = { -1.0, 0.0 }; cornice_run(d, PMK_H_CORNICE_BRACKET, H, D, S, mw, -m->x0, -m->z1, -m->z0, y); }
+        if (freeB) { const double me[2] = { 1.0, 0.0 }; cornice_run(d, PMK_H_CORNICE_BRACKET, H, D, S, me, m->x1, m->z0, m->z1, y); }
     }
     td_design(d, u, mi, p);   /* HM10b2a */
     /* the stair up to the stack's ground deck: a newel at its foot and its head each side, a handrail between over square

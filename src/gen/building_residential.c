@@ -61,9 +61,11 @@ static const HStyleDef STYLES[HS_COUNT] = {
         .bay = 0.6f, .canted = 0.7f, .bayFull = 1, .outrigger = 0.4f, .extension = 0.3f,
         .porch = { 0, 0, 0, 0.3f, 0.7f, 0 }, .chimney = 1.0f, .bound = { 0, 0, 0, 0, 1.0f }, .plinth0 = 1.1f, .plinth1 = 1.5f, .handed = 1 },
     /* (HM5n2c: the triple-decker to its sheet's panels 1 and 5: three storeys over a raised basement, front-gabled (a knee wall
-     * under the pediment's level cornice) or flat; the porch stack and the full-height bay beside it (front_features)) */
+     * under the pediment's level cornice) or flat; the porch stack and the full-height bay beside it (front_features))
+     * (HM10b2b: always gabled as built, its sheet's panel 1 (the user, 2026-12-21): the flat roof under the bracketed cornice is
+     * panel 5's retrofit design's alone, home_design.c; was four in ten) */
     [HS_TRIPLEDECKER] = { .name = "tripledecker", .region = PLAN_REGION_NA, .arch = { 0.15f, 0.0f, 0.0f }, .storeys = { 0.0f, 0.0f, 1.0f },
-        .roof = { 0.6f, 0, 0, 0.4f }, .pitch0 = 32, .pitch1 = 40, .minPitch = 25, .eave0 = 0.3f, .eave1 = 0.45f, .depth0 = 11.5f, .depth1 = 14.0f,
+        .roof = { 1.0f, 0, 0, 0 }, .pitch0 = 32, .pitch1 = 40, .minPitch = 25, .eave0 = 0.3f, .eave1 = 0.45f, .depth0 = 11.5f, .depth1 = 14.0f,
         .bay = 1.0f, .bay2 = 1.0f, .canted = 0.7f, .bayFull = 1, .extension = 0.1f,
         .porch = { 0.6f, 0, 0.3f, 0, 0.1f, 0 }, .chimney = 0.3f, .bound = { 1.0f, 0, 0, 0 }, .plinth0 = 0.9f, .plinth1 = 1.3f,
         .frontGable = 1 },
@@ -621,7 +623,9 @@ static void roof_main(HCtx *c, HVol *m) {
     /* (HM10b2a: a design's flat roof on the old wall plate; the drum's (3) a low upstand under a rail, not a parapet wall) */
     else if (c->g->style == HS_TRIPLEDECKER && c->design && m->roof == HR_FLAT) {
         m->eaves += c->knee;
-        m->low = (uint8_t)(c->design == 3);
+        /* (HM10b2b: and the buttresses' (4) and the tower's (6): a slab's edge and a rail, no parapet wall; the cornice slab's (5)
+         * a parapet, the cornice's top) */
+        m->low = (uint8_t)(c->design == 3 || c->design == 4 || c->design == 6);
     }
     if (m->roof == HR_FLAT && c->g->style == HS_MIDCENTURY) { m->parapet = 0; m->overhang = c->eave; }
 }
@@ -662,7 +666,10 @@ static void full_bay_top(HCtx *c, HVol *b, const HVol *m) {
             b->eaves = fminf(b->eaves, foot - 0.05f - 0.25f);
         }
         /* HM10b2a: the concrete front's (the triple-decker's panel 2): the bay carried up as a block to the parapet's coping */
-        if (c->g->style == HS_TRIPLEDECKER && c->design == 2 && m->roof == HR_FLAT) b->eaves = m->top - 0.06f - 0.25f;
+        /* (HM10b2b: and the buttresses' (panel 4), its top a cast cap at the roof's rail) */
+        if (c->g->style == HS_TRIPLEDECKER && (c->design == 2 || c->design == 4) && m->roof == HR_FLAT) b->eaves = m->top - 0.06f - 0.25f;
+        /* HM10b2b: the cornice slab's (panel 5): under its cornice's foot, the cornice running on over it unbroken */
+        if (c->g->style == HS_TRIPLEDECKER && c->design == 5 && m->roof == HR_FLAT) b->eaves = fminf(b->eaves, m->eaves - TD5_CORN_DROP - 0.05f - 0.25f);
     }
     home_vol_top(b);
 }
@@ -673,6 +680,41 @@ static void full_bay_top(HCtx *c, HVol *b, const HVol *m) {
  * corner past it, the glass wrapping on into the side), its cap TD_DRUM_RISE over the main's deck. A wing (the Spanish drum's
  * kind; home_shell.c builds the triple-decker's own). 0 where it does not fit: the house keeps the bay (design 2). */
 static float td_drum_d(float W) { return fminf(fmaxf(0.45f * W, 2.6f), fminf(3.8f, 0.52f * W)); }
+/* HM10b2b: the buttresses' bay (its sheet's panel 4) TD4_BAY_F of the front, and the inner buttress's face on the stack's side
+ * (plumb: the same up the decks), from the stack's corner; the tower's (panel 6) width, and its reach past the far side wall (in from it where the side
+ * yard can't spare it) */
+static float td4_bay_w(float W) { return fminf(fmaxf(TD4_BAY_F * W, TD4_BAY_MIN), TD4_BAY_MAX); }
+static float td4_foot(float W) { return W - TD4_BAY_IN - td4_bay_w(W) - TD4_IN_W; }
+static float td6_tower_w(float W) { return fminf(fmaxf(TD6_TOWER_F * W, TD6_TOWER_MIN), TD6_TOWER_MAX); }
+static float td6_out(const HCtx *c, int ui, int mi, Front f) {
+    const HVol *m = &c->g->vol[mi];
+    const HUnit *u = &c->g->unit[ui];
+    const float room = f.side > 0 ? m->x0 - u->x0 : u->x1 - m->x1;   /* (the stack at x1 where the door's side is +x) */
+    return room - TD6_TOWER_OUT >= c->Y->side + 0.05f ? TD6_TOWER_OUT : -TD6_TOWER_OUT;
+}
+/* ...the tower itself (a wing, home_shell_td.c builds it) at the far corner, its front flush with the stack's, and the front door
+ * moved into its foot at the back of its reveal (its stoop and path follow) */
+static int td6_tower_add(HCtx *c, int ui, int mi, Front f, int pi) {
+    HGraph *g = c->g;
+    const HVol *m = &g->vol[mi];
+    HUnit *u = &g->unit[ui];
+    if (pi < 0 || u->door < 0) return 0;
+    const float W = f.ux1 - f.ux0, tw = td6_tower_w(W), o = td6_out(c, ui, mi, f), pz0 = g->vol[pi].z0;
+    const float x0 = f.side > 0 ? f.ux0 - o : f.ux1 + o - tw;
+    const int ti = add_vol(g, HV_WING, ui, mi, x0, pz0, x0 + tw, m->z0 + TD6_TOWER_BACK, m->storeys, HR_FLAT);
+    if (ti < 0) return 0;
+    HVol *v = &g->vol[ti];
+    v->kind = HWING_TDTOWER;
+    v->parapet = 2;
+    v->eaves = g->vol[mi].eaves + TD6_TOWER_RISE - 0.3f;   /* (its top the cap's: home_vol_top's 0.3 for a part's parapet) */
+    home_vol_top(v);
+    HDoor *d = &g->door[u->door];
+    d->vol = (int8_t)ti;
+    d->x = x0 + 0.5f * tw;
+    d->z = pz0 + TD6_REVEAL;
+    blog_printf(c->log, "  tower %.2f m (%.2f of the front), %.2f past the side, cap %.2f; the door in its foot\n", tw, tw / W, o, v->top);
+    return 1;
+}
 static int td_drum_add(HCtx *c, int ui, int mi, Front f, float px0, float pw) {
     HGraph *g = c->g;
     const HVol *m = &g->vol[mi];
@@ -812,6 +854,18 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
         pd = rng_range(&c->r6, 1.8f, 2.2f);
         /* (HM10b2a: the drum's design (its sheet's panel 3) leaves the drum its 0.45 of the front and a pier of wall between) */
         if (c->design == 3) pw = fmaxf(2.4f, fminf(pw, W - td_drum_d(W) + TD_DRUM_OUT - 0.3f));
+        /* (HM10b2b: the buttresses' (4): from its corner to the inner buttress, 0.1 m into it; where the ground deck between
+         * the buttresses can't hold the stair, design 2) */
+        if (c->design == 4) {
+            if (td4_foot(W) - 0.1f - fminf(1.6f, dw + 0.5f) < TD4_OUT_IN + 0.1f) {
+                home_repair(g, c->log, "design", "unit %d: a %.1f m front, no room for the buttresses' stair: design 2", ui, W);
+                c->design = 2; u->design = 2;
+                g->vol[mi].low = 0;
+                home_vol_top(&g->vol[mi]);
+            } else pw = td4_foot(W) + 0.1f;
+        }
+        /* (the tower's (6): from its corner to the tower at the far corner) */
+        if (c->design == 6) pw = W - td6_tower_w(W) + td6_out(c, ui, mi, f);
     }
     /* HM5n2b1: the builder's colonial's doorway (its sheet's panel 1): a sidelight each side and a transom over them on most;
      * its portico as wide as the windows beside the door leave it, on paired round columns where that holds them (single
@@ -893,6 +947,12 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     if (stack && kind == HP_VERANDA) {
         px0 = f.side > 0 ? f.ux1 - pw : f.ux0;
         dx = px0 + 0.5f * pw;
+        /* (HM10b2b: the buttresses' (4): the stair at the ground deck's end by the inner buttress's foot, 0.1 m short of it,
+         * the door behind it: the panel's) */
+        if (c->design == 4) {
+            const float a = td4_foot(W) - 0.1f - 0.5f * fminf(1.6f, dw + 0.5f);
+            dx = f.side > 0 ? f.ux1 - a : f.ux0 + a;
+        }
     }
     if (kind == HP_ARCADE) {
         /* the colonnade's piers: half a shared one at each party wall, a whole one at a row's end */
@@ -957,6 +1017,13 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
         p->eaves = (m->roof == HR_FLAT ? m->eaves - BCORNICE_DROP : home_cornice_top(m)) - STACK_ROOF;
         /* (HM10b2a: a design's flat roof has no cornice: the stack's roof just under the main's deck, its top 5 cm under it) */
         if (c->design) p->eaves = m->eaves - 0.05f - STACK_ROOF;
+        /* (HM10b2b: the cornice slab's (5) under its cornice's foot, lower again: the panel's) */
+        if (c->design == 5) p->eaves = m->eaves - TD5_CORN_DROP - TD5_STACK_GAP - STACK_ROOF;
+        /* (the buttresses' (4): the outer one's reach past the side wall, what the side yard spares) */
+        if (c->design == 4) {
+            const float room = f.side > 0 ? u->x1 - m->x1 : m->x0 - u->x0;
+            p->butt = (uint8_t)(100.0f * fminf(TD4_OUT_MAX, fmaxf(0.0f, room - c->Y->side - 0.05f)) + 0.5f);
+        }
     }
     else if (kind == HP_OPEN) {
         p->roof = HR_GABLE; p->ridgeX = 0; p->pitch = fmaxf(c->pitch, c->S->minPitch); p->eaves = g->plinth + rng_range(&c->r, 2.3f, 2.6f);
@@ -1046,6 +1113,8 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
         g->vol[mi].low = 0;
         home_vol_top(&g->vol[mi]);
     }
+    /* HM10b2b: the tower's design (panel 6) in the bay's place, the door moved into its foot */
+    if (stack && c->design == 6 && td6_tower_add(c, ui, mi, f, pi)) return;
     /* HM5d2: a tenement close's two, in pairs about its door */
     if (c->S->bayPair && f.side == 0 && W >= 9.0f) { pair_bays(c, ui, mi, f, px0, pw); return; }
     float b0, b1;
@@ -1054,6 +1123,12 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     else      { b0 = px0 + pw + 0.4f; b1 = f.ux1 - 0.35f; }
     float bw = rng_range(&c->r, 1.8f, 2.7f);
     const float face0 = rng_range(&c->r, CANT_FACE0, CANT_FACE1);
+    /* (HM10b2b: the buttresses' (panel 4) at the far corner, TD4_BAY_IN off it, TD4_BAY_F of the front) */
+    if (stack && c->design == 4) {
+        bw = td4_bay_w(W);
+        if (px0 > f.ux0 + 0.01f) { b0 = f.ux0 + TD4_BAY_IN; b1 = b0 + bw; }
+        else { b1 = f.ux1 - TD4_BAY_IN; b0 = b1 - bw; }
+    }
     if (b1 - b0 < 1.8f) { home_repair(g, c->log, "bay", "unit %d: no room beside its door (%.1f m), no bay", ui, b1 - b0); return; }
     if (bw > b1 - b0) bw = b1 - b0;
     const float bc = 0.5f * (b0 + b1);

@@ -304,6 +304,12 @@ static void gather(Yard *Y) {
         home_ins_rect(in, in->x0, in->x1, 0.0f, 0.5f, &a0, &a1, &b0, &b1);
         add_ob(Y, a0, b0, a1, b1, 0);
     }
+    /* (HM10b2b: the triple-decker's buttresses' feet, out in the front yard) */
+    for (int u = 0; u < g->nunit; ++u) {
+        HTdButt bt[2];
+        const int nb = home_td_butts(g, u, bt);
+        for (int k = 0; k < nb; ++k) add_ob(Y, bt[k].x0, bt[k].zf, bt[k].x1, bt[k].z1, OB_SOLID);
+    }
     for (int i = 0; i < g->nchim; ++i) {
         const HChimney *k = &g->chim[i];
         if (k->on == HC_MASS) add_ob(Y, k->x - 0.5f * k->w, k->z - 0.5f * k->d, k->x + 0.5f * k->w, k->z + 0.5f * k->d, OB_SOLID);

@@ -96,6 +96,9 @@ typedef struct HsDoor {
     uint8_t lights;         /* HM5n2b1: a sidelight each side (HDoor.lights: their openings the shell's, the kit's frames in them) */
     double  x, z, w, y0, y1, recess;   /* centred at x in the wall at z (facing the street) */
 } HsDoor;
+/* (HM10b2b: cast 0 the kit's post; 1 a concrete pier, 2 a steel post (the triple-decker's designs 2, 3) and 4 a buttressed
+ * stack's pier or the kit's post kept (designs 4, 6), their rails the design's (home_region.c td_design); 3 a panelled pier
+ * (design 5), the kit's balustrades between) */
 typedef struct HsPost { int8_t unit, vol; uint8_t storey, cast; double x, z, y0, y1; } HsPost;   /* (HM5n2c: a stack's deck; HM5n3b2: a
                                                                                                  concrete stack's cast pier, no kit column) */
 typedef struct HsStack { int8_t unit, chim; double x, z, w, d, top; } HsStack;
@@ -171,6 +174,8 @@ int      hs_balustraded(const Ctx *C, const HVol *v);   /* HM5d1: a front parape
 Solid   *hs_solid_new(Ctx *C, int unit, int vol, int neg);
 void     hs_plane(Solid *s, double nx, double ny, double nz, double qx, double qy, double qz, int surf);
 void     hs_lift(Solid *s, double dy);
+/* HM10b2b: an axis-aligned box's solid (its sides `side`, top, bottom; unlifted) */
+Solid   *hs_box(Ctx *C, int unit, int vol, double x0, double y0, double z0, double x1, double y1, double z1, int side, int top, int bot);
 int      hs_opening(Ctx *C, int host, int unit, const double m[2], const double e[2], double ax, double az, double w,
                     double y0, double y1, double depth, int back, uint32_t aux);
 uint32_t hs_opening_aux(double w, double h, int pattern);
@@ -186,6 +191,15 @@ void     hs_solid_bounds(Solid *s);
 uint32_t hs_window_rhythm(const HGraph *g, const HVol *v);
 void     hs_td_drum(Ctx *C, const HVol *v, int vi, int u);
 void     hs_td_drum_windows(Ctx *C, int vi, int u, int host);
+/* HM10b2b: design 5's panelled pier at a stack's column (x, z) from y0 to y1 (a deck to the slab over it; ground: on its stone
+ * pedestal from the ground), lifted by its unit's dy */
+void     hs_td5_pier(Ctx *C, int u, int pi, double x, double z, double y0, double y1, int ground);
+/* HM10b2b: designs 4's and 6's raked buttresses (both levels, lifted, before the windows); design 6's tower (from add_volume,
+ * unlifted: its body, cap and door canopy) and its openings (from add_windows, near: the door's reveal, the strip, the slits,
+ * the roof door) */
+void     hs_td_butts(Ctx *C, int u);
+void     hs_td_tower(Ctx *C, const HVol *v, int vi, int u);
+void     hs_td_tower_windows(Ctx *C, int vi, int u, int host);
 
 /* HM5n2a: the craftsman's porch on rubble piers (home_shell.c craft_porch): whether a porch is one; its steps' span along x */
 int  home_craft_porch(const HGraph *g, const HVol *p);

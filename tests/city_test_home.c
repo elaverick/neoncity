@@ -3056,6 +3056,24 @@ static int panel_clear(double ax, double az, double bx, double bz) {
     }
     return sl_clear(ax, az, bx, bz);
 }
+/* HM10b2b: a sight line to a point of front f, clear of the lamps and of the collision but for the house's own: what stands
+ * out of its front no further than prot, along it (a buttress hides the front beside it from the panel's corner) */
+static int panel_sees(const HomeFrontView *f, double prot, double ax, double az, double bx, double bz) {
+    const double dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+    for (int k = 0; k < g_nplamp; ++k) {
+        const double t = l2 > 0.0 ? fmax(0.0, fmin(1.0, ((g_plamp[k][0] - ax) * dx + (g_plamp[k][1] - az) * dz) / l2)) : 0.0;
+        if (hypot(ax + dx * t - g_plamp[k][0], az + dz * t - g_plamp[k][1]) < g_plamp[k][2] + 0.15) return 0;
+    }
+    const double ux = f->x1 - f->x0, uz = f->z1 - f->z0, ul2 = ux * ux + uz * uz;
+    const int n = (int)ceil(sqrt(l2) / 0.15);
+    for (int k = 0; k <= n; ++k) {
+        const double t = n ? (double)k / n : 0.0, x = ax + dx * t, z = az + dz * t;
+        if (!vs_solid(x, z)) continue;
+        const double s = ul2 > 0.0 ? ((x - f->x0) * ux + (z - f->z0) * uz) / ul2 : -1.0, h = (x - f->x0) * f->nx + (z - f->z0) * f->nz;
+        if (s < -0.02 || s > 1.02 || h > prot + 0.05) return 0;
+    }
+    return 1;
+}
 
 static void home_panel_view(const HDesign *D, double sx, double sz) {
     static HomeFrontView fv[512];
@@ -3116,14 +3134,21 @@ static void home_panel_view(const HDesign *D, double sx, double sz) {
             }
             if (!open) continue;
             /* a fan of sight lines across its front, 25 of them (a lamp's column or a pole slips between fewer), from the eye
-             * and 0.6 m either side of it (a thin line slips past a gate's pier), clear of the collision and the lamps */
-            int seen = 1;
-            for (int k = 0; k <= 24 && seen; ++k) {
+             * and 0.6 m either side of it (a thin line slips past a gate's pier), clear of the collision and the lamps; each to
+             * 0.4 m in front of the front, or of what of the house stands out of it there (HM10b2b: a buttress's foot, a
+             * stack), and none hidden but by the house's own (panel_sees: what stands out no further than the furthest) */
+            double tp[25][2], prot = 0.4;
+            for (int k = 0; k <= 24; ++k) {
                 const double s = 0.04 + 0.92 * k / 24.0;
-                const double px = f->x0 + (f->x1 - f->x0) * s + f->nx * 0.4, pz = f->z0 + (f->z1 - f->z0) * s + f->nz * 0.4;
-                for (int o = -1; o <= 1 && seen; ++o)   /* (the look's right is (cos yaw, sin yaw)) */
-                    seen = panel_clear(eye[0] + o * cos(yaw) * 0.6, eye[2] + o * sin(yaw) * 0.6, px, pz);
+                double px = f->x0 + (f->x1 - f->x0) * s + f->nx * 0.4, pz = f->z0 + (f->z1 - f->z0) * s + f->nz * 0.4;
+                for (int st = 0; st < 15 && vs_solid(px, pz); ++st) { px += f->nx * 0.2; pz += f->nz * 0.2; }
+                tp[k][0] = px; tp[k][1] = pz;
+                prot = fmax(prot, (px - f->x0) * f->nx + (pz - f->z0) * f->nz);
             }
+            int seen = 1;
+            for (int k = 0; k <= 24 && seen; ++k)
+                for (int o = -1; o <= 1 && seen; ++o)   /* (the look's right is (cos yaw, sin yaw)) */
+                    seen = panel_sees(f, prot, eye[0] + o * cos(yaw) * 0.6, eye[2] + o * sin(yaw) * 0.6, tp[k][0], tp[k][1]);
             if (!seen) continue;
             /* the eye over the street where it stands (the panel's is over the pavement in front of it) */
             const double ground = fmax(f->y - SIDEWALK_HEIGHT, city_ground_y(eye[0], eye[2]) + SIDEWALK_HEIGHT);

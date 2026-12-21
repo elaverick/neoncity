@@ -1329,7 +1329,7 @@ static void dress_posts(DC *d) {
         /* HM5n2a: the craftsman's tapered columns carry a deep beam along the porch's front (its sheet's panel 1) */
         const int taper = cs->post == HK_POST_TAPER;
         const double ctop = taper ? beam - 0.3 : hp->y1;
-        if (!hp->cast) {   /* (HM5n3b2: a concrete stack's pier is the shell's) */
+        if (!hp->cast || hp->cast == 4) {   /* (HM5n3b2: a concrete stack's pier is the shell's; HM10b2b: a panelled one's, cast 3) */
             const double q[3] = { hp->x, hp->y0, hp->z };
             push_wall(d, q, 0.0, -1.0);
             pm_scale(d->pm, 1.0f, (float)((ctop - hp->y0) / (cs->post == HK_POST_ROUND ? HK_COL_H : taper ? HK_TCOL_H : cs->post == HK_POST_BOXED ? HK_BCOL_H : HK_POST_H)), 1.0f);
@@ -1368,7 +1368,7 @@ static void dress_posts(DC *d) {
                 pop(d);
             }
         }
-        if (cs->spandrels && cs->post == HK_POST_TURNED) {
+        if (cs->spandrels && cs->post == HK_POST_TURNED && (!hp->cast || hp->cast == 4)) {   /* (HM10b2b: on the kit's posts alone) */
             for (int s = 0; s < 2; ++s) {
                 const double nb = s ? next : prev;
                 if (fabs(nb) > 1e8 || fabs(nb - hp->x) < 1.1) continue;
@@ -1379,7 +1379,9 @@ static void dress_posts(DC *d) {
                 pop(d);
             }
         }
-        const double half = hp->cast ? STACK_PIER : cs->post == HK_POST_ROUND ? 0.26 : cs->post == HK_POST_BOXED ? 0.19 : 0.07;   /* a post's, a column's plinth's, half side */
+        const double half = hp->cast == 3 ? TD5_PIER + TD5_PIER_OUT : hp->cast && hp->cast != 4 ? STACK_PIER : cs->post == HK_POST_ROUND ? 0.26 : cs->post == HK_POST_BOXED ? 0.19 : 0.07;   /* a post's, a column's plinth's, half side */
+        /* (HM10b2b: the kit's balustrades between a design 5 stack's panelled piers, as between its posts as built) */
+        const int kitBal = !hp->cast || hp->cast == 3;
         /* HM5b2b: the bungalow's fretwork frieze hung under the beam between two columns (its sheet's panel 1) */
         if (cs->frieze && next < 1e8 && next - hp->x > 1.0) {
             const double a[3] = { hp->x + half, beam, hp->z }, dd[3] = { 1.0, 0.0, 0.0 };
@@ -1388,7 +1390,7 @@ static void dress_posts(DC *d) {
             pop(d);
         }
         /* (HM10b2a: a cast or steel stack's, the triple-decker's designs', its rails and breeze panels: home_region.c td_design) */
-        if (cs->balustrade && !hp->cast && next < 1e8 && hp->y0 - (C->dy ? C->dy[u] : 0.0) > 0.25) {
+        if (cs->balustrade && kitBal && next < 1e8 && hp->y0 - (C->dy ? C->dy[u] : 0.0) > 0.25) {
             /* along to the next post, leaving the steps in front of the door open */
             Ival r[4] = { { hp->x + half, next - half } };
             int nr = 1;
@@ -1405,14 +1407,14 @@ static void dress_posts(DC *d) {
             for (int k = 0; k < nr; ++k) {
                 const double a[3] = { r[k].a, hp->y0, hp->z }, dd[3] = { 1.0, 0.0, 0.0 };
                 push_along(d, a, dd);
-                if (cs->pcBal || hp->cast) hk_run(d->pm, PMK_H_BALUSTRADE_PC, (float)(r[k].b - r[k].a), 1.0f);   /* HM5b2b: precast, pierced (HM5n3b2: a concrete stack's) */
+                if (cs->pcBal) hk_run(d->pm, PMK_H_BALUSTRADE_PC, (float)(r[k].b - r[k].a), 1.0f);   /* HM5b2b: precast, pierced */
                 else hk_balustrade(d->pm, (float)(r[k].b - r[k].a));
                 pop(d);
             }
             /* (HM10b2a: HM10's troughs and trailing plants on a concrete stack's decks gone: no planting this pass) */
         }
         /* HM5n2c: a stack's deck's free sides: from each end column back to the main's wall (none at a party line) */
-        if (cs->balustrade && !hp->cast && home_porch_stack(p) && hp->y0 - (C->dy ? C->dy[u] : 0.0) > 0.25 && (prev < -1e8 || next > 1e8)) {
+        if (cs->balustrade && kitBal && home_porch_stack(p) && hp->y0 - (C->dy ? C->dy[u] : 0.0) > 0.25 && (prev < -1e8 || next > 1e8)) {
             const HUnit *un = &g->unit[u];
             const int west = prev < -1e8;
             const int party = west ? u > 0 && fabs(p->x0 - un->x0) < 0.02 : u + 1 < g->nunit && fabs(p->x1 - un->x1) < 0.02;
@@ -1420,8 +1422,7 @@ static void dress_posts(DC *d) {
             if (!party && z1 - z0 > 0.4) {
                 const double a[3] = { hp->x, hp->y0, z0 }, dd[3] = { 0.0, 0.0, 1.0 };
                 push_along(d, a, dd);
-                if (hp->cast) hk_run(d->pm, PMK_H_BALUSTRADE_PC, (float)(z1 - z0), 1.0f);
-                else hk_balustrade(d->pm, (float)(z1 - z0));
+                hk_balustrade(d->pm, (float)(z1 - z0));
                 pop(d);
             }
         }

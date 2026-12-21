@@ -178,10 +178,11 @@ static void profile(const HGraph *g, int u, const HCharSet *cs, RProf *P) {
     /* HM10b2a: the triple-decker's designs keep the kit their panels draw (docs/residential-panels-na.md's [K]): 2 a big steel
      * tank on the roof (its plant box the shell's), 3 the aerials on its drum (home_region.c); no canopy, terrace or LEDs, and
      * no planting this pass (vines, trailing plants) */
+    /* (HM10b2b: 4 and 5 a steel tank (4's plant box and solar canopy the design's own), 6 the aircon on its tower the design's) */
     const int dsg = g->style == HS_TRIPLEDECKER ? home_unit_design(g, u) : 0;
-    if (dsg == 2 || dsg == 3) {
+    if (dsg >= 2) {
         P->solar = P->canopy = P->ridge = 0.0f;
-        P->tanks = dsg == 2 ? 1.0f : 0.0f; P->stand = 0.0f; P->steel = 1.0f;
+        P->tanks = dsg == 2 || dsg == 4 || dsg == 5 ? 1.0f : 0.0f; P->stand = 0.0f; P->steel = 1.0f;
         P->aerial = 0.0f; P->led = 0.0f; P->vine = P->trail = 0.0f; P->rail = P->breeze = 0.0f; P->razor = 0.0f;
     }
 }
@@ -571,7 +572,9 @@ static void risers(RU *r) {
     const int fe = !ch(r->o, 0x52u, r->P.copper);
     const int n = 1 + (int)(fr(r->o, 0x53u) * (fe ? 2.2f : 3.0f));
     const double gap = fe ? 0.12 : 0.085, half = 0.5 * gap * (n - 1) + 0.08;
-    const int flat = r->hr->R.kind == HR_FLAT, parapet = flat && r->v->parapet == 2;
+    /* (HM10b2b: the cornice slab's (TD5) frieze stands on its walls under the deck: its risers run into the wall under its foot) */
+    const int td5 = d->g->style == HS_TRIPLEDECKER && home_unit_design(d->g, r->u) == 5;
+    const int flat = r->hr->R.kind == HR_FLAT, parapet = flat && r->v->parapet == 2 && !td5;
     /* over a parapet the pipes come down onto the deck (its height under the coping) */
     const double drop = parapet ? r->v->top - r->hr->R.E + 0.18 - 0.08 : 0.0;
     /* the walls in turn from one of the owner's choosing: the sheets' pipes run up fronts as often as sides */
@@ -579,7 +582,7 @@ static void risers(RU *r) {
     if (ch(r->o, 0x56u, 0.6f)) for (int i = 0; i < r->nw; ++i) if (r->w[i].front) start = i;   /* the street's wall, mostly */
     for (int t = 0; t < r->nw; ++t) {
         const Wall *w = &r->w[(start + t) % r->nw];
-        const double top = parapet ? w->y1 + 0.18 : w->y1 - 0.12;
+        const double top = parapet ? w->y1 + 0.18 : td5 ? r->v->eaves + r->hr->dy - TD5_CORN_DROP - 0.12 : w->y1 - 0.12;   /* (y1 the coping's) */
         /* places to try: near each corner, then a few along */
         double cand[8];
         int nc = 0;
@@ -1036,8 +1039,11 @@ static int service_run(RU *r) {
         double cand[96];
         int cs[96], nc = 0;
         const double L = w->s1 - w->s0 - 0.36 - 2.0 * B.half;
-        for (int k = 0; part[t] != 2 && k * 0.2 <= L && nc < 96; ++k) {
-            cand[nc] = near1 ? w->s1 - 0.18 - B.half - 0.2 * k : w->s0 + 0.18 + B.half + 0.2 * k;
+        /* (HM10b2b: the triple-decker's designs 4-6 a few metres back down their side, as their panels draw them, clear of the
+         * side passage's gate) */
+        const double sk = tdSide && !w->front && home_unit_design(g, r->u) >= 4 ? TD_RUN_BACK : 0.0;
+        for (int k = 0; part[t] != 2 && k * 0.2 + sk <= L && nc < 96; ++k) {
+            cand[nc] = near1 ? w->s1 - 0.18 - B.half - sk - 0.2 * k : w->s0 + 0.18 + B.half + sk + 0.2 * k;
             cs[nc] = near1 ? 1 : -1;
             if (w->front && k * 0.2 > 0.34 * L) break;   /* (a front's run keeps to its corner's third) */
             nc++;
@@ -1077,10 +1083,13 @@ static int service_run(RU *r) {
             push_on(d, w, s, w->y0, 0.0);
             const double yTop = (R.yS > 0.0 ? R.yS : R.yT) - w->y0;   /* the vertical's top (under its first bend) */
             const float up[3] = { 0.0f, 1.0f, 0.0f };
+            /* (HM10b2b: the cornice slab's (TD5) frieze stands on the wall under its deck: the pipes rise through the slab, their
+             * clips and flanges kept under its foot) */
+            const double yCorn = tdSide && home_unit_design(g, r->u) == 5 ? r->v->eaves + r->hr->dy - w->y0 - TD5_CORN_DROP - 0.15 : 1e9;   /* (y1 the coping's) */
             for (int k = 0; k < B.n; ++k) {
                 hr_pipe_big(d->pm, (float)B.r[k], (const float (*)[3])R.P[k], R.np[k]);
                 const float x = R.P[k][0][0], z = (float)B.z[k];
-                const double hk = yTop - bend_of(B.r[k]) - 0.1;
+                const double hk = fmin(yTop - bend_of(B.r[k]) - 0.1, yCorn);
                 /* clips every 1.8 m from 0.7 m up (2.5 m lean), off the flanges */
                 const double pitch = r->lean ? 2.5 : 1.8;
                 for (double y = 0.7; y < hk; y += pitch) {

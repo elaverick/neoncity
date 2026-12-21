@@ -924,6 +924,8 @@ static void zf_gather(const Mesh *m, double X, double Z, double R, ZfTri **tris,
  * MAT_KIT / its material / 200 + module's high byte / module's low byte (not the drawing's occlusion and wear), so the
  * yards' things (PMAT_HYARD 88), fences and the rest show against what they stand on; an instance's own seams are left out. */
 static int g_zfInst, g_zfInstN;
+static float (*g_zfXf)[12];   /* (ZF_TRIS: each kit instance's transform, world x and z, to tell whose it is) */
+static int g_zfXfCap;
 static void zf_gather_kit(const Mesh *m, double X, double Z, double R, ZfTri **tris, int *n, int *cap) {
     static PmMesh lib[PMK_COUNT];
     static uint8_t built[PMK_COUNT];
@@ -932,6 +934,11 @@ static void zf_gather_kit(const Mesh *m, double X, double Z, double R, ZfTri **t
         const int id = k->module, me = g_zfInstN++;
         if (id >= PMK_COUNT) continue;
         const double wx = m->ox + k->xf[3] - X, wz = m->oz + k->xf[11] - Z;
+        if (getenv("ZF_TRIS")) {
+            if (me >= g_zfXfCap) { g_zfXfCap = g_zfXfCap ? 2 * g_zfXfCap : 4096; g_zfXf = (float (*)[12])realloc(g_zfXf, sizeof(float) * 12 * (size_t)g_zfXfCap); }
+            for (int c = 0; c < 12; ++c) g_zfXf[me][c] = k->xf[c];
+            g_zfXf[me][3] = (float)(m->ox + k->xf[3]); g_zfXf[me][11] = (float)(m->oz + k->xf[11]);
+        }
         if (fabs(wx) > R + 12.0 || fabs(wz) > R + 12.0) continue;
         if (!built[id]) { built[id] = 1; pm_module_mesh(id, PM_LOD0, &lib[id]); }
         const PmMesh *pm = &lib[id];
@@ -1040,6 +1047,11 @@ static int zfight_scan(double X, double Z, double R) {
                         const ZfTri *z = t ? b : a;
                         printf("    tri %u/%u/%u/%u:", z->prm[0], z->prm[1], z->prm[2], z->prm[3]);
                         for (int v = 0; v < 3; ++v) printf(" (%.2f %.2f %.2f)", X + z->p[v][0], z->p[v][1], Z + z->p[v][2]);
+                        if (z->inst >= 0 && z->inst < g_zfXfCap) {
+                            const float *f = g_zfXf[z->inst];
+                            printf("  instance at (%.2f %.2f %.2f), x (%.2f %.2f %.2f) y (%.2f %.2f %.2f) z (%.2f %.2f %.2f)", f[3], f[7], f[11],
+                                   f[0], f[4], f[8], f[1], f[5], f[9], f[2], f[6], f[10]);
+                        }
                         printf("\n");
                     }
             }
