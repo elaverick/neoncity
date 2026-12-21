@@ -542,6 +542,10 @@ typedef struct HomeFrontView { double x0, z0, x1, z1, y, nx, nz; float depth, h,
                                                    the corners and depth are the whole house's, home_design_box's; design 2 all its kinds, 1 some) */   /* hand:
                                                    home_design_hand's, the side its signature stands on; units: its row's (1 detached) */
 int      city_home_fronts(int cx, int cz, HomeFrontView *out, int max);
+/* HM10b1: North America's service runs in a chunk's rows: each run's valve (world), the way out of its wall, its style and
+ * its row's units. For city_test's views of them. */
+typedef struct HomeRunView { double x, z, y, nx, nz, fx, fz; uint8_t style, units; } HomeRunView;   /* (f: its row's front, out) */
+int      city_home_runs(int cx, int cz, HomeRunView *out, int max);
 /* The houses drawn (NeonCity --homes): none, their far shells alone, near shells too dressed in the character
  * kit (the default; HM5: the kit's instances ride in the near layer's Mesh.kit), or near shells bare (HM3's look,
  * for comparing). For measuring their cost; before any chunk. */

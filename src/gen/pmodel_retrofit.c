@@ -298,6 +298,77 @@ void m_r_pipe_clip(Pm *pm) {
     bx(pm, -0.012f, -0.015f, -HR_PIPE_Z, 0.012f, 0.015f, -r, 0.0f);
     bx(pm, -0.04f, -0.02f, -HR_PIPE_Z, 0.04f, 0.02f, -HR_PIPE_Z + 0.008f, 0.0f);
 }
+/* HM10b1: North America's service runs (big steel pipes; scaled from HR_PIPE_FE to their own radius). A short-radius
+ * bend (1.5 radii) from +y round to +z, a flanged joint at each end. */
+void m_r_elbow_sr(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HGALV);
+    const float r = HR_PIPE_FE, B = HR_BEND_SR;
+    PmPath pa;
+    pm_path_init(&pa, 12);
+    const int n = L0 ? 8 : L1 ? 5 : 3;
+    for (int k = 0; k <= n; ++k) {
+        const float a = HALF_PI * (float)k / (float)n;
+        pm_path_add(&pa, 0.0f, B * sinf(a), B * (1.0f - cosf(a)), 0);
+    }
+    pm_tube(pm, &pa, r, segs(pm, 12, 6), 3);
+    pm_path_free(&pa);
+    if (L2) return;
+    cyl_y(pm, -0.012f, 0.0f, 0.0f, 0.0f, r * 1.45f, segs(pm, 12, 6));
+    cyl_z(pm, B, B + 0.012f, 0.0f, B, r * 1.45f, segs(pm, 12, 6));
+}
+/* A flanged joint round a pipe along y (its axis the origin's): two plates and their bolts. */
+void m_r_flange(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HGALV);
+    const float r = HR_PIPE_FE, R = HR_FLANGE_R, t = 0.25f * r;
+    cyl_y(pm, -t - 0.002f, -0.002f, 0.0f, 0.0f, R, segs(pm, 14, 8));
+    cyl_y(pm, 0.002f, t + 0.002f, 0.0f, 0.0f, R, segs(pm, 14, 8));
+    if (!L0) return;
+    pm_mat(pm, PMAT_HIRON);
+    for (int k = 0; k < 8; ++k) {
+        const float a = 6.2831853f * ((float)k + 0.5f) / 8.0f, br = 0.5f * (R + r * 1.05f);
+        cyl_y(pm, -t - 0.012f, t + 0.012f, br * cosf(a), br * sinf(a), 0.09f * r, 5);
+    }
+}
+/* A pump or service cabinet on a wall (its foot's middle at the origin, out +z): a steel box on its brackets, a louvred
+ * door, a drip hood, a handle. HR_CAB_* */
+void m_r_cabinet(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HGALV);
+    const float hw = 0.5f * HR_CAB_W, H = HR_CAB_H, D = HR_CAB_D;
+    bx(pm, -hw, 0.0f, 0.0f, hw, H, D, L0 ? 0.015f : 0.0f);
+    if (L2) return;
+    bx(pm, -hw - 0.015f, H - 0.012f, -0.002f, hw + 0.015f, H + 0.025f, D + 0.035f, L0 ? 0.004f : 0.0f);   /* its hood */
+    bx(pm, -hw + 0.03f, -0.05f, 0.0f, -hw + 0.07f, 0.0f, D - 0.04f, 0.0f);                   /* its brackets' feet */
+    bx(pm, hw - 0.07f, -0.05f, 0.0f, hw - 0.03f, 0.0f, D - 0.04f, 0.0f);
+    /* the door's louvres: slats canted out over a dark slot */
+    pm_mat(pm, PMAT_HIRON);
+    bx(pm, -hw + 0.08f, 0.12f, D - 0.004f, hw - 0.08f, 0.36f, D + 0.002f, 0.0f);
+    pm_mat(pm, PMAT_HGALV);
+    const int ns = L0 ? 6 : 2;
+    for (int k = 0; k < ns; ++k) {
+        const float y = 0.14f + 0.22f * ((float)k + 0.5f) / (float)ns;
+        bx(pm, -hw + 0.08f, y - 0.008f, D, hw - 0.08f, y + 0.012f, D + 0.018f, 0.0f);
+    }
+    if (L0) {
+        pm_mat(pm, PMAT_HIRON);
+        bx(pm, hw - 0.06f, 0.42f, D, hw - 0.035f, 0.56f, D + 0.018f, 0.0f);    /* its handle */
+        bx(pm, -hw + 0.03f, 0.03f, D, hw - 0.03f, 0.035f, D + 0.003f, 0.0f);   /* the door's seam */
+        pm_mat(pm, PMAT_HGLASS);
+        bx(pm, -0.08f, H - 0.2f, D - 0.006f, 0.08f, H - 0.1f, D + 0.004f, 0.0f);   /* a gauge's window */
+    }
+}
+/* A junction box on a wall (its foot's middle at the origin, out +z): a cast box, its lid, a gland under it. HR_JBOX_* */
+void m_r_jbox(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HGALV);
+    const float hw = 0.5f * HR_JBOX_W, H = HR_JBOX_H, D = HR_JBOX_D;
+    bx(pm, -hw, 0.0f, 0.0f, hw, H, D, L0 ? 0.01f : 0.0f);
+    if (L2) return;
+    bx(pm, -hw - 0.008f, 0.01f, D - 0.004f, hw + 0.008f, H - 0.01f, D + 0.012f, 0.0f);
+    cyl_y(pm, -0.06f, 0.0f, 0.0f, 0.5f * D, 0.022f, segs(pm, 7, 5));
+}
 /* An electricity meter's cabinet: a grey steel box, a window over the dial, a latch; a conduit up from its top. */
 void m_r_meter(Pm *pm) {
     quiet(pm);
@@ -835,6 +906,45 @@ void hr_pipe_path(Pm *pm, int fe, const float (*p)[3], int n) {
             pm_pop(pm);
         }
     }
+}
+
+void hr_pipe_big(Pm *pm, float r, const float (*p)[3], int n) {
+    const float k = r / HR_PIPE_FE, B = HR_BEND_SR * k;
+    for (int i = 0; i + 1 < n; ++i) {
+        float d[3] = { p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1], p[i + 1][2] - p[i][2] };
+        const float len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        if (len < 1e-4f) continue;
+        for (int c = 0; c < 3; ++c) d[c] /= len;
+        const float a = i > 0 ? B + 0.008f : 0.0f, b = i + 2 < n ? B + 0.008f : 0.0f;   /* (short of the bends, under their collars) */
+        if (len - a - b > 0.005f) {
+            const float o[3] = { p[i][0] + d[0] * a, p[i][1] + d[1] * a, p[i][2] + d[2] * a };
+            frame_y(pm, o, d);
+            pm_scale(pm, k, len - a - b, k);
+            pm_place(pm, PMK_R_PIPE_FE);
+            pm_pop(pm);
+        }
+        if (i + 2 < n) {
+            float e[3] = { p[i + 2][0] - p[i + 1][0], p[i + 2][1] - p[i + 1][1], p[i + 2][2] - p[i + 1][2] };
+            const float le = sqrtf(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
+            if (le < 1e-4f) continue;
+            for (int c = 0; c < 3; ++c) e[c] /= le;
+            const float o[3] = { p[i + 1][0] - d[0] * B, p[i + 1][1] - d[1] * B, p[i + 1][2] - d[2] * B };
+            const float ex[3] = { d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0] };
+            pm_push(pm);
+            pm_frame(pm, o, ex, d, e);
+            pm_scale(pm, k, k, k);
+            pm_place(pm, PMK_R_ELBOW_SR);
+            pm_pop(pm);
+        }
+    }
+}
+
+void hr_pipe_piece(Pm *pm, int module, float r, const float o[3], const float d[3]) {
+    const float k = r / HR_PIPE_FE;
+    frame_y(pm, o, d);
+    pm_scale(pm, k, k, k);
+    pm_place(pm, module);
+    pm_pop(pm);
 }
 
 void hr_pipe_clips(Pm *pm, int fe, const float a[3], const float b[3]) {

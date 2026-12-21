@@ -1996,6 +1996,11 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_R_DUMPSTER] = { "r_dumpster", m_r_dumpster, { 440, 370, 100 }, 1 },
     [PMK_R_LOUVRE_DOOR] = { "r_louvre_door", m_r_louvre_door, { 260, 190, 60 }, 1 },
     [PMK_R_BREEZE_TOWER] = { "r_breeze_tower", m_r_breeze_tower, { 300, 300, 300 }, 1 },   /* (HM10: 25 boxes, one level: a panel is a metre) */
+    /* HM10b1: North America's service runs */
+    [PMK_R_ELBOW_SR] = { "r_elbow_sr", m_r_elbow_sr, { 330, 120, 40 }, 1 },
+    [PMK_R_FLANGE] = { "r_flange", m_r_flange, { 400, 60, 60 }, 1 },
+    [PMK_R_CABINET] = { "r_cabinet", m_r_cabinet, { 260, 120, 20 }, 1 },
+    [PMK_R_JBOX] = { "r_jbox", m_r_jbox, { 90, 60, 20 }, 1 },
     /* the urban pod: its model's every level (a car is seen far; the body twice, its inside seen through the glass) */
     [PMK_V_POD_BODY]         = { "v_pod_body",         m_v_pod_body,         { 32000, 32000, 32000 }, 0 },
     [PMK_V_POD_GLASS]        = { "v_pod_glass",        m_v_pod_glass,        { 4000, 4000, 4000 }, 0 },

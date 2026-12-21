@@ -32,6 +32,16 @@
 #define HR_PIPE_FE     0.040f  /* a steel one's */
 #define HR_BEND        0.10f   /* an elbow's bend radius (the pipes' axes) */
 #define HR_PIPE_Z      0.07f   /* a riser's axis off the wall */
+/* HM10b1: North America's service runs: the steel pipe's pieces scaled to a run's radii (100-300 mm across), the axis off
+ * the wall scaled with them (HR_PIPE_Z: the clip's leg), the short-radius bend, a flange, a cabinet, a junction box */
+#define HR_BEND_SR     0.06f   /* a short-radius bend's radius on HR_PIPE_FE (1.5 radii) */
+#define HR_FLANGE_R    0.068f  /* a flange's plates on HR_PIPE_FE */
+#define HR_CAB_W       0.56f
+#define HR_CAB_H       0.78f
+#define HR_CAB_D       0.30f
+#define HR_JBOX_W      0.24f
+#define HR_JBOX_H      0.30f
+#define HR_JBOX_D      0.13f
 #define HR_BREEZE      1.20f   /* a breeze-block panel (three blocks of 0.4 m square) */
 #define HR_BREEZE_T    0.10f
 #define HR_BREEZE_TW   1.00f   /* HM10: the solid towers' panel: two blocks of 0.5 m square by two, 0.2 m deep, webs 70 mm */
@@ -117,6 +127,7 @@ void m_r_downlight(Pm *pm);    void m_r_led_strip(Pm *pm);
 void m_r_tank_poly(Pm *pm);    void m_r_tank_steel(Pm *pm);  void m_r_stand_bay(Pm *pm);  void m_r_stand_top(Pm *pm);
 void m_r_pipe_cu(Pm *pm);      void m_r_pipe_fe(Pm *pm);     void m_r_elbow_cu(Pm *pm);   void m_r_elbow_fe(Pm *pm);
 void m_r_valve(Pm *pm);        void m_r_pipe_clip(Pm *pm);
+void m_r_elbow_sr(Pm *pm);     void m_r_flange(Pm *pm);      void m_r_cabinet(Pm *pm);    void m_r_jbox(Pm *pm);   /* HM10b1 */
 void m_r_breeze_diamond(Pm *pm); void m_r_breeze_ring(Pm *pm); void m_r_breeze_star(Pm *pm);
 void m_r_breeze_tower(Pm *pm);
 void m_r_rail(Pm *pm);
@@ -222,6 +233,9 @@ enum { HYP_BLUE = 0, HYP_YELLOW, HYP_GREEN, HYP_BLACK, HYP_WHITE, HYP_RED, HYP_G
  *   elbow         a quarter bend: in along +y to the origin, out along +z from (0, HR_BEND, HR_BEND)
  *   valve         on a pipe along y, the body round the origin, its handwheel out along +z
  *   pipe clip     the riser's axis at the origin, a saddle back to the wall (z -HR_PIPE_Z); scaled for the pipe
+ *   elbow sr      HM10b1: a short-radius bend: in along +y to the origin, out along +z from (0, HR_BEND_SR, HR_BEND_SR)
+ *   flange        HM10b1: a joint's plates round a pipe along y, centred on the origin (HR_FLANGE_R)
+ *   cabinet, jbox HM10b1: on a wall, the box's foot's middle at the origin, out +z (HR_CAB_*, HR_JBOX_*)
  *   breeze        x 0..HR_BREEZE, y 0..HR_BREEZE, centred on z 0 (HR_BREEZE_T thick)
  *   rail          a roof railing x 0..1 (stretched), on y 0, centred on z 0: a post at x 0, rails, balusters
  *   meter         on a wall, its foot's middle at the origin; a conduit stub up from its top
@@ -358,6 +372,10 @@ float hr_tank(Pm *pm, int kind, float size, float stand);
 /* A pipe along an axis-aligned polyline (each corner a right angle; elbows at them, straight lengths between);
  * steel if fe, else copper. */
 void hr_pipe_path(Pm *pm, int fe, const float (*p)[3], int n);
+/* HM10b1: a big steel pipe of radius r along an axis-aligned polyline: the steel pipe scaled to it, short-radius bends
+ * (HR_BEND_SR * r / HR_PIPE_FE) at the corners; and a piece scaled to it (a flange, a clip, a valve) at o, its y along d. */
+void hr_pipe_big(Pm *pm, float r, const float (*p)[3], int n);
+void hr_pipe_piece(Pm *pm, int module, float r, const float o[3], const float d[3]);
 /* Clips along a pipe's straight run from a to b (on a wall facing +z: the clips' backs to it), every ~1.2 m. */
 void hr_pipe_clips(Pm *pm, int fe, const float a[3], const float b[3]);
 

@@ -1219,7 +1219,9 @@ The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the targe
     generic retrofits wider and better finished, but the panels rebuild the house round one signature piece. HM10b: one design
     per panel (triple-decker, colonial, craftsman, panels 2-6), each free to change its host, verified from its panel's own
     viewpoint; the pipework retrofit (bundles down the walls) on every North American style. The plan's section "HM10b".
-    HM10b0 (the contract and harness) signed off 2026-12-21: the lists in docs/residential-panels-na.md; next HM10b1 pipework.
+    HM10b0 (the contract and harness) signed off 2026-12-21: the lists in docs/residential-panels-na.md;
+    HM10b1 (pipework) signed off 2026-12-21: runs stay where the walls allow (mostly side walls), each later design places
+    its panel's run at its own corner; next HM10b2a (the triple-decker's panels 2 and 3).
 - **Revisit the sky-visibility denoising** (after HM8a's game test, 2026-12-13): the traced sky's dither hatch under
   galleries, eaves and porches is now averaged out over each pixel's 3x3 on its surface (lighting.glsl `shadowsBegin`),
   which took the high-pass noise on a shaded wall from 11.2% to 7.7%. Some grain is left. More taps and a slower blend in

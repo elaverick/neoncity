@@ -201,6 +201,9 @@ typedef struct HDressStats {
     int backs;                     /* HM7b1b: the boundaries behind (fence bays, posts, spikes, the doors and gates): yard
                                     * furniture growing with the plot, counted apart from the house's budget */
     int things;                    /* HM7b2: the yards' sheds, lines, dryers, bottles and drums, apart from the budget too */
+    int runs, runTank;             /* HM10b1: North America's service runs set down, and those into a tank */
+    int runSlope, runWall;         /* ...those into a roof's slope, and into the wall under its soffit */
+    int runInst;                   /* ...the kit instances they set down */
 } HDressStats;
 /* Where a dressing goes: a modelling builder (its instance list, or its mesh with the modules built in), the
  * row's frame to the mesh's (x scaled by sx: -1 for a mirrored row; the kit itself is never mirrored), each

@@ -3262,6 +3262,67 @@ the panels by the vanishing points of their horizontal lines (good to about 15%:
 The panels' cameras stand 25-40 m off with 22-30° fields; the game's streets give 12-28 m, so the game's views widen the
 field (35-60°) and the lab's render is the like-for-like one.
 
+## North America's service runs (HM10b1)
+
+North America's houses no longer get the thin risers (`risers`; every other region keeps them). Instead a **service run**
+(`service_run`, home_retrofit.c) takes a bundle of steel pipes from the ground up a wall, over the eaves or parapet and onto
+the roof, as the sheets draw them.
+
+**Shares** (a unit's, the panels' counts in docs/residential-panels-na.md): triple-decker 1, colonial 5/6, Spanish 4/6,
+brownstone 4/6, craftsman 3/6, mid-century 1/6. Measured over the lab's 10,000 rows (detached): triple-decker 1.00, colonial
+0.69, brownstone 0.67, Spanish 0.51, craftsman 0.51, mid-century 0.18. Terraces fall short where a unit has no free wall.
+
+**The bundle** (`bundle_of`): 3-4 pipes on a triple-decker, 2-3 on a craftsman or mid-century, otherwise 2-4, one fewer on a
+lean dressing. The largest is 200-300 mm across on a triple-decker or brownstone (150-220 mm on the others) and stands
+outermost at the corner. The rest are 90-160 mm. They stand side by side 50 mm apart, each off the wall at its clip's
+reach.
+
+**Where it goes** (`service_run`):
+- Where a tank stands on the unit's deck (not on a stand), the run first tries a side or the back abreast of the tank.
+  There the largest pipe lines up with the tank or comes within a metre of it, and the place is kept only if that pipe
+  reaches the tank.
+- Otherwise it follows the sheets. A brownstone's run (and 2 in 5 triple-deckers') takes the front's corner third. Every
+  other run takes the side wall on the viewer's right (3 in 4, else the left), from the front corner back every 0.2 m,
+  between the windows. Then the other walls, the back last.
+- Where that side wall stands within 2.5 m of its plot's edge, the street never sees into the slot beside it, so the
+  front's corner third on that side comes first.
+- A place must be clear of windows, doors and kit from the ground to 0.6 m under the wall's top. The cornice and eaves are
+  left to the route.
+
+**The route** (`run_route`):
+- Up the wall. Where a soffit, verge or cornice overhangs, the bundle jogs out under it, each pipe far enough out for its
+  two bends.
+- Then in over the top:
+  - into a pitched roof's slope;
+  - onto a flat roof's deck, dropping just inside the parapet;
+  - or, where neither is clear, into the wall under the soffit.
+- On a deck the largest pipe goes on into the tank's side, between its legs and its lid. It may go straight in, in and
+  then along, along the parapet's inner line, or along and then in (`tank`, recorded by `deck_tanks`).
+- Every leg is checked clear of the shell's solids and the kit's occupancy, and each leg's box is taken.
+
+**The modules** (pmodel_retrofit.c), each scaled with its pipe from the 40 mm steel pipe (`hr_pipe_big`, `hr_pipe_piece`):
+- `r_elbow_sr`, a short-radius bend with collars. A straight stops 8 mm short of a bend, under its collar.
+- `r_flange`, two plates and eight bolts: at the foot and then every 2.9 m, staggered pipe by pipe.
+- Clips every 1.8 m (2.5 m lean), kept off the flanges.
+- A valve on the largest pipe at 1.25 m.
+- `r_cabinet`, a pump or meter cabinet: 0.56 x 0.78 x 0.30 m with a hood, louvres, a gauge window and a handle, beside the
+  bundle at 0.45 m. A 70 mm branch runs into it from the nearest pipe.
+- `r_jbox`, a junction box over the cabinet (not on a lean dressing).
+
+**Cost**: 38 kit instances a run on a detached house, 44-46 in rows. No unit goes over its budget of 230 in the lab's
+10,000 rows. The detached far budget is unchanged (62.3 of 64): the far shell carries no kit.
+
+**Tanks**: runs reach a tank on 103 of 356 detached houses (10,000 rows), 200 of 724 semi-detached and 473 of
+1,718 terraced units. That is most runs ending on a deck where an unstood tank stands.
+
+**Checks**:
+- `home_lab N` prints the runs, their ends, each style's share and the instances a run.
+- `home_lab --panel` logs each run's wall and place. A forced design (`--design`, `--home-design`) gives every house of
+  its style a run where its panel draws one and none where it doesn't, on the viewer's right (`run_forced`).
+- `city_test --home --style S --runs` prints views of the nearest runs of each North American style from the street
+  (`city_home_runs` gives each run's valve and its wall's way out). Back walls are left out.
+- The z-fight scans round a colonial's and a triple-decker's runs find no pairs on the run's modules.
+
 ## Massing and parts
 
 | Part | Size | Notes |

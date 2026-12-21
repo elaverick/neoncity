@@ -742,6 +742,52 @@ int city_home_fronts(int cx, int cz, HomeFrontView *out, int max) {
     return n;
 }
 
+/* HM10b1: North America's service runs in a chunk's rows, dressed as the near layer dresses them: each run's valve (one on
+ * its largest pipe, 1.25 m up) and the way out of its wall, in the world. For city_test's views of them. */
+static void runs_no_face(void *ctx, const HShellFace *f) { (void)ctx; (void)f; }
+int city_home_runs(int cx, int cz, HomeRunView *out, int max) {
+    ChunkGen g;
+    chunk_gen_init(&g, cx, cz, 25.0, 0.0, 0.0);
+    chunk_gen_homes(&g);
+    int n = 0;
+    for (int ri = 0; ri < g.nhrow && n < max; ++ri) {
+        if (!chunk_gen_owns_home(&g, ri)) continue;
+        const HGraph *G = chunk_gen_home(&g, ri);
+        if (G->empty || home_style_region(G->style) != PLAN_REGION_NA || home_block(G) || home_lockup(G)) continue;
+        const HomeRow *r = &g.hrow[ri];
+        /* (emit_row's frame) */
+        const float sx = G->tx * G->nz - G->tz * G->nx > 0.0f ? 1.0f : -1.0f;
+        const double ox = G->ox + (double)G->u0 * G->tx, oz = G->oz + (double)G->u0 * G->tz;
+        const double xc = sx * G->tx, xs = sx * G->tz;
+        PmInstances inst = { 0 };
+        Pm pm;
+        pm_begin(&pm, NULL, &inst, PM_LOD1);
+        HDress D;
+        memset(&D, 0, sizeof(D));
+        D.pm = &pm;
+        D.sx = sx;
+        home_shell_kit(G, r->dy, runs_no_face, NULL, NULL, &D);
+        for (uint32_t i = 0; i < inst.n && n < max; ++i) {
+            const float *x = inst.v[i].xf;
+            if (inst.v[i].module != PMK_R_VALVE) continue;
+            const double px = x[3], pz = x[11], dx = x[2], dz = x[10], dl = sqrt(dx * dx + dz * dz);
+            HomeRunView *v = &out[n++];
+            v->x = ox + xc * px - xs * pz;
+            v->z = oz + xs * px + xc * pz;
+            v->y = r->base + SIDEWALK_HEIGHT + x[7];
+            v->nx = dl > 1e-6 ? (xc * dx - xs * dz) / dl : 0.0;
+            v->nz = dl > 1e-6 ? (xs * dx + xc * dz) / dl : 0.0;
+            v->fx = -G->nx; v->fz = -G->nz;
+            v->style = (uint8_t)G->style;
+            v->units = (uint8_t)G->nunit;
+        }
+        free(D.unit); free(D.leaf);
+        pm_inst_free(&inst);
+    }
+    chunk_gen_free(&g);
+    return n;
+}
+
 /* ---------------------------------------------------------------------------
  * What stands on the ground (collision, the grass)
  * ------------------------------------------------------------------------- */

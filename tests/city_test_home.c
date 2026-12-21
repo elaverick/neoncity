@@ -2080,6 +2080,9 @@ static int home_at(double x, double z) {
 
 static int home_slice_plots(const Block *b);
 static const HDesign *g_design;   /* HM10b0: --design STYLE N */
+static int g_runs;                /* HM10b1: --runs, views of North America's service runs */
+
+static void home_run_views(double sx, double sz);   /* HM10b1 (after the panels' sight lines) */
 static void home_panel_view(const HDesign *D, double sx, double sz);
 
 static int home_cams(int argc, char **argv) {
@@ -2142,6 +2145,7 @@ static int home_cams(int argc, char **argv) {
     for (int i = 2; i < argc; ++i) {
         if (strcmp(argv[i], "--style") == 0 && i + 1 < argc) style = argv[++i];
         else if (strcmp(argv[i], "--storeys") == 0 && i + 1 < argc) city_home_force_storeys(atoi(argv[++i]));   /* HM5b2 */
+        else if (strcmp(argv[i], "--runs") == 0) g_runs = 1;   /* HM10b1 */
         else if (strcmp(argv[i], "--design") == 0 && i + 2 < argc) {   /* HM10b0: STYLE N, a sheet's panel on every house that takes it */
             g_design = home_design_find(argv[i + 1], atoi(argv[i + 2]));
             CHECK(g_design != NULL, "no design %s %s (tripledecker, colonial, craftsman; panels 1-6)", argv[i + 1], argv[i + 2]);
@@ -2593,6 +2597,7 @@ static int home_cams(int argc, char **argv) {
         }
     }
     if (g_design) home_panel_view(g_design, tx, tz);   /* HM10b0: from its panel's camera (not counted) */
+    if (g_runs) home_run_views(tx, tz);   /* HM10b1 (not counted) */
     CHECK(views == 6, "only %d of the 6 views have a line of sight", views);
     if (g_failures) { printf("%d failure(s)\n", g_failures); return 1; }
     printf("ok\n");
@@ -3134,4 +3139,74 @@ static void home_panel_view(const HDesign *D, double sx, double sz) {
     }
     free(pa);
     printf("view home_panel: no house with the design and a clear view near the slice\n");
+}
+
+/* HM10b1: views of the service runs of each North American style round (sx, sz), detached houses first, then nearest: the
+ * eye on open ground 6-14 m off the run, swung from square to its wall round towards the street, clear by 1 m all round,
+ * the run seen past the collision and the lamps from the eye and 0.5 m either side; the eye 1.7 m up, looking at the run
+ * 2.5 m up. Two a style. */
+static void home_run_views(double sx, double sz) {
+    static HomeRunView rv[512], all[4096];
+    int na = 0;
+    const int kx0 = (int)floor(sx / CHUNK_SIZE), kz0 = (int)floor(sz / CHUNK_SIZE);
+    for (int j = -2; j <= 2; ++j)
+        for (int i = -2; i <= 2; ++i) {
+            const int n = city_home_runs(kx0 + i, kz0 + j, rv, 512);
+            for (int q = 0; q < n && na < 4096; ++q) all[na++] = rv[q];
+        }
+    {
+        int nf = 0, ns = 0, nb = 0;
+        for (int q = 0; q < na; ++q) {
+            const double fd = all[q].nx * all[q].fx + all[q].nz * all[q].fz;
+            if (fd > 0.7) nf++; else if (fd < -0.7) nb++; else ns++;
+        }
+        printf("service runs round the slice: %d (on a front %d, a side %d, a back %d)\n", na, nf, ns, nb);
+    }
+    PlanArea *pa = (PlanArea *)malloc(sizeof(PlanArea));
+    if (!pa) fatal("out of memory finding a run's view");
+    for (int s = 0; s < HS_COUNT; ++s) {
+        HomeRunView cand[64];
+        double cd[64];
+        int nc = 0;
+        for (int q = 0; q < na; ++q) {
+            const HomeRunView *v = &all[q];
+            if (v->style != s || v->nx * v->fx + v->nz * v->fz < -0.3) continue;   /* (not the back's: seen from the street) */
+            const double dd = hypot(v->x - sx, v->z - sz) + (v->units > 1 ? 1e5 : 0.0);
+            int k = nc < 64 ? nc++ : 63;
+            if (k == 63 && dd >= cd[63]) continue;
+            while (k > 0 && cd[k - 1] > dd) { cand[k] = cand[k - 1]; cd[k] = cd[k - 1]; --k; }
+            cand[k] = *v; cd[k] = dd;
+        }
+        int shown = 0;
+        for (int c = 0; c < nc && shown < 2; ++c) {
+            const HomeRunView *v = &cand[c];
+            if (c == 0 || hypot(v->x - cand[c - 1].x, v->z - cand[c - 1].z) > 1.0) { sl_load(v->x, v->z, 1); panel_lamps(v->x, v->z, pa); }
+            const double px = v->x + 0.3 * v->nx, pz = v->z + 0.3 * v->nz;
+            /* the side towards the street: f's part along the wall */
+            const double ex = -v->nz, ez = v->nx, sg = ex * v->fx + ez * v->fz >= 0.0 ? 1.0 : -1.0;
+            int found = 0;
+            for (int ai = 0; ai < 8 && !found; ++ai)
+                for (int di = 0; di < 5 && !found; ++di) {
+                    const double t = (30.0 + 7.5 * (ai & 1 ? (ai + 1) / 2 : -(ai / 2))) * 3.14159265 / 180.0, d = 9.0 + 2.0 * (di & 1 ? (di + 1) / 2 : -(di / 2));
+                    if (t < 0.0) continue;
+                    const double ox = cos(t) * v->nx + sin(t) * sg * ex, oz = cos(t) * v->nz + sin(t) * sg * ez;
+                    const double eye[2] = { v->x + d * ox, v->z + d * oz };
+                    int open = !sl_under_building(eye[0], eye[1]) && !vs_solid(eye[0], eye[1]);
+                    for (int k = 0; k < 8 && open; ++k) open = !vs_solid(eye[0] + cos(k * 0.7854), eye[1] + sin(k * 0.7854));
+                    for (int q = 0; q < g_nplamp && open; ++q) open = hypot(eye[0] - g_plamp[q][0], eye[1] - g_plamp[q][1]) > 1.2;
+                    if (!open) continue;
+                    const double lx = -oz, lz = ox;   /* (across the sight line) */
+                    int seen = 1;
+                    for (int o = -1; o <= 1 && seen; ++o) seen = panel_clear(eye[0] + o * 0.5 * lx, eye[1] + o * 0.5 * lz, px, pz);
+                    if (!seen) continue;
+                    found = 1;
+                    const double ey = city_ground_y(eye[0], eye[1]) + SIDEWALK_HEIGHT + 1.7, ty = v->y + 1.25, dd = hypot(px - eye[0], pz - eye[1]);
+                    printf("view run_%s_%d --cam %.2f %.2f %.1f %.1f %.2f   (%s, %d units, %.0f m from the slice, %.0f m off at %.0f degrees)\n",
+                           home_style_name(s), shown, eye[0], eye[1], atan2(px - eye[0], -(pz - eye[1])) * 57.2958, atan2(ty - ey, dd) * 57.2958, ey,
+                           home_style_name(s), v->units, fmod(cd[c], 1e5), d, t * 57.2958);
+                    shown++;
+                }
+        }
+    }
+    free(pa);
 }

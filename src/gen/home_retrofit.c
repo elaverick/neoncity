@@ -336,6 +336,10 @@ typedef struct RU {
     const HsDoor *dr;        /* its front door */
     int          lean;
     int          lightSide;  /* the side of the door its light took (-1, 1; 0 none or both) */
+    /* HM10b1: the tanks set on its deck (a service run starts at one): its foot's middle, its radius and the heights over
+     * it between which a pipe may go into its side */
+    struct { double p[3], rad, lo, hi; } tank[3];
+    int          ntank;
 } RU;
 
 static const Wall *front_wall(const RU *r) {
@@ -625,6 +629,516 @@ static void risers(RU *r) {
     hc_repair(d, HDR_RISER, "no clear run up any wall for %.0f risers", r->u, (double)n);
 }
 
+/* ---------------------------------------------------------------------------
+ * HM10b1: North America's service runs (the plan's section "HM10b"; docs/residential-panels-na.md "The pipework counts")
+ *
+ * The sheets' pipework: a bundle of two to four big steel pipes (100-300 mm across, one larger) from the roof down a wall,
+ * at a corner of the front or the side nearest it, clipped, flanged at the floors, a valve on the largest, a cabinet and a
+ * junction box at its foot, into the ground. Over a parapet or a flat roof's edge the bundle comes down onto the deck,
+ * the largest pipe on into a tank's side where one stands; under eaves it jogs out round the soffit, rises past the gutter
+ * and turns in to enter the roof; where it can do neither it turns into the wall under the soffit. It replaces the thin
+ * risers on North America's styles (other regions keep them); its share by style is the sheets' count of panels with one.
+ * ------------------------------------------------------------------------- */
+
+static float run_share(int style) {
+    switch (style) {
+    case HS_TRIPLEDECKER:    return 1.0f;          /* 6 panels of 6 */
+    case HS_BUILDERCOLONIAL: return 5.0f / 6.0f;
+    case HS_SPANISH:         return 4.0f / 6.0f;
+    case HS_ROWHOUSE:        return 4.0f / 6.0f;   /* the brownstone */
+    case HS_CRAFTSMAN:       return 3.0f / 6.0f;
+    default:                 return 1.0f / 6.0f;   /* the mid-century (the plan's one) */
+    }
+}
+/* The harness's: whether a forced design's panel draws a run (docs/residential-panels-na.md's pipework counts: the
+ * triple-decker's all six, the colonial's 1, 2, 3, 5, 6, the craftsman's 2, 5, 6); -1 none forced */
+static int run_forced(int style) {
+    const HDesign *D = home_design_forced(style);
+    if (!D) return -1;
+    if (style == HS_TRIPLEDECKER) return 1;
+    if (style == HS_BUILDERCOLONIAL) return D->panel != 4;
+    if (style == HS_CRAFTSMAN) return D->panel == 2 || D->panel == 5 || D->panel == 6;
+    return -1;
+}
+
+typedef struct Bundle {
+    int    n;
+    double r[4], a[4], z[4];   /* each pipe's radius, its axis along the wall from the run's middle, and off the wall */
+    double half, rmax;         /* the bundle's half width (to its pipes' outsides), its largest radius */
+} Bundle;
+
+/* A pipe's bend, for the legs' least lengths and the clearances: its radius and a collar (two bends' collars never meet) */
+static double bend_of(double r) { return (HR_BEND_SR + 0.015) * r / HR_PIPE_FE; }
+
+/* Whether p is clear of the shell's solids. */
+static int air_at(const DC *d, const double p[3]) { return hs_inside(d->C, p, -1, 0.0) < 0; }
+
+/* Whether a pipe of radius r from a to b (the row's frame, axis-aligned) is clear: of the solids along its axis and four
+ * lines round it, and (kit) of what the kit has set down in its box. */
+static int tube_clear(const DC *d, const double a[3], const double b[3], double r, int kit) {
+    double t[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
+    const double len = sqrt(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]);
+    if (len < 1e-6) return 1;
+    for (int k = 0; k < 3; ++k) t[k] /= len;
+    double u[3] = { 0.0, 1.0, 0.0 };
+    if (fabs(t[1]) > 0.9) { u[0] = 1.0; u[1] = 0.0; }
+    double v[3] = { t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0] };
+    const double lv = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    for (int k = 0; k < 3; ++k) v[k] /= lv;
+    for (int k = 0; k < 3; ++k) u[k] = v[(k + 1) % 3] * t[(k + 2) % 3] - v[(k + 2) % 3] * t[(k + 1) % 3];
+    const int ns = (int)ceil(len / 0.08);
+    for (int i = 0; i <= ns; ++i) {
+        const double f = len * i / ns;
+        for (int c = 0; c < 5; ++c) {
+            const double cu = c == 1 ? r : c == 2 ? -r : 0.0, cv = c == 3 ? r : c == 4 ? -r : 0.0;
+            const double p[3] = { a[0] + t[0] * f + u[0] * cu + v[0] * cv, a[1] + t[1] * f + u[1] * cu + v[1] * cv,
+                                  a[2] + t[2] * f + u[2] * cu + v[2] * cv };
+            if (!air_at(d, p)) return 0;
+        }
+    }
+    if (!kit) return 1;
+    double lo[3], hi[3];
+    for (int k = 0; k < 3; ++k) { lo[k] = fmin(a[k], b[k]) - r; hi[k] = fmax(a[k], b[k]) + r; }
+    return hc_free(d, lo, hi);
+}
+static void tube_occupy(DC *d, const double a[3], const double b[3], double r) {
+    double lo[3], hi[3];
+    for (int k = 0; k < 3; ++k) { lo[k] = fmin(a[k], b[k]) - r; hi[k] = fmax(a[k], b[k]) + r; }
+    hc_occupy(d, lo, hi);
+}
+
+/* The bundle for an owner: the triple-decker's heavier (three or four, the largest up to 300 mm), the others two to four. */
+static void bundle_of(const RU *r, Bundle *B) {
+    const int td = r->d->g->style == HS_TRIPLEDECKER, big = td || r->d->g->style == HS_ROWHOUSE;
+    const float f = fr(r->o, 0x5A2u);
+    B->n = td ? 3 + (f < 0.45f) : r->d->g->style == HS_CRAFTSMAN || r->d->g->style == HS_MIDCENTURY ? 2 + (f < 0.4f)
+                                                                                                   : 2 + (f < 0.45f) + (f < 0.15f);
+    if (r->lean > 1 && B->n > 2) B->n--;
+    B->r[0] = big ? 0.10 + 0.05 * fr(r->o, 0x5A3u) : 0.075 + 0.035 * fr(r->o, 0x5A3u);
+    for (int k = 1; k < B->n; ++k) B->r[k] = 0.045 + (big ? 0.035 : 0.025) * fr(r->o, 0x5A4u + (uint32_t)k);
+    /* side by side from the corner: the largest outermost */
+    B->rmax = B->r[0];
+    double w = 0.0;
+    for (int k = 0; k < B->n; ++k) {
+        B->z[k] = HR_PIPE_Z * B->r[k] / HR_PIPE_FE;   /* (the clip's leg: scaled with its pipe, it reaches the wall) */
+        B->a[k] = w + B->r[k];
+        w += 2.0 * B->r[k] + 0.05;
+    }
+    w -= 0.05;
+    for (int k = 0; k < B->n; ++k) B->a[k] -= 0.5 * w;
+    B->half = 0.5 * w;
+}
+
+/* A point on wall w at the bundle's pipe k (its side c: the corner the largest takes, +1 towards s1) */
+static void run_pt(const Wall *w, const Bundle *B, int k, int c, double s, double y, double z, double p[3]) {
+    wall_pt(w, s + c * -B->a[k], y, z, p);
+}
+
+typedef struct RunPath {
+    float  P[4][8][3];   /* each pipe's polyline, in the wall frame at (s, the wall's foot) */
+    int    np[4];
+    double yS, yT;       /* the jog out (yS; 0 none) and the top's run in */
+    int    end;          /* 0 onto a deck, 1 into a roof's slope, 2 into the wall under the soffit */
+} RunPath;
+
+/* The top of the run on wall w at s: returns 0 where the bundle can find no way, else fills each pipe's polyline from
+ * the ground (yg) up. tank: where it took one (-1 none). */
+static int run_route(RU *r, const Wall *w, const Bundle *B, int c, double s, double yg, RunPath *R, int *tank) {
+    DC *d = r->d;
+    const double y0 = w->y0, top = w->y1;
+    const double sx = d->sx;
+    *tank = -1;
+    /* 1. the first solid over the bundle's columns (a soffit, a verge, a coping's drip) */
+    double yHit = 1e30;
+    for (double y = top - 0.62; y < top + 3.0 && yHit > 1e29; y += 0.05)
+        for (int k = 0; k < B->n && yHit > 1e29; ++k)
+            for (int q = 0; q < 5; ++q) {
+                const double da = q == 1 ? B->r[k] : q == 2 ? -B->r[k] : 0.0, dz = q == 3 ? B->r[k] : q == 4 ? -B->r[k] + 0.01 : 0.0;
+                double p[3];
+                wall_pt(w, s + c * -B->a[k] + da, y, B->z[k] + dz, p);
+                if (!air_at(d, p)) { yHit = y; break; }
+            }
+    /* 2. a jog out round it: the least step that clears each column for 1.6 m over it */
+    double dz[4] = { 0, 0, 0, 0 }, yS = 0.0;
+    const double Bm = bend_of(B->rmax);
+    if (yHit < 1e29) {
+        if (yHit < top - 0.6) return -1;   /* (something over the wall itself: a balcony, a bay's roof) */
+        double step = -1.0;
+        for (double t = 0.05; t <= 1.1 && step < 0.0; t += 0.05) {
+            int ok = 1;
+            for (int k = 0; k < B->n && ok; ++k) {
+                double a[3], b[3];
+                run_pt(w, B, k, c, s, yHit - 0.35, B->z[k] + t, a);
+                run_pt(w, B, k, c, s, yHit + 1.6, B->z[k] + t, b);
+                ok = tube_clear(d, a, b, B->r[k], 1);
+            }
+            if (ok) step = t;
+        }
+        yS = yHit - B->rmax - 0.08;
+        if (step < 0.0 || yS - y0 < 1.5) {
+            /* no way round: into the wall under the soffit, each pipe on a level of its own */
+            for (int k = 0; k < B->n; ++k) {
+                const double ye = yHit - 0.08 - B->r[k] - 0.02 * k - y0;
+                const float x = (float)(-sx * c * -B->a[k]);
+                R->np[k] = 3;
+                R->P[k][0][0] = x; R->P[k][0][1] = (float)(yg - y0); R->P[k][0][2] = (float)B->z[k];
+                R->P[k][1][0] = x; R->P[k][1][1] = (float)ye; R->P[k][1][2] = (float)B->z[k];
+                R->P[k][2][0] = x; R->P[k][2][1] = (float)ye; R->P[k][2][2] = -0.12f;
+            }
+            R->yS = 0.0; R->yT = yHit; R->end = 2;
+            return 1;
+        }
+        for (int k = 0; k < B->n; ++k) dz[k] = fmax(step, 2.0 * bend_of(B->r[k]) + 0.03);
+    }
+    /* 3. the run in: the lowest height whose legs in from the bundle's columns to past the wall's face are all clear */
+    const double y1 = yHit < 1e29 ? yHit + B->rmax + 0.05 : top + B->rmax + 0.05;
+    double yT = -1.0;
+    for (double y = y1; y < y1 + 2.5 && yT < 0.0; y += 0.05) {
+        int ok = 1;
+        for (int k = 0; k < B->n && ok; ++k) {
+            double a[3], b[3];
+            run_pt(w, B, k, c, s, y, B->z[k] + dz[k], a);
+            run_pt(w, B, k, c, s, y, -0.25, b);
+            ok = tube_clear(d, a, b, B->r[k], 1);
+        }
+        if (ok) yT = y;
+    }
+    if (yT < 0.0) return -2;
+    if (yHit < 1e29) {
+        yS = fmin(yS, yT - 2.0 * Bm - 0.03);
+        if (yS - y0 < 1.5) return -3;
+        for (int k = 0; k < B->n; ++k) {   /* the jogs and the rises over them clear */
+            double a[3], b[3], e[3];
+            run_pt(w, B, k, c, s, yS, B->z[k], a);
+            run_pt(w, B, k, c, s, yS, B->z[k] + dz[k], b);
+            run_pt(w, B, k, c, s, yT, B->z[k] + dz[k], e);
+            if (!tube_clear(d, a, b, B->r[k], 1) || !tube_clear(d, b, e, B->r[k], 1)) return -3;
+        }
+    } else {
+        for (int k = 0; k < B->n; ++k) {   /* the columns over the wall's top clear */
+            double a[3], b[3];
+            run_pt(w, B, k, c, s, top - 0.02, B->z[k], a);
+            run_pt(w, B, k, c, s, yT, B->z[k], b);
+            if (!tube_clear(d, a, b, B->r[k], 1)) return -4;
+        }
+    }
+    /* 4. in: into a roof's slope where one rises within 3 m (its axis meets it), else over a deck and down onto it */
+    double zHit = 1.0;
+    for (double z = -0.25; z > -3.0 && zHit > 0.0; z -= 0.05) {
+        double p[3];
+        run_pt(w, B, 0, c, s, yT, z, p);
+        if (!air_at(d, p)) zHit = z;
+    }
+    /* the parapet's inner face (where the deck is), else a little in from the edge */
+    double zIn = -(0.45 + B->rmax);
+    for (double z = -0.05; z > -1.0; z -= 0.05) {
+        double p[3];
+        run_pt(w, B, 0, c, s, top - 0.1, z, p);
+        if (air_at(d, p)) { zIn = fmin(zIn, z - 0.12 - B->rmax); break; }
+    }
+    const int slope = zHit < 0.0 && zHit > zIn - 0.2;
+    double yDeck = -1e30, yd[4] = { 0, 0, 0, 0 };
+    if (!slope) {
+        for (int k = 0; k < B->n; ++k) {
+            double a[3], b[3];
+            run_pt(w, B, k, c, s, yT, zIn, a);
+            run_pt(w, B, k, c, s, yT, B->z[k] + dz[k], b);
+            if (!tube_clear(d, b, a, B->r[k], 1)) return -5;
+            /* down onto the deck: the first solid under the leg's end */
+            yd[k] = -1e30;
+            for (double y = yT - 0.05; y > top - 4.0; y -= 0.04) {
+                double p[3];
+                run_pt(w, B, k, c, s, y, zIn, p);
+                if (!air_at(d, p)) { yd[k] = y; break; }
+            }
+            if (yd[k] < -1e29) return -6;
+            yDeck = fmax(yDeck, yd[k]);
+        }
+        /* a drop long enough for its bends */
+        if (yT - yDeck < 2.0 * Bm + 0.15) {
+            const double yN = yDeck + 2.0 * Bm + 0.15;
+            for (int k = 0; k < B->n; ++k) {
+                double a[3], b[3];
+                run_pt(w, B, k, c, s, yT, B->z[k] + dz[k], a);
+                run_pt(w, B, k, c, s, yN, zIn, b);
+                double e[3] = { a[0], yN, a[2] };
+                if (!tube_clear(d, a, e, B->r[k], 1) || !tube_clear(d, e, b, B->r[k], 1)) return -7;
+            }
+            yT = yN;
+        }
+        for (int k = 0; k < B->n; ++k) {
+            double a[3], b[3];
+            run_pt(w, B, k, c, s, yT, zIn, a);
+            run_pt(w, B, k, c, s, yDeck + 0.1, zIn, b);
+            if (!tube_clear(d, a, b, B->r[k], 1)) return -7;
+        }
+    }
+    /* 5. the largest pipe on into the side of a tank on this deck (chosen before the polylines: its drop may raise the
+     * bundle's crossing). Four ways, the first that is clear: in from the parapet to the tank's line and along to it; straight
+     * in where it is in line; along the parapet where the tank stands by it; along to its line and in. (Along the parapet the
+     * largest drops a line further in than the others, so as not to cross their drops.) */
+    int tk = -1, nw = 0;
+    double yh = 0.0, zd = zIn, wp[2][2] = { { 0, 0 }, { 0, 0 } };   /* its drop's line, then its legs' ends (along, out) */
+    const double a0 = c * -B->a[0], B0 = bend_of(B->r[0]), zIn2 = zIn - 2.0 * B->rmax - 0.12;
+    for (int t = 0; t < r->ntank && !slope && tk < 0; ++t) {
+        const double *T = r->tank[t].p, R0 = r->tank[t].rad;
+        if (fabs(T[1] - yd[0]) > 0.25) continue;
+        const double h = fmax(yd[0] + B->r[0] + 0.04, T[1] + r->tank[t].lo + B->r[0]);
+        if (h + B->r[0] > T[1] + r->tank[t].hi) continue;
+        const double zt = w->m[0] * T[0] + w->m[1] * T[2] - w->at;   /* out from the wall (in: negative) */
+        const double aT = w->e[0] * T[0] + w->e[1] * T[2] - s;        /* along it from s */
+        const double along = aT - a0, sg = along > 0.0 ? 1.0 : -1.0, stop = R0 + 0.08 + B->r[0] + 0.02;   /* (clear of its box) */
+        for (int way = 0; way < 4 && tk < 0; ++way) {
+            double z0, W[2][2], Q[2];   /* the drop's line; the legs' ends; the last leg's stop short of the tank */
+            int n;
+            if (way == 0) {
+                if (zIn - zt < 2.0 * B0 + 0.05 || fabs(along) < R0 + B0 + 0.1) continue;
+                z0 = zIn; n = 2;
+                W[0][0] = a0; W[0][1] = zt; W[1][0] = aT - sg * 0.5 * R0; W[1][1] = zt; Q[0] = aT - sg * stop; Q[1] = zt;
+            } else if (way == 1) {
+                if (fabs(along) > 0.6 * R0 - B->r[0] || zIn - zt < R0 + B0 + 0.1) continue;
+                z0 = zIn; n = 1;
+                W[0][0] = a0; W[0][1] = zt + 0.6 * R0; Q[0] = a0; Q[1] = zt + stop;
+            } else if (way == 2) {
+                if (fabs(zt - zIn2) > 0.6 * R0 - B->r[0] || fabs(along) < R0 + B0 + 0.1) continue;
+                z0 = zIn2; n = 1;
+                W[0][0] = aT - sg * 0.5 * R0; W[0][1] = zIn2; Q[0] = aT - sg * stop; Q[1] = zIn2;
+            } else {
+                if (zIn2 - zt < R0 + B0 + 0.1 || fabs(along) < 2.0 * B0 + 0.05) continue;
+                z0 = zIn2; n = 2;
+                W[0][0] = aT; W[0][1] = zIn2; W[1][0] = aT; W[1][1] = zt + 0.5 * R0; Q[0] = aT; Q[1] = zt + stop;
+            }
+            /* the drop from the crossing long enough for its two bends: else the crossing raised, where the bundle stays clear */
+            double yN = yT;
+            if (yT - h < 2.0 * B0 + 0.03) yN = h + 2.0 * B0 + 0.03;
+            int ok = 1;
+            for (int k = 0; k < B->n && ok; ++k) {
+                const double zk = k == 0 ? z0 : zIn;
+                double a[3], e[3], f[3], q[3];
+                run_pt(w, B, k, c, s, yT, B->z[k] + dz[k], a);
+                run_pt(w, B, k, c, s, yN, B->z[k] + dz[k], e);
+                run_pt(w, B, k, c, s, yN, zk, f);
+                run_pt(w, B, k, c, s, k == 0 ? h : yd[k] + 0.1, zk, q);
+                if (yN > yT) ok = tube_clear(d, a, e, B->r[k], 1);
+                if (ok && (yN > yT || k == 0)) ok = tube_clear(d, e, f, B->r[k], 1) && tube_clear(d, f, q, B->r[k], 1);
+            }
+            /* its legs clear: of the solids all the way, of the kit up to the tank's own box */
+            double pa[3], pb[3];
+            wall_pt(w, s + a0, h, z0, pa);
+            for (int i = 0; i < n && ok; ++i) {
+                if (i + 1 < n) wall_pt(w, s + W[i][0], h, W[i][1], pb);
+                else wall_pt(w, s + Q[0], h, Q[1], pb);
+                ok = tube_clear(d, pa, pb, B->r[0], 1);
+                memcpy(pa, pb, sizeof(pa));
+            }
+            if (!ok) continue;
+            tk = t; nw = n; yh = h; zd = z0; yT = yN;
+            memcpy(wp, W, sizeof(wp));
+        }
+    }
+    /* 6. the polylines */
+    for (int k = 0; k < B->n; ++k) {
+        const float x = (float)(-sx * c * -B->a[k]);
+        int n = 0;
+        float (*P)[3] = R->P[k];
+#define PT(px, py, pz) (P[n][0] = (float)(px), P[n][1] = (float)(py), P[n][2] = (float)(pz), n++)
+        PT(x, yg - y0, B->z[k]);
+        if (yHit < 1e29) { PT(x, yS - y0, B->z[k]); PT(x, yS - y0, B->z[k] + dz[k]); }
+        PT(x, yT - y0, B->z[k] + dz[k]);
+        if (slope) PT(x, yT - y0, zHit - 0.1);
+        else if (k == 0 && tk >= 0) {
+            PT(x, yT - y0, zd);
+            PT(x, yh - y0, zd);
+            for (int i = 0; i < nw; ++i) PT(-sx * wp[i][0], yh - y0, wp[i][1]);
+        } else {
+            PT(x, yT - y0, zIn);
+            PT(x, yd[k] - 0.06 - y0, zIn);
+        }
+#undef PT
+        R->np[k] = n;
+    }
+    R->yS = yHit < 1e29 ? yS : 0.0;
+    R->yT = yT;
+    R->end = slope;
+    *tank = tk;
+    return 1;
+}
+
+/* The wall frame's point of a polyline's vertex (the row's frame). */
+static void run_world(const DC *d, const Wall *w, double s, const float q[3], double p[3]) {
+    wall_pt(w, s - d->sx * q[0], w->y0 + q[1], q[2], p);
+}
+
+static int service_run(RU *r) {
+    DC *d = r->d;
+    const HGraph *g = d->g;
+    const int forced = run_forced(g->style);   /* (a forced panel's run: on its house, the viewer's right, as drawn) */
+    if (forced == 0 || (forced < 0 && !ch(r->o, 0x5A1u, run_share(g->style)))) return 0;
+    const uint32_t inst0 = d->D->pm && d->D->pm->inst ? d->D->pm->inst->n : 0;
+    Bundle B;
+    bundle_of(r, &B);
+    const double out = B.z[0] + B.r[0] + 0.03;
+    const double fall = r->u < g->nunit ? g->unit[r->u].fall : 0.0;
+    /* the walls in the sheets' order: the brownstone's front (its sides are party walls), the triple-decker's front or the
+     * side by it, the others' side by the front first (the front first where that side is a slot) */
+    /* the viewer's right as the street sees it (every sheet's run is there; the mesh's -x, a mirrored row's +x), 3 in 4 */
+    const double right = (forced > 0 || ch(r->o, 0x5A7u, 0.75f) ? -1.0 : 1.0) * d->sx;   /* (the row frame's x of the favoured side) */
+    /* a favoured side wall within 2.5 m of its plot's edge is a slot the street never sees into: its front's corner first */
+    double favGap = 1e9;
+    if (r->u < g->nunit)
+        for (int i = 0; i < r->nw; ++i) {
+            const Wall *w = &r->w[i];
+            if (fabs(w->m[0]) < 0.7 || w->m[0] * right <= 0.0) continue;
+            const double x = w->at / w->m[0];
+            favGap = fmin(favGap, w->m[0] > 0.0 ? g->unit[r->u].x1 - x : x - g->unit[r->u].x0);
+        }
+    const int frontFirst = g->style == HS_ROWHOUSE || favGap < 2.5 || (g->style == HS_TRIPLEDECKER && ch(r->o, 0x5A6u, 0.4f));
+    /* (a front's favoured corner and its other corner are taken in turn: the other after the favoured side) */
+    int order[8], part[8], no = 0;
+    for (int pass = 0; pass < 5; ++pass)
+        for (int i = 0; i < r->nw; ++i) {
+            const Wall *w = &r->w[i];
+            const int side = fabs(w->m[0]) > 0.7, back = w->m[1] > 0.7, fav = side && w->m[0] * right > 0.0;
+            const int want = pass == 0 ? (frontFirst ? w->front : fav) : pass == 1 ? (frontFirst ? fav : w->front)
+                           : pass == 2 ? w->front : pass == 3 ? side && !fav : back;
+            if (want && no < 8) { order[no] = i; part[no] = w->front ? (pass < 2 ? 1 : 2) : 0; no++; }
+        }
+    int fails[8] = { 0 };   /* (why each place was refused: the wall, then run_route's codes) */
+    /* where a tank stands on its deck, first up a side or the back abreast of it (the largest pipe in its line, then up to
+     * a metre either way), taken only where the largest reaches it; then the sheets' corners */
+    for (int tankPass = r->ntank > 0; tankPass >= 0; --tankPass)
+    for (int t = 0; t < no; ++t) {
+        const Wall *w = &r->w[order[t]];
+        if (tankPass && w->front) continue;
+        /* the corner nearer the street first (a side wall's), then along from both ends */
+        double fz0, fz1, p[3];
+        wall_pt(w, w->s0, w->y0, 0.0, p); fz0 = p[2];
+        wall_pt(w, w->s1, w->y0, 0.0, p); fz1 = p[2];
+        /* (a front's: the favoured side's end; along e = +x on a front) */
+        const int near1 = w->front ? right > 0.0 : fz1 < fz0;
+        /* from the favoured end along the whole wall every 0.2 m (between a side's windows, as the sheets' runs go), or a
+         * front's other corner in its turn; the largest pipe on the side towards the favoured end */
+        double cand[96];
+        int cs[96], nc = 0;
+        const double L = w->s1 - w->s0 - 0.36 - 2.0 * B.half;
+        for (int k = 0; part[t] != 2 && k * 0.2 <= L && nc < 96; ++k) {
+            cand[nc] = near1 ? w->s1 - 0.18 - B.half - 0.2 * k : w->s0 + 0.18 + B.half + 0.2 * k;
+            cs[nc] = near1 ? 1 : -1;
+            if (w->front && k * 0.2 > 0.34 * L) break;   /* (a front's run keeps to its corner's third) */
+            nc++;
+        }
+        for (int k = 0; part[t] == 2 && k * 0.2 <= 0.34 * L && nc < 96; ++k) {
+            cand[nc] = !near1 ? w->s1 - 0.18 - B.half - 0.2 * k : w->s0 + 0.18 + B.half + 0.2 * k;
+            cs[nc] = !near1 ? 1 : -1;
+            nc++;
+        }
+        if (tankPass) {
+            nc = 0;
+            for (int tt = 0; tt < r->ntank; ++tt) {
+                const double eT = w->e[0] * r->tank[tt].p[0] + w->e[1] * r->tank[tt].p[2];
+                for (int cc = 0; cc < 2; ++cc)
+                    for (int j = 0; j <= 10 && nc < 96; ++j) {
+                        cs[nc] = (cc ? -1 : 1) * (near1 ? 1 : -1);
+                        cand[nc] = eT + cs[nc] * B.a[0] + 0.2 * ((j + 1) / 2) * (j & 1 ? 1.0 : -1.0);
+                        nc++;
+                    }
+            }
+        }
+        for (int ci = 0; ci < nc; ++ci) {
+            const double s = cand[ci];
+            const int c = cs[ci];
+            if (s - B.half < w->s0 + 0.1 || s + B.half > w->s1 - 0.1) continue;
+            if (!wall_clear(d, w, s - B.half - 0.04, s + B.half + 0.04, w->y0 + 0.05, w->y1 - 0.6, out, 0.08)) {
+                fails[0] += !tankPass; continue;
+            }
+            RunPath R;
+            int tank;
+            const double yg = w->y0 - fall - 0.15;
+            const int rc = run_route(r, w, &B, c, s, yg, &R, &tank);
+            if (rc <= 0) { fails[-rc < 8 ? -rc : 7] += !tankPass; continue; }
+            if (tankPass && tank < 0) continue;
+            /* set down */
+            hc_begin(d, r->u);
+            push_on(d, w, s, w->y0, 0.0);
+            const double yTop = (R.yS > 0.0 ? R.yS : R.yT) - w->y0;   /* the vertical's top (under its first bend) */
+            const float up[3] = { 0.0f, 1.0f, 0.0f };
+            for (int k = 0; k < B.n; ++k) {
+                hr_pipe_big(d->pm, (float)B.r[k], (const float (*)[3])R.P[k], R.np[k]);
+                const float x = R.P[k][0][0], z = (float)B.z[k];
+                const double hk = yTop - bend_of(B.r[k]) - 0.1;
+                /* clips every 1.8 m from 0.7 m up (2.5 m lean), off the flanges */
+                const double pitch = r->lean ? 2.5 : 1.8;
+                for (double y = 0.7; y < hk; y += pitch) {
+                    const double yf = fmod(y - 0.25 - 0.12 * k + 2.9 * 4.0, 2.9);
+                    if ((yf < 0.15 || yf > 2.75) && !(r->lean && y > 0.25 + 0.12 * k + 0.15)) continue;
+                    const float o[3] = { x, (float)y, z };
+                    hr_pipe_piece(d->pm, PMK_R_PIPE_CLIP, (float)B.r[k], o, up);
+                }
+                /* flanges at the foot and a storey apart over it (only the foot's lean) */
+                for (double y = 0.25; y < hk; y += 2.9) {
+                    const float o[3] = { x, (float)(y + 0.12 * k), z };
+                    hr_pipe_piece(d->pm, PMK_R_FLANGE, (float)B.r[k], o, up);
+                    if (r->lean) break;
+                }
+            }
+            /* a valve on the largest */
+            {
+                const float o[3] = { R.P[0][0][0], 1.25f, (float)B.z[0] };
+                hr_pipe_piece(d->pm, PMK_R_VALVE, (float)B.r[0], o, up);
+            }
+            hc_pop(d);
+            /* its foot: a cabinet on the wall beside it, the smallest pipe's branch into it; a junction box over that */
+            const int inner = -c;   /* the side away from the corner */
+            const double sCab = s + inner * (B.half + 0.12 + 0.5 * HR_CAB_W), yCab = w->y0 + 0.45;
+            if (wall_clear(d, w, sCab - 0.5 * HR_CAB_W, sCab + 0.5 * HR_CAB_W, yCab - 0.08, yCab + HR_CAB_H + 0.05, HR_CAB_D + 0.05, 0.05)) {
+                push_on(d, w, sCab, yCab, 0.0);
+                pm_place(d->pm, PMK_R_CABINET);
+                hc_pop(d);
+                wall_occupy(d, w, sCab - 0.5 * HR_CAB_W, sCab + 0.5 * HR_CAB_W, yCab - 0.08, yCab + HR_CAB_H + 0.05, HR_CAB_D + 0.05);
+                /* the branch: from the pipe nearest the cabinet, square across into its side */
+                int kn = 0;
+                for (int k = 1; k < B.n; ++k) if (inner * (c * -B.a[k]) > inner * (c * -B.a[kn])) kn = k;
+                const double zb = clampd(B.z[kn], 0.08, HR_CAB_D - 0.06), yb = yCab + 0.62 * HR_CAB_H;
+                const double a0 = c * -B.a[kn], a1 = sCab - s - inner * (0.5 * HR_CAB_W - 0.04);
+                push_on(d, w, s, w->y0, 0.0);
+                const float P2[2][3] = { { (float)(-d->sx * a0), (float)(yb - w->y0), (float)zb },
+                                         { (float)(-d->sx * a1), (float)(yb - w->y0), (float)zb } };
+                hr_pipe_big(d->pm, 0.035f, P2, 2);
+                hc_pop(d);
+                const double yJ = yCab + HR_CAB_H + 0.35;
+                if (!r->lean && wall_clear(d, w, sCab - 0.5 * HR_JBOX_W, sCab + 0.5 * HR_JBOX_W, yJ - 0.05, yJ + HR_JBOX_H + 0.05, HR_JBOX_D + 0.04, 0.05)) {
+                    push_on(d, w, sCab, yJ, 0.0);
+                    pm_place(d->pm, PMK_R_JBOX);
+                    hc_pop(d);
+                    wall_occupy(d, w, sCab - 0.5 * HR_JBOX_W, sCab + 0.5 * HR_JBOX_W, yJ - 0.05, yJ + HR_JBOX_H + 0.05, HR_JBOX_D + 0.04);
+                }
+            }
+            hc_done(d);
+            /* what it took: the wall's run, and each leg's box over it */
+            wall_occupy(d, w, s - B.half - 0.04, s + B.half + 0.04, w->y0, w->y1, out);
+            for (int k = 0; k < B.n; ++k)
+                for (int i = 1; i + 1 < R.np[k]; ++i) {
+                    double a[3], b[3];
+                    run_world(d, w, s, R.P[k][i], a);
+                    run_world(d, w, s, R.P[k][i + 1], b);
+                    tube_occupy(d, a, b, B.r[k] + 0.03);
+                }
+            if (d->D->log) blog_printf(d->D->log, "  run: unit %d, %d pipes on the wall facing (%.1f, %.1f) at %.2f (%.2f..%.2f), its largest %s, end %d%s\n",
+                                       r->u, B.n, w->m[0], w->m[1], s, w->s0, w->s1, c > 0 ? "towards s1" : "towards s0", R.end, tank >= 0 ? " (a tank)" : "");
+            d->D->st.runs++;
+            if (d->D->pm && d->D->pm->inst) d->D->st.runInst += (int)(d->D->pm->inst->n - inst0);
+            if (tank >= 0) d->D->st.runTank++;
+            if (R.end == 1) d->D->st.runSlope++;
+            if (R.end == 2) d->D->st.runWall++;
+            return 1;
+        }
+    }
+    if (d->D->log) blog_printf(d->D->log, "  (run refusals: wall %d, overhead %d, no way in %d, jog %d, column %d, deck leg %d, no deck %d, drop %d)\n",
+                               fails[0], fails[1], fails[2], fails[3], fails[4], fails[5], fails[6], fails[7]);
+    hc_repair(d, HDR_RISER, "no clear corner for a service run of %.0f pipes", r->u, (double)B.n);
+    return 0;
+}
+
 /* HMv: which plant climbs a house, by its style's region (what grows up walls there, and what the sheets show) and
  * whether it is one that flowers (the profile's bloom): Britain's and North America's ivy, or a clematis; East Asia's
  * ivy, or a wisteria; the Mediterranean's and the Middle East's bougainvillea, or a passionflower or ivy; Latin
@@ -865,6 +1379,13 @@ static int deck_tanks(RU *r, const Deck *k, int want) {
                 const double lo[3] = { x - rad, k->y, z - rad }, hi[3] = { x + rad, k->y + h, z + rad };
                 hc_occupy(d, lo, hi);
                 ok = 1;
+                if (!stand && r->ntank < 3) {   /* (HM10b1: a pipe into its side: a steel tank's body over its legs) */
+                    r->tank[r->ntank].p[0] = x; r->tank[r->ntank].p[1] = k->y; r->tank[r->ntank].p[2] = z;
+                    r->tank[r->ntank].rad = 0.5 * (steel ? HR_STEEL_D : HR_TANK_D) * size;
+                    r->tank[r->ntank].lo = (steel ? 0.3 : 0.06) * size;   /* (a steel tank's body over its legs) */
+                    r->tank[r->ntank].hi = (steel ? 1.3 : 1.0) * size;
+                    r->ntank++;
+                }
             }
         }
         if (!ok) break;
@@ -2028,7 +2549,9 @@ void hs_retrofit(DC *d) {
         door_meter(&r);
         house_number(&r);
         bins(&r);
-        risers(&r);
+        /* HM10b1: North America's service runs in place of its risers */
+        if (home_style_region(g->style) == PLAN_REGION_NA) service_run(&r);
+        else risers(&r);
         if (flat) flat_roof(&r, 1);
         aircons(&r);
         dishes(&r);

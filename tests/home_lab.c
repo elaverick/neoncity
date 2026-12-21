@@ -1597,6 +1597,7 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
     memset(modCount, 0, sizeof(modCount));
     long windows = 0, doors = 0, gutters = 0, pipes = 0, dormers = 0, stacks = 0, retro = 0, backs = 0;
     long patches = 0, slips = 0, laid = 0, drips = 0;   /* HM6d2 */
+    long runU[HS_COUNT] = { 0 }, runN[HS_COUNT] = { 0 }, runEnd[4] = { 0 }, runInst = 0;   /* HM10b1: units and runs by style; their ends */
     double ms = 0.0;
     PmInstances I1 = { 0 }, I2 = { 0 };
     HDress D1, D2;
@@ -1626,6 +1627,9 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
         for (int r = 0; r < HDR_COUNT; ++r) repairs[r] += D1.st.repairs[r];
         patches += D1.st.patches; slips += D1.st.slips; laid += D1.st.laid; drips += D1.st.drips;
         backs += D1.st.backs;
+        runU[style] += g->nunit; runN[style] += D1.st.runs;
+        runInst += D1.st.runInst;
+        runEnd[0] += D1.st.runTank; runEnd[1] += D1.st.runSlope; runEnd[2] += D1.st.runWall; runEnd[3] += D1.st.runs;
         retro += D1.st.retrofit; windows += D1.st.windows; doors += D1.st.doors; gutters += D1.st.gutters; pipes += D1.st.pipes; dormers += D1.st.dormers; stacks += D1.st.stacks;
         if (D1.st.repairs[HDR_BUDGET] && over++ < 6) printf("  over budget: %s seed %d (%s), %d on a unit\n", ARCH[a], s, home_style_name(style), D1.st.maxUnit);
         for (uint32_t i = 0; i < I1.n; ++i) if (I1.v[i].module < PMK_COUNT) modCount[I1.v[i].module]++;
@@ -1704,6 +1708,11 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
         printf("\n");
     }
     printf("  the retrofit kit (HM5c1): %.1f instances a %s\n", (double)retro / (per ? per : 1), a == HOME_DETACHED ? "house" : "unit");
+    if (runEnd[3]) {   /* HM10b1: North America's service runs: each style's share of units (the sheets': 1, 5/6, 4/6, 4/6, 3/6, 1/6) */
+        printf("  service runs (HM10b1): %ld; into a tank %ld, a roof's slope %ld, the wall %ld, onto a deck the rest; a unit's share:", runEnd[3], runEnd[0], runEnd[1], runEnd[2]);
+        for (int st = 0; st < HS_COUNT; ++st) if (runU[st] && home_style_region(st) == PLAN_REGION_NA) printf(" %s %.2f,", home_style_name(st), (double)runN[st] / runU[st]);
+        printf(" %.1f kit instances a run\n", (double)runInst / runEnd[3]);
+    }
     printf("  the boundaries behind (HM7b1b, apart from the budget): %.1f instances a %s\n", (double)backs / (per ? per : 1), a == HOME_DETACHED ? "house" : "unit");
     printf("  the roofs' wear (HM6d2): patches %.3f a unit, slipped tiles %.3f, %ld of %ld laid on their slopes; drips %.3f\n",
            (double)patches / (units ? units : 1), (double)slips / (units ? units : 1), laid, patches + slips, (double)drips / (units ? units : 1));
@@ -2671,6 +2680,14 @@ static int lab_panel(int argc, char **argv) {
     Dr.log = &log;
     home_shell_kit(g, dy, collect_face, &L, NULL, &Dr);
     kit_faces(&M, &L);
+    /* HM10b1: its service run (and why not, where it found no corner) */
+    printf("  service runs %d (into a tank %d, a roof's slope %d, the wall %d)\n", Dr.st.runs, Dr.st.runTank, Dr.st.runSlope, Dr.st.runWall);
+    for (char *ln = lb; ln && *ln;) {
+        char *nl = strchr(ln, '\n');
+        if (nl) *nl = 0;
+        if (strstr(ln, "char-riser") || strstr(ln, "run refusals") || strstr(ln, "  run: ")) printf("  %s\n", ln);
+        ln = nl ? nl + 1 : NULL;
+    }
     free(lb);
     const int mi = home_main(g);
     HVol own;
@@ -2680,7 +2697,10 @@ static int lab_panel(int argc, char **argv) {
     const double nrm[2] = { 0.0, -1.0 };   /* (the street at -z) */
     const double dist = home_design_distance(D, a, b, nrm, depth, htop);
     double eye[3], yaw, hf;
-    home_design_camera(D, a, b, m->y0, nrm, depth, htop, dist, eye, &yaw, &hf);
+    /* (HM10b1: an optional bearing of its own, degrees off the front, negative its left side: the run on any wall) */
+    HDesign Dv = *D;
+    if (argc > 6) { const float o = (float)atof(argv[6]); Dv.off = fabsf(o); Dv.side = o < 0.0f ? -1 : 1; }
+    home_design_camera(&Dv, a, b, m->y0, nrm, depth, htop, dist, eye, &yaw, &hf);
     Image im = { 988, 984, NULL };
     im.p = (unsigned char *)malloc((size_t)im.w * im.h * 3);
     Raster R;
