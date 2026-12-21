@@ -1831,6 +1831,24 @@ static void draw_plans(HGraph *g, int mi) {
     memset(g->insPlan, 0, sizeof(g->insPlan));
     if (!home_retrofit_style(g->style)) return;
     const IStyle *S = &IST[g->style];
+    /* HM10b2a: a style whose owners draw designs (home_design.c, HUnit.design, drawn with the graph: the harness's forced one
+     * too): a built design builds itself, no kinds; one not built yet stands in as its table's kinds where they fit (as the
+     * harness's always has); the rest none (the generic draw retires on the style) */
+    if (home_design_drawn(g->style)) {
+        for (int u = 0; u < g->nunit; ++u) {
+            const int dn = g->unit[u].design;
+            const HDesign *Du = dn ? home_design(g->style, dn) : NULL;
+            if (!Du || home_design_built(g->style, dn)) continue;
+            HVol own;
+            const HVol *m = home_unit_vol(g, mi, u, &own);
+            const int bay = unit_bay(g, u, m);
+            uint16_t plan = 0;
+            for (int k = 0; k < HI_COUNT; ++k)
+                if ((Du->kinds >> k & 1u) && feasible(g, k, m, bay, m->z0, mi, u)) plan |= (uint16_t)(1u << k);
+            g->insPlan[u] = plan;
+        }
+        return;
+    }
     /* HM10b0: a design forced (the harness's): every unit its stand-in's kinds where they fit, nothing else (panel 1's none) */
     const HDesign *D = home_design_forced(g->style);
     if (D) {

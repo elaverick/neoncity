@@ -1541,8 +1541,9 @@ vec3 shadeHouse(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint au
         } else if ((col & HWC_PRECAST) != 0u) {
             // HM10: precast panels (the solid towers' and their slabs', colonial 2, triple-decker 6), 1.5 m by 1.2 m up, a dark
             // V-joint 25 mm across, its edges bevelled; each panel its own tone, and the joint over it run down its face in
-            // streaks (the rain's off the joint, heavier the less the house is kept)
-            const vec2 P = vec2(1.5, 1.2);
+            // streaks (the rain's off the joint, heavier the less the house is kept). HM10b2a: with HWC_HEX, the small ones
+            // the triple-decker's designs clad their fronts in (its sheet's panels 2 and 3), 1.2 m by 0.9 m
+            const vec2 P = (col & HWC_HEX) != 0u ? vec2(1.2, 0.9) : vec2(1.5, 1.2);
             vec2 cell = floor(pq / P), lp = pq - cell * P;
             float jx = min(lp.x, P.x - lp.x), jy = min(lp.y, P.y - lp.y);
             float joint = min(smoothstep(0.006, 0.0125 + pf.x, jx), smoothstep(0.006, 0.0125 + pf.y, jy));

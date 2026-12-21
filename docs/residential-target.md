@@ -3323,6 +3323,60 @@ reach.
   (`city_home_runs` gives each run's valve and its wall's way out). Back walls are left out.
 - The z-fight scans round a colonial's and a triple-decker's runs find no pairs on the run's modules.
 
+## The triple-decker's concrete front and drum (HM10b2a)
+
+Panels 2 and 3 of the triple-decker sheet are built designs (`home_unit_design`; the lists in docs/residential-panels-na.md
+are the contract). A detached triple-decker at levels 0-1 is retrofitted three in five, one of the sheet's designs 2-6 each,
+evenly. Designs 2 and 3 build themselves. Designs 4 and 6 stand in as their tables' generic kinds until HM10b2b, and design 5
+is the house as built. Measured over the lab's 10,000 rows: designs 2 0.122, 3 0.091, 4 0.096, 5 0.169, 6 0.104, none 0.418.
+
+**The flat-roof conversion** (both, and HM10b2b's): the main's roof flat at the old wall plate, the top floor unchanged.
+
+**Design 2, the concrete stack and front** (panel 2):
+- The walls red-brown brick, the street faces (the main's front and the bay's three faces) in precast panels 1.2 x 0.9 m,
+  window reveals and all. The bay rises as a block to the parapet's coping. Its windows are framed in the panels (0.5 m
+  less than the face) and set 0.16 m deep. The panel's red brick spandrels up the bay's side were built and then dropped at
+  the board (the user: they did not read right).
+- The porch stack cast: slabs 0.35 m, square piers 0.4 m, a downlight under each slab between each pair of piers.
+- Each upper deck's half nearer the bay is the kit's ring breeze blocks in a cast frame (0.95 m high, a 0.1 m cap; at least
+  0.6 m of them). The upper flats' doors move to the other half, behind steel rails, as the panel has them. Every concrete
+  stack has its blocks (38 of 38 in the lab).
+- A steel rail round the stack's roof, one run with a post at each turn (`td_rail_path`; `hr_rail_open` draws a run without
+  its end post where the next run's first post stands).
+- A precast plant box (1.2 x 1.5 m) at the bay's front corner of the roof, set 1.4 m back so the run can come over the parapet
+  in front of it.
+- The service run at the front's corner on the bay's side, up the side wall's first metre (`home_td_run_side`). The side
+  wall's windows keep 1.3 m off that corner (`TD2_RUN_CLEAR`), and the house's meter keeps off that wall (the bundle's cabinet
+  is the meter). A side passage's gate on that side stands 1.7 m back.
+
+**Design 3, the drum** (panel 3):
+- The bay replaced by a drum (`HWING_DRUM`, `hs_td_drum_windows`): 0.45 of the front's width across, its middle on the front's
+  line, 0.15 m past the side wall so the main's corner is inside it. It has 16 facets and a rubble base to the ground storey's
+  sill, with a basement light. Each storey's ribbon glass is 0.1 m in under a nosing ring, with precast spandrel rings (0.35 of
+  a storey). A clerestory band and a cap stand 1.1 m over the deck, with aerials on the cap.
+- Walls in precast panels 1.5 x 1.2 m all round.
+- The stack in steel: cast slabs 0.25 m, slim steel posts, steel rails, the roof slab cantilevered 0.5 m past the front and the
+  free side, downlights under every slab.
+- The main's roof upstand stays square under a steel rail, one run curved round the stack's corner, starting behind the crown
+  pipe.
+- The crown pipe (0.13 m in radius) comes round the drum's crown and down the angle between the drum and the side wall to the
+  ground, flanged at each storey. A side passage's gate on that side stands 1.5 m back.
+- A drum that does not fit falls back to design 2.
+- The game's collision takes the drum as two crossed boxes (homes.c).
+
+**Every house's canted bays**: each window's clear-space box stops at the bay's back line. A cant's box, square to the axes, had
+reached into the main wall wherever the bay stands in from the main's corner, and that cant got no windows. With all three
+faces glazed, the leanest dressing (lean 2) drops the cant lights' sills. An opening's reveals now take the finish of the wall
+it is cut into, not the house's main one.
+
+**Cost**: detached near 1,085.1 triangles a house (budget 1,090), far 62.3 (64); no unit over its kit budget of 230.
+
+**Checks**: `home_lab N` prints the designs' shares, the drums built, the stacks with blocks, and the runs at the corner (10 of
+10) and crown pipes (11 of 11). `home_lab --panel tripledecker 2|3` measures the proportions and fails out of range. TD2: deck
+0.72, roof line 0.70, slabs 0.35, piers 0.40, blocks' share 0.35. TD3: drum 0.45, cap 1.10, spandrels 0.35, past the side 0.15,
+slab 0.25, posts 0.13, cantilever 0.50. `city_test --zfight X Z R inst --design tripledecker N` scans a forced design. Neither
+design's houses carry any pairs.
+
 ## Massing and parts
 
 | Part | Size | Notes |

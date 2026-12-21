@@ -929,6 +929,13 @@ int city_home_outlines(ChunkGen *g, int ri, double (*v)[4][2], int max, int walk
         const HVol *vo = &G->vol[i];
         if (vo->y0 > 0.01f || (vo->role == HV_PORCH && vo->kind != HP_ENCLOSED)) continue;   /* canopies hang; open porches stand on posts */
         if (walk && vo->role <= HV_ROW) { n = outline_main_walk(G, vo, v, n, max); continue; }
+        /* (HM10b2a: the triple-decker's drum round, not its square: a cross of two boxes, the corners cut where the round is) */
+        if (vo->role == HV_WING && vo->kind == HWING_DRUM && G->style == HS_TRIPLEDECKER) {
+            const float cx = 0.5f * (vo->x0 + vo->x1), cz = 0.5f * (vo->z0 + vo->z1), r = 0.5f * (vo->x1 - vo->x0), k = 0.72f * r;
+            n = outline_rect(G, cx - k, cz - r, cx + k, cz + r, v, n, max);
+            if (n < max) n = outline_rect(G, cx - r, cz - k, cx + r, cz + k, v, n, max);
+            continue;
+        }
         float q[6][2];
         if (hvol_outline(vo, q) != 4) continue;
         for (int c = 0; c < 4; ++c) home_to_world(G, q[c][0], q[c][1], &v[n][c][0], &v[n][c][1]);

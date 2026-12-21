@@ -873,7 +873,9 @@ static void dress_bay(DC *d, int vi) {
     const int n = hvol_outline(v, ol);
     if (n != 4) return;
     const double dyu = C->dy ? C->dy[u] : 0.0;
-    const int masonry = g->style == HS_ROWHOUSE || g->style == HS_TENEMENT;
+    /* (HM10b2a: the triple-decker's concrete front's bay: its lights framed in its precast panels, no timber dressing) */
+    const int td2 = g->style == HS_TRIPLEDECKER && home_unit_design(g, u) == 2;
+    const int masonry = g->style == HS_ROWHOUSE || g->style == HS_TENEMENT || td2;
     begin(d, u);
     for (int k = 0; k < v->storeys; ++k) {
         const double floorY = g->plinth + k * g->storeyH + dyu;
@@ -888,6 +890,7 @@ static void dress_bay(DC *d, int vi) {
             memset(&hw, 0, sizeof(hw));
             hw.frame = (uint8_t)home_char_frame_at(g, u, cs, 1, k, w->w, home_bay_key(vi, k));   /* HM6d2: the bay's own */
             hw.sill = cs->sill == HK_SILL_NONE ? HK_SILL_TIMBER : cs->sill;
+            if (cs->lean >= 2 && w->m[1] > -0.9) hw.sill = HK_SILL_NONE;   /* (HM10b2a: leaner still, its cants' sills go: their lights all glazed now) */
             hw.w = (float)w->w; hw.h = (float)(w->y1 - w->y0); hw.reveal = (float)w->depth;
             const double c = w->a0 + 0.5 * w->w;
             const double p[3] = { w->m[0] * w->at + w->e[0] * c, w->y0, w->m[1] * w->at + w->e[1] * c };
@@ -905,7 +908,7 @@ static void dress_bay(DC *d, int vi) {
             d->D->st.windows++;
         }
         /* the cornice round the storey's head, face by face (the bay's outline but its edge on the main wall) */
-        for (int f = 0; f < 4; ++f) {
+        for (int f = 0; f < 4 && !td2; ++f) {
             const double ax = ol[f][0], az = ol[f][1], bx = ol[(f + 1) % 4][0], bz = ol[(f + 1) % 4][1];
             if (fabs(az - v->z1) < 0.01 && fabs(bz - v->z1) < 0.01) continue;   /* on the main's wall */
             double ex = bx - ax, ez = bz - az;
@@ -1384,7 +1387,8 @@ static void dress_posts(DC *d) {
             hk_run(d->pm, PMK_H_FRIEZE, (float)(next - hp->x - 2.0 * half), 1.0f);
             pop(d);
         }
-        if (cs->balustrade && next < 1e8 && hp->y0 - (C->dy ? C->dy[u] : 0.0) > 0.25) {
+        /* (HM10b2a: a cast or steel stack's, the triple-decker's designs', its rails and breeze panels: home_region.c td_design) */
+        if (cs->balustrade && !hp->cast && next < 1e8 && hp->y0 - (C->dy ? C->dy[u] : 0.0) > 0.25) {
             /* along to the next post, leaving the steps in front of the door open */
             Ival r[4] = { { hp->x + half, next - half } };
             int nr = 1;
@@ -1405,24 +1409,10 @@ static void dress_posts(DC *d) {
                 else hk_balustrade(d->pm, (float)(r[k].b - r[k].a));
                 pop(d);
             }
-            /* HM10: a concrete stack's upper decks: a cast trough behind the balustrade, its plants trailing over the coping
-             * (the triple-decker's panel 2; the user's HM10 list, the trailing cards only), on about three decks in five */
-            const uint32_t th = hash_combine(g->unit[u].seed, 0x10D0u + (uint32_t)hp->storey * 31u + (uint32_t)(hp->x * 10.0));
-            if (hp->cast && hp->storey > 0 && !cs->lean && nr > 0 && r[0].b - r[0].a >= 1.0 && hash_float(th) < (cs->upkeep == HK_RUNDOWN ? 0.3f : 0.6f)) {
-                const double L = fmin(1.4, r[0].b - r[0].a - 0.3), xc = 0.5 * (r[0].a + r[0].b);
-                const double a[3] = { d->sx > 0.0 ? xc + 0.5 * L : xc - 0.5 * L, hp->y0, hp->z + 0.3 };
-                push_wall(d, a, 0.0, -1.0);
-                pm_scale(d->pm, (float)L, 1.0f, 1.0f);
-                pm_place(d->pm, PMK_R_TROUGH);
-                pop(d);
-                const double t[3] = { d->sx > 0.0 ? xc + 0.5 * L : xc - 0.5 * L, hp->y0 + HK_PCB_H, hp->z - 0.1 };
-                push_wall(d, t, 0.0, -1.0);
-                hr_trail(d->pm, (float)L, 0.45f + 0.5f * hash_float(th >> 3), home_trail_species(g->style, th));
-                pop(d);
-            }
+            /* (HM10b2a: HM10's troughs and trailing plants on a concrete stack's decks gone: no planting this pass) */
         }
         /* HM5n2c: a stack's deck's free sides: from each end column back to the main's wall (none at a party line) */
-        if (cs->balustrade && home_porch_stack(p) && hp->y0 - (C->dy ? C->dy[u] : 0.0) > 0.25 && (prev < -1e8 || next > 1e8)) {
+        if (cs->balustrade && !hp->cast && home_porch_stack(p) && hp->y0 - (C->dy ? C->dy[u] : 0.0) > 0.25 && (prev < -1e8 || next > 1e8)) {
             const HUnit *un = &g->unit[u];
             const int west = prev < -1e8;
             const int party = west ? u > 0 && fabs(p->x0 - un->x0) < 0.02 : u + 1 < g->nunit && fabs(p->x1 - un->x1) < 0.02;

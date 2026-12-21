@@ -978,12 +978,16 @@ void hr_breeze_tower(Pm *pm, float w, float h) {
         for (int i = 0; i < nx; ++i) place_at(pm, PMK_R_BREEZE_TOWER, HR_BREEZE_TW * sx * (float)i, HR_BREEZE_TW * sy * (float)j, 0.0f, sx, sy, 1.0f);
 }
 
-void hr_rail(Pm *pm, float len) {
+void hr_rail_open(Pm *pm, float len) {
     if (len < 0.2f) return;
     int n = (int)floorf(len + 0.5f);
     if (n < 1) n = 1;
     const float seg = len / (float)n;
     for (int k = 0; k < n; ++k) place_at(pm, PMK_R_RAIL, seg * (float)k, 0.0f, 0.0f, seg, 1.0f, 1.0f);
+}
+void hr_rail(Pm *pm, float len) {
+    if (len < 0.2f) return;
+    hr_rail_open(pm, len);
     place_at(pm, PMK_R_FRAME_POST, len - 0.015f, 0.0f, 0.0f, 0.5f, HR_RAIL_H, 0.5f);   /* (5 mm past the rails' ends: not in its face) */
 }
 

@@ -1431,7 +1431,7 @@ int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "--facades") == 0) return facades_cams();
     if (argc > 1 && strcmp(argv[1], "--graffiti") == 0) return graffiti_cams();
     if (argc > 1 && strcmp(argv[1], "--zfight") == 0) {
-        if (argc < 5) { fprintf(stderr, "city_test --zfight X Z RADIUS [nokit] [inst] [brutalist] [ring|horseshoe] [extras] [ARCH] [--style S] [--region R] [--kit K]\n"); return 2; }
+        if (argc < 5) { fprintf(stderr, "city_test --zfight X Z RADIUS [nokit] [inst] [brutalist] [ring|horseshoe] [extras] [ARCH] [--style S] [--region R] [--kit K] [--design S N]\n"); return 2; }
         /* (HM5b2b: a house archetype and style forced, as --home forces them, to scan another region's style at the slice) */
         int fa = -1, fs = -1;
         for (int i = 5; i < argc; ++i) {
@@ -1445,6 +1445,13 @@ int main(int argc, char **argv) {
             else if (strncmp(argv[i], "extras", 6) == 0) city_home_force_extras(argv[i][6] ? atoi(argv[i] + 6) : 15);   /* (HM9a3: extrasN a mask, home.h BLX_*) */
             else if (strcmp(argv[i], "inst") == 0) g_zfInst = 1;
             else if (strcmp(argv[i], "--style") == 0 && i + 1 < argc) fs = home_style_find(-1, argv[++i]);
+            else if (strcmp(argv[i], "--design") == 0 && i + 2 < argc) {   /* (HM10b2a: a sheet's panel forced, its style with it) */
+                const HDesign *D = home_design_find(argv[i + 1], atoi(argv[i + 2]));
+                if (!D) { fprintf(stderr, "no design %s %s\n", argv[i + 1], argv[i + 2]); return 2; }
+                home_design_force(D->style, D->panel);
+                fs = D->style;
+                i += 2;
+            }
             else if (strcmp(argv[i], "--kit") == 0 && i + 1 < argc) {   /* (HM8b2: a region's kit on the blocks) */
                 if (!city_home_force_kit(argv[++i])) { fprintf(stderr, "unknown kit %s\n", argv[i]); return 2; }
             }

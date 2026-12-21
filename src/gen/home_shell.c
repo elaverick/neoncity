@@ -248,6 +248,23 @@ void home_finish(const HGraph *g, int unit, HFinish *f) {
         f->doorCol = (uint8_t)pick_hex("889", hash_combine(own, 9u));   /* bare timber leaves */
     }
     finish_zones(g, unit, own, f);
+    /* HM10b2a: the triple-decker's designs re-clad it (its sheet's panels 2, 3): the concrete front's (2) walls red-brown brick,
+     * its street faces small precast panels (1.2 x 0.9 m, pale); the drum's (3) walls precast panels (1.5 x 1.2 m) all round.
+     * The stone plinth kept (the basement's rubble, the sheets' both); the walls' stack brick */
+    const int dsg = g->style == HS_TRIPLEDECKER && unit >= 0 && unit < g->nunit ? home_unit_design(g, unit) : 0;
+    if (dsg == 2 || dsg == 3) {
+        const uint8_t pal = (uint8_t)pick_hex("0012", hash_combine(own, 0xD2C0u));
+        if (dsg == 2) {
+            f->wall = HW_BRICK; f->wallCol = (uint8_t)pick_hex("0044", hash_combine(own, 0xD2C1u));
+            f->frontFin = HW_CONCRETE; f->frontCol = (uint8_t)(pal | HWC_PRECAST | HWC_HEX);
+        } else {
+            f->wall = HW_CONCRETE; f->wallCol = (uint8_t)(pal | HWC_PRECAST);
+            f->frontFin = 255;
+        }
+        f->stack = HW_BRICK; f->stackCol = (uint8_t)pick_hex("014", hash_combine(row, 8u));
+        if (f->zoneFin == HW_RENDER) { f->zoneFin = HW_RUBBLE; f->zoneCol = (uint8_t)pick_hex(FIN[HS_TRIPLEDECKER].col[HW_RUBBLE], hash_combine(own, 0xD2C2u)); }
+        f->spall = 0;
+    }
 }
 
 /* ---------------------------------------------------------------------------
@@ -896,8 +913,12 @@ static void emit_piece(Ctx *C, const Solid *s, int surf, const SPoly *P, const d
     /* HM5b2d: the house's own walls (its volumes' and their openings': not an insertion's, a boundary's, a kiosk's,
      * vol -1) take its street face, its lower zone and its render's spalling (house_surf.h HOUSE_AUX_ZONE on); near,
      * aux is otherwise unused there */
-    if ((surf == HF_WALL || surf == HF_REVEAL) && s->vol >= 0 && s->wallFin == C->fin[unit].wall && s->wallCol == C->fin[unit].wallCol) {
-        const HFinish *uf = &C->fin[unit];
+    /* (HM10b2a: and walls clad in the street face's finish all round, the concrete front's bay: its stone plinth with the
+     * rest) */
+    const HFinish *of = &C->fin[unit];
+    if ((surf == HF_WALL || surf == HF_REVEAL) && s->vol >= 0 &&
+        ((s->wallFin == of->wall && s->wallCol == of->wallCol) || (of->frontFin != 255 && s->wallFin == of->frontFin && s->wallCol == of->frontCol))) {
+        const HFinish *uf = of;
         const int street = vertical && n[2] < -0.7;
         if (uf->frontFin != 255 && street && surf == HF_WALL) {
             f.finish = uf->frontFin; f.colour = uf->frontCol;
@@ -1074,6 +1095,8 @@ static uint32_t window_rhythm(const HGraph *g, const HVol *v) {
     return sh << HOUSE_AUX_STOREYH | pl << HOUSE_AUX_PLINTH | (uint32_t)((v->storeys > 0 ? v->storeys - 1 : 0) & 3) << HOUSE_AUX_STOREYS;
 }
 
+uint32_t hs_window_rhythm(const HGraph *g, const HVol *v) { return window_rhythm(g, v); }
+
 /* The volume's body: its walls up to its roof's planes, from yb (ground, or a porch's eaves: its attic). */
 static int add_body(Ctx *C, const HVol *v, int vi, int unit, const Roof *R, double yb, int ceiling) {
     Solid *s = solid_new(C, unit, vi, 0);
@@ -1118,6 +1141,15 @@ static void add_slabs(Ctx *C, const HVol *v, int vi, int unit, const Roof *R) {
     if (C->lod == HSH_FAR) return;
     if (R->kind == HR_FLAT) {
         if (v->parapet == 2) return;   /* a deck inside its parapets (add_parapets) */
+        /* HM10b2a: a steel stack's roof (the triple-decker's panel 3): a cast slab cantilevered past its front and free side */
+        float cx0, cz0, cx1;
+        if (v->role == HV_PORCH && home_porch_stack(v) && home_stack_cant(C->g, v->unit, &cx0, &cz0, &cx1)) {
+            Solid *s = solid_new(C, unit, vi, 0);
+            s->kind = SK_SLAB;
+            box_planes(s, cx0, v->top - STACK_SLAB_S, cz0, cx1, v->top, v->z1 + EPS_S, HF_WALL, HF_FLAT, HF_WALL);
+            s->wallFin = HW_CONCRETE; s->wallCol = (uint8_t)(C->fin[unit].wallCol & 7u);
+            return;
+        }
         Solid *s = solid_new(C, unit, vi, 0);
         s->kind = SK_SLAB;
         /* (HM5n3b2: a concrete stack's roof a cast slab, its edges and soffit concrete) */
@@ -1428,6 +1460,27 @@ static void add_capped_bay(Ctx *C, const HVol *v, int vi, int unit, const Foot *
  * the front wall from the main's wall plate up to its rakes (siding, the trim's white or cream over a brick front), its two
  * slopes run back to just short of the main's ridge, buried in the main's roof behind the wall; no verge out past the
  * tympanum (the kit's raking cornices are its edge) nor at the back (inside the main's roof). */
+/* HM10b2a: the concrete front's plant box (the triple-decker's panel 2, its [K] item 9): a precast box on the roof's deck at
+ * its front corner over the bay's side, flush with the side wall, set back from the front (both levels) */
+static void td2_plant_box(Ctx *C, int u) {
+    const HGraph *g = C->g;
+    if (g->style != HS_TRIPLEDECKER || home_unit_design(g, u) != 2 || g->nvol < 1) return;
+    const int mi = home_main(g);
+    const HVol *m = &g->vol[mi], *b = NULL;
+    if (m->roof != HR_FLAT) return;
+    for (int i = 0; i < g->nvol; ++i) if (g->vol[i].role == HV_BAY && g->vol[i].unit == u) b = &g->vol[i];
+    const int west = b ? 0.5f * (b->x0 + b->x1) < 0.5f * (m->x0 + m->x1) : 1;
+    const double W = TD_PLANT_W, x0 = west ? m->x0 : m->x1 - W, z0 = m->z0 + TD_PLANT_SET;
+    if (z0 + W > m->z1 - 1.0) return;
+    Solid *s = solid_new(C, u, -1, 0);
+    s->kind = SK_BODY;
+    box_planes(s, x0, m->eaves - 0.05, z0, x0 + W, m->eaves + TD_PLANT_H, z0 + W, HF_WALL, HF_COPING, NOFACE);
+    s->wallFin = C->fin[u].frontFin != 255 ? C->fin[u].frontFin : HW_CONCRETE;
+    s->wallCol = C->fin[u].frontFin != 255 ? C->fin[u].frontCol : (uint8_t)HWC_PRECAST;
+    for (int i = 0; i < s->np; ++i) s->noWin[i] = 1;
+    solid_lift(s, C->dy ? C->dy[u] : 0.0);
+}
+
 static void add_xgable(Ctx *C, int u) {
     const HGraph *g = C->g;
     float xa, xb, pg, ft;
@@ -1722,12 +1775,19 @@ static void add_volume(Ctx *C, int vi, int unit, double sx0, double sx1, int cut
         }
     } else if (gabled) add_gabled_bay(C, v, vi, unit, &Wc, &R);
     else if (capped) add_capped_bay(C, v, vi, unit, &Wc, &R);
+    else if (v->role == HV_WING && v->kind == HWING_DRUM && g->style == HS_TRIPLEDECKER) hs_td_drum(C, v, vi, unit);   /* HM10b2a */
     else if (v->role == HV_WING && v->kind == HWING_DRUM) add_drum(C, v, vi, unit);   /* HM5n2b2 */
     else {
         C->body[vi][unit] = add_body(C, v, vi, unit, &R, v->y0, 0);
         add_slabs(C, v, vi, unit, &R);
         add_parapets(C, v, vi, unit, &R, sx0 < sx1);
     }
+    /* HM10b2a: the concrete front's bay (the triple-decker's panel 2) clad all round in its street faces' precast panels */
+    if (v->role == HV_BAY && g->style == HS_TRIPLEDECKER && home_unit_design(g, unit) == 2 && C->fin[unit].frontFin != 255)
+        for (int i = first; i < C->ns; ++i)
+            if (C->s[i].wallFin == C->fin[unit].wall && C->s[i].wallCol == C->fin[unit].wallCol) {
+                C->s[i].wallFin = C->fin[unit].frontFin; C->s[i].wallCol = C->fin[unit].frontCol;
+            }
     for (int i = first; i < C->ns; ++i) solid_lift(&C->s[i], dy);
     /* HM5n2b2 (each lifted as it is made): a bell tower's belfry and its tiles; a bell gable on the street gable */
     if (v->role == HV_WING && v->kind == HWING_TOWER) add_belfry(C, v, vi, unit);
@@ -1853,6 +1913,7 @@ static int add_opening_arch(Ctx *C, int host, int unit, const double m[2], const
     Solid *s = solid_new(C, unit, C->s[host].vol, 1);
     s->host = host;
     s->aux = aux;
+    s->wallFin = C->s[host].wallFin; s->wallCol = C->s[host].wallCol;   /* (its reveals its host's: HM10b2a's precast bay on brick) */
     const double out = 0.02;
     /* front (open), back, the two jambs, head and sill */
     plane_at(s, m[0], 0, m[1], ax + m[0] * out, 0, az + m[1] * out, NOFACE);
@@ -2709,6 +2770,7 @@ static void add_windows(Ctx *C, int vi, int unit) {
     const HVol *v = home_unit_vol(g, vi, unit, &own);
     const int host = C->body[vi][unit];
     if (host < 0 || !habitable(v) || (v->role == HV_WING && v->kind == HWING_GARAGE)) return;
+    if (v->role == HV_WING && v->kind == HWING_DRUM && g->style == HS_TRIPLEDECKER) { hs_td_drum_windows(C, vi, unit, host); return; }   /* HM10b2a */
     if (v->role == HV_WING && v->kind == HWING_DRUM) { drum_windows(C, vi, unit, v, host); return; }   /* HM5n2b2 */
     const Solid Hc = C->s[host], *H = &Hc;   /* a copy: adding openings may move the array */
     const HFinish *fin = &C->fin[unit];
@@ -2734,6 +2796,7 @@ static void add_windows(Ctx *C, int vi, int unit) {
         s0 = fmax(s0, v0); s1 = fmin(s1, v1);
         const double L = s1 - s0, at = H->pl[i].d;   /* the wall: m.(x, z) = at */
         const int bay = v->role == HV_BAY;
+        const int td2bay = bay && g->style == HS_TRIPLEDECKER && home_unit_design(g, unit) == 2;
         if (L < (bay ? 0.5 : 1.4)) continue;
         /* a side wall (square to the street) has fewer: wider bays, and some left blank */
         const int side = !bay && fabs(m[0]) > 0.7;
@@ -2760,7 +2823,8 @@ static void add_windows(Ctx *C, int vi, int unit) {
             const double floorY = g->plinth + k * g->storeyH;
             double sill = floorY + (k == 0 ? 0.75 : 0.85), head = fmin(floorY + home_win_head(g), v->eaves - (home_bay_gabled(v) ? BAYG_DROP + 0.15 : 0.25));
             /* a bay's lights reach its corner posts when the kit dresses it (hk_bay's: the face less 0.13 m) */
-            double ww0 = bay ? fmax(0.3, L - (C->kit ? 0.13 : 0.3)) : fmin(fin->winW, bw - 0.6);
+            /* (HM10b2a: the concrete front's framed in its panels, a margin each side) */
+            double ww0 = bay ? fmax(0.3, L - (td2bay ? 0.5 : C->kit ? 0.13 : 0.3)) : fmin(fin->winW, bw - 0.6);
             /* a Georgian front's attic storey: short windows (its top storey of three or four) */
             if (!bay && k == g->vol[0].storeys - 1 && g->style == HS_GEORGIAN && v->storeys >= 3) head = fmin(head, sill + 1.0);
             if (blank && k == 0) { sill = floorY + 1.6; head = fmin(head, sill + 0.7); }
@@ -2791,6 +2855,10 @@ static void add_windows(Ctx *C, int vi, int unit) {
                     float sdx, sdw;
                     if (k > 0 && v->role <= HV_ROW && m[1] < -0.7 && home_stack_door(g, unit, k, &sdx, &sdw) && fabs(c - sdx) < 0.5 * (ww + sdw) + 0.3) continue;
                 }
+                /* HM10b2a: nor at the concrete front's corner by its bay, up the side wall's front end: its service run's (the
+                 * panel's bundle at the front's corner; along e = (-m.z, m.x) the front's corner is at m.x z0) */
+                if (v->role <= HV_ROW && fabs(m[0]) > 0.7 && home_unit_design(g, unit) == 2 && m[0] * home_td_run_side(g, unit) > 0.0 &&
+                    fabs(c - m[0] * v->z0) - 0.5 * ww < TD2_RUN_CLEAR) continue;
                 if (fb >= 0) {
                     ww = home_french_width((float)ww0, (float)bw);
                     sill = floorY + 0.03;
@@ -2837,6 +2905,9 @@ static void add_windows(Ctx *C, int vi, int unit) {
                     }
                 }
                 lo[1] = sill - 0.12 + dy; hi[1] = head + 0.12 + dy;
+                /* (a bay's no further back than its own back line: a cant's box, square to the axes, else reaches past the main's
+                 * front where the bay stands in from the main's corner, and its windows were refused) */
+                if (bay && m[1] < 0.0) hi[2] = fmin(hi[2], v->z1 - 0.02);
                 if (box_blocked(C, vi, unit, lo, hi)) continue;
                 double depth = g->style == HS_GEORGIAN || g->style == HS_VICTORIAN || g->style == HS_ROWHOUSE || g->style == HS_TENEMENT ? 0.14 : 0.1;
                 if (g->style == HS_SPANISH && !bay) depth = 0.2;   /* (HM5n2b2: deep in the stucco's thick walls) */
@@ -2844,7 +2915,7 @@ static void add_windows(Ctx *C, int vi, int unit) {
                 if (C->kit) {
                     /* the kit's frame stands in it: the shader paints the glazing bars only past the kit's reach,
                      * and they are the frame's (a replacement's plain glass) */
-                    if (bay) depth = 0.08;   /* a bay's thin walls (hk_bay's frames) */
+                    if (bay) depth = td2bay ? 0.16 : 0.08;   /* a bay's thin walls (hk_bay's frames; HM10b2a: deep in the concrete front's panels) */
                     /* (HM6d2: window by window, as the kit's frame is: a bay's lights the bay's, as dress_bay's) */
                     const int fr = fb >= 0 ? HK_FRAME_CASEMENT : bay ? home_char_frame_at(g, unit, &C->cs[unit], 1, k, ww, home_bay_key(vi, k))
                                  : home_char_frame_at(g, unit, &C->cs[unit], m[1] < -0.7, k, ww, home_window_key(a0, k, m[0], m[1]));
@@ -3234,6 +3305,32 @@ static void craft_porch(Ctx *C, int u, int pi, const HVol *m, const HVol *p) {
  * flat roof over the top one the volume's own (add_volume); the kit's boxed columns at its free front corners on every deck,
  * each to the slab over it (HsPost.storey: the dressing's balustrades along each deck); a door to each upper flat at the
  * ground door's place (home_stack_door), the kit's half-glazed door in it. */
+/* (HM10b2a) the concrete front's stack (design 2): each upper deck's two halves between its piers' faces (h), which of them
+ * is the bay's (returned: 0 the low x's), its columns (*n) */
+static int td2_halves(const HGraph *g, int u, const HVol *p, float h[2][2], int *n) {
+    const HVol *b = NULL, *m = &g->vol[home_main(g)];
+    for (int i = 0; i < g->nvol; ++i)
+        if (g->vol[i].unit == u && g->vol[i].role == HV_BAY) b = &g->vol[i];
+    const float bx = b ? 0.5f * (b->x0 + b->x1) : 0.5f * (m->x0 + m->x1);
+    float px[3];
+    *n = home_stack_cols(g, p, px);
+    const float mid = *n == 3 ? px[1] : 0.5f * (px[0] + px[*n - 1]), pier = *n == 3 ? STACK_PIER : 0.0f;
+    h[0][0] = px[0] + STACK_PIER; h[0][1] = mid - pier;
+    h[1][0] = mid + pier; h[1][1] = px[*n - 1] - STACK_PIER;
+    return bx < 0.5f * (p->x0 + p->x1) ? 0 : 1;
+}
+int home_td_run_side(const HGraph *g, int u) {
+    if (g->style != HS_TRIPLEDECKER || u < 0 || u >= g->nunit) return 0;
+    const int dsg = home_unit_design(g, u);
+    if (dsg != 2 && dsg != 3) return 0;
+    const HVol *m = &g->vol[home_main(g)];
+    for (int i = 0; i < g->nvol; ++i) {
+        const HVol *v = &g->vol[i];
+        if (v->unit != u || !(dsg == 2 ? v->role == HV_BAY : v->role == HV_WING && v->kind == HWING_DRUM)) continue;
+        return 0.5f * (v->x0 + v->x1) < 0.5f * (m->x0 + m->x1) ? -1 : 1;
+    }
+    return 0;
+}
 int home_stack_door(const HGraph *g, int u, int k, float *x, float *w) {
     if (u < 0 || u >= g->nunit || k < 1 || g->unit[u].door < 0) return 0;
     const HDoor *d = &g->door[g->unit[u].door];
@@ -3241,8 +3338,19 @@ int home_stack_door(const HGraph *g, int u, int k, float *x, float *w) {
     for (int i = 0; i < g->nvol; ++i)
         if (g->vol[i].role == HV_PORCH && g->vol[i].unit == u) p = &g->vol[i];
     if (!home_porch_stack(p) || k >= p->storeys || fabsf(p->z1 - d->z) > 0.05f) return 0;
-    if (x) *x = d->x;
-    if (w) *w = fminf(d->width, 0.95f);
+    const float dw = fminf(d->width, 0.95f);
+    float dx = d->x;
+    if (g->style == HS_TRIPLEDECKER && home_unit_design(g, u) == 2) {
+        /* (HM10b2a: the concrete front's upper doors in the half away from the bay, behind rails, the panel's: the breeze
+         * blocks take the bay's; a deck with no middle pier's at 0.1 m in from its end pier, else its half's middle) */
+        float h[2][2];
+        int n;
+        const int o = 1 - td2_halves(g, u, p, h, &n);
+        if (n == 3) dx = 0.5f * (h[o][0] + h[o][1]);
+        else dx = o == 0 ? h[0][0] + 0.1f + 0.5f * dw : h[1][1] - 0.1f - 0.5f * dw;
+    }
+    if (x) *x = dx;
+    if (w) *w = dw;
     return 1;
 }
 /* HM5n3b2: the stack rebuilt in cast concrete by its owner (the triple-decker's panel 2, call 4: about one in five) */
@@ -3251,10 +3359,52 @@ int home_stack_concrete(const HGraph *g, int u) {
     const HVol *p = NULL;
     for (int i = 0; i < g->nvol; ++i)
         if (g->vol[i].role == HV_PORCH && g->vol[i].unit == u) p = &g->vol[i];
-    /* (HM10b0: a triple-decker design forced: panel 2's every one, the others' none) */
-    const HDesign *D = home_design_forced(g->style);
-    if (D) return home_porch_stack(p) && (D->flags & HDF_STACK);
-    return home_porch_stack(p) && hash_float(hash_combine(g->unit[u].seed, 0x5C0Cu)) < 0.2f;
+    /* (HM10b2a: the owner's design 2, its sheet's panel 2: drawn with the graph, the harness's forced one too; was one in five) */
+    return home_porch_stack(p) && home_unit_design(g, u) == 2;
+}
+int home_stack_steel(const HGraph *g, int u) {
+    if (g->style != HS_TRIPLEDECKER || u < 0 || u >= g->nunit || home_unit_design(g, u) != 3) return 0;
+    for (int i = 0; i < g->nvol; ++i)
+        if (g->vol[i].role == HV_PORCH && g->vol[i].unit == u && home_porch_stack(&g->vol[i])) return 1;
+    return 0;
+}
+/* the steel stack's roof slab out STACK_CANT past its front and its free side (the main's corner's, away from the drum) */
+int home_stack_cant(const HGraph *g, int u, float *x0, float *z0, float *x1) {
+    if (!home_stack_steel(g, u)) return 0;
+    const HVol *p = NULL, *m = &g->vol[home_main(g)];
+    for (int i = 0; i < g->nvol; ++i)
+        if (g->vol[i].role == HV_PORCH && g->vol[i].unit == u && home_porch_stack(&g->vol[i])) p = &g->vol[i];
+    if (!p) return 0;
+    *x0 = p->x0 - (fabsf(p->x0 - m->x0) < 0.05f ? STACK_CANT : 0.0f);
+    *x1 = p->x1 + (fabsf(p->x1 - m->x1) < 0.05f ? STACK_CANT : 0.0f);
+    *z0 = p->z0 - STACK_CANT;
+    return 1;
+}
+/* the concrete front's breeze panels (design 2): across the half of each upper deck nearer the bay (its two piers' span
+ * there, or the deck's half where it has two), between the piers' faces; clear of the upper flats' doors (the panel's
+ * doors stand behind rails, home_stack_door puts them in the other half): what is left of the bay's half beside a door,
+ * else the other's */
+int home_stack_breeze(const HGraph *g, int u, float *xa, float *xb) {
+    if (g->style != HS_TRIPLEDECKER || u < 0 || u >= g->nunit || home_unit_design(g, u) != 2) return 0;
+    const HVol *p = NULL;
+    for (int i = 0; i < g->nvol; ++i)
+        if (g->vol[i].unit == u && g->vol[i].role == HV_PORCH && home_porch_stack(&g->vol[i])) p = &g->vol[i];
+    if (!p) return 0;
+    float h[2][2], dx, dw;
+    int n;
+    const int bay = td2_halves(g, u, p, h, &n);
+    if (home_stack_door(g, u, 1, &dx, &dw)) {
+        const float d0 = dx - 0.5f * dw - TD_BREEZE_DOOR, d1 = dx + 0.5f * dw + TD_BREEZE_DOOR;
+        for (int s = 0; s < 2; ++s)
+            if (d1 > h[s][0] && d0 < h[s][1]) {
+                if (d0 - h[s][0] >= h[s][1] - d1) h[s][1] = d0;
+                else h[s][0] = d1;
+            }
+    }
+    const int s = h[bay][1] - h[bay][0] >= TD_BREEZE_MIN ? bay : 1 - bay;
+    *xa = h[s][0];
+    *xb = h[s][1];
+    return *xb - *xa >= TD_BREEZE_MIN;
 }
 int home_stack_cols(const HGraph *g, const HVol *p, float *x) {
     const HDoor *d = p->unit < g->nunit && g->unit[p->unit].door >= 0 ? &g->door[g->unit[p->unit].door] : NULL;
@@ -3270,15 +3420,18 @@ int home_stack_cols(const HGraph *g, const HVol *p, float *x) {
 static void stack_porch(Ctx *C, int u, int pi, const HVol *m, const HVol *p, const HDoor *d) {
     const HGraph *g = C->g;
     const double P = g->plinth, sh = g->storeyH, dyu = C->dy ? C->dy[u] : 0.0;
-    /* (HM5n3b2: rebuilt in concrete, its decks' slabs cast, square piers for its columns) */
-    const int conc = home_stack_concrete(g, u);
-    add_step_box(C, u, pi, p->x0, p->z0, p->x1, m->z0, P, conc ? HST_CONCRETE : HST_TIMBER);
+    /* (HM5n3b2: rebuilt in concrete, its decks' slabs cast, square piers for its columns; HM10b2a: the drum's design's in
+     * steel, its decks' slabs thinner, cast in the walls' concrete, on slim steel posts) */
+    const int conc = home_stack_concrete(g, u), steel = home_stack_steel(g, u), cast = conc || steel;
+    const double slab = conc ? STACK_SLAB_C : steel ? STACK_SLAB_S : STACK_SLAB;
+    add_step_box(C, u, pi, p->x0, p->z0, p->x1, m->z0, P, cast ? HST_CONCRETE : HST_TIMBER);
     for (int k = 1; k < p->storeys; ++k) {
         const double y1 = P + k * sh;
         Solid *s = solid_new(C, u, pi, 0);
-        box_planes(s, p->x0, y1 - (conc ? STACK_SLAB_C : STACK_SLAB), p->z0, p->x1, y1, m->z0 + EPS_S, conc ? HF_WALL : HF_TRIM, HF_STEP, conc ? HF_WALL : HF_CEILING);
-        s->stepFin = conc ? HST_CONCRETE : HST_TIMBER;
+        box_planes(s, p->x0, y1 - slab, p->z0, p->x1, y1, m->z0 + EPS_S, cast ? HF_WALL : HF_TRIM, HF_STEP, cast ? HF_WALL : HF_CEILING);
+        s->stepFin = cast ? HST_CONCRETE : HST_TIMBER;
         if (conc) { s->wallFin = HW_CONCRETE; s->wallCol = STACK_CONC; }
+        if (steel) { s->wallFin = HW_CONCRETE; s->wallCol = (uint8_t)(C->fin[u].wallCol & 7u); }
         solid_lift(s, dyu);
     }
     /* the columns: at its free front corners (a corner on the main's side wall's line stands too: the deck's free side), and
@@ -3288,22 +3441,45 @@ static void stack_porch(Ctx *C, int u, int pi, const HVol *m, const HVol *p, con
     const int n = home_stack_cols(g, p, px);
     (void)d;
     for (int k = 0; k < p->storeys; ++k) {
-        const double y0 = P + k * sh, y1 = k + 1 < p->storeys ? P + (k + 1) * sh - (conc ? STACK_SLAB_C : STACK_SLAB) : p->eaves;
+        const double y0 = P + k * sh, y1 = k + 1 < p->storeys ? P + (k + 1) * sh - slab : p->eaves;
         for (int c = 0; c < n; ++c) {
             if (C->kit) {
                 GROW(C->post, C->npost, C->cappost);
                 HsPost *hp = &C->post[C->npost++];
                 memset(hp, 0, sizeof(*hp));
                 hp->unit = (int8_t)u; hp->vol = (int8_t)pi; hp->x = px[c]; hp->z = z; hp->y0 = y0 + dyu; hp->y1 = y1 + dyu;
-                hp->storey = (uint8_t)k; hp->cast = (uint8_t)conc;
+                hp->storey = (uint8_t)k; hp->cast = (uint8_t)(conc ? 1 : steel ? 2 : 0);
             }
-            if (conc) {
+            if (steel) {
+                /* a slim steel post, painted black (the panel's) */
+                Solid *ps = solid_new(C, u, pi, 0);
+                box_planes(ps, px[c] - STACK_POST_S, y0, z - STACK_POST_S, px[c] + STACK_POST_S, y1, z + STACK_POST_S, HF_TRIM, NOFACE, NOFACE);
+                ps->trimCol = 2;
+                solid_lift(ps, dyu);
+            } else if (conc) {
                 /* a cast pier (the dressing's balustrades hang off its HsPost) */
                 Solid *ps = solid_new(C, u, pi, 0);
                 box_planes(ps, px[c] - STACK_PIER, y0, z - STACK_PIER, px[c] + STACK_PIER, y1, z + STACK_PIER, HF_WALL, NOFACE, NOFACE);
                 ps->wallFin = HW_CONCRETE; ps->wallCol = STACK_CONC;
                 solid_lift(ps, dyu);
             } else if (!C->kit) add_post(C, u, pi, px[c], z, y0, y1);
+        }
+        /* HM10b2a: the concrete front's (the triple-decker's panel 2): each upper deck's breeze panels in a cast frame, a
+         * coping over and a jamb at each end standing off the piers (the kit's blocks between: home_region.c) */
+        float xa, xb;
+        if (k > 0 && home_stack_breeze(g, u, &xa, &xb)) {
+            const double zf0 = z - 0.1, zf1 = z + 0.1, top = y0 + TD_BREEZE_H;
+            Solid *cp = solid_new(C, u, pi, 0);
+            box_planes(cp, xa - 0.01, top, zf0 - 0.03, xb + 0.01, top + TD_BREEZE_CAP, zf1 + 0.03, HF_WALL, HF_COPING, HF_WALL);
+            cp->wallFin = HW_CONCRETE; cp->wallCol = STACK_CONC;
+            solid_lift(cp, dyu);
+            for (int s = 0; s < 2; ++s) {
+                Solid *jb = solid_new(C, u, pi, 0);
+                const double x0 = s ? xb - TD_BREEZE_JAMB : xa - 0.01, x1 = s ? xb + 0.01 : xa + TD_BREEZE_JAMB;
+                box_planes(jb, x0, y0 - 0.01, zf0, x1, top + 0.01, zf1, HF_WALL, NOFACE, NOFACE);
+                jb->wallFin = HW_CONCRETE; jb->wallCol = STACK_CONC;
+                solid_lift(jb, dyu);
+            }
         }
     }
     /* the upper flats' doors (their windows give way: add_windows) */
@@ -3764,6 +3940,7 @@ static void shell_build(const HGraph *g, int lod, const float *dy, HShellFn fn, 
         } else add_volume(&C, vi, v->unit < g->nunit ? v->unit : 0, 0.0, -1.0, 0, 0);
     }
     for (int u = 0; u < g->nunit; ++u) add_xgable(&C, u);   /* HM5n2b1 */
+    for (int u = 0; u < g->nunit; ++u) td2_plant_box(&C, u);   /* HM10b2a */
     for (int i = 0; i < g->nparty; ++i) add_upstand(&C, &g->party[i]);
     for (int i = 0; i < g->nchim; ++i) add_stack(&C, &g->chim[i]);
     add_balcony_solids(&C);

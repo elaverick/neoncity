@@ -1091,6 +1091,280 @@ static void cornice_run(DC *d, int module, double H, double D, const double m[2]
         hc_pop(d);
     }
 }
+/* ---------------------------------------------------------------------------
+ * HM10b2a: the triple-decker's designs (its sheet's panels 2 and 3; docs/residential-panels-na.md TD2, TD3): the stack's decks'
+ * rails, design 2's breeze panels in their cast frames (the shell's) on the half of each upper deck nearer the bay and its
+ * stack's railed roof, design 3's steel rails; downlights under every slab; the stoop's steel rails; design 3's curved rail round
+ * the main's roof, the louvred panel on the side wall behind its drum, the louvres on the drum's two lower spandrels and the
+ * aerials on its cap.
+ * ------------------------------------------------------------------------- */
+
+/* a steel rail along x (the row's) from x0 to x1 at y, z; along z where alongZ */
+static void td_rail(DC *d, double x0, double z0, double len, double y, int alongZ) {
+    if (len < 0.3) return;
+    const double a[3] = { x0, y, z0 }, dd[3] = { alongZ ? 0.0 : 1.0, 0.0, alongZ ? 1.0 : 0.0 };
+    hc_push_along(d, a, dd);
+    hr_rail(d->pm, (float)len);
+    hc_pop(d);
+}
+/* a railing along a path of n points (x, z) at y: one post at each turn (each length's own first, the last's end post) */
+static void td_rail_path(DC *d, const double (*q)[2], int n, double y) {
+    int last = -1;
+    for (int i = 0; i + 1 < n; ++i)
+        if (hypot(q[i + 1][0] - q[i][0], q[i + 1][1] - q[i][1]) >= 0.2) last = i;
+    for (int i = 0; i <= last; ++i) {
+        const double a[3] = { q[i][0], y, q[i][1] }, dd[3] = { q[i + 1][0] - q[i][0], 0.0, q[i + 1][1] - q[i][1] };
+        const double L = sqrt(dd[0] * dd[0] + dd[2] * dd[2]);
+        if (L < 0.2) continue;
+        hc_push_along(d, a, dd);
+        if (i < last) hr_rail_open(d->pm, (float)L); else hr_rail(d->pm, (float)L);
+        hc_pop(d);
+    }
+}
+/* a downlight under a slab's soffit at y */
+static void td_downlight(DC *d, double x, double y, double z) {
+    const double q[3] = { x, y, z };
+    hc_push_wall(d, q, FRONT_M[0], FRONT_M[1]);
+    pm_place(d->pm, PMK_R_DOWNLIGHT);
+    hc_pop(d);
+}
+/* the kit's louvred leaf w by h on a wall facing (mx, mz), its middle's foot at c (centred: the frame's x runs the wall's
+ * way as seen from outside, sx (mz, -mx) in the row's frame) */
+static void td_louvre(DC *d, const double c[3], double mx, double mz, double w, double h, uint8_t part) {
+    const double ex = d->sx * mz, ez = -d->sx * mx;
+    const double p[3] = { c[0] - 0.5 * w * ex + 0.015 * mx, c[1], c[2] - 0.5 * w * ez + 0.015 * mz };
+    hc_push_wall(d, p, mx, mz);
+    pm_scale(d->pm, (float)w, (float)h, 1.0f);
+    const uint8_t part0 = d->pm->part;
+    d->pm->part = part;
+    pm_place(d->pm, PMK_R_LOUVRE_DOOR);
+    d->pm->part = part0;
+    hc_pop(d);
+}
+
+static void td_design(DC *d, int u, int mi, const HVol *p) {
+    const HGraph *g = d->g;
+    const int dsg = home_unit_design(g, u);
+    if (dsg != 2 && dsg != 3) return;
+    const HVol *m = &g->vol[mi];
+    const HUnit *un = &g->unit[u];
+    const double dy = unit_dy(d, u), P = g->plinth, sh = g->storeyH;
+    /* the stack */
+    if (home_porch_stack(p) && p->unit == u) {
+        float px[3], xa = 0.0f, xb = 0.0f;
+        const int n = home_stack_cols(g, p, px), breeze = dsg == 2 && home_stack_breeze(g, u, &xa, &xb);
+        const double half = dsg == 2 ? STACK_PIER : STACK_POST_S, z = p->z0 + STACK_COL_IN, slab = dsg == 2 ? STACK_SLAB_C : STACK_SLAB_S;
+        double sa = 1e9, sb = -1e9;   /* the ground deck's stair's opening */
+        if (un->door >= 0) {
+            const HDoor *dr = &g->door[un->door];
+            const double sw = fmin(1.6, dr->width + 0.5);
+            sa = dr->x - 0.5 * sw - 0.05; sb = dr->x + 0.5 * sw + 0.05;
+        }
+        for (int k = 0; k < p->storeys; ++k) {
+            const double y = P + k * sh + dy;
+            for (int c = 0; c + 1 < n; ++c) {
+                double a = px[c] + half, b = px[c + 1] - half;
+                if (breeze && a < xb - 0.05 && b > xa + 0.05) {
+                    if (k > 0) {
+                        /* the blocks in the frame's mouth, between its jambs, under its coping */
+                        const double q[3] = { d->sx > 0.0 ? xb - TD_BREEZE_JAMB : xa + TD_BREEZE_JAMB, y, z };
+                        hc_push_wall(d, q, FRONT_M[0], FRONT_M[1]);
+                        hr_breeze(d->pm, 1, (float)(xb - xa - 2.0 * TD_BREEZE_JAMB), TD_BREEZE_H);
+                        hc_pop(d);
+                        /* the rest of the span (a two-column deck's other half) railed */
+                        if (xa - a > 0.3) td_rail(d, a, z, xa - a, y, 0);
+                        if (b - xb > 0.3) td_rail(d, xb, z, b - xb, y, 0);
+                        continue;
+                    }
+                }
+                if (k == 0 && b > sa && a < sb) {
+                    if (sa - a > 0.3) td_rail(d, a, z, sa - a, y, 0);
+                    if (b - sb > 0.3) td_rail(d, sb, z, b - sb, y, 0);
+                } else td_rail(d, a, z, b - a, y, 0);
+            }
+            /* the free sides, from the end columns back to the main's wall (none at a party line) */
+            for (int s = 0; s < 2; ++s) {
+                const int party = s ? u + 1 < g->nunit && fabs(p->x1 - un->x1) < 0.02 : u > 0 && fabs(p->x0 - un->x0) < 0.02;
+                if (party) continue;
+                td_rail(d, px[s ? n - 1 : 0], z + half, p->z1 - 0.06 - (z + half), y, 1);
+            }
+            /* a downlight under the slab over this deck between each pair of columns */
+            const double soffit = (k + 1 < p->storeys ? P + (k + 1) * sh : p->top) - slab + dy;
+            for (int c = 0; c + 1 < n; ++c) td_downlight(d, 0.5 * (px[c] + px[c + 1]), soffit, 0.5 * (p->z0 + p->z1));
+        }
+        /* design 2: its roof a deck, railed along its front and free sides */
+        if (dsg == 2) {
+            const double y = p->top + dy, zf = p->z0 + 0.08;
+            const double q[4][2] = { { p->x0 + 0.08, p->z1 - 0.1 }, { p->x0 + 0.08, zf }, { p->x1 - 0.08, zf }, { p->x1 - 0.08, p->z1 - 0.1 } };
+            td_rail_path(d, q, 4, y);
+        }
+        const double lo[3] = { p->x0 - 0.1, P + dy, p->z0 - (dsg == 3 ? STACK_CANT : 0.0) }, hi[3] = { p->x1 + 0.1, p->top + 1.1 + dy, p->z1 };
+        hc_occupy(d, lo, hi);
+    }
+    /* the stoop's steel rails (both designs): a rail down each side of the stair from the deck to its foot */
+    if (home_porch_stack(p) && un->door >= 0 && P > 0.4) {
+        const HDoor *dr = &g->door[un->door];
+        const double sw = fmin(1.6, dr->width + 0.5), zf = p->z0;
+        double h;
+        const int nr = home_step_risers(g, u, P, &h);
+        double tread = 0.28;
+        if (nr > 1 && zf - 0.1 < tread * (nr - 1)) tread = fmax(STEP_TREAD_MIN, (zf - 0.1) / (nr - 1));
+        const double run = tread * (nr - 1) + 0.12, rise = nr * h, t = run > 0.1 ? (rise - h) / run : 0.0;
+        for (int s = 0; s < 2 && run > 0.5; ++s) {
+            const double x = dr->x + (s ? 1.0 : -1.0) * (0.5 * sw - 0.06);
+            const double q[3] = { x, P + dy, zf + 0.06 };
+            hc_push_wall(d, q, FRONT_M[0], FRONT_M[1]);
+            const float o[3] = { 0.0f, 0.0f, 0.0f }, ex[3] = { 0.0f, (float)-t, 1.0f }, ey[3] = { 0.0f, 1.0f, 0.0f }, ez[3] = { -1.0f, 0.0f, 0.0f };
+            pm_push(d->pm); pm_frame(d->pm, o, ex, ey, ez); hr_rail(d->pm, (float)(run + 0.06)); pm_pop(d->pm);
+            hc_pop(d);
+        }
+    }
+    if (dsg != 3) return;
+    /* design 3: the drum */
+    int di = -1;
+    for (int i = 0; i < g->nvol; ++i)
+        if (g->vol[i].role == HV_WING && g->vol[i].kind == HWING_DRUM && g->vol[i].unit == u) di = i;
+    HTdDrum D;
+    if (di < 0 || !home_td_drum(g, di, &D)) return;
+    const int west = D.cx < 0.5f * (m->x0 + m->x1);
+    const double sg = west ? 1.0 : -1.0;   /* towards the stack's side */
+    const uint8_t paint = hash_float(hash_combine(un->seed, 0x10F2u)) < 0.67f ? HYARD_BROWN : HYARD_BLACK;
+    /* the louvres on the drum's two lower spandrels, on its two facets nearest the street on the stack's side */
+    const double fw = 2.0 * D.r * tan(3.14159265358979 / TD_DRUM_N);
+    for (int k = 0; k + 1 < D.storeys && k < 2; ++k) {
+        const double y0 = D.head[k] + TD_DRUM_NOSE + 0.1, y1 = D.sill[k + 1] - TD_DRUM_NOSE - 0.1;
+        if (y1 - y0 < 0.3) continue;
+        for (int f = 1; f <= 2; ++f) {
+            const double a = -0.5 * 3.14159265358979 + 2.0 * 3.14159265358979 * (west ? f : TD_DRUM_N - f) / TD_DRUM_N;
+            const double nx = cos(a), nz = sin(a);
+            const double c[3] = { D.cx + nx * D.r, y0 + dy, D.cz + nz * D.r };
+            td_louvre(d, c, nx, nz, fw - 0.1, y1 - y0, paint);
+        }
+    }
+    /* the aerials on its cap */
+    for (int s = 0; s < 2; ++s) {
+        const double q[3] = { D.cx + (s ? 0.45 : -0.35) * D.r, D.cap1 + dy, D.cz + (s ? 0.1 : -0.25) * D.r };
+        hc_push_wall(d, q, FRONT_M[0], FRONT_M[1]);
+        pm_rotate_y(d->pm, (float)(hash_float(hash_combine(un->seed, 0xAE1u + (uint32_t)s)) * 6.2831853));
+        pm_place(d->pm, s ? PMK_R_AERIAL_YAGI : PMK_R_AERIAL_CROSS);
+        hc_pop(d);
+    }
+    {
+        const double lo[3] = { D.cx - D.r - 0.2, D.cap1 + dy, D.cz - D.r - 0.2 }, hi[3] = { D.cx + D.r + 0.2, D.cap1 + 3.0 + dy, D.cz + D.r + 0.2 };
+        hc_occupy(d, lo, hi);
+    }
+    d->D->st.tdDrums++;
+    /* the crown pipe (the panel's item 9; the rest of its run, the retrofit's bundle, comes down the side behind the louvres):
+     * one big pipe up out of the main's deck behind the drum, round the drum's crown outside its cap (straight lengths, each
+     * long enough past its joints to close them, the elbows at its two turns), out over the upstand, and down the side wall's
+     * angle with the drum into the ground, clear of the side's windows; the drum's side rail starts behind it */
+    double zCross = -1e9;
+    {
+        const double PI_ = 3.14159265358979, rp = TD_CROWN_R, sd = west ? -1.0 : 1.0, xw = west ? m->x0 : m->x1;
+        const double Ra = (D.r + 0.08) / cos(PI_ / TD_DRUM_N) + rp + 0.04, B = HR_BEND_SR * rp / HR_PIPE_FE + 0.03;
+        const double cosE = (fabs(xw - D.cx) + rp + 0.03) / Ra, aS = 100.0 * PI_ / 180.0;
+        const double yA = 0.5 * (D.cap0 + D.cap1) + dy, yDeck = m->eaves + dy, yFoot = dy - un->fall - 0.15;
+        if (cosE < 0.97 && m->storeys >= 3) {
+            const double aE = acos(cosE);
+            const double wm[2] = { sd, 0.0 }, at = sd * xw;
+            const double zDrop = D.cz + Ra * sin(aE);
+            const double xD = D.cx + sd * Ra * cosE;
+            const double lo[3] = { xD - rp - 0.05, yFoot, zDrop - rp - 0.05 }, hi[3] = { xD + rp + 0.05, yA - B, zDrop + rp + 0.05 };   /* (to its elbow) */
+            if (!hc_window_near(d, wm, at, sd * zDrop, 0.0, m->eaves, rp + 0.12) && hc_free(d, lo, hi) && aS - aE > 2.0 * B / Ra + 0.1) {
+                /* a point round it at angle a (0 the side's, pi/2 straight back), its way on (a falling) */
+                #define CR_PT(a, y, o) do { (o)[0] = (float)(d->sx * (D.cx + sd * Ra * cos(a))); (o)[1] = (float)(y); (o)[2] = (float)(D.cz + Ra * sin(a)); } while (0)
+                #define CR_ON(a, o) do { (o)[0] = (float)(d->sx * sd * sin(a)); (o)[1] = 0.0f; (o)[2] = (float)-cos(a); } while (0)
+                float t[3], up[3] = { 0.0f, 1.0f, 0.0f };
+                /* up out of the deck and onto the round */
+                float R1[3][3];
+                CR_PT(aS, yDeck, R1[0]);
+                CR_PT(aS, yA, R1[1]);
+                CR_ON(aS, t);
+                for (int k = 0; k < 3; ++k) R1[2][k] = R1[1][k] + t[k] * (float)B;
+                hr_pipe_big(d->pm, (float)rp, (const float (*)[3])R1, 3);
+                hr_pipe_piece(d->pm, PMK_R_FLANGE, (float)rp, R1[0], up);
+                /* down the side to the ground */
+                float R2[3][3];
+                CR_PT(aE, yA, R2[1]);
+                CR_ON(aE, t);
+                for (int k = 0; k < 3; ++k) R2[0][k] = R2[1][k] - t[k] * (float)B;
+                CR_PT(aE, yFoot, R2[2]);
+                hr_pipe_big(d->pm, (float)rp, (const float (*)[3])R2, 3);
+                for (double y = yFoot + 0.4; y < yA - B - 0.3; y += sh) {
+                    const float o[3] = { R2[2][0], (float)y, R2[2][2] };
+                    hr_pipe_piece(d->pm, PMK_R_FLANGE, (float)rp, o, up);
+                }
+                /* round the crown between: from the rise's elbow's end to the drop's, in lengths of 8 degrees or less */
+                const double a0 = aS - B / Ra, a1 = aE + B / Ra;
+                const int n = (int)ceil((a0 - a1) / (8.0 * PI_ / 180.0));
+                const double ext = rp * tan(0.5 * (a0 - a1) / n) + 0.006;
+                float prev[3];
+                for (int k = 0; k < 3; ++k) prev[k] = R1[2][k];
+                for (int i = 1; i <= n; ++i) {
+                    float nx[3];
+                    if (i == n) { for (int k = 0; k < 3; ++k) nx[k] = R2[0][k]; }
+                    else CR_PT(a0 - (a0 - a1) * i / n, yA, nx);
+                    float dd[3] = { nx[0] - prev[0], 0.0f, nx[2] - prev[2] };
+                    const float l = sqrtf(dd[0] * dd[0] + dd[2] * dd[2]);
+                    if (l > 1e-4f) {
+                        dd[0] /= l; dd[2] /= l;
+                        const float S[2][3] = { { prev[0] - dd[0] * (float)ext, (float)yA, prev[2] - dd[2] * (float)ext },
+                                                { nx[0] + dd[0] * (float)ext, (float)yA, nx[2] + dd[2] * (float)ext } };
+                        hr_pipe_big(d->pm, (float)rp, S, 2);
+                    }
+                    for (int k = 0; k < 3; ++k) prev[k] = nx[k];
+                }
+                #undef CR_PT
+                #undef CR_ON
+                /* its drop's box taken (the bundle and the louvres keep clear of it); where it crosses the side rail's line */
+                hc_occupy(d, lo, hi);
+                const double cx2 = (fabs(xw - D.cx) - 0.1) / Ra;
+                zCross = D.cz + Ra * sqrt(fmax(0.0, 1.0 - cx2 * cx2));
+                d->D->st.tdCrown++;
+            }
+        }
+    }
+    /* the main's roof railed round its upstand, the corner on the stack's side rounded (the panel's curved rail): along the
+     * front from the drum to the corner, round it, down the side and along the back, up the drum's side to the drum */
+    const double yr = m->top + dy, in = 0.1, R = 0.9;
+    const double xs = west ? m->x1 - in : m->x0 + in, xd = west ? m->x0 + in : m->x1 - in, zf = m->z0 + in, zb = m->z1 - in;
+    const double xdrum = D.cx + sg * (D.r + 0.1);
+    const double zdrum = fmax(D.cz + sqrt(fmax(0.0, D.r * D.r - (D.cx - xd) * (D.cx - xd))) + 0.1,   /* (where the drum's round meets the rail's line) */
+                              zCross + TD_CROWN_R + 0.12);                                          /* (behind the crown pipe) */
+    {
+        /* (one path, a post at each turn: the round in four lengths) */
+        enum { NS = 4 };
+        double q[NS + 6][2];
+        int nq = 0;
+        q[nq][0] = xdrum; q[nq++][1] = zf;
+        for (int k = 0; k <= NS; ++k) {
+            const double a = 0.5 * 3.14159265358979 * k / NS;
+            q[nq][0] = xs - sg * R + sg * R * sin(a); q[nq++][1] = zf + R - R * cos(a);
+        }
+        q[nq][0] = xs; q[nq++][1] = zb;
+        q[nq][0] = xd; q[nq++][1] = zb;
+        if (zb - zdrum > 0.3) { q[nq][0] = xd; q[nq++][1] = zdrum; }
+        td_rail_path(d, (const double (*)[2])q, nq, yr);
+    }
+    /* the louvred panel on the side wall behind the drum, two storeys, clear of that wall's windows */
+    const double mxs = west ? -1.0 : 1.0, at = west ? -m->x0 : m->x1, lw = 1.3, ly0 = P + sh + 0.25, ly1 = P + 3.0 * sh - 0.35;
+    if (m->storeys >= 3)
+        for (int tries = 0; tries < 4; ++tries) {
+            /* (behind the run, which comes down beside the drum: where the drum meets the wall, then a metre for the bundle) */
+            const double zm = D.cz + sqrt(fmax(0.0, D.r * D.r - (D.r - TD_DRUM_OUT) * (D.r - TD_DRUM_OUT)));
+            const double zc = zm + 1.0 + 0.5 * lw + 1.1 * tries;
+            if (zc + 0.5 * lw > m->z1 - 0.5) break;
+            const double s = west ? -zc : zc;   /* (along e = (-m.z, m.x)) */
+            const double wm[2] = { mxs, 0.0 };
+            if (hc_window_near(d, wm, at, s, ly0, ly1, 0.5 * lw + 0.1)) continue;
+            const double c[3] = { west ? m->x0 : m->x1, ly0 + dy, zc };
+            td_louvre(d, c, mxs, 0.0, lw, ly1 - ly0, paint);
+            const double lo[3] = { c[0] - 0.2, ly0 + dy, zc - 0.5 * lw }, hi[3] = { c[0] + 0.2, ly1 + dy, zc + 0.5 * lw };
+            hc_occupy(d, lo, hi);
+            break;
+        }
+}
+
 static void tripledecker(DC *d, int u, int mi, const HVol *p) {
     const HGraph *g = d->g;
     const HVol *m = &g->vol[mi];
@@ -1120,7 +1394,7 @@ static void tripledecker(DC *d, int u, int mi, const HVol *p) {
         }
         /* the stack's roof: the entablature carried round its front, returned at its corners */
         if (home_porch_stack(p) && !home_stack_concrete(g, u)) dentil_run(d, FRONT_M, -(p->z0 - 0.05), p->x0 - 0.05, p->x1 + 0.05, p->top - PED_CORNICE_H + dy, 1, 1);   /* (HM5n3b2: a concrete one's slab bare) */
-    } else if (m->roof == HR_FLAT && m->parapet == 2 && g->level < 2) {
+    } else if (m->roof == HR_FLAT && m->parapet == 2 && g->level < 2 && !home_unit_design(g, u)) {   /* (HM10b2a: a design's roof has none) */
         /* panel 5: the bracketed cornice at the wall head along the front (on past the free corners, the sides' butted to it)
          * and down the free sides, its top the parapet's: over the stack's roof and the bay's top, unbroken */
         const double y = m->eaves - BCORNICE_DROP + dy, D = BCORNICE_D;
@@ -1128,9 +1402,10 @@ static void tripledecker(DC *d, int u, int mi, const HVol *p) {
         if (freeA) { const double mw[2] = { -1.0, 0.0 }; cornice_run(d, PMK_H_CORNICE_BRACKET, BCORNICE_H, D, mw, -m->x0, -m->z1, -m->z0, y); }
         if (freeB) { const double me[2] = { 1.0, 0.0 }; cornice_run(d, PMK_H_CORNICE_BRACKET, BCORNICE_H, D, me, m->x1, m->z0, m->z1, y); }
     }
+    td_design(d, u, mi, p);   /* HM10b2a */
     /* the stair up to the stack's ground deck: a newel at its foot and its head each side, a handrail between over square
-     * balusters (the vignette's, panel 1) */
-    if (home_porch_stack(p) && un->door >= 0 && P > 0.4) {
+     * balusters (the vignette's, panel 1; HM10b2a: a design's steel, td_design) */
+    if (home_porch_stack(p) && un->door >= 0 && P > 0.4 && !home_unit_design(g, u)) {
         const HDoor *dr = &g->door[un->door];
         const double sw = fmin(1.6, dr->width + 0.5), zf = p->z0;
         double h;

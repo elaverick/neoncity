@@ -181,6 +181,11 @@ int      hs_opening_round(Ctx *C, int host, int unit, const double m[2], const d
 int      hs_carve(Ctx *C, int host, int unit, double x0, double z0, double x1, double z1, double y0, double y1, int fin);
 /* HM9a2a: a solid's bounds and liveness (mn, mx, live), as the shell finds them before it emits */
 void     hs_solid_bounds(Solid *s);
+/* HM10b2a: a far body's walls' window rhythm (home_shell.c window_rhythm); the triple-decker's drum (home_shell_td.c): its
+ * rings (both levels, from add_volume, unlifted) and its basement light (near, from add_windows) */
+uint32_t hs_window_rhythm(const HGraph *g, const HVol *v);
+void     hs_td_drum(Ctx *C, const HVol *v, int vi, int u);
+void     hs_td_drum_windows(Ctx *C, int vi, int u, int host);
 
 /* HM5n2a: the craftsman's porch on rubble piers (home_shell.c craft_porch): whether a porch is one; its steps' span along x */
 int  home_craft_porch(const HGraph *g, const HVol *p);

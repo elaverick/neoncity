@@ -18,6 +18,12 @@ Bugs to fix one by one, each committed and pushed before the next. Fixed ones le
    it may be every lamp column rather than two lamps: within 110 m of a forced ring (`city_test --zfight 10545.81 2778.42 110
    brutalist ring nokit`) 196 pairs, three at each column's head, the estates' court lamps among them; check the column's model
    first.
+3. **A porch stack's dentil cornice flush with its roof.** The triple-decker's panel 1 stack (HM5n3b2: `dentil_run` round the
+   stack's front in home_region.c `tripledecker`) has the cornice's top at `p->top`, in the plane of the stack's flat roof
+   over it: 7-18 pairs a stack facing up (kit PMK_H_CORNICE_DENTIL on house surfaces 2, 18, 34), seen from any window or
+   roof above. Found by HM10b2a's kit scan (`city_test --zfight 8180.5 7467.8 2 inst --design tripledecker 2`: the forced
+   style's gabled semis by the slice's design house, which HM10b2a does not touch; the cornice's line is HM5n3b2's). Drop
+   the cornice a centimetre under the roof's top, or stop the roof's top at the cornice's back.
 
 ## Daylight quality issues
 
@@ -1221,7 +1227,8 @@ The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the targe
     viewpoint; the pipework retrofit (bundles down the walls) on every North American style. The plan's section "HM10b".
     HM10b0 (the contract and harness) signed off 2026-12-21: the lists in docs/residential-panels-na.md;
     HM10b1 (pipework) signed off 2026-12-21: runs stay where the walls allow (mostly side walls), each later design places
-    its panel's run at its own corner; next HM10b2a (the triple-decker's panels 2 and 3).
+    its panel's run at its own corner; HM10b2a (the triple-decker's panels 2 and 3) signed off 2026-12-21: the
+    bay's red brick spandrels dropped at the board, every canted bay's third face glazed; next HM10b2b (panels 4 and 5).
 - **Revisit the sky-visibility denoising** (after HM8a's game test, 2026-12-13): the traced sky's dither hatch under
   galleries, eaves and porches is now averaged out over each pixel's 3x3 on its surface (lighting.glsl `shadowsBegin`),
   which took the high-pass noise on a shaded wall from 11.2% to 7.7%. Some grain is left. More taps and a slower blend in

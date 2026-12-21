@@ -1,4 +1,5 @@
 #include "home.h"
+#include "hash.h"
 #include <math.h>
 #include <string.h>
 
@@ -33,10 +34,11 @@
 static const HDesign DESIGNS[] = {
     /* the triple-decker (HS_TRIPLEDECKER) */
     { HS_TRIPLEDECKER, 1, 0, -1, -1, 0, "the house as built", "the house as built", -1, TD_CAM(0.52f, 0.82f, 0.06f) },
+    /* (HM10b2a: 2 and 3 built, their own; the porch stack marks their hand, the bay's or the drum's across it) */
     { HS_TRIPLEDECKER, 2, 0, -1, -1, HDF_STACK, "the concrete stack and front: the porch stack rebuilt in concrete with breeze panels, "
-      "the front clad in concrete and brick, a flat roof", "the concrete porch stack (HM5n3b2, HM10)", -1, TD_CAM(0.52f, 0.83f, 0.11f) },
-    { HS_TRIPLEDECKER, 3, K(HI_ROUND) | K(HI_FINS), HIF_CONCRETE, -1, 0, "the drum: a concrete drum the full height in the bay's place, "
-      "ribbon glass, louvres, the stack rebuilt in steel under a cantilevered slab", "a rounded bay and a slat screen", +1, TD_CAM(0.53f, 0.81f, 0.12f) },
+      "the front clad in concrete and brick, a flat roof", "built (HM10b2a)", -1, TD_CAM(0.52f, 0.83f, 0.11f) },
+    { HS_TRIPLEDECKER, 3, 0, -1, -1, 0, "the drum: a concrete drum the full height in the bay's place, "
+      "ribbon glass, louvres, the stack rebuilt in steel under a cantilevered slab", "built (HM10b2a)", -1, TD_CAM(0.53f, 0.81f, 0.12f) },
     { HS_TRIPLEDECKER, 4, K(HI_FRAME), -1, HIS_CHAMFER, HDF_CENTRED, "the buttresses: two raked concrete buttresses flanking the stack, "
       "breeze block in their heads, a solar pergola on a flat roof", "a portal frame round the porch stack", -1, TD_CAM(0.50f, 0.86f, 0.17f) },
     { HS_TRIPLEDECKER, 5, 0, -1, -1, 0, "the cornice slab: the gable replaced by a flat roof under a deep bracketed cornice, "
@@ -90,8 +92,41 @@ static const HDesign *g_forced;
 void home_design_force(int style, int panel) { g_forced = style < 0 ? NULL : home_design(style, panel); }
 const HDesign *home_design_forced(int style) { return g_forced && g_forced->style == style ? g_forced : NULL; }
 
+/* ---------------------------------------------------------------------------
+ * HM10b2a: the owners' designs (the plan's "HM10b2a's design")
+ *
+ * A triple-decker's owner draws a design with the graph, before its roof and front are built, since a design may change its
+ * body (a flat roof, a drum in the bay's place, the stack rebuilt). Retrofitted three in five (draw_plans' own hash: the same
+ * houses as before), one design each of the sheet's five, evenly. A design not built yet stands in as its table's kinds
+ * (home_insert.c draw_plans, as the harness's); the house as built (5's stand-in) until it is. Detached houses alone (every
+ * triple-decker is; a design's flat roof is its own main's).
+ * ------------------------------------------------------------------------- */
+
+int home_design_drawn(int style) { return style == HS_TRIPLEDECKER; }
+int home_design_built(int style, int panel) { return style == HS_TRIPLEDECKER && (panel == 2 || panel == 3); }
+
+int home_design_draw(const HGraph *g, int u) {
+    if (!home_design_drawn(g->style) || g->arch != HOME_DETACHED || u < 0 || u >= g->nunit) return 0;
+    const HDesign *F = home_design_forced(g->style);
+    if (F) return F->panel > 1 ? F->panel : 0;
+    const uint32_t h = hash_combine(g->unit[u].seed, 0x1C2A0u);
+    if (hash_float(hash_combine(h, 1u)) >= 0.6f) return 0;
+    const int k = (int)(hash_float(hash_combine(h, 0xDE5u)) * 5.0f);
+    return 2 + (k > 4 ? 4 : k);
+}
+
+int home_design_flat(const HGraph *g, int u) {
+    const int d = home_unit_design(g, u);
+    return g->style == HS_TRIPLEDECKER && d >= 2;
+}
+
 int home_design_has(const HGraph *g, int u, const HDesign *d) {
     if (!d || g->style != d->style || u < 0 || u >= g->nunit) return 0;
+    if (home_design_drawn(g->style)) {
+        /* (the unit's own draw: the house as built is design 0) */
+        if (g->unit[u].design != (d->panel > 1 ? d->panel : 0)) return 0;
+        if (home_design_built(d->style, d->panel) || !d->kinds) return 2;
+    }
     if (d->flags & HDF_STACK) return 2 * home_stack_concrete(g, u);
     if (!d->kinds) return 2;
     uint16_t got = 0;

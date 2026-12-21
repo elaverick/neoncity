@@ -544,6 +544,8 @@ typedef struct HCtx {
     int              xgable;          /* HM5n2b1: the colonial's front gable over its middle bays */
     int              bellGable, tower, loggia;   /* HM5n2b2: the Spanish's bell gable (HBG_*), its tower (HWING_TOWER, _DRUM, 0), a
                                                     recessed porch widened to a loggia behind an arcade */
+    int              design;      /* HM10b2a: the detached house's owner's design (HUnit.design: home_design_draw), built (its
+                                     panel) or 0 */
 } HCtx;
 
 static int wpick(Rng *r, const float *w, int n) {
@@ -589,7 +591,7 @@ void home_vol_top(HVol *v) {
     switch (v->roof) {
     case HR_GABLE: case HR_HIP: v->top = v->eaves + t * 0.5f * (v->ridgeX ? v->z1 - v->z0 : v->x1 - v->x0); break;
     case HR_LEAN:  v->top = v->eaves + t * (v->high == HSIDE_S || v->high == HSIDE_N ? v->z1 - v->z0 : v->x1 - v->x0); break;
-    default:       v->top = v->eaves + (v->parapet == 2 ? (v->role <= HV_ROW ? 0.7f : 0.3f) : 0.25f); break;   /* a main's parapet, an extension's upstand */
+    default:       v->top = v->eaves + (v->parapet == 2 ? (v->role <= HV_ROW && !v->low ? 0.7f : v->low ? HVOL_LOW : 0.3f) : 0.25f); break;   /* a main's parapet, an extension's upstand (HM10b2a: a low one's) */
     }
 }
 
@@ -616,6 +618,11 @@ static void roof_main(HCtx *c, HVol *m) {
      * deep eaves, no parapet (home_open_flat) */
     /* (HM5n2c: and the triple-decker's three storeys under a knee wall: its pediment's level cornice over the top windows) */
     if ((m->storeys == 1 || c->g->style == HS_TRIPLEDECKER) && c->knee > 0.0f && m->roof != HR_FLAT) m->eaves += c->knee;
+    /* (HM10b2a: a design's flat roof on the old wall plate; the drum's (3) a low upstand under a rail, not a parapet wall) */
+    else if (c->g->style == HS_TRIPLEDECKER && c->design && m->roof == HR_FLAT) {
+        m->eaves += c->knee;
+        m->low = (uint8_t)(c->design == 3);
+    }
     if (m->roof == HR_FLAT && c->g->style == HS_MIDCENTURY) { m->parapet = 0; m->overhang = c->eave; }
 }
 
@@ -650,12 +657,47 @@ static void full_bay_top(HCtx *c, HVol *b, const HVol *m) {
         b->eaves = m->eaves - 0.35f;
         /* HM5n2c: its top under the kit's cornice, which runs on over it unbroken: the brownstone's and a flat triple-decker's
          * bracketed cornice (its foot BCORNICE_DROP under the wall plate), a gabled triple-decker's pediment's level one */
-        if (c->level < 2 && (c->g->style == HS_ROWHOUSE || c->g->style == HS_TRIPLEDECKER)) {
+        if (c->level < 2 && (c->g->style == HS_ROWHOUSE || c->g->style == HS_TRIPLEDECKER) && !c->design) {   /* (HM10b2a: a design's roof has none) */
             const float foot = m->roof == HR_FLAT ? m->eaves - BCORNICE_DROP : home_cornice_top(m) - PED_CORNICE_H;
             b->eaves = fminf(b->eaves, foot - 0.05f - 0.25f);
         }
+        /* HM10b2a: the concrete front's (the triple-decker's panel 2): the bay carried up as a block to the parapet's coping */
+        if (c->g->style == HS_TRIPLEDECKER && c->design == 2 && m->roof == HR_FLAT) b->eaves = m->top - 0.06f - 0.25f;
     }
     home_vol_top(b);
+}
+
+/* HM10b2a: the triple-decker's drum (its sheet's panel 3; the plan's "HM10b2a's design"): 0.45 of the main's front across (the
+ * panel's, kept to 0.38-0.52 of it), in the bay's place at the corner across the door from the stack, its middle on the front's
+ * line, standing TD_DRUM_OUT past the side wall's line where the side yard holds it (so the main's corner is inside it: no hard
+ * corner past it, the glass wrapping on into the side), its cap TD_DRUM_RISE over the main's deck. A wing (the Spanish drum's
+ * kind; home_shell.c builds the triple-decker's own). 0 where it does not fit: the house keeps the bay (design 2). */
+static float td_drum_d(float W) { return fminf(fmaxf(0.45f * W, 2.6f), fminf(3.8f, 0.52f * W)); }
+static int td_drum_add(HCtx *c, int ui, int mi, Front f, float px0, float pw) {
+    HGraph *g = c->g;
+    const HVol *m = &g->vol[mi];
+    const HUnit *u = &g->unit[ui];
+    const float W = m->x1 - m->x0, D = td_drum_d(W), r = 0.5f * D, front = m->z0;
+    if (D < 0.38f * W - 1e-3f) { home_repair(g, c->log, "drum", "unit %d: a %.1f m front, no drum", ui, W); return 0; }
+    /* the corner across the door's: the stack's at x1 (the door's side +x), so the drum's at x0 */
+    const int west = f.side > 0;
+    const float room = west ? m->x0 - u->x0 : u->x1 - m->x1;
+    const float out = room - TD_DRUM_OUT >= c->Y->side + 0.05f ? TD_DRUM_OUT : 0.0f;
+    const float cx = west ? m->x0 + r - out : m->x1 - r + out;
+    /* a pier of wall between it and the stack */
+    const float gap = west ? px0 - (cx + r) : (cx - r) - (px0 + pw);
+    if (gap < 0.2f) { home_repair(g, c->log, "drum", "unit %d: %.2f m between the stack and the drum, no drum", ui, gap); return 0; }
+    if (front - r < c->Y->proj + 0.1f) { home_repair(g, c->log, "drum", "unit %d: a %.1f m front yard, no drum", ui, front); return 0; }
+    const int di = add_vol(g, HV_WING, ui, mi, cx - r, front - r, cx + r, front + r, m->storeys, HR_FLAT);
+    if (di < 0) return 0;
+    HVol *v = &g->vol[di];
+    v->kind = HWING_DRUM;
+    v->parapet = 2;   /* (a habitable flat roof's: its cap and the clerestory under it stand for it) */
+    v->eaves = m->eaves + TD_DRUM_RISE - 0.3f;   /* (its top the cap's: home_vol_top's 0.3 for a part's parapet) */
+    home_vol_top(v);
+    blog_printf(c->log, "  drum %.2f m (%.2f of the front) at the %s corner, %.2f past the side, cap %.2f\n", D, D / W, west ? "west" : "east", out, v->top);
+    (void)f;
+    return 1;
 }
 
 /* HM5d2: a tenement close's two bays (its sheet's panel 1), full height, in the front's window columns (five a close,
@@ -768,6 +810,8 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
         kind = HP_VERANDA;
         pw = fmaxf(2.4f, fminf(rng_range(&c->r6, 2.6f, 3.8f), W - 3.2f));
         pd = rng_range(&c->r6, 1.8f, 2.2f);
+        /* (HM10b2a: the drum's design (its sheet's panel 3) leaves the drum its 0.45 of the front and a pier of wall between) */
+        if (c->design == 3) pw = fmaxf(2.4f, fminf(pw, W - td_drum_d(W) + TD_DRUM_OUT - 0.3f));
     }
     /* HM5n2b1: the builder's colonial's doorway (its sheet's panel 1): a sidelight each side and a transom over them on most;
      * its portico as wide as the windows beside the door leave it, on paired round columns where that holds them (single
@@ -911,6 +955,8 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
         set_flat(p);
         p->storeys = m->storeys;
         p->eaves = (m->roof == HR_FLAT ? m->eaves - BCORNICE_DROP : home_cornice_top(m)) - STACK_ROOF;
+        /* (HM10b2a: a design's flat roof has no cornice: the stack's roof just under the main's deck, its top 5 cm under it) */
+        if (c->design) p->eaves = m->eaves - 0.05f - STACK_ROOF;
     }
     else if (kind == HP_OPEN) {
         p->roof = HR_GABLE; p->ridgeX = 0; p->pitch = fmaxf(c->pitch, c->S->minPitch); p->eaves = g->plinth + rng_range(&c->r, 2.3f, 2.6f);
@@ -993,6 +1039,13 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     }
     /* the bay, on the other side of the door */
     if (!c->bay || c->level >= 2 || (kind == HP_VERANDA && !stack) || ground >= 0 || u->shopX1 > u->shopX0) return;
+    /* HM10b2a: the drum's design (the triple-decker's panel 3) in the bay's place; where it does not fit, design 2 and the bay */
+    if (stack && c->design == 3) {
+        if (td_drum_add(c, ui, mi, f, px0, pw)) return;
+        c->design = 2; u->design = 2;
+        g->vol[mi].low = 0;
+        home_vol_top(&g->vol[mi]);
+    }
     /* HM5d2: a tenement close's two, in pairs about its door */
     if (c->S->bayPair && f.side == 0 && W >= 9.0f) { pair_bays(c, ui, mi, f, px0, pw); return; }
     float b0, b1;
@@ -1770,6 +1823,7 @@ static void choose_row_na(HCtx *c) {
     const HStyleDef *S = c->S;
     HGraph *g = c->g;
     c->knee = 0.0f; c->porchGable = 0; c->carport = 0; c->mass = 0; c->xgable = 0; c->bellGable = c->tower = c->loggia = 0;
+    c->design = 0;
     if (c->level >= 2 || g->region != PLAN_REGION_NA) return;
     if (S->knee1 > 0.0f && c->P[0].storeys == 1) c->knee = rng_range(&c->r6, S->knee0, S->knee1);
     if (g->style == HS_CRAFTSMAN) c->porchGable = chance(&c->r6, 0.35f);
@@ -1801,6 +1855,15 @@ static void choose_row_na(HCtx *c) {
         if (c->roof == HR_GABLE) c->knee = rng_range(&c->r6, 0.65f, 0.85f);
     }
     if (g->style == HS_ROWHOUSE) g->storeyH = rng_range(&c->r6, 3.15f, 3.35f);
+    /* HM10b2a: the owner's design (home_design.c), drawn by hash (no stream moves): a built one may change the body; the
+     * triple-decker's 2-6 a flat roof, its deck at the old wall plate (the knee wall kept as the roof's depth: the top floor
+     * unchanged, the roof line where the old eaves were and the parapet over them: the panels') */
+    g->unit[0].design = (uint8_t)home_design_draw(g, 0);
+    c->design = home_unit_design(g, 0);
+    if (g->style == HS_TRIPLEDECKER && c->design) {
+        if (c->knee <= 0.0f) c->knee = 0.65f + 0.2f * hash_float(hash_combine(g->unit[0].seed, 0xD5E0u));
+        c->roof = HR_FLAT;
+    }
 }
 
 static void choose_row(HCtx *c) {
@@ -1853,6 +1916,7 @@ static void build_simplest(HCtx *c) {
     c->r5 = rng_make(hash_combine(g->seed, 0x5134u));
     c->r6 = rng_make(hash_combine(g->seed, 0x5135u));
     c->knee = 0.0f; c->porchGable = c->carport = c->mass = c->xgable = c->bellGable = c->tower = c->loggia = 0;
+    c->design = 0;
     c->ground = -1;
     c->arched = 0;
     g->storeyH = c->S->storeyH0 > 0.0f ? 0.5f * (c->S->storeyH0 + c->S->storeyH1) : 2.85f;

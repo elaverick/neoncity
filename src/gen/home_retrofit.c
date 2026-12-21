@@ -175,7 +175,15 @@ static void profile(const HGraph *g, int u, const HCharSet *cs, RProf *P) {
     if (cs->upkeep == HK_TIRED) { P->vine *= 0.85f; P->led *= 0.6f; }
     if (cs->upkeep == HK_RUNDOWN) { P->vine *= 0.6f; P->trail *= 0.5f; P->led *= 0.2f; P->lantern *= 0.4f;
                                     P->gate = fminf(0.9f, P->gate + 0.15f); P->razor = fminf(0.8f, P->razor * 1.5f); }
-    (void)u;
+    /* HM10b2a: the triple-decker's designs keep the kit their panels draw (docs/residential-panels-na.md's [K]): 2 a big steel
+     * tank on the roof (its plant box the shell's), 3 the aerials on its drum (home_region.c); no canopy, terrace or LEDs, and
+     * no planting this pass (vines, trailing plants) */
+    const int dsg = g->style == HS_TRIPLEDECKER ? home_unit_design(g, u) : 0;
+    if (dsg == 2 || dsg == 3) {
+        P->solar = P->canopy = P->ridge = 0.0f;
+        P->tanks = dsg == 2 ? 1.0f : 0.0f; P->stand = 0.0f; P->steel = 1.0f;
+        P->aerial = 0.0f; P->led = 0.0f; P->vine = P->trail = 0.0f; P->rail = P->breeze = 0.0f; P->razor = 0.0f;
+    }
 }
 
 /* ---------------------------------------------------------------------------
@@ -523,8 +531,10 @@ static void door_meter(RU *r) {
                 if (meter_on(r, &w, s, ys[t], n, conduit)) return;
             }
     }
+    const int tdSide = home_td_run_side(d->g, r->u);
     for (int i = 0; i < r->nw; ++i) {
         const Wall *x = &r->w[i];
+        if (tdSide && fabs(x->m[0]) > 0.7 && x->m[0] * tdSide > 0.0) continue;   /* (HM10b2a: a design's run side: its cabinet is the meter) */
         for (int k = 0; k < 6; ++k) {
             const double s = x->s0 + 0.5 + (x->s1 - x->s0 - 1.0) * k / 5.0;
             if (meter_on(r, x, s, x->y0 + 1.1, n, conduit)) return;
@@ -982,7 +992,12 @@ static int service_run(RU *r) {
     /* the walls in the sheets' order: the brownstone's front (its sides are party walls), the triple-decker's front or the
      * side by it, the others' side by the front first (the front first where that side is a slot) */
     /* the viewer's right as the street sees it (every sheet's run is there; the mesh's -x, a mirrored row's +x), 3 in 4 */
-    const double right = (forced > 0 || ch(r->o, 0x5A7u, 0.75f) ? -1.0 : 1.0) * d->sx;   /* (the row frame's x of the favoured side) */
+    double right = (forced > 0 || ch(r->o, 0x5A7u, 0.75f) ? -1.0 : 1.0) * d->sx;   /* (the row frame's x of the favoured side) */
+    /* HM10b2a: the triple-decker's designs' runs at their panels' corners: the concrete front's (2) up the side wall's front
+     * end by its bay (the front's corner past the bay has no room: its windows keep clear of it, add_windows), the drum's (3)
+     * down the side behind its crown pipe and louvres (home_region.c td_design); never first abreast of a tank */
+    const int tdSide = home_td_run_side(g, r->u);
+    if (tdSide) right = tdSide;
     /* a favoured side wall within 2.5 m of its plot's edge is a slot the street never sees into: its front's corner first */
     double favGap = 1e9;
     if (r->u < g->nunit)
@@ -992,7 +1007,7 @@ static int service_run(RU *r) {
             const double x = w->at / w->m[0];
             favGap = fmin(favGap, w->m[0] > 0.0 ? g->unit[r->u].x1 - x : x - g->unit[r->u].x0);
         }
-    const int frontFirst = g->style == HS_ROWHOUSE || favGap < 2.5 || (g->style == HS_TRIPLEDECKER && ch(r->o, 0x5A6u, 0.4f));
+    const int frontFirst = !tdSide && (g->style == HS_ROWHOUSE || favGap < 2.5 || (g->style == HS_TRIPLEDECKER && ch(r->o, 0x5A6u, 0.4f)));
     /* (a front's favoured corner and its other corner are taken in turn: the other after the favoured side) */
     int order[8], part[8], no = 0;
     for (int pass = 0; pass < 5; ++pass)
@@ -1006,7 +1021,7 @@ static int service_run(RU *r) {
     int fails[8] = { 0 };   /* (why each place was refused: the wall, then run_route's codes) */
     /* where a tank stands on its deck, first up a side or the back abreast of it (the largest pipe in its line, then up to
      * a metre either way), taken only where the largest reaches it; then the sheets' corners */
-    for (int tankPass = r->ntank > 0; tankPass >= 0; --tankPass)
+    for (int tankPass = r->ntank > 0 && !tdSide; tankPass >= 0; --tankPass)
     for (int t = 0; t < no; ++t) {
         const Wall *w = &r->w[order[t]];
         if (tankPass && w->front) continue;
@@ -1126,6 +1141,10 @@ static int service_run(RU *r) {
             if (d->D->log) blog_printf(d->D->log, "  run: unit %d, %d pipes on the wall facing (%.1f, %.1f) at %.2f (%.2f..%.2f), its largest %s, end %d%s\n",
                                        r->u, B.n, w->m[0], w->m[1], s, w->s0, w->s1, c > 0 ? "towards s1" : "towards s0", R.end, tank >= 0 ? " (a tank)" : "");
             d->D->st.runs++;
+            if (tdSide && home_unit_design(g, r->u) == 2) {   /* (HM10b2a: the panel's corner: the bundle within 0.4 m of it) */
+                d->D->st.td2Runs++;
+                d->D->st.td2Corner += !w->front && fabs(s - (near1 ? w->s1 : w->s0)) < B.half + 0.4;
+            }
             if (d->D->pm && d->D->pm->inst) d->D->st.runInst += (int)(d->D->pm->inst->n - inst0);
             if (tank >= 0) d->D->st.runTank++;
             if (R.end == 1) d->D->st.runSlope++;

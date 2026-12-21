@@ -62,7 +62,8 @@
 #define HWC_PRECAST  0x08u   /* HM10: precast panels, 1.5 m by 1.2 m, V-jointed (the solid towers' and their slabs'); with
                                 HWC_CAST, a concrete porch stack's cast concrete weathered: soot run down from each deck
                                 * (8 palette entries: the low 3 bits) */
-#define HWC_HEX      0x10u   /* HM5c2b: Japan's box clad in hexagonal panels */
+#define HWC_HEX      0x10u   /* HM5c2b: Japan's box clad in hexagonal panels; HM10b2a: with HWC_PRECAST, small precast
+                                panels, 1.2 m by 0.9 m (the triple-decker's designs' fronts) */
 #define HWC_CAST     0x20u   /* fair-faced cast concrete (house_concrete_cast), its formwork's joints and tie holes (F12) */
 #define HWC_BUSH     0x40u   /* bush-hammered to its aggregate (house_concrete_bush; F13, F14) */
 #define HWC_ENAMEL   0x80u   /* a spandrel's enamelled panel (F1): the low bit H_SPANDREL's entry, glossy, no set */

@@ -428,7 +428,9 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
             const HVol *p = &g->vol[v->parent];
             /* (HM5n2b2: but a Spanish tower, the original house's: its sheet's panels 2 and 5) */
             if (v->top > p->top - 0.05f && !home_tower(v)) REJECT("height", "%s %d (%.2f m) reaches its main's top (%.2f)", nm, i, v->top, p->top);
-            if ((v->roof == HR_LEAN || (v->roof == HR_FLAT && v->role != HV_OUTRIGGER)) && v->top > p->eaves - 0.05f + 1e-3f)
+            /* (HM10b2a: the drum's flat cap; the concrete front's bay, carried up to the parapet's coping) */
+            const int tdBlock = v->role == HV_BAY && g->style == HS_TRIPLEDECKER && v->unit < g->nunit && g->unit[v->unit].design == 2;
+            if ((v->roof == HR_LEAN || (v->roof == HR_FLAT && v->role != HV_OUTRIGGER)) && v->top > p->eaves - 0.05f + 1e-3f && !home_tower(v) && !tdBlock)
                 REJECT("height", "%s %d (%.2f m) rises over its main's eaves (%.2f)", nm, i, v->top, p->eaves);
             if (v->role == HV_EXTENSION && (v->eaves > p->eaves || v->storeys > 1)) REJECT("extension", "rear extension %d is not lower than its main", i);
             if (v->storeys > p->storeys) REJECT("storeys", "%s %d has more storeys (%d) than its main (%d)", nm, i, v->storeys, p->storeys);
@@ -475,7 +477,9 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
         if (v->gtop && (g->style != HS_SPANISH || v->role != HV_MAIN || v->roof != HR_GABLE || v->ridgeX)) REJECT("bell gable", "%s %d has a bell gable", home_role_name(v->role), i);
         if (!home_tower(v)) continue;
         const HVol *p = v->parent >= 0 ? &g->vol[v->parent] : NULL;
-        if (g->style != HS_SPANISH || !p || p->role != HV_MAIN) { REJECT("tower", "wing %d is a tower on a %s", i, home_style_name(g->style)); continue; }
+        /* (HM10b2a: and the triple-decker's drum, its design 3's) */
+        const int tdDrum = g->style == HS_TRIPLEDECKER && v->kind == HWING_DRUM && v->unit < g->nunit && g->unit[v->unit].design == 3;
+        if ((g->style != HS_SPANISH && !tdDrum) || !p || p->role != HV_MAIN) { REJECT("tower", "wing %d is a tower on a %s", i, home_style_name(g->style)); continue; }
         if (v->z0 > p->z0 + 0.1f || v->z1 > 0.5f * (p->z0 + p->z1) + 0.5f) REJECT("tower", "tower %d is not at its main's front", i);
         if (v->x0 > p->x0 + 0.05f && v->x1 < p->x1 - 0.05f) REJECT("tower", "tower %d is not at a corner", i);
         if (v->eaves < p->eaves + 0.5f) REJECT("tower", "tower %d (eaves %.2f) does not rise over its main (%.2f)", i, v->eaves, p->eaves);

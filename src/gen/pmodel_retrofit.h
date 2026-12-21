@@ -384,8 +384,9 @@ void hr_pipe_clips(Pm *pm, int fe, const float a[3], const float b[3]);
 void hr_breeze(Pm *pm, int kind, float w, float h);
 /* HM10: a solid tower's screen of the heavier block (HR_BREEZE_TW panels), w by h from the origin, face on z 0 */
 void hr_breeze_tower(Pm *pm, float w, float h);
-/* A roof railing along x from 0 to len, its end post at len. */
+/* A roof railing along x from 0 to len, its end post at len (hr_rail_open: none, where another run's first post stands). */
 void hr_rail(Pm *pm, float len);
+void hr_rail_open(Pm *pm, float len);
 /* Razor wire along x from 0 to len, in coils of about a metre. */
 void hr_razor(Pm *pm, float len);
 /* A climbing plant up a wall (HMv): one card w wide and h tall from the origin (its foot's middle), of `species`

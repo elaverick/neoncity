@@ -174,7 +174,10 @@ typedef struct HVol {
     float   x0, z0, x1, z1;
     float   y0, eaves, top;              /* the ground, the wall plate, the ridge (a flat roof's parapet) */
     float   pitch, overhang;             /* degrees; the eaves' overhang (m) */
+    uint8_t low;                         /* HM10b2a: a flat main's parapet a low upstand under a rail (HVOL_LOW over its deck:
+                                            the triple-decker's drum design, its sheet's panel 3), not a parapet wall */
 } HVol;
+#define HVOL_LOW 0.3f
 static inline int home_carport(const HVol *v) { return v->role == HV_WING && v->kind == HWING_CARPORT; }
 /* HM5n2b2: a tower wing (the Spanish house's bell tower or round tower: panels 2, 5), allowed up past its main's roof */
 static inline int home_tower(const HVol *v) { return v->role == HV_WING && (v->kind == HWING_TOWER || v->kind == HWING_DRUM); }
@@ -204,6 +207,9 @@ typedef struct HUnit {
      * where its front steps reach it, 0-1.2 m: the steps add risers down to it, so the first is as low as the rest (0 in the
      * lab's level plots) */
     float    fall;
+    /* HM10b2a: its owner's retrofit design, its sheet's panel (2-6: home_design.c; 0 none, the house as built or a generic
+     * retrofit's), drawn with the graph (home_design_draw) since a design may change its body: its roof, its bay, its stack */
+    uint8_t  design;
 } HUnit;
 
 /* A front door: centred at x, in the wall at z; height to its head, or an arched one's springing (its head a half
@@ -250,10 +256,32 @@ float home_portico_foot(const HVol *p);
 #define STACK_SLAB 0.22f
 #define STACK_ROOF 0.25f
 #define STACK_COL_IN 0.2f   /* its columns' middles in from its front corners */
-#define STACK_PIER 0.15f   /* HM5n3b2: a concrete stack's piers (half their side) and its concrete (STACK_CONC) */
+#define STACK_PIER 0.20f   /* HM5n3b2: a concrete stack's piers (half their side) and its concrete (STACK_CONC) (HM10b2a: the
+                              triple-decker's panel 2's 0.4 m, was 0.3) */
 #define STACK_CONC 0x2C   /* (HM10: heavier: the dark grey (4), cast in forms (HWC_CAST) and weathered (with HWC_PRECAST, a pair
                              no block uses: house.glsl's soot runs down from each deck); was the warm grey */
-#define STACK_SLAB_C 0.30f   /* HM10: a concrete stack's decks' and roof's slab edges */
+#define STACK_SLAB_C 0.35f   /* HM10: a concrete stack's decks' and roof's slab edges (HM10b2a: panel 2's 0.35, was 0.3) */
+/* HM10b2a: the steel stack (the triple-decker's panel 3): cast decks STACK_SLAB_S thick on slim steel posts (STACK_POST_S
+ * their radius), its roof slab cantilevered STACK_CANT past its front and its free side */
+#define STACK_SLAB_S 0.25f
+/* HM10b2a: the concrete front's (panel 2) breeze panels on its stack's upper decks, in a cast frame: the panels' height, the
+ * coping over them, the jambs' width (home_stack_breeze: their span) */
+#define TD_BREEZE_H    0.95f
+#define TD_BREEZE_CAP  0.10f
+#define TD_CROWN_R 0.13f   /* design 3: the big pipe round the drum's crown (the panel's ~0.25 m) */
+#define TD2_GATE_BACK 1.7f   /* design 2: a side passage's gate behind its run (the bundle and its cabinet) */
+#define TD3_GATE_BACK 1.5f   /* design 3: ...behind its crown pipe's drop */
+#define TD2_RUN_CLEAR 1.3f   /* design 2: the bay's side wall's windows clear of its front corner by (its run's) */
+#define TD_BREEZE_DOOR 0.12f   /* the blocks clear of an upper flat's door by */
+#define TD_BREEZE_MIN 0.6f   /* the least span of blocks worth a frame */
+#define TD_BREEZE_JAMB 0.10f
+/* ...its plant box on the roof's deck (side, height over the deck, set back from the front: room in front of it for the
+ * corner's run to come over the parapet and down onto the deck) */
+#define TD_PLANT_W     1.2f
+#define TD_PLANT_H     1.5f
+#define TD_PLANT_SET   1.4f
+#define STACK_POST_S 0.065f
+#define STACK_CANT   0.50f
 static inline int home_porch_stack(const HVol *v) { return v && v->role == HV_PORCH && v->kind == HP_VERANDA && v->storeys > 1; }
 #define GARAGE_W1 2.6f   /* (pmodel_region.h HK_GARAGE_W, HK_GARAGE2_W, HK_GARAGE_H) */
 #define GARAGE_W2 5.0f
@@ -924,8 +952,25 @@ int         home_box_louvres(const HGraph *g, const HInsert *in, float *x0, floa
 /* ...the pergola on its top (a box at the top storey, deep enough): standing on four posts over the deck's front, clear in
  * front of the eaves or the gable's verge, rising past them (the deck's height, the rafters' top, its back line's z) */
 int         home_box_pergola(const HGraph *g, const HInsert *in, float *deck, float *top, float *zback);
-/* HM5n3b2: unit u's porch stack rebuilt in cast concrete by its owner (the triple-decker's panel 2, about one in five) */
+/* HM5n3b2: unit u's porch stack rebuilt in cast concrete by its owner (HM10b2a: the triple-decker's design 2), or in steel
+ * (design 3: cast decks on slim steel posts, its roof slab cantilevered: home_stack_cant) */
 int         home_stack_concrete(const HGraph *g, int u);
+int         home_stack_steel(const HGraph *g, int u);
+int         home_stack_breeze(const HGraph *g, int u, float *xa, float *xb);   /* (HM10b2a: TD_BREEZE_*) */
+/* HM10b2a: a triple-decker design's service run's side: the row frame's x sign of its bay (design 2) or drum (3), 0 none */
+int         home_td_run_side(const HGraph *g, int u);
+/* ...a steel stack's roof slab: its plan past the stack's (x0, z0, x1 in the row's frame; its back the main's front), 0 none */
+int         home_stack_cant(const HGraph *g, int u, float *x0, float *z0, float *x1);
+/* HM10b2a: the triple-decker's drum (design 3, its sheet's panel 3), wing vi: its middle and radius on plan, its storeys'
+ * bands (a rubble base to `base`; each storey k's ribbon glass sill[k]..head[k], a precast spandrel over it to the next sill;
+ * the clerestory clere0..clere1 over the last; its cap's foot and top). 0 where vi is no triple-decker's drum. */
+typedef struct HTdDrum { float cx, cz, r, base, sill[4], head[4], clere0, clere1, cap0, cap1; int storeys; } HTdDrum;
+int         home_td_drum(const HGraph *g, int vi, HTdDrum *D);
+#define TD_DRUM_N    16      /* its facets (the panel's ~8 mullions over the half in view) */
+#define TD_DRUM_OUT  0.15f   /* how far it stands past the side wall's line (so the main's corner is inside it) */
+#define TD_DRUM_IN   0.10f   /* its glass in from its bands */
+#define TD_DRUM_NOSE 0.06f   /* a nosing ring's reach past the bands (at each band's foot) */
+#define TD_DRUM_RISE 1.10f   /* its cap's top over the main's deck */
 
 /* HM10b0 (home_design.c; the plan's "HM10b"): North America's retrofits as their panels' own designs, one a panel of the
  * triple-decker's, colonial's and craftsman's sheets (docs/residential-panels-na.md lists each panel's features). Panel 1 is
@@ -960,6 +1005,19 @@ const HDesign *home_design(int style, int panel);   /* NULL: no sheet's panel */
 const HDesign *home_design_find(const char *style, int panel);
 void           home_design_force(int style, int panel);   /* the harness's (style -1: off) */
 const HDesign *home_design_forced(int style);              /* the forced design, if it is this style's */
+/* HM10b2a: the styles whose owners draw a design (HUnit.design) rather than the generic insertion kinds, as their sheets'
+ * designs land (the triple-decker's); whether a design is built (its own builders: else it stands in as its kinds); unit u's
+ * draw (the forced panel, else retrofitted three in five, one of the sheet's five designs each, evenly; 0 none). Called by the
+ * graph before its roof and front are built. */
+int            home_design_drawn(int style);
+int            home_design_built(int style, int panel);
+int            home_design_draw(const HGraph *g, int u);
+/* ...whether unit u's design (built) converts its roof to flat (the triple-decker's 2-6) */
+int            home_design_flat(const HGraph *g, int u);
+/* unit u's design if built (its panel), else 0 */
+static inline int home_unit_design(const HGraph *g, int u) {
+    return u >= 0 && u < g->nunit && g->unit[u].design && home_design_built(g->style, g->unit[u].design) ? g->unit[u].design : 0;
+}
 /* whether unit u carries design d (its stand-in's kinds, its concrete stack; the house as built: its style): 2 all of its
  * kinds, 1 some of them, 0 none */
 int            home_design_has(const HGraph *g, int u, const HDesign *d);

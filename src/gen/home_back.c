@@ -355,8 +355,14 @@ void home_back_gates(HGraph *g, int level, BLog *log) {
                 }
                 if (li < 0) continue;
                 const HBound *L = &g->bound[li];
-                const float z = fminf(L->z0, L->z1) + 0.05f;
+                float z = fminf(L->z0, L->z1) + 0.05f;
                 if (z < zf - 0.01f) continue;
+                /* HM10b2a: a triple-decker design's run comes down its side wall's front end (its panel's corner bundle, its
+                 * drum's crown pipe): the gate stands behind it, its leaf swinging clear */
+                {
+                    const int rs = home_td_run_side(g, u);
+                    if (rs && (s ? rs > 0 : rs < 0)) z += home_unit_design(g, u) == 2 ? TD2_GATE_BACK : TD3_GATE_BACK;
+                }
                 /* the house's side nearest the line at z */
                 float hx = s ? un->x0 : un->x1;
                 for (int i = 0; i < g->nvol; ++i) {

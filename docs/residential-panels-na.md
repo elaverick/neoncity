@@ -69,7 +69,8 @@ field to frame the house the panel's way. Captures: `python tools/panel_capture.
 2. The porch stack rebuilt in concrete: thick slabs (about 0.35 m) at each deck, square piers (0.4 m) for the posts.
 3. Pierced breeze-block panels across the right half of each upper deck's front; rails on the rest.
 4. Downlights under each deck's slab.
-5. The front clad in large concrete panels (about 1.2 x 0.9 m), a band of red brick spandrels up the bay's side.
+5. The front clad in large concrete panels (about 1.2 x 0.9 m), the bay too. (The panel's band of red brick spandrels up
+   the bay's side dropped at HM10b2a's board, 2026-12-21: it did not read right.)
 6. The canted bay kept, its windows framed in the panels.
 7. A railed roof deck over the stack.
 8. A bundle of 3-4 pipes full height at the front's right corner (one about 0.3 m across, the rest 0.1-0.15 m), from the

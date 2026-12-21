@@ -204,6 +204,8 @@ typedef struct HDressStats {
     int runs, runTank;             /* HM10b1: North America's service runs set down, and those into a tank */
     int runSlope, runWall;         /* ...those into a roof's slope, and into the wall under its soffit */
     int runInst;                   /* ...the kit instances they set down */
+    int tdDrums, tdCrown;          /* HM10b2a: the triple-decker's drums dressed, and the crown pipes round them */
+    int td2Runs, td2Corner;        /* ...the concrete fronts' runs, and those up a side wall at its front corner */
 } HDressStats;
 /* Where a dressing goes: a modelling builder (its instance list, or its mesh with the modules built in), the
  * row's frame to the mesh's (x scaled by sx: -1 for a mirrored row; the kit itself is never mirrored), each

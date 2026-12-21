@@ -633,6 +633,7 @@ typedef struct Ins { long units, planned, kind[HI_COUNT], wantA, gotA, want[HI_C
                      long rmSide, rmSideGlass, twFace[HIF_COUNT], twDeck, stacks, stackConc;
                      long framed, pergola, canopy; } Ins;   /* HM10 */
 static Ins g_ins[HS_COUNT];
+static long g_design[HS_COUNT][8], g_drums[HS_COUNT], g_breeze[HS_COUNT][2];   /* HM10b2a: a drawn style's units by their design; its drums built */
 /* HM7a: what the yards are laid in, by style: the fronts', backs', paths', drives' and passages' finishes, lawns (and among the
  * well-off colonials and mid-centuries), beds and drains a unit, and the yards' sites checked inside their plots and clear of
  * the house (home_yards) */
@@ -760,11 +761,16 @@ static int yard_check(void) {
 
 static void survey_ins(const HGraph *g) {
     if (g->empty) return;
+    /* (HM10b2a: a style whose owners draw designs, the triple-decker's: its detached houses at levels 0-1 alone, the city's own,
+     * a unit retrofitted where it drew a design, built or standing in) */
+    const int drawn = home_design_drawn(g->style);
+    if (drawn && (g->arch != HOME_DETACHED || g->level >= 2)) return;
     Ins *b = &g_ins[g->style];
     b->units += g->nunit;
     for (int u = 0; u < g->nunit; ++u) {
         const unsigned p = g->insPlan[u];
-        b->planned += p != 0;
+        b->planned += p != 0 || (drawn && g->unit[u].design);
+        if (drawn) g_design[g->style][g->unit[u].design & 7]++;
         for (int k = 0; k < HI_COUNT; ++k) b->kind[k] += p >> k & 1u;
         for (int k = 0; k < HI_COUNT; ++k) {
             if (!(p >> k & 1u)) continue;
@@ -820,8 +826,15 @@ static void survey_ins(const HGraph *g) {
         }
     }
     /* HM5n3b2: the porch stacks, and those rebuilt in concrete */
-    for (int i = 0; i < g->nvol; ++i)
+    for (int i = 0; i < g->nvol; ++i) {
         if (home_porch_stack(&g->vol[i])) { b->stacks++; b->stackConc += home_stack_concrete(g, g->vol[i].unit); }
+        if (g->vol[i].role == HV_WING && g->vol[i].kind == HWING_DRUM && g->style == HS_TRIPLEDECKER) g_drums[g->style]++;
+        if (home_porch_stack(&g->vol[i]) && home_stack_concrete(g, g->vol[i].unit)) {   /* (design 2's stacks, and those with their breeze) */
+            float xa, xb;
+            g_breeze[g->style][0]++;
+            g_breeze[g->style][1] += home_stack_breeze(g, g->vol[i].unit, &xa, &xb);
+        }
+    }
     /* HM5c2c2: the stubs on the flat roofs without an unfinished storey */
     int mi = -1;
     for (int i = 0; i < g->nvol && mi < 0; ++i) if (g->vol[i].role <= HV_ROW) mi = i;
@@ -1038,6 +1051,15 @@ static int ins_check(void) {
         }
         if (st == HS_TRIPLEDECKER && b->stacks >= 50 && (b->stackConc < 0.1 * b->stacks || b->stackConc > 0.3 * b->stacks)) {
             printf("FAIL: tripledecker: %ld of %ld porch stacks of concrete (about one in five)\n", b->stackConc, b->stacks); failures++;
+        }
+        /* HM10b2a: the designs drawn (a unit's, its detached houses'), the drums found (3s whose drum did not fit build as 2) */
+        if (home_design_drawn(st) && b->units) {
+            const double U = (double)b->units;
+            printf("  %-15s HM10b2a: designs a unit: 2 %.3f, 3 %.3f, 4 %.3f, 5 %.3f, 6 %.3f, none %.3f; %ld drums built; breeze on %ld of %ld concrete stacks\n", "",
+                   g_design[st][2] / U, g_design[st][3] / U, g_design[st][4] / U, g_design[st][5] / U, g_design[st][6] / U, g_design[st][0] / U, g_drums[st],
+                   g_breeze[st][1], g_breeze[st][0]);
+            if (g_breeze[st][1] != g_breeze[st][0]) { printf("FAIL: %s: %ld concrete stacks without their breeze panels\n", home_style_name(st), g_breeze[st][0] - g_breeze[st][1]); failures++; }
+            if (b->units >= 200 && g_drums[st] != g_design[st][3]) { printf("FAIL: %s: %ld drums for %ld design 3s\n", home_style_name(st), g_drums[st], g_design[st][3]); failures++; }
         }
     }
     /* (HM5n3b2: no other style has a solid tower, a side dormer or a concrete stack) */
@@ -1598,6 +1620,7 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
     long windows = 0, doors = 0, gutters = 0, pipes = 0, dormers = 0, stacks = 0, retro = 0, backs = 0;
     long patches = 0, slips = 0, laid = 0, drips = 0;   /* HM6d2 */
     long runU[HS_COUNT] = { 0 }, runN[HS_COUNT] = { 0 }, runEnd[4] = { 0 }, runInst = 0;   /* HM10b1: units and runs by style; their ends */
+    long tdDrums = 0, tdCrown = 0, td2Runs = 0, td2Corner = 0;   /* HM10b2a */
     double ms = 0.0;
     PmInstances I1 = { 0 }, I2 = { 0 };
     HDress D1, D2;
@@ -1630,6 +1653,7 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
         runU[style] += g->nunit; runN[style] += D1.st.runs;
         runInst += D1.st.runInst;
         runEnd[0] += D1.st.runTank; runEnd[1] += D1.st.runSlope; runEnd[2] += D1.st.runWall; runEnd[3] += D1.st.runs;
+        tdDrums += D1.st.tdDrums; tdCrown += D1.st.tdCrown; td2Runs += D1.st.td2Runs; td2Corner += D1.st.td2Corner;
         retro += D1.st.retrofit; windows += D1.st.windows; doors += D1.st.doors; gutters += D1.st.gutters; pipes += D1.st.pipes; dormers += D1.st.dormers; stacks += D1.st.stacks;
         if (D1.st.repairs[HDR_BUDGET] && over++ < 6) printf("  over budget: %s seed %d (%s), %d on a unit\n", ARCH[a], s, home_style_name(style), D1.st.maxUnit);
         for (uint32_t i = 0; i < I1.n; ++i) if (I1.v[i].module < PMK_COUNT) modCount[I1.v[i].module]++;
@@ -1712,6 +1736,11 @@ static int dress_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
         printf("  service runs (HM10b1): %ld; into a tank %ld, a roof's slope %ld, the wall %ld, onto a deck the rest; a unit's share:", runEnd[3], runEnd[0], runEnd[1], runEnd[2]);
         for (int st = 0; st < HS_COUNT; ++st) if (runU[st] && home_style_region(st) == PLAN_REGION_NA) printf(" %s %.2f,", home_style_name(st), (double)runN[st] / runU[st]);
         printf(" %.1f kit instances a run\n", (double)runInst / runEnd[3]);
+    }
+    if (tdDrums || td2Runs) {   /* HM10b2a: the designs' panel runs: the concrete front's at its corner, the drum's crown pipe */
+        printf("  HM10b2a runs: the concrete fronts' %ld, %ld at the corner by the bay; the drums' crown pipes %ld of %ld\n", td2Runs, td2Corner, tdCrown, tdDrums);
+        if (td2Runs >= 10 && td2Corner < 0.9 * td2Runs) { printf("FAIL: the concrete fronts' runs at their corners %ld of %ld (0.9 wanted)\n", td2Corner, td2Runs); failures++; }
+        if (tdDrums >= 10 && tdCrown < 0.9 * tdDrums) { printf("FAIL: the drums' crown pipes %ld of %ld (0.9 wanted)\n", tdCrown, tdDrums); failures++; }
     }
     printf("  the boundaries behind (HM7b1b, apart from the budget): %.1f instances a %s\n", (double)backs / (per ? per : 1), a == HOME_DETACHED ? "house" : "unit");
     printf("  the roofs' wear (HM6d2): patches %.3f a unit, slipped tiles %.3f, %ld of %ld laid on their slopes; drips %.3f\n",
@@ -2681,7 +2710,8 @@ static int lab_panel(int argc, char **argv) {
     home_shell_kit(g, dy, collect_face, &L, NULL, &Dr);
     kit_faces(&M, &L);
     /* HM10b1: its service run (and why not, where it found no corner) */
-    printf("  service runs %d (into a tank %d, a roof's slope %d, the wall %d)\n", Dr.st.runs, Dr.st.runTank, Dr.st.runSlope, Dr.st.runWall);
+    printf("  service runs %d (into a tank %d, a roof's slope %d, the wall %d); drums %d, crown pipes %d\n", Dr.st.runs, Dr.st.runTank, Dr.st.runSlope, Dr.st.runWall,
+           Dr.st.tdDrums, Dr.st.tdCrown);
     for (char *ln = lb; ln && *ln;) {
         char *nl = strchr(ln, '\n');
         if (nl) *nl = 0;
@@ -2740,8 +2770,43 @@ static int lab_panel(int argc, char **argv) {
         if (g->vol[i].role == HV_PORCH && home_porch_stack(&g->vol[i]))
             printf("  porch stack: %.2f..%.2f along (%.2f of the front), %.2f m out, %d storeys%s\n", g->vol[i].x0, g->vol[i].x1,
                    (g->vol[i].x1 - g->vol[i].x0) / W, g->vol[i].z1 - g->vol[i].z0, g->vol[i].storeys,
-                   home_stack_concrete(g, g->vol[i].unit) ? ", concrete" : "");
-    return 0;
+                   home_stack_concrete(g, g->vol[i].unit) ? ", concrete" : home_stack_steel(g, g->vol[i].unit) ? ", steel" : "");
+    /* HM10b2a: the panels' proportions (docs/residential-panels-na.md TD2, TD3; the inventory's 15% tolerance), failed out of range */
+    int bad = 0;
+#define PROP(name, val, lo, hi) do { const double v_ = (val); const int ok_ = v_ >= (lo) && v_ <= (hi); bad += !ok_; \
+        printf("  %-44s %6.2f  (%.2f..%.2f)%s\n", name, v_, (double)(lo), (double)(hi), ok_ ? "" : "  OUT OF RANGE"); } while (0)
+    const int dsg = home_unit_design(g, 0);
+    if (D->style == HS_TRIPLEDECKER && (dsg == 2 || dsg == 3)) {
+        PROP("the roof: its deck over the old wall plate (m)", m->eaves - (m->y0 + g->plinth + m->storeys * g->storeyH), 0.6, 0.9);
+        PROP("the roof line over the old eaves (m)", m->top - m->eaves, dsg == 2 ? 0.5 : 0.25, dsg == 2 ? 0.75 : 0.35);
+    }
+    if (D->style == HS_TRIPLEDECKER && dsg == 2) {
+        PROP("stack: its decks' slabs (m)", STACK_SLAB_C, 0.30, 0.40);
+        PROP("stack: its piers (m)", 2.0 * STACK_PIER, 0.34, 0.46);
+        float xa, xb;
+        const HVol *p = NULL;
+        for (int i = 0; i < g->nvol; ++i) if (g->vol[i].role == HV_PORCH && home_porch_stack(&g->vol[i])) p = &g->vol[i];
+        if (p && home_stack_breeze(g, 0, &xa, &xb)) PROP("stack: its breeze panels' share of its front", (xb - xa) / (p->x1 - p->x0), 0.30, 0.60);
+        else { printf("  stack: no breeze panels  OUT OF RANGE\n"); bad++; }
+    }
+    if (D->style == HS_TRIPLEDECKER && dsg == 3) {
+        int di = -1;
+        for (int i = 0; i < g->nvol; ++i) if (g->vol[i].role == HV_WING && g->vol[i].kind == HWING_DRUM) di = i;
+        HTdDrum T;
+        if (di >= 0 && home_td_drum(g, di, &T)) {
+            PROP("drum: across, of W", 2.0 * T.r / W, 0.38, 0.52);
+            PROP("drum: its cap over the deck (m)", T.cap1 - m->eaves, 0.9, 1.3);
+            PROP("drum: its spandrels' share of a storey", 1.0 - (T.head[0] - T.sill[0]) / g->storeyH, 0.30, 0.40);
+            PROP("drum: past the side wall (m)", fmax(g->vol[di].x1 - m->x1, m->x0 - g->vol[di].x0), 0.0, 0.2);
+            PROP("drum: its base course to the ground storey's sill (m)", T.base - m->y0, 0.6, 2.5);
+        } else { printf("  no drum  OUT OF RANGE\n"); bad++; }
+        PROP("stack: its decks' slabs (m)", STACK_SLAB_S, 0.2, 0.3);
+        PROP("stack: its posts (m)", 2.0 * STACK_POST_S, 0.08, 0.16);
+        PROP("stack: its roof's cantilever (m)", STACK_CANT, 0.4, 0.6);
+    }
+#undef PROP
+    if (bad) printf("FAIL: %d of the panel's proportions out of range\n", bad);
+    return bad ? 1 : 0;
 }
 
 int main(int argc, char **argv) {
