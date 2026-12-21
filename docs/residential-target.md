@@ -3224,6 +3224,44 @@ forced) finds the ground's, litter's and props' pairs alone, none on a precast o
 tower's block 300 triangles at every level (its budget). home_lab `--find detached tripledecker stackconc N` lists rows with
 a concrete stack.
 
+## North America's retrofit panels: the contract and the harness (HM10b0)
+
+HM10b replaces the generic retrofits on the triple-decker, the colonial and the craftsman with one design per panel of their
+sheets (the plan's section "HM10b"). HM10b0 builds what every later step is checked with.
+
+**The contract:** `docs/residential-panels-na.md`, every visible feature of each of the fifteen retrofit panels (and the
+three hosts) as a numbered list with its proportions (planting out of this pass, unlisted), the shared kit marked, the panels'
+cameras and the pipework counts by style. Each design's board ticks its list item by item. The user confirmed the lists
+on 2026-12-21 with corrections (the inventory's head lists them).
+
+**The designs' table** (`src/gen/home_design.c`, `HDesign`): one entry a panel, 1-6 of each sheet: its name, the stand-in
+that carries it until HM10b2-b4 build it (the generic kinds, makes, frame shapes and flags HM5n3b1 and HM10 mapped each
+panel to), the side its signature stands on as the panel draws it (`hand`), and the panel's camera: the eye's height, its
+bearing off the front and the side it stands to, the horizontal field, the horizon's place down the frame, and where the
+house sits in the frame (its middle, the share of the width it fills, the roof line's place). The cameras were measured off
+the panels by the vanishing points of their horizontal lines (good to about 15%: the sheets are drawings).
+
+**The harness:**
+- `home_design_force(D)` puts design D on every house of its style that can take it: `draw_plans` gives each unit the
+  design's kinds where they fit and nothing else; `place`/`place_m`/`tower_face` take its face, frame shape, centring,
+  screen and rubble; `home_stack_concrete` its stack. With none forced nothing changes (the draws are made in the same order).
+- `city_test --home --design STYLE N` forces it on the slice, counts the houses that carry it (some or all of its kinds)
+  and prints a `home_panel` view: the house nearest the slice carrying all its kinds, standing alone as the panels' do and
+  the panel's way round, seen from the panel's bearing and eye as far off as the street allows (the eye on the street, in
+  no lot, 1.6 m clear of everything, its sight lines to the front clear of the collision, the lamp columns and the street's
+  thin posts), the field widened to frame the house as the panel does: `--cam X Z YAW 0 EYE --fov FOVY --crop X Y W H`.
+  `city_home_fronts` gives it each house's front, box, height, unit count, design and hand.
+- The game: `--home-design STYLE N` forces it (the city and the harness pick the same houses), `--fov DEG` sets the vertical
+  field.
+- `home_lab --panel STYLE N OUT.png [SEED]` renders the first detached row carrying the design the panel's way round from
+  the panel's own camera (`home_design_box`, `home_design_distance`, `home_design_camera`: the whole house in frame at the
+  panel's field, the roof line no higher than the panel's), with nothing in the way.
+- `python tools/panel_capture.py LABEL` runs all eighteen: each row the panel | noon | dusk | rainy night (the frame cut
+  out at the panel's horizon) | the lab's render, in `build/home/LABEL/panel_STYLE_N.png`.
+
+The panels' cameras stand 25-40 m off with 22-30° fields; the game's streets give 12-28 m, so the game's views widen the
+field (35-60°) and the lab's render is the like-for-like one.
+
 ## Massing and parts
 
 | Part | Size | Notes |

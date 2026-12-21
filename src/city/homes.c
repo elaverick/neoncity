@@ -709,6 +709,39 @@ int city_home_inserts(int cx, int cz, HomeInsertView *out, int max) {
     return n;
 }
 
+int city_home_fronts(int cx, int cz, HomeFrontView *out, int max) {
+    ChunkGen g;
+    chunk_gen_init(&g, cx, cz, 25.0, 0.0, 0.0);
+    chunk_gen_homes(&g);
+    int n = 0;
+    for (int ri = 0; ri < g.nhrow && n < max; ++ri) {
+        if (!chunk_gen_owns_home(&g, ri)) continue;
+        const HGraph *G = chunk_gen_home(&g, ri);
+        const HomeRow *r = &g.hrow[ri];
+        const int mi = home_main(G);
+        if (G->empty || mi < 0) continue;
+        const HDesign *D = home_design_forced(G->style);
+        for (int u = 0; u < G->nunit && n < max; ++u) {
+            HVol own;
+            const HVol *m = home_unit_vol(G, mi, u, &own);
+            if (fminf(m->x1, G->unit[u].x1) - fmaxf(m->x0, G->unit[u].x0) < 1.0f) continue;
+            double a[2], b[2], depth, htop;
+            home_design_box(G, u, a, b, &depth, &htop);
+            HomeFrontView *v = &out[n++];
+            home_to_world(G, (float)a[0], (float)a[1], &v->x0, &v->z0);
+            home_to_world(G, (float)b[0], (float)b[1], &v->x1, &v->z1);
+            v->y = r->base + r->dy[u] + SIDEWALK_HEIGHT;
+            v->nx = -G->nx; v->nz = -G->nz;
+            v->depth = (float)depth; v->h = (float)htop; v->street = (float)a[1];
+            v->style = (uint8_t)G->style; v->storeys = m->storeys; v->units = (uint8_t)G->nunit;
+            v->design = (uint8_t)(D ? home_design_has(G, u, D) : 0);
+            v->hand = (int8_t)(D ? home_design_hand(G, u, D) : 0);
+        }
+    }
+    chunk_gen_free(&g);
+    return n;
+}
+
 /* ---------------------------------------------------------------------------
  * What stands on the ground (collision, the grass)
  * ------------------------------------------------------------------------- */

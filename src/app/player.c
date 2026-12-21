@@ -16,6 +16,8 @@
 #define JUMP_SPEED    3.9f
 #define MOUSE_SENS    0.0022f
 #define BASE_FOV      (72.0f * PI_F / 180.0f)
+static float g_baseFov = BASE_FOV;   /* HM10b0: --fov (a panel's capture) */
+void player_set_fov(float deg) { g_baseFov = deg * PI_F / 180.0f; }
 #define BODY_TOP      1.8f        /* the body's height, for the caves' ceilings (m) */
 #define RIDE_DROP     1.0f        /* the feet ride the ground's grade down no further than this a step: past it they fall */
 #define CAVE_LOOK_UP  300.0       /* the caves are looked up while the feet are no higher than this over the ground (m) */
@@ -279,7 +281,7 @@ void player_init(Player *p) {
     p->feet[1] = city_ground_y(p->feet[0], p->feet[2]) + SIDEWALK_HEIGHT;
     p->pitch = 0.04f;
     p->onGround = true;
-    p->fovY = BASE_FOV;
+    p->fovY = g_baseFov;
 }
 
 /* Yaw and pitch from the mouse. */
@@ -411,7 +413,7 @@ static void set_camera(Player *p, float sy, float cy, vec3 flatRight, float dt) 
     float lateral = p->vel[0] * flatRight.x + p->vel[2] * flatRight.z;
     p->strafeRoll = damp(p->strafeRoll, p->fly ? 0.0f : -lateral / SPRINT_SPEED * 0.035f, 7.0f, dt);
     p->fovKick = damp(p->fovKick, p->sprintBlend * (6.0f * PI_F / 180.0f), 5.0f, dt);
-    p->fovY = BASE_FOV + p->fovKick;
+    p->fovY = g_baseFov + p->fovKick;
 
     float pitch = clampf(p->pitch + nod, -1.55f, 1.55f);
     vec3 fwd = v3(cosf(pitch) * sy, sinf(pitch), -cosf(pitch) * cy);

@@ -19,6 +19,8 @@
  * dressed_<archetype>.png, the kit drawn on the shells).
  *
  *   home_lab --view ARCH STYLE SEED OUT.png YAW [PITCH [LOD|kit]]  one row, large
+ *   home_lab --panel STYLE N OUT.png [SEED]                       HM10b0: a detached row of STYLE carrying sheet panel N's
+ *                                                                  design, from the panel's own camera (home_design.c)
  *   home_lab --blocks [seeds] [out_dir] [verbose_seed]             HM8a: blocks of flats (block_lab) */
 #include "home.h"
 #include "home_shell.h"
@@ -1255,10 +1257,12 @@ static void face_colour(const HShellFace *f, float c[3]) {
     memcpy(c, s, sizeof(float) * 3);
 }
 
-typedef struct Raster { Image *im; float *z; int x0, y0, w, h; float s, ox, oy; float d[3], r[3], u[3]; } Raster;
+typedef struct Raster { Image *im; float *z; int x0, y0, w, h; float s, ox, oy; float d[3], r[3], u[3];
+                        int persp; float e[3], f, pcx, pcy; } Raster;   /* (HM10b0: persp, a pinhole at e, focal f px, its middle pcx, pcy) */
 
 static void raster_face(Raster *R, const HShellFace *f) {
-    const float facing = f->nrm[0] * R->d[0] + f->nrm[1] * R->d[1] + f->nrm[2] * R->d[2];
+    const float facing = R->persp ? f->nrm[0] * (f->p[0][0] - R->e[0]) + f->nrm[1] * (f->p[0][1] - R->e[1]) + f->nrm[2] * (f->p[0][2] - R->e[2])
+                                  : f->nrm[0] * R->d[0] + f->nrm[1] * R->d[1] + f->nrm[2] * R->d[2];
     if (facing >= 0.0f) return;   /* turned away: culled, as the renderer does */
     float c[3];
     face_colour(f, c);
@@ -1270,6 +1274,14 @@ static void raster_face(Raster *R, const HShellFace *f) {
     float sx[HSH_MAXV], sy[HSH_MAXV], sz[HSH_MAXV];
     for (int q = 0; q < f->n; ++q) {
         const float *p = f->p[q];
+        if (R->persp) {   /* (HM10b0: depth as -1/z, which runs straight across the screen) */
+            const float v[3] = { p[0] - R->e[0], p[1] - R->e[1], p[2] - R->e[2] };
+            const float x = v[0] * R->r[0] + v[1] * R->r[1] + v[2] * R->r[2], y = v[0] * R->u[0] + v[1] * R->u[1] + v[2] * R->u[2];
+            const float z = v[0] * R->d[0] + v[1] * R->d[1] + v[2] * R->d[2];
+            if (z < 0.1f) return;
+            sx[q] = R->pcx + R->f * x / z; sy[q] = R->pcy - R->f * y / z; sz[q] = -1.0f / z;
+            continue;
+        }
         sx[q] = R->ox + R->s * (p[0] * R->r[0] + p[1] * R->r[1] + p[2] * R->r[2]);
         sy[q] = R->oy - R->s * (p[0] * R->u[0] + p[1] * R->u[1] + p[2] * R->u[2]);
         sz[q] = p[0] * R->d[0] + p[1] * R->d[1] + p[2] * R->d[2];
@@ -2625,6 +2637,93 @@ static int ring_lab(int seeds, const char *out) {
     return failures ? 1 : 0;
 }
 
+/* HM10b0: --panel STYLE N OUT.png [SEED]: the first detached row from SEED on (0) whose house carries design N of STYLE (the
+ * North American sheets' panels: 1 the house as built, 2-6 their designs; home.h HDesign), forced as the harness forces it,
+ * its near shell dressed in the kit, from the panel's camera at the panel's own distance and field (nothing stands in the
+ * way here, as in the street it does), the panel's frame twice over (988 x 984). Prints the row, the camera and the
+ * house's and its insertions' measures (the designs' proportions, HM10b's tables). */
+static int lab_panel(int argc, char **argv) {
+    const HDesign *D = home_design_find(argv[2], atoi(argv[3]));
+    if (!D) { printf("no design %s %s (tripledecker, colonial, craftsman; 1-6)\n", argv[2], argv[3]); return 1; }
+    home_design_force(D->style, D->panel);
+    HomePlot P[HG_MAX_UNITS];
+    HGraph *g = (HGraph *)malloc(sizeof(HGraph));
+    const int from = argc > 5 ? atoi(argv[5]) : 0;
+    int seed = -1, tried = 0;
+    for (int s = from; s < from + 4000 && seed < 0; ++s, ++tried) {
+        const int n = make_row(0, D->style, hash_combine(0x40A1Bu, (uint32_t)s), P);   /* (detached: archetype 0, as --view's) */
+        home_build(P, n, 0.5f, g, NULL);
+        /* (built the panel's way round: its signature on the panel's side) */
+        if (!g->empty && home_design_has(g, 0, D) == 2 && (!D->hand || home_design_hand(g, 0, D) == D->hand)) seed = s;
+    }
+    if (seed < 0) { printf("design %s %d: on none of %d rows\n", home_style_name(D->style), D->panel, tried); return 1; }
+    FaceList L = { 0 };
+    float dy[HG_MAX_UNITS] = { 0 };
+    PmMesh M = { 0 };
+    Pm pm;
+    pm_begin(&pm, &M, NULL, PM_LOD0);
+    HDress Dr;
+    memset(&Dr, 0, sizeof(Dr));
+    Dr.pm = &pm; Dr.sx = 1.0f;
+    char *lb = (char *)malloc(1 << 16);
+    BLog log = { lb, 1 << 16, 0 };
+    lb[0] = 0;
+    Dr.log = &log;
+    home_shell_kit(g, dy, collect_face, &L, NULL, &Dr);
+    kit_faces(&M, &L);
+    free(lb);
+    const int mi = home_main(g);
+    HVol own;
+    const HVol *m = home_unit_vol(g, mi, 0, &own);
+    double a[2], b[2], depth, htop;
+    home_design_box(g, 0, a, b, &depth, &htop);   /* (the whole house, its porches, bays and insertions) */
+    const double nrm[2] = { 0.0, -1.0 };   /* (the street at -z) */
+    const double dist = home_design_distance(D, a, b, nrm, depth, htop);
+    double eye[3], yaw, hf;
+    home_design_camera(D, a, b, m->y0, nrm, depth, htop, dist, eye, &yaw, &hf);
+    Image im = { 988, 984, NULL };
+    im.p = (unsigned char *)malloc((size_t)im.w * im.h * 3);
+    Raster R;
+    memset(&R, 0, sizeof(R));
+    R.im = &im; R.w = im.w; R.h = im.h; R.persp = 1;
+    R.e[0] = (float)eye[0]; R.e[1] = (float)eye[1]; R.e[2] = (float)eye[2];
+    R.d[0] = (float)sin(yaw); R.d[2] = (float)-cos(yaw);
+    R.r[0] = -R.d[2]; R.r[2] = R.d[0];   /* the game's right of the look */
+    R.u[1] = 1.0f;
+    R.f = 0.5f * (float)im.w / tanf(0.5f * (float)hf * 0.0174533f);
+    R.pcx = 0.5f * (float)im.w; R.pcy = D->horizon * (float)im.h;
+    for (int y = 0; y < im.h; ++y)
+        for (int x = 0; x < im.w; ++x) {
+            unsigned char *q = &im.p[(y * im.w + x) * 3];
+            const int sky = y < (int)R.pcy;
+            q[0] = sky ? 62 : 46; q[1] = sky ? 68 : 44; q[2] = sky ? 84 : 42;
+        }
+    R.z = (float *)malloc(sizeof(float) * (size_t)R.w * R.h);
+    for (int i = 0; i < R.w * R.h; ++i) R.z[i] = 1e30f;
+    for (int i = 0; i < L.n; ++i) raster_face(&R, &L.f[i]);
+    free(R.z);
+    stbi_write_png(argv[4], im.w, im.h, 3, im.p, im.w * 3);
+    const float W = m->x1 - m->x0;
+    printf("design %s %d (%s), stand-in %s: seed %d (%d rows tried)\n", home_style_name(D->style), D->panel, D->name, D->standin, seed, tried);
+    printf("  house: main %.1f m wide, %.1f m deep, %.1f m to its top (eaves %.1f), %d storeys\n", W, m->z1 - m->z0, m->top - m->y0, m->eaves - m->y0, m->storeys);
+    printf("  camera: %.1f m off its front's middle, %.0f degrees off its normal (%s side), eye %.1f m, field %.1f degrees\n", dist, D->off,
+           D->side > 0 ? "right" : "left", D->eye, hf);
+    for (int i = 0; i < g->nins; ++i) {
+        const HInsert *in = &g->ins[i];
+        float y0, y1;
+        home_insert_span(g, in, &y0, &y1);
+        printf("  insertion %s %s%s: %.2f..%.2f along (%.2f m, %.2f of the front), %.2f m out, %.1f..%.1f m up (%.2f of the top), storeys %d-%d\n",
+               home_insert_face_name(in->face), home_insert_name(in->kind), in->kind == HI_FRAME ? home_insert_shape_name(in->shape) : "",
+               in->x0, in->x1, in->x1 - in->x0, (in->x1 - in->x0) / W, in->depth, y0, y1, (y1 - y0) / (m->top - m->y0), in->s0, in->s1);
+    }
+    for (int i = 0; i < g->nvol; ++i)
+        if (g->vol[i].role == HV_PORCH && home_porch_stack(&g->vol[i]))
+            printf("  porch stack: %.2f..%.2f along (%.2f of the front), %.2f m out, %d storeys%s\n", g->vol[i].x0, g->vol[i].x1,
+                   (g->vol[i].x1 - g->vol[i].x0) / W, g->vol[i].z1 - g->vol[i].z0, g->vol[i].storeys,
+                   home_stack_concrete(g, g->vol[i].unit) ? ", concrete" : "");
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "--ring") == 0)   /* HM9a2b */
         return ring_lab(argc > 2 ? atoi(argv[2]) : 200, argc > 3 ? argv[3] : NULL);
@@ -2665,6 +2764,7 @@ int main(int argc, char **argv) {
         }
         return 0;
     }
+    if (argc > 4 && strcmp(argv[1], "--panel") == 0) return lab_panel(argc, argv);   /* HM10b0 */
     if (argc > 6 && strcmp(argv[1], "--view") == 0) {   /* --view ARCH STYLE SEED OUT.png YAW [PITCH [LOD|kit]]: one row's near shell, large */
         int a = 0, style = home_style_find(-1, argv[3]);
         for (int k = 0; k < HOME_ARCH_COUNT; ++k) if (strcmp(argv[2], ARCH[k]) == 0) a = k;

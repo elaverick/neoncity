@@ -534,6 +534,14 @@ typedef struct HomeInsertView { double x, y, z, nx, nz, fnx, fnz; float w, h, ya
                                                    outer face to its plot's boundary; wall: HIW_* (a stair's may be the back or a side); fn: the row's front's
                                                    normal, street: how far its outer face stands in from the street line */
 int      city_home_inserts(int cx, int cz, HomeInsertView *out, int max);
+/* HM10b0: the houses' fronts in chunk (cx, cz), a unit each (the harness's panel views, city_test --home --design): its main's
+ * street front's two corners (x0 at its row's x0 end), the ground under it (world Y), the way out of it into the street, its
+ * main's depth and height over that ground (to the ridge or the parapet), how far the front stands in from the street line,
+ * its style, and whether it carries the design the harness forced (home_design_has; 0 with none forced) */
+typedef struct HomeFrontView { double x0, z0, x1, z1, y, nx, nz; float depth, h, street; uint8_t style, design, storeys, units; int8_t hand; } HomeFrontView;   /* (HM10b0:
+                                                   the corners and depth are the whole house's, home_design_box's; design 2 all its kinds, 1 some) */   /* hand:
+                                                   home_design_hand's, the side its signature stands on; units: its row's (1 detached) */
+int      city_home_fronts(int cx, int cz, HomeFrontView *out, int max);
 /* The houses drawn (NeonCity --homes): none, their far shells alone, near shells too dressed in the character
  * kit (the default; HM5: the kit's instances ride in the near layer's Mesh.kit), or near shells bare (HM3's look,
  * for comparing). For measuring their cost; before any chunk. */

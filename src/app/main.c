@@ -253,6 +253,16 @@ static bool parse_args(int argc, char **argv, Options *o) {
             city_home_force_region(r);
         }
         else if (strcmp(argv[i], "--home-storeys") == 0 && i + 1 < argc) city_home_force_storeys(atoi(argv[++i]));   /* HM5b2 */
+        else if (strcmp(argv[i], "--home-design") == 0 && i + 2 < argc) {
+            /* HM10b0: a North American sheet's panel (1 the house as built, 2-6 its retrofit design) on every house of its style
+             * that can take it, the style forced everywhere (city_test --home --design STYLE N; tools/panel_capture.py) */
+            const HDesign *d = home_design_find(argv[i + 1], atoi(argv[i + 2]));
+            if (!d) return false;
+            i += 2;
+            city_home_force(-1, d->style);
+            home_design_force(d->style, d->panel);
+        }
+        else if (strcmp(argv[i], "--fov") == 0 && i + 1 < argc) player_set_fov((float)atof(argv[++i]));   /* HM10b0: vertical, degrees */
         else if (strcmp(argv[i], "--home-kit") == 0 && i + 1 < argc) {   /* HM8b2: every block's regional kit (nw cee seu mena eas sea sas ssa lat na) */
             if (!city_home_force_kit(argv[++i])) return false;
         }

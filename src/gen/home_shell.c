@@ -3251,6 +3251,9 @@ int home_stack_concrete(const HGraph *g, int u) {
     const HVol *p = NULL;
     for (int i = 0; i < g->nvol; ++i)
         if (g->vol[i].role == HV_PORCH && g->vol[i].unit == u) p = &g->vol[i];
+    /* (HM10b0: a triple-decker design forced: panel 2's every one, the others' none) */
+    const HDesign *D = home_design_forced(g->style);
+    if (D) return home_porch_stack(p) && (D->flags & HDF_STACK);
     return home_porch_stack(p) && hash_float(hash_combine(g->unit[u].seed, 0x5C0Cu)) < 0.2f;
 }
 int home_stack_cols(const HGraph *g, const HVol *p, float *x) {

@@ -30,4 +30,5 @@ typedef struct Player {
 } Player;
 
 void player_init(Player *p);
+void player_set_fov(float deg);   /* HM10b0: the vertical field of view (degrees; 72 by default), before player_init */
 void player_update(Player *p, const PlayerInput *in, float dt);

@@ -1831,6 +1831,23 @@ static void draw_plans(HGraph *g, int mi) {
     memset(g->insPlan, 0, sizeof(g->insPlan));
     if (!home_retrofit_style(g->style)) return;
     const IStyle *S = &IST[g->style];
+    /* HM10b0: a design forced (the harness's): every unit its stand-in's kinds where they fit, nothing else (panel 1's none) */
+    const HDesign *D = home_design_forced(g->style);
+    if (D) {
+        for (int u = 0; u < g->nunit; ++u) {
+            HVol own;
+            const HVol *m = home_unit_vol(g, mi, u, &own);
+            const int bay = unit_bay(g, u, m);
+            uint16_t plan = 0;
+            for (int k = 0; k < HI_COUNT; ++k)
+                if ((D->kinds >> k & 1u) && feasible(g, k, m, bay, m->z0, mi, u)) plan |= (uint16_t)(1u << k);
+            /* (the craftsman's upper box on a house whose upper rooms are in its roof: a box dormer, as drawn below) */
+            if (g->style == HS_CRAFTSMAN && (D->kinds >> HI_BOX & 1u) && !(plan >> HI_BOX & 1u) && feasible(g, HI_ROOFROOM, m, bay, m->z0, mi, u))
+                plan |= (uint16_t)(1u << HI_ROOFROOM);
+            g->insPlan[u] = plan;
+        }
+        return;
+    }
     for (int u = 0; u < g->nunit; ++u) {
         const uint32_t h = hash_combine(g->unit[u].seed, 0x1C2A0u);
         if (hf(h, 1u) >= 0.6f) continue;
@@ -2016,7 +2033,9 @@ static void place(HGraph *g, int mi, int u, int kind, BLog *log) {
     const char *why = NULL;
     in.unit = (int8_t)u; in.vol = (int8_t)mi; in.kind = (uint8_t)kind; in.z = m->z0;
     /* the make */
-    const int face = kind == HI_BOX ? pick_w(S->face, HIF_COUNT, rng_float(&r)) : HIF_CONCRETE;
+    const HDesign *D = home_design_forced(g->style);   /* (HM10b0: the harness's design forced) */
+    int face = kind == HI_BOX ? pick_w(S->face, HIF_COUNT, rng_float(&r)) : HIF_CONCRETE;
+    if (D && kind == HI_BOX && D->face >= 0) face = D->face;
     in.face = (uint8_t)(face < 0 ? HIF_CONCRETE : face);
     in.cage = (uint8_t)(in.face == HIF_GLASS && rng_float(&r) < S->cage);
     in.screen = (uint8_t)(rng_float(&r) < 0.35f);
@@ -2031,7 +2050,7 @@ static void place(HGraph *g, int mi, int u, int kind, BLog *log) {
         break;
     }
     /* HM5n3b1: the mid-century's rounded bay in rubble (its panel 5), the craftsman's in its basement's stone a time in two */
-    if (kind == HI_ROUND && (g->style == HS_MIDCENTURY || (g->style == HS_CRAFTSMAN && hf(g->unit[u].seed, 0x1C2F1u) < 0.5f))) {
+    if (kind == HI_ROUND && (g->style == HS_MIDCENTURY || (g->style == HS_CRAFTSMAN && (hf(g->unit[u].seed, 0x1C2F1u) < 0.5f || (D && (D->flags & HDF_RUBBLE)))))) {
         in.fin = HW_RUBBLE;
         in.col = fin.stack == HW_RUBBLE ? fin.stackCol : fin.zoneFin == HW_RUBBLE ? fin.zoneCol : 0;
     }
@@ -2043,7 +2062,8 @@ static void place(HGraph *g, int mi, int u, int kind, BLog *log) {
     const int bay = unit_bay(g, u, m);
     /* on the ground in the bay's place: a rounded bay most times, a glass or concrete box's (the inter-war and brownstone
      * sheets' boxes for bays) */
-    if (bay >= 0 && (kind == HI_ROUND ? rng_float(&r) < 0.85f : (in.face == HIF_GLASS || in.face == HIF_CONCRETE) && rng_float(&r) < 0.6f)) {
+    const int hungOnly = D && (D->flags & HDF_HUNG);
+    if (bay >= 0 && (kind == HI_ROUND ? rng_float(&r) < 0.85f : (in.face == HIF_GLASS || in.face == HIF_CONCRETE) && rng_float(&r) < 0.6f) && !hungOnly) {
         const HVol *v = &g->vol[bay];
         const float most = m->z0 - home_yard(g->region)->proj;
         HInsert t = in;
@@ -2067,7 +2087,7 @@ static void place(HGraph *g, int mi, int u, int kind, BLog *log) {
             }
         }
     }
-    if (na5(g->style) && bay < 0 && !hung_room(g, m)) {
+    if (na5(g->style) && bay < 0 && !hung_room(g, m) && !hungOnly) {
         /* HM5n3b1 (call 3, 2026-12-01): a one-storey North American house's on the ground in a front bay's place, the room
          * behind pushed out into it; the craftsman's box is an upper room, a dormer through a side slope (HM5n3b2 builds it) */
         const float most = m->z0 - home_yard(g->region)->proj;
@@ -2242,6 +2262,7 @@ static void place_m(HGraph *g, int mi, int u, int kind, BLog *log) {
     in.unit = (int8_t)u; in.vol = (int8_t)mi; in.kind = (uint8_t)kind; in.z = m->z0;
     in.face = HIF_CONCRETE; in.fin = HW_CONCRETE;
     in.col = member_colour(g->style, rng_float(&r));
+    const HDesign *Dz = home_design_forced(g->style);   /* (HM10b0: the harness's design forced) */
     const int street = home_style_street(g->style), top = m->storeys - 1;
     const float yard = m->z0 - home_yard(g->region)->proj, hung = in.z - reach_min(g);
     const float groundR = rng_float(&r), tallR = rng_float(&r), wideR = rng_float(&r);
@@ -2252,6 +2273,7 @@ static void place_m(HGraph *g, int mi, int u, int kind, BLog *log) {
     switch (kind) {
     case HI_FRAME: {
         in.shape = (uint8_t)frame_shape(g->style, rng_float(&r));
+        if (Dz && Dz->shape >= 0) in.shape = (uint8_t)Dz->shape;
         in.w = rng_range(&r, 0.32f, 0.45f); in.t = rng_range(&r, 0.3f, 0.38f);
         const float D = rng_range(&r, 0.85f, 1.2f);
         in.lean = in.shape == HIS_LEAN ? (rng_float(&r) < 0.5f ? 1.0f : -1.0f) * rng_range(&r, 0.5f, 1.0f) : 0.0f;
@@ -2263,12 +2285,12 @@ static void place_m(HGraph *g, int mi, int u, int kind, BLog *log) {
         if (na5(g->style)) {
             /* HM5n3b1: breeze blocks in a cell on most of the mid-century's and craftsman's (their panels 2, 3, 6) */
             const uint32_t hs = hash_combine(g->unit[u].seed, 0x1C2F2u);
-            in.screen = (uint8_t)(hf(hs, 1u) < (g->style == HS_MIDCENTURY ? 0.7f : g->style == HS_CRAFTSMAN ? 0.6f : 0.3f));
+            in.screen = (uint8_t)(hf(hs, 1u) < (g->style == HS_MIDCENTURY ? 0.7f : g->style == HS_CRAFTSMAN ? 0.6f : 0.3f) || (Dz && (Dz->flags & HDF_SCREEN)));
             /* an arch round the door (colonial 5, Spanish 6), a frame over the colonial's portico (6) or round the triple-decker's
              * porch stack (4): on the ground, centred on the door's way or the porch at it, its legs 0.12 m clear of both */
             float ax0, ax1, aout;
             const int centred = canGround && door_approach(g, m, u, &ax0, &ax1, &aout) &&
-                                (in.shape == HIS_ARCH || ((g->style == HS_BUILDERCOLONIAL || g->style == HS_TRIPLEDECKER) && hf(hs, 2u) < 0.7f));
+                                (in.shape == HIS_ARCH || ((g->style == HS_BUILDERCOLONIAL || g->style == HS_TRIPLEDECKER) && (hf(hs, 2u) < 0.7f || (Dz && (Dz->flags & HDF_CENTRED)))));
             if (centred) {
                 const HDoor *dr = &g->door[g->unit[u].door];
                 float lo = ax0, hi = ax1;
@@ -2610,6 +2632,8 @@ static void place_stairs(HGraph *g, int mi, int u, BLog *log) {
 /* HM5n3b1: a North American tower's make: the colonial's glass (0.2), breeze-block screen (0.5: its panel 2) or rubble with a
  * glass room at its head (0.3: 3, 6); the triple-decker's a concrete stair-and-screen tower (6). HIF_CONCRETE is the rubble's. */
 static int tower_face(const HGraph *g, int u) {
+    const HDesign *D = home_design_forced(g->style);   /* (HM10b0: the harness's design forced) */
+    if (D && D->face >= 0 && (D->kinds >> HI_TOWER & 1u)) return D->face;
     if (g->style == HS_TRIPLEDECKER) return HIF_SCREEN;
     if (g->style != HS_BUILDERCOLONIAL) return HIF_GLASS;
     const float r = hf(g->unit[u].seed, 0x1C2F5u);

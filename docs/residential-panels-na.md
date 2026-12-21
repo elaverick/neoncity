@@ -1,0 +1,235 @@
+# North America's retrofit panels: the inventory (residential roadmap HM10b0)
+
+The contract for HM10b (`~/.claude/plans/residential-buildings.md`, section "HM10b"): every visible feature of the
+triple-decker's, colonial's and craftsman's sheets' panels 2-6, numbered, with its proportions, read off the panels in
+`docs/reference/international-residential`. Each later milestone's board ticks its designs' lists item by item; nothing
+on a list is dropped without the user's word, and nothing is added that no panel shows. The user confirmed the lists on
+2026-12-21 with corrections (taken in: the drum's roundness and its corner, TD6's buttress, the colonial's portico, front
+gable and dormers, colonial 3's stone round and over the room, colonial 4's grand sunroom, craftsman 3's cantilevered
+section, craftsman 4's dormer, added storey and boxed porch, craftsman 5's two-storey bay).
+
+**How the lists read.** Proportions are fractions of the house's main front as the panel shows it: **W** its width (the
+main block's, the triple-decker's whole front), **H** its height from the ground to the eaves or the parapet's top.
+Storeys are counted as the panel draws them. "Left" and "right" are the viewer's, facing the panel. The panels' planting
+(plants, planters, planted roofs) is left out of this pass (the user, 2026-12-21) and not listed. **[K]** marks the
+shared kit (HM5c1: tanks, solar, aerials, lanterns, meter boxes), already placed by the retrofit grammar; a design keeps it
+where its panel draws it. The panels are AI drawings: their perspective and sizes are inconsistent by about 15%, so a
+proportion here is a target with that tolerance, not a measurement to the centimetre.
+
+**The cameras** (`src/gen/home_design.c`, measured by vanishing points off each panel): the eye's height, its bearing off
+the front's normal (the side it stands to), the horizontal field, the horizon's place down the frame.
+
+| Sheet | Panels | Eye | Off the front | Field | Horizon |
+|---|---|---|---|---|---|
+| Triple-decker | 1-6 (one camera) | 1.6 m | 23°, its right side in view | 24° | 0.84 |
+| Colonial | 1-3, 6 | 1.2 m | 14°, its right side in view | 22° | 0.82 |
+| Colonial | 5 | 1.2 m | 10°, its right side in view | 22° | 0.82 |
+| Colonial | 4 | 1.2 m | 30°, its left side in view | 26° | 0.82 |
+| Craftsman | 1-6 | 0.8 m | 32°, its right side in view | 30° | 0.85 |
+
+The panels' cameras stand 30-40 m off (long lenses); home_lab `--panel` uses them as they are, and the game's `home_panel`
+view (`city_test --home --design STYLE N`) stands as far back on the street as the line of sight allows and widens the
+field to frame the house the panel's way. Captures: `python tools/panel_capture.py LABEL` (the panel | noon | dusk | night
+| the lab's render, `build/home/LABEL/panel_STYLE_N.png`).
+
+## The hosts (panel 1, the house as built)
+
+### TD1: the house as built
+1. 3 storeys over a raised basement on a stone plinth; W about 0.55 of H (tall and narrow).
+2. A gable to the street with a lunette window.
+3. The porch stack on the left (0.45 W): three decks with turned posts and rails.
+4. The canted bay on the right, full height.
+5. Shingle.
+6. The stoop's stair to the first deck.
+7. [K] a tank and aerials on the roof.
+8. A pipe run down the right corner to a meter box.
+
+### COL1: the house as built
+1. 2 storeys, a brick front, shutters, 5 bays.
+2. A front gable over the main block's middle bays, its face in the roof's front slope.
+3. A pedimented portico on 4 columns in the middle, under its own pitched roof.
+4. A hipped roof.
+5. The garage wing to the right (0.55 W wide, 1 storey, a double door).
+6. [K] a tank and solar panels on the roof.
+7. Pipes from the tank over the eaves on the right.
+
+### CR1: the house as built
+1. 1.5 storeys (a bungalow: the eaves at 0.35 of the ridge's height).
+2. A deep front gable with brackets and a wide ribbon window in it.
+3. The porch across the front on 3 tapered posts over stone piers.
+4. Stone porch walls and garden walls.
+5. The stair to the porch.
+6. [K] a tank and solar panels on the back roof.
+7. A thin pipe down the right.
+
+## Triple-decker
+
+### TD2: the concrete stack and front
+1. Flat roof with a parapet in place of the gable (the roof line at the old eaves +0.6 m).
+2. The porch stack rebuilt in concrete: thick slabs (about 0.35 m) at each deck, square piers (0.4 m) for the posts.
+3. Pierced breeze-block panels across the right half of each upper deck's front; rails on the rest.
+4. Downlights under each deck's slab.
+5. The front clad in large concrete panels (about 1.2 x 0.9 m), a band of red brick spandrels up the bay's side.
+6. The canted bay kept, its windows framed in the panels.
+7. A railed roof deck over the stack.
+8. A bundle of 3-4 pipes full height at the front's right corner (one about 0.3 m across, the rest 0.1-0.15 m), from the
+   roof's tank over the parapet to a meter cabinet at the foot, clipped up the wall.
+9. [K] a big tank and a plant box on the roof.
+10. The stone plinth and the stoop's steps with steel rails.
+
+### TD3: the drum
+1. A concrete drum in the bay's place at the front's right (0.45 W across), the full height and about 1 m over the roof slab,
+   its top a clerestory band of glass.
+2. The drum truly round: its plan a full half-circle or more, one continuous curve (not the canted or rounded bay's shallow
+   front).
+3. The drum runs to the front's right corner: its glass wraps on round the corner into the side wall, with no hard corner of
+   the main wall standing past it.
+4. Ribbon glass round the drum at each storey (about 8 mullions in view), deep concrete spandrel bands between (0.35 of a
+   storey) with horizontal louvre grooves.
+5. A stone base course under the drum (to the first floor's sill).
+6. The stack rebuilt in steel: slim posts and rails under a flat cantilevered roof slab with downlights.
+7. A curved rail round the roof's edge.
+8. A tall panel of horizontal louvres down the right side, beside the drum.
+9. Pipes from the roof curving round the drum's crown and down the right side to a cabinet.
+10. Flat roof; the gable gone.
+11. [K] aerials on the drum's top.
+
+### TD4: the buttresses
+1. Two parallel raked concrete buttresses flanking the stack, leaning to the right, about 1.4 m deep at the foot and
+   0.6 m at the top, panelled.
+2. Breeze block in the wedge between the right buttress and the bay (its upper two storeys).
+3. The decks spanning between the buttresses, with rails.
+4. A solar glass pergola over the roof deck, lit beneath (about 8 downlights).
+5. The bay framed in concrete bands at each floor.
+6. Flat roof.
+7. [K] a tank and a plant box on the roof.
+8. Pipes down the far (right) corner with boxes at the foot.
+9. The stone plinth kept.
+
+### TD5: the cornice slab
+1. The lightest design: the body, its shingle and the bay kept.
+2. The gable replaced by a flat roof under a deep cornice slab (0.6 m deep, 0.8 m out) on about 10 brackets.
+3. The stack's own roof lower than the main cornice.
+4. The stack's posts rebuilt as square panelled concrete piers.
+5. [K] a tank on the roof.
+6. Pipes and a box down the right side.
+
+### TD6: the tower
+1. A solid concrete tower on the right (0.36 W), a storey over the roof, in precast panels.
+2. A raked buttress on the tower's left, from the ground to the second floor: TD4's buttress, less pronounced (slimmer and
+   less raked); one kit piece with TD4's at other parameters.
+3. A breeze strip up the tower's front (an X pattern, 0.12 W wide, from the first floor to the top).
+4. Slit windows up the tower's side.
+5. The entrance in the tower's foot with a flat canopy and a downlight.
+6. A flat roof slab cantilevered over the stack with downlights; a roof rail.
+7. The stack kept to its decks and rails.
+8. [K] an AC box on the tower's top.
+9. Pipes on the far right with cabinets.
+
+## Colonial
+
+### COL2: the breeze tower
+1. A concrete tower between the main block and the garage wing (0.27 W), about 1 m over the ridge.
+2. A breeze grid across its front's upper part (4 blocks across, about 10 up).
+3. A slit window up its side.
+4. [K] a tank and pipes on its top.
+5. The main block re-clad in clapboard.
+6. Two dormers on the main roof.
+7. The pedimented portico on its columns kept, under its pitched roof.
+
+### COL3: the stone mass and glass room
+1. The old chimney rebuilt as a stone mass (0.35 W) in large irregular stones (crazy paving), rising from the ground.
+2. The stone sweeps round the glass room's side and over its top, the room set into it, and on up as the stack well over
+   the ridge (about 2 m), capped: the stone frames the room, it does not stand beside it.
+3. The glass room projecting about 1.5 m forward at the upper floor on a heavy concrete slab, a downlight under it.
+4. Dark mullions; a hood over it with pitched glass.
+5. [K] a tank beside the stack; pipes beside it.
+6. The portico kept.
+
+### COL4: the sunroom
+1. Seen from the left: a glazed sunroom across the left wing at the upper floor, wider than the wing (about 1.3 x).
+2. A grand room, not a box: generous height, a heavy frame, fine glazing; it reads as the house's best room.
+3. Thick concrete slabs above and below it (0.4 m), a heavy frame.
+4. Full-height glass, about 8 mullions in view.
+5. A rail across the glass at three-quarter height.
+6. A sloped roof over it.
+7. A concrete parapet box over it.
+8. The wall under it clad in concrete.
+9. [K] a tank; pipes.
+10. The portico and the garage kept.
+
+### COL5: the arch
+1. The front gable rebuilt in concrete as a full-height round arch (the main block's middle third, a deep reveal).
+2. A two-storey glazed entrance in the arch, a slab across it at the first floor with a downlight.
+3. A breeze panel on the right wing (its upper two thirds).
+4. [K] a plant box and solar panels on the roof.
+5. Pipes down the far side.
+
+### COL6: the pylons and the service tower
+1. Two tapered concrete pylons (angled legs) in place of the portico's columns, carrying a raked steel and glass canopy.
+2. A concrete tower at the right end of the main block (0.2 W), above the ridge, with slit windows.
+3. A bundle of pipes stacked from the tank across the tower's top and down it.
+4. The body and the garage kept.
+5. [K] a tank on the tower.
+
+## Craftsman
+
+### CR2: the added storey
+1. A flat-roofed concrete storey over the right side, above the main eaves (0.5 W wide).
+2. An overhanging roof slab.
+3. A thick frame round a corner window wrapping the right corner.
+4. A timber louvre panel beside the window (the left third of its front).
+5. A pergola deck on the left at its level: posts, slats, 8 downlights, a rail.
+6. [K] tanks behind.
+7. A large pipe with elbows down the right side to a meter box.
+8. The porch and the gable kept.
+
+### CR3: the cantilevered section
+1. A long concrete section protruding from the building over the porch's front, its deep cross-section (about 0.8 m) shown
+   at its end; it runs into the house's wall and roof, part of the building.
+2. Carried at its outer end by an angled stone strut, cantilevered from the ground to the right of the porch.
+3. Breeze X-lattice filling the angle between the strut and the wall.
+4. The porch's path and stair left clear: nothing stands across them.
+5. [K] solar panels and tanks over.
+6. Concrete stair cheeks.
+7. The porch's piers kept.
+
+### CR4: the added storey, dormer and boxed porch
+1. A long thick concrete beam across the porch (0.6 m deep), returning on the right side.
+2. Part of the porch boxed in by a timber partition on three sides, enclosing it as a room.
+3. A new dormer jutting out of the roof's side slope.
+4. An added storey with a flat roof above the dormer and the original gable.
+5. The upper gable glazed full width.
+6. A rail round the flat roof's deck.
+7. The stone piers and the stone garden walls kept.
+
+### CR5: the half-round bay
+1. A half-round bay at the front's right (0.45 W), over both floors, rubble to the ground floor's sill, curved mullioned
+   glass over it.
+2. Where the front door stands in its way, the door moves (to the porch's other side).
+3. A breeze X band on its right part.
+4. A curved eave over it with downlights.
+5. [K] tanks with pipes over the roof and down the right side.
+6. A shed dormer.
+7. A steel gate in the garden wall.
+
+### CR6: the cantilever and the service column
+1. A concrete upper storey cantilevered forward over the porch on the right, its corner glazed.
+2. A pergola on its roof.
+3. The upper storey on the left on brackets.
+4. A steel service column from the ground to the roof: large pipes and a cylinder tank, meter boxes on it.
+5. An annexe (a garage) on the right.
+6. The porch's piers and the stair kept.
+
+## The pipework counts
+
+The panels (1-6) of each North American sheet with a run of pipes down a wall (HM10b1's shares):
+
+| Style | Panels with a run | Count |
+|---|---|---|
+| Triple-decker | 1, 2, 3, 4, 5, 6 | 6 of 6 |
+| Colonial | 1, 2, 3, 5, 6 (4's pipes stop at its roof) | 5 |
+| Spanish colonial | 3, 4, 5, 6 | 4 |
+| Brownstone | 2, 4, 5, 6 | 4 |
+| Craftsman | 2, 5, 6 | 3 |
+| Mid-century | (pipes only round the roof's tanks on all six; none clearly down a wall) | 1 (the plan's; 0 by the panels) |

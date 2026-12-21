@@ -2079,6 +2079,8 @@ static int home_at(double x, double z) {
 }
 
 static int home_slice_plots(const Block *b);
+static const HDesign *g_design;   /* HM10b0: --design STYLE N */
+static void home_panel_view(const HDesign *D, double sx, double sz);
 
 static int home_cams(int argc, char **argv) {
     if (argc > 4 && strcmp(argv[2], "at") == 0) {   /* HM7b1b */
@@ -2140,6 +2142,12 @@ static int home_cams(int argc, char **argv) {
     for (int i = 2; i < argc; ++i) {
         if (strcmp(argv[i], "--style") == 0 && i + 1 < argc) style = argv[++i];
         else if (strcmp(argv[i], "--storeys") == 0 && i + 1 < argc) city_home_force_storeys(atoi(argv[++i]));   /* HM5b2 */
+        else if (strcmp(argv[i], "--design") == 0 && i + 2 < argc) {   /* HM10b0: STYLE N, a sheet's panel on every house that takes it */
+            g_design = home_design_find(argv[i + 1], atoi(argv[i + 2]));
+            CHECK(g_design != NULL, "no design %s %s (tripledecker, colonial, craftsman; panels 1-6)", argv[i + 1], argv[i + 2]);
+            if (g_design) { style = home_style_name(g_design->style); home_design_force(g_design->style, g_design->panel); }
+            i += 2;
+        }
         else arch = argv[i];
     }
     const int region = plan_settlement_region(0);
@@ -2584,6 +2592,7 @@ static int home_cams(int argc, char **argv) {
             printf("\n");
         }
     }
+    if (g_design) home_panel_view(g_design, tx, tz);   /* HM10b0: from its panel's camera (not counted) */
     CHECK(views == 6, "only %d of the 6 views have a line of sight", views);
     if (g_failures) { printf("%d failure(s)\n", g_failures); return 1; }
     printf("ok\n");
@@ -2991,4 +3000,138 @@ static int home_slice_plots(const Block *b) {
         i = j;
     }
     return n;
+}
+
+/* ---------------------------------------------------------------------------
+ * HM10b0: a design from its panel's camera (city_test --home --design STYLE N; tools/panel_capture.py)
+ * ------------------------------------------------------------------------- */
+
+/* The game's frame is 1600 x 900 and its pitch 0 here (the panel's verticals upright), so the horizon is its middle row: the
+ * panel's frame, its horizon D->horizon down it, is cut out of it (--crop X Y W H), as tall as the half above the horizon
+ * allows. The vertical field (--fov) is the one that gives that cut the horizontal field the house needs. */
+#define PANEL_SHOT_W 1600
+#define PANEL_SHOT_H 900
+#define PANEL_ASPECT (494.0 / 492.0)   /* the sheets' panels */
+
+/* the thin things standing on the street round (x, z), as circles (x, z, r): the lamp columns (the walker meets them by
+ * BlockLayout.lamp, not the collision) and the collision's posts under 0.5 m across outside every lot (a crossing's signal
+ * pole, bollards: sl_clear's 0.15 m steps pass through them). A sight line within 0.15 m of one is stopped. The posts inside
+ * the lots (fences, gate piers) stay sl_clear's: a front fence is seen over. Call after sl_load round the same place. */
+static double g_plamp[1024][3];
+static int g_nplamp;
+static void panel_lamps(double x, double z, PlanArea *pa) {
+    static BlockLayout L;
+    const int cx = (int)floor(x / CHUNK_SIZE), cz = (int)floor(z / CHUNK_SIZE);
+    g_nplamp = 0;
+    for (int j = -1; j <= 1; ++j)
+        for (int i = -1; i <= 1; ++i) {
+            city_layout(cx + i, cz + j, &L);
+            for (int k = 0; k < L.nlamps && g_nplamp < 1024; ++k) {
+                g_plamp[g_nplamp][0] = L.lamp[k].x; g_plamp[g_nplamp][1] = L.lamp[k].z; g_plamp[g_nplamp][2] = 0.15; g_nplamp++;
+            }
+        }
+    plan_area(x - 60.0, z - 60.0, x + 60.0, z + 60.0, pa);
+    for (int i = 0; i < g_nvsp && g_nplamp < 1024; ++i) {
+        const VsPoly *q = &g_vsp[i];
+        const double px = 0.5 * (q->x0 + q->x1), pz = 0.5 * (q->z0 + q->z1);
+        if (fmax(q->x1 - q->x0, q->z1 - q->z0) >= 0.5 || fabs(px - x) > 60.0 || fabs(pz - z) > 60.0) continue;
+        int inLot = 0;
+        for (int b = 0; b < pa->nblocks && !inLot; ++b) inLot = pa->blocks[b].lot.n >= 3 && poly_contains(&pa->blocks[b].lot, px, pz, 0.0);
+        if (inLot) continue;
+        g_plamp[g_nplamp][0] = px; g_plamp[g_nplamp][1] = pz;
+        g_plamp[g_nplamp][2] = 0.5 * hypot(q->x1 - q->x0, q->z1 - q->z0);
+        g_nplamp++;
+    }
+}
+static int panel_clear(double ax, double az, double bx, double bz) {
+    const double dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+    for (int k = 0; k < g_nplamp; ++k) {
+        const double t = l2 > 0.0 ? fmax(0.0, fmin(1.0, ((g_plamp[k][0] - ax) * dx + (g_plamp[k][1] - az) * dz) / l2)) : 0.0;
+        if (hypot(ax + dx * t - g_plamp[k][0], az + dz * t - g_plamp[k][1]) < g_plamp[k][2] + 0.15) return 0;
+    }
+    return sl_clear(ax, az, bx, bz);
+}
+
+static void home_panel_view(const HDesign *D, double sx, double sz) {
+    static HomeFrontView fv[512];
+    HomeFrontView cand[512];
+    int nc = 0, style = 0, with = 0, all = 0;
+    const int kx0 = (int)floor(sx / CHUNK_SIZE), kz0 = (int)floor(sz / CHUNK_SIZE);
+    for (int j = -2; j <= 2; ++j)
+        for (int i = -2; i <= 2; ++i) {
+            const int n = city_home_fronts(kx0 + i, kz0 + j, fv, 512);
+            for (int q = 0; q < n; ++q) {
+                if (fv[q].style != D->style) continue;
+                style++;
+                if (!fv[q].design) continue;
+                with++;
+                all += fv[q].design == 2;
+                if (nc < 512) cand[nc++] = fv[q];
+            }
+        }
+    printf("design %s %d (%s): stands in as %s; on %d of the %d %s houses round the slice (%.2f), all its kinds on %d\n", home_style_name(D->style),
+           D->panel, D->name, D->standin, with, style, home_style_name(D->style), style ? (double)with / style : 0.0, all);
+    /* built the panel's way round first (its signature on the panel's side: else the capture is the panel mirrored), then
+     * nearest the slice */
+    int ways = 0;
+    for (int i = 0; i < nc; ++i) ways += !D->hand || cand[i].hand == D->hand;
+    printf("  %d of them the panel's way round\n", ways);
+    for (int i = 1; i < nc; ++i)
+        for (int j = i; j > 0; --j) {
+            /* (all its kinds first, then a house standing alone as the panels' do, then the panel's way round) */
+            const int wj = (!D->hand || cand[j].hand == D->hand) + 2 * (cand[j].units == 1) + 4 * (cand[j].design == 2);
+            const int wk = (!D->hand || cand[j - 1].hand == D->hand) + 2 * (cand[j - 1].units == 1) + 4 * (cand[j - 1].design == 2);
+            const double dj = hypot(0.5 * (cand[j].x0 + cand[j].x1) - sx, 0.5 * (cand[j].z0 + cand[j].z1) - sz) - 1e6 * wj;
+            const double dk = hypot(0.5 * (cand[j - 1].x0 + cand[j - 1].x1) - sx, 0.5 * (cand[j - 1].z0 + cand[j - 1].z1) - sz) - 1e6 * wk;
+            if (dj >= dk) break;
+            const HomeFrontView t = cand[j]; cand[j] = cand[j - 1]; cand[j - 1] = t;
+        }
+    PlanArea *pa = (PlanArea *)malloc(sizeof(PlanArea));
+    if (!pa) fatal("out of memory finding a panel's view");
+    const double ch = floor(0.5 * PANEL_SHOT_H / D->horizon), cw = floor(ch * PANEL_ASPECT);
+    const double cy0 = 0.5 * PANEL_SHOT_H - D->horizon * ch, cx0 = 0.5 * (PANEL_SHOT_W - cw);
+    for (int c = 0; c < nc && c < 64; ++c) {
+        const HomeFrontView *f = &cand[c];
+        const double a[2] = { f->x0, f->z0 }, b[2] = { f->x1, f->z1 }, n[2] = { f->nx, f->nz };
+        sl_load(0.5 * (f->x0 + f->x1), 0.5 * (f->z0 + f->z1), 1);   /* (the collision round it, not the slice's) */
+        panel_lamps(0.5 * (f->x0 + f->x1), 0.5 * (f->z0 + f->z1), pa);
+        const double ideal = home_design_distance(D, a, b, n, f->depth, f->h);
+        /* from the panel's own distance in, until the eye stands clear and sees the front's corners and middle */
+        for (double d = ideal; d >= fmin(ideal, 9.0); d -= 1.0) {
+            double eye[3], yaw, hfov;
+            home_design_camera(D, a, b, f->y, n, f->depth, f->h, d, eye, &yaw, &hfov);
+            /* the eye on the street, in no block's lot (a front yard's stoop or gate beside it fills the frame's edge), and
+             * clear by 1.6 m all round */
+            Block lotB;
+            int open = !hm_block_at(pa, eye[0], eye[2], &lotB) && !sl_under_building(eye[0], eye[2]) && !vs_solid(eye[0], eye[2]);
+            for (int k = 0; k < 16 && open; ++k) {
+                const double r = k < 8 ? 1.0 : 1.6, t = k * 0.7854 + (k < 8 ? 0.0 : 0.3927);
+                open = !vs_solid(eye[0] + r * cos(t), eye[2] + r * sin(t));
+                for (int q = 0; q < g_nplamp && open; ++q) open = hypot(eye[0] - g_plamp[q][0], eye[2] - g_plamp[q][1]) > 1.6;
+            }
+            if (!open) continue;
+            /* a fan of sight lines across its front, 25 of them (a lamp's column or a pole slips between fewer), from the eye
+             * and 0.6 m either side of it (a thin line slips past a gate's pier), clear of the collision and the lamps */
+            int seen = 1;
+            for (int k = 0; k <= 24 && seen; ++k) {
+                const double s = 0.04 + 0.92 * k / 24.0;
+                const double px = f->x0 + (f->x1 - f->x0) * s + f->nx * 0.4, pz = f->z0 + (f->z1 - f->z0) * s + f->nz * 0.4;
+                for (int o = -1; o <= 1 && seen; ++o)   /* (the look's right is (cos yaw, sin yaw)) */
+                    seen = panel_clear(eye[0] + o * cos(yaw) * 0.6, eye[2] + o * sin(yaw) * 0.6, px, pz);
+            }
+            if (!seen) continue;
+            /* the eye over the street where it stands (the panel's is over the pavement in front of it) */
+            const double ground = fmax(f->y - SIDEWALK_HEIGHT, city_ground_y(eye[0], eye[2]) + SIDEWALK_HEIGHT);
+            const double eyeY = ground + D->eye;
+            const double fs = 0.5 * cw / tan(0.5 * hfov * 3.14159265 / 180.0), fovY = 2.0 * atan(0.5 * PANEL_SHOT_H / fs) * 57.2958;
+            printf("view home_panel --cam %.2f %.2f %.1f 0.0 %.2f --fov %.2f --crop %.0f %.0f %.0f %.0f   (%.1f m off, the panel's %.1f m; "
+                   "field %.1f degrees, the panel's %.0f; %d storeys, front %.1f m%s)\n",
+                   eye[0], eye[2], yaw * 57.2958, eyeY, fovY, cx0, cy0, cw, ch, d, ideal, hfov, D->hfov, f->storeys,
+                   hypot(f->x1 - f->x0, f->z1 - f->z0), D->hand && f->hand != D->hand ? "; the panel's mirror image" : "");
+            free(pa);
+            return;
+        }
+    }
+    free(pa);
+    printf("view home_panel: no house with the design and a clear view near the slice\n");
 }

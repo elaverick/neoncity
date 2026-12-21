@@ -926,6 +926,59 @@ int         home_box_louvres(const HGraph *g, const HInsert *in, float *x0, floa
 int         home_box_pergola(const HGraph *g, const HInsert *in, float *deck, float *top, float *zback);
 /* HM5n3b2: unit u's porch stack rebuilt in cast concrete by its owner (the triple-decker's panel 2, about one in five) */
 int         home_stack_concrete(const HGraph *g, int u);
+
+/* HM10b0 (home_design.c; the plan's "HM10b"): North America's retrofits as their panels' own designs, one a panel of the
+ * triple-decker's, colonial's and craftsman's sheets (docs/residential-panels-na.md lists each panel's features). Panel 1 is
+ * the house as built; 2-6 each a design. Until HM10b2-b4 build them, a design stands in as the generic kinds, makes and
+ * forms its panel was mapped to (HM5n3b1, HM10): today's nearest. The harness forces one (city_test --home --design, the
+ * game's --home-design, home_lab --panel): every unit of its style that can take it gets it, and nothing else of the
+ * retrofit draw; panel 1 forces every unit plain. Each carries its panel's camera, measured off the panel (vanishing points
+ * and the house's own heights): the eye over the ground, the view's angle off the front's normal towards the side the panel
+ * shows, the horizontal field of view, where the horizon and the house's middle fall in the frame and how much of its
+ * width the house fills. The sheets are drawings: their cameras are good to a few degrees. */
+enum { HDF_HUNG = 1, HDF_CENTRED = 2, HDF_STACK = 4, HDF_SCREEN = 8, HDF_RUBBLE = 16 };
+typedef struct HDesign {
+    int8_t      style, panel;
+    uint16_t    kinds;          /* the HI_* kinds it stands in as (bits); none: the house as it is */
+    int8_t      face, shape;    /* a box's or tower's make (HIF_*) and a frame's form (HIS_*); -1: the style's own draw */
+    uint8_t     flags;          /* HDF_*: hung (never on the ground), centred on the door's way, the porch stack in concrete,
+                                   a frame filled with breeze blocks, a rounded bay in rubble */
+    const char *name;           /* the panel's design, as the plan names it */
+    const char *standin;        /* what stands in for it today */
+    int8_t      hand;           /* where its signature stands, as the panel has it: -1 the viewer's left, +1 the right, 0 either
+                                   (a design's first kind, the triple-decker's porch stack, the colonial's garage: home_design_hand) */
+    /* the panel's camera */
+    int8_t      side;           /* +1 the house's right-hand side in view (as seen from the street), -1 its left */
+    float       off, eye, hfov; /* degrees off the front's normal; the eye over the ground (m); horizontal field (degrees) */
+    float       horizon, mid, fill;   /* the horizon's place down the frame (0 top, 1 foot), the house's middle across it,
+                                         its width across it (fractions of the frame) */
+    float       top;            /* its main roof's top (ridge or parapet; not tanks, towers or masts) down the frame: a house
+                                   taller for its width than the panel's is framed wider, never cut there */
+} HDesign;
+#define HD_PANELS 6
+const HDesign *home_design(int style, int panel);   /* NULL: no sheet's panel */
+const HDesign *home_design_find(const char *style, int panel);
+void           home_design_force(int style, int panel);   /* the harness's (style -1: off) */
+const HDesign *home_design_forced(int style);              /* the forced design, if it is this style's */
+/* whether unit u carries design d (its stand-in's kinds, its concrete stack; the house as built: its style): 2 all of its
+ * kinds, 1 some of them, 0 none */
+int            home_design_has(const HGraph *g, int u, const HDesign *d);
+/* the side of unit u's front its signature stands on, seen from the street (the viewer's right is the row's -x): -1 left, +1
+ * right, 0 none; a capture of a house the other way round is the panel's mirrored */
+int            home_design_hand(const HGraph *g, int u, const HDesign *d);
+/* A design's panel camera on a house: its main's box (the street front's corners a and b on the ground at y, n the way out
+ * of the front into the street, its depth and height) from `dist` m off the front's middle at the panel's bearing; gives the
+ * eye (its height the panel's over y), its yaw (radians: 0 looks down -z, as the game's --cam) and the horizontal field
+ * (degrees) that put the box's middle and width where the panel has them. The pitch is 0: the panel's verticals stand
+ * upright, its horizon below the middle (D->horizon), so a capture is the frame cut out of a taller one (city_test's
+ * home_panel view, home_lab --panel). home_design_distance: how far off the panel's own field frames it (its long lens). */
+void   home_design_camera(const HDesign *D, const double a[2], const double b[2], double y, const double n[2], double depth,
+                          double htop, double dist, double eye[3], double *yaw, double *hfov);
+double home_design_distance(const HDesign *D, const double a[2], const double b[2], const double n[2], double depth, double htop);
+/* the box a panel frames, unit u's whole footprint in the row's frame (its main, porches, bays, wings and insertions): its
+ * street front's corners (a at the x0 end, the front at its nearest part), its depth from there, and its main roof's top over
+ * its ground */
+void   home_design_box(const HGraph *g, int u, double a[2], double b[2], double *depth, double *htop);
 /* The front windows of unit u's slice of main mi as the shell cuts them (add_windows: a window a bay, sills and heads, a
  * French window where a balcony is), each widened by the shell's 0.12 m margin: x0, x1, y0, y1. Returns the count. */
 int         home_front_windows(const HGraph *g, int mi, int u, float (*out)[4], int max);

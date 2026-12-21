@@ -1,0 +1,217 @@
+#include "home.h"
+#include <math.h>
+#include <string.h>
+
+/* ===========================================================================
+ * North America's retrofit designs (residential roadmap HM10b, ~/.claude/plans/residential-buildings.md "HM10b"; the user,
+ * 2026-12-20: one design per panel of the triple-decker's, colonial's and craftsman's sheets, docs/reference/
+ * international-residential; their features and proportions listed in docs/residential-panels-na.md).
+ *
+ * HM10b0 builds the contract and the harness: the table below (each panel's design, what stands in for it until HM10b2-b4
+ * build it, and the panel's camera) and the force the harness sets. The stand-ins are the generic kinds, makes and forms
+ * HM5n3b1 and HM10 mapped each panel to (home_insert.c's IST comments): forcing one shows today's nearest from its panel's
+ * view, the baseline each design is measured against.
+ *
+ * The cameras, measured off the panels (HM10b0): the vanishing points of the fronts' and sides' horizontal lines put the
+ * horizon and the field of view, the house's own heights (a storey ~3 m, the triple-decker's eaves ~11.5 m) the eye. The
+ * triple-decker's six share one camera (its landmarks agree within a few pixels); the colonial's and craftsman's are close
+ * within a sheet but not the same (colonial 4 is seen from its left). The sheets are drawings: their perspective is not
+ * exact (lines at one height disagree by a few degrees), so each figure is good to about 15%.
+ * ========================================================================= */
+
+#define K(k) (uint16_t)(1u << (k))
+/* the triple-decker's camera: 23 degrees off its front, its right side in view, the eye 1.6 m, a 24 degree field (a long
+ * lens: the panel's eye stands ~37 m off the near corner), the horizon 0.84 down the frame */
+#define TD_CAM(mid, fill, top) +1, 23.0f, 1.6f, 24.0f, 0.84f, mid, fill, top
+/* the colonial's: near square on (14 degrees, its right end and the garage wing in view), the eye 1.2 m, 22 degrees; the
+ * house and its garage wing fill the frame, the garage cut by its right edge */
+#define COL_CAM(off, mid, fill, top) +1, off, 1.2f, 22.0f, 0.82f, mid, fill, top
+/* the craftsman's: 32 degrees off, its right side in view, the eye low (0.8 m over the pavement: its yard stands raised
+ * behind a retaining wall), 30 degrees */
+#define CR_CAM(mid, fill, top) +1, 32.0f, 0.8f, 30.0f, 0.85f, mid, fill, top
+
+static const HDesign DESIGNS[] = {
+    /* the triple-decker (HS_TRIPLEDECKER) */
+    { HS_TRIPLEDECKER, 1, 0, -1, -1, 0, "the house as built", "the house as built", -1, TD_CAM(0.52f, 0.82f, 0.06f) },
+    { HS_TRIPLEDECKER, 2, 0, -1, -1, HDF_STACK, "the concrete stack and front: the porch stack rebuilt in concrete with breeze panels, "
+      "the front clad in concrete and brick, a flat roof", "the concrete porch stack (HM5n3b2, HM10)", -1, TD_CAM(0.52f, 0.83f, 0.11f) },
+    { HS_TRIPLEDECKER, 3, K(HI_ROUND) | K(HI_FINS), HIF_CONCRETE, -1, 0, "the drum: a concrete drum the full height in the bay's place, "
+      "ribbon glass, louvres, the stack rebuilt in steel under a cantilevered slab", "a rounded bay and a slat screen", +1, TD_CAM(0.53f, 0.81f, 0.12f) },
+    { HS_TRIPLEDECKER, 4, K(HI_FRAME), -1, HIS_CHAMFER, HDF_CENTRED, "the buttresses: two raked concrete buttresses flanking the stack, "
+      "breeze block in their heads, a solar pergola on a flat roof", "a portal frame round the porch stack", -1, TD_CAM(0.50f, 0.86f, 0.17f) },
+    { HS_TRIPLEDECKER, 5, 0, -1, -1, 0, "the cornice slab: the gable replaced by a flat roof under a deep bracketed cornice, "
+      "the stack's posts square concrete piers", "nothing (the house as built)", -1, TD_CAM(0.53f, 0.81f, 0.07f) },
+    { HS_TRIPLEDECKER, 6, K(HI_TOWER), HIF_SCREEN, -1, 0, "the tower: a solid concrete tower with a breeze strip, slits and a "
+      "sloping leg, a flat slab cantilevered over the stack", "the stair-and-screen tower (HM5n3b2, HM10)", +1, TD_CAM(0.52f, 0.82f, 0.12f) },
+    /* the colonial (HS_BUILDERCOLONIAL) */
+    { HS_BUILDERCOLONIAL, 1, 0, -1, -1, 0, "the house as built", "the house as built", +1, COL_CAM(14.0f, 0.52f, 0.98f, 0.23f) },
+    { HS_BUILDERCOLONIAL, 2, K(HI_TOWER), HIF_SCREEN, -1, 0, "the breeze tower: a concrete tower between the main and the garage, "
+      "breeze block across its front, rising clear of the ridge with tanks", "the screen tower (HM5n3b2, HM10)", +1, COL_CAM(14.0f, 0.52f, 0.98f, 0.23f) },
+    { HS_BUILDERCOLONIAL, 3, K(HI_TOWER), HIF_CONCRETE, -1, 0, "the stone mass and glass room: a rubble mass, a glass room proud of "
+      "it upstairs on a slab, the stone on up as a stack over the ridge", "the rubble tower with its glass room (HM10)", +1, COL_CAM(14.0f, 0.52f, 0.98f, 0.24f) },
+    { HS_BUILDERCOLONIAL, 4, K(HI_BOX), HIF_GLASS, -1, HDF_HUNG, "the sunroom: a glazed room cantilevered across a wing upstairs, "
+      "wider than it, in a heavy concrete frame", "a hung glass box", -1, -1, 30.0f, 1.2f, 26.0f, 0.82f, 0.50f, 0.97f, 0.19f },
+    { HS_BUILDERCOLONIAL, 5, K(HI_FRAME) | K(HI_SCREEN), -1, HIS_ARCH, HDF_CENTRED, "the arch: a full-height round-headed concrete "
+      "arch framing a two-storey glazed entrance, a breeze screen on the wing", "an arched frame round the door, a screen strip",
+      -1, COL_CAM(10.0f, 0.52f, 0.97f, 0.16f) },
+    { HS_BUILDERCOLONIAL, 6, K(HI_FRAME) | K(HI_TOWER), HIF_CONCRETE, HIS_CHAMFER, HDF_CENTRED, "the pylon porch: two concrete pylons "
+      "carrying a raked canopy, a concrete service tower with its pipes", "a portal frame over the portico, the rubble tower",
+      -1, COL_CAM(14.0f, 0.52f, 0.97f, 0.21f) },
+    /* the craftsman (HS_CRAFTSMAN) */
+    { HS_CRAFTSMAN, 1, 0, -1, -1, 0, "the house as built", "the house as built", 0, CR_CAM(0.49f, 0.93f, 0.20f) },
+    { HS_CRAFTSMAN, 2, K(HI_BOX), HIF_GLASS, -1, HDF_HUNG, "the added storey: a flat-roofed concrete storey over one side, a framed "
+      "corner window and louvres, a pergola deck beside it", "the framed glass box and its pergola (HM10)", +1, CR_CAM(0.48f, 0.90f, 0.33f) },
+    { HS_CRAFTSMAN, 3, K(HI_FRAME), -1, HIS_LEAN, HDF_SCREEN, "the raked breeze wall: a massive raked concrete wall of breeze "
+      "lattice beside the porch, its top a slab over the porch", "a raked frame filled with breeze blocks", +1, CR_CAM(0.50f, 0.95f, 0.21f) },
+    { HS_CRAFTSMAN, 4, K(HI_FINS), -1, -1, 0, "the beam and glazed gable: a long concrete beam over the porch with a louvred panel, "
+      "the upper gable glazed full width", "a slat screen", +1, CR_CAM(0.48f, 0.95f, 0.10f) },
+    { HS_CRAFTSMAN, 5, K(HI_ROUND), -1, -1, HDF_RUBBLE, "the half-round bay: rubble to the sill, curved glass, a breeze band, a "
+      "flat terrace on top", "a rounded bay in rubble", +1, CR_CAM(0.49f, 0.95f, 0.23f) },
+    { HS_CRAFTSMAN, 6, K(HI_BOX), HIF_GLASS, -1, HDF_HUNG, "the cantilevered storey: the added storey forward over the porch, its "
+      "corner glazed, the pergola on its roof, a steel service column", "the framed glass box and its pergola (HM10)", +1, CR_CAM(0.47f, 0.92f, 0.13f) },
+};
+#define NDESIGNS (int)(sizeof(DESIGNS) / sizeof(DESIGNS[0]))
+
+const HDesign *home_design(int style, int panel) {
+    for (int i = 0; i < NDESIGNS; ++i)
+        if (DESIGNS[i].style == style && DESIGNS[i].panel == panel) return &DESIGNS[i];
+    return NULL;
+}
+
+const HDesign *home_design_find(const char *style, int panel) {
+    /* North America's first (the sheet's "colonial" is the builder colonial: Latin America's is another style) */
+    int s = strcmp(style, "colonial") == 0 ? HS_BUILDERCOLONIAL : home_style_find(PLAN_REGION_NA, style);
+    if (s < 0) s = home_style_find(-1, style);
+    return s < 0 ? NULL : home_design(s, panel);
+}
+
+static const HDesign *g_forced;
+
+void home_design_force(int style, int panel) { g_forced = style < 0 ? NULL : home_design(style, panel); }
+const HDesign *home_design_forced(int style) { return g_forced && g_forced->style == style ? g_forced : NULL; }
+
+int home_design_has(const HGraph *g, int u, const HDesign *d) {
+    if (!d || g->style != d->style || u < 0 || u >= g->nunit) return 0;
+    if (d->flags & HDF_STACK) return 2 * home_stack_concrete(g, u);
+    if (!d->kinds) return 2;
+    uint16_t got = 0;
+    for (int i = 0; i < g->nins; ++i) {
+        const HInsert *in = &g->ins[i];
+        if (in->unit != u || !(d->kinds >> in->kind & 1u)) continue;
+        if (d->face >= 0 && (in->kind == HI_BOX || in->kind == HI_TOWER) && in->face != d->face) continue;
+        got |= (uint16_t)(1u << in->kind);
+    }
+    return !got ? 0 : got == d->kinds ? 2 : 1;
+}
+
+/* ---------------------------------------------------------------------------
+ * The panel's camera on a house
+ * ------------------------------------------------------------------------- */
+
+#define HD_PI 3.14159265358979323846
+
+static double wrap(double a) { while (a > HD_PI) a -= 2.0 * HD_PI; while (a < -HD_PI) a += 2.0 * HD_PI; return a; }
+
+void home_design_camera(const HDesign *D, const double a[2], const double b[2], double y, const double n[2], double depth,
+                        double htop, double dist, double eye[3], double *yaw, double *hfov) {
+    const double mx = 0.5 * (a[0] + b[0]), mz = 0.5 * (a[1] + b[1]);
+    /* the viewer's right, facing the front (looking along -n): the game's right of a look d is (-d.z, d.x) */
+    const double rx = n[1], rz = -n[0];
+    const double o = D->off * HD_PI / 180.0, s = D->side >= 0 ? 1.0 : -1.0;
+    const double cx = cos(o) * n[0] + s * sin(o) * rx, cz = cos(o) * n[1] + s * sin(o) * rz;
+    eye[0] = mx + cx * dist; eye[1] = y + D->eye; eye[2] = mz + cz * dist;
+    /* the box's plan corners' bearings round the look at its middle (the game's: atan2(dx, -dz)) */
+    const double base = atan2(-cx, cz);
+    const double P[4][2] = { { a[0], a[1] }, { b[0], b[1] }, { a[0] - n[0] * depth, a[1] - n[1] * depth }, { b[0] - n[0] * depth, b[1] - n[1] * depth } };
+    double lo = 1e9, hi = -1e9;
+    for (int k = 0; k < 4; ++k) {
+        const double t = wrap(atan2(P[k][0] - eye[0], -(P[k][1] - eye[2])) - base);
+        lo = fmin(lo, t); hi = fmax(hi, t);
+    }
+    /* the look (psi) and the field (tan of its half, t) that put the box from mid - fill/2 to mid + fill/2 across the frame:
+     * tan(lo - psi) = t * nl, tan(hi - psi) = t * nh */
+    const double nl = 2.0 * (D->mid - 0.5 * D->fill) - 1.0, nh = 2.0 * (D->mid + 0.5 * D->fill) - 1.0;
+    double psi = 0.5 * (lo + hi), t;
+    if (nl < 0.0 && nh > 0.0) {
+        double p0 = lo, p1 = hi;
+        for (int it = 0; it < 60; ++it) {
+            psi = 0.5 * (p0 + p1);
+            const double f = tan(hi - psi) / nh - tan(lo - psi) / nl;   /* falls as psi rises */
+            if (f > 0.0) p0 = psi; else p1 = psi;
+        }
+        t = tan(hi - psi) / nh;
+    } else t = fmax(fabs(tan(hi - psi)), fabs(tan(lo - psi))) / fmax(D->fill, 0.1);
+    /* the main roof's top no higher in the frame than the panel's (over the front's middle, as near as the house comes):
+     * a house taller for its width than the panel's takes a wider field, and is centred again across it */
+    const double zc = fmax(1.0, dist), rise = htop - D->eye;
+    if (rise > 0.0 && D->horizon > D->top + 0.05f) {
+        const double tv = 0.5 * rise / (zc * (D->horizon - D->top));   /* (the frame square: the panels' 494 x 492) */
+        if (tv > t) {
+            t = tv;
+            const double want = t * (2.0 * D->mid - 1.0) * 2.0;   /* tan(lo - psi) + tan(hi - psi) */
+            double p0 = lo, p1 = hi;
+            for (int it = 0; it < 60; ++it) {
+                psi = 0.5 * (p0 + p1);
+                if (tan(lo - psi) + tan(hi - psi) > want) p0 = psi; else p1 = psi;
+            }
+        }
+    }
+    *yaw = wrap(base + psi);
+    *hfov = 2.0 * atan(t) * 180.0 / HD_PI;
+}
+
+double home_design_distance(const HDesign *D, const double a[2], const double b[2], const double n[2], double depth, double htop) {
+    double d0 = 3.0, d1 = 400.0;
+    for (int it = 0; it < 50; ++it) {
+        const double d = 0.5 * (d0 + d1);
+        double eye[3], yaw, hf;
+        home_design_camera(D, a, b, 0.0, n, depth, htop, d, eye, &yaw, &hf);
+        if (hf > D->hfov) d0 = d; else d1 = d;   /* (the field narrows as it stands off) */
+    }
+    return 0.5 * (d0 + d1);
+}
+
+int home_design_hand(const HGraph *g, int u, const HDesign *d) {
+    if (!d || u < 0 || u >= g->nunit) return 0;
+    const int mi = home_main(g);
+    if (mi < 0) return 0;
+    HVol own;
+    const HVol *m = home_unit_vol(g, mi, u, &own);
+    const float mid = 0.5f * (fmaxf(m->x0, g->unit[u].x0) + fminf(m->x1, g->unit[u].x1));
+    float x = mid;
+    int found = 0;
+    /* a design's first kind (in the kinds' order), else the triple-decker's porch stack, else the colonial's garage */
+    for (int k = 0; k < HI_COUNT && !found && d->kinds; ++k) {
+        if (!(d->kinds >> k & 1u)) continue;
+        for (int i = 0; i < g->nins && !found; ++i)
+            if (g->ins[i].unit == u && g->ins[i].kind == k) { x = 0.5f * (g->ins[i].x0 + g->ins[i].x1); found = 1; }
+    }
+    for (int i = 0; i < g->nvol && !found; ++i) {
+        const HVol *v = &g->vol[i];
+        if ((v->role == HV_PORCH && home_porch_stack(v) && v->unit == u) || (d->style == HS_BUILDERCOLONIAL && home_car_wing(v))) {
+            x = 0.5f * (v->x0 + v->x1); found = 1;
+        }
+    }
+    if (!found || fabsf(x - mid) < 0.25f) return 0;
+    return x < mid ? +1 : -1;   /* (the viewer's right is the row's -x) */
+}
+
+void home_design_box(const HGraph *g, int u, double a[2], double b[2], double *depth, double *htop) {
+    const int mi = home_main(g);
+    HVol own;
+    const HVol *m = home_unit_vol(g, mi, u, &own);
+    float x0 = fmaxf(m->x0, g->unit[u].x0), x1 = fminf(m->x1, g->unit[u].x1), z0 = m->z0, z1 = m->z1;
+    for (int i = 0; i < g->nvol; ++i) {
+        const HVol *v = &g->vol[i];
+        if (i == mi || v->unit != u) continue;
+        x0 = fminf(x0, v->x0); x1 = fmaxf(x1, v->x1); z0 = fminf(z0, v->z0); z1 = fmaxf(z1, v->z1);
+    }
+    for (int i = 0; i < g->nins; ++i) {
+        const HInsert *in = &g->ins[i];
+        if (in->unit != u || in->wall != HIW_FRONT) continue;
+        x0 = fminf(x0, in->x0); x1 = fmaxf(x1, in->x1); z0 = fminf(z0, in->z - in->depth);
+    }
+    a[0] = x0; a[1] = z0; b[0] = x1; b[1] = z0;
+    *depth = z1 - z0;
+    *htop = m->top - m->y0;
+}
