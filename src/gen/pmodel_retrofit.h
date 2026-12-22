@@ -46,6 +46,20 @@
 #define HR_BREEZE_T    0.10f
 #define HR_BREEZE_TW   1.00f   /* HM10: the solid towers' panel: two blocks of 0.5 m square by two, 0.2 m deep, webs 70 mm */
 #define HR_BREEZE_TW_T 0.20f
+/* HM10b3a: the colonial's design 3's plant: the stack's header tank (along x, across z, to its lid), the roof's vessel
+ * (its length, radius and axis's height), the water heater (across, and up the slope to its manifold) */
+#define HR_HDR_L       1.50f
+#define HR_HDR_D       1.15f
+#define HR_HDR_H       0.42f
+#define HR_HDR_LID_X   0.50f   /* its lid's half sizes along and across */
+#define HR_HDR_LID_Z   0.32f
+#define HR_HDR_VENT_X  0.195f  /* its vents' middles along it */
+#define HR_HDR_STUB_X  0.35f   /* its stub along it (on its +z side, HR_HDR_D / 2 + 0.1 out) */
+#define HR_VES_L       1.80f
+#define HR_VES_R       0.28f
+#define HR_VES_Y       0.42f
+#define HR_STH_W       1.90f
+#define HR_STH_L       1.50f
 #define HR_RAIL_H      1.00f   /* a roof railing */
 #define HR_GATE_W      1.00f   /* a security gate's leaf */
 #define HR_GATE_H      2.10f
@@ -130,6 +144,10 @@ void m_r_valve(Pm *pm);        void m_r_pipe_clip(Pm *pm);
 void m_r_elbow_sr(Pm *pm);     void m_r_flange(Pm *pm);      void m_r_cabinet(Pm *pm);    void m_r_jbox(Pm *pm);   /* HM10b1 */
 void m_r_breeze_diamond(Pm *pm); void m_r_breeze_ring(Pm *pm); void m_r_breeze_star(Pm *pm);
 void m_r_breeze_tower(Pm *pm);
+void m_r_breeze_twring(Pm *pm);
+/* HM10b3a: the colonial's design 3's plant (its sheet's panel 3): the stack's header tank, the roof's vessel, the
+ * evacuated-tube water heater */
+void m_r_header_tank(Pm *pm); void m_r_vessel(Pm *pm); void m_r_solar_tubes(Pm *pm);
 void m_r_rail(Pm *pm);
 void m_r_meter(Pm *pm);        void m_r_lantern(Pm *pm);     void m_r_bulkhead(Pm *pm);
 void m_r_gate_bars(Pm *pm);    void m_r_gate_sheet(Pm *pm);  void m_r_razor(Pm *pm);
@@ -384,6 +402,8 @@ void hr_pipe_clips(Pm *pm, int fe, const float a[3], const float b[3]);
 void hr_breeze(Pm *pm, int kind, float w, float h);
 /* HM10: a solid tower's screen of the heavier block (HR_BREEZE_TW panels), w by h from the origin, face on z 0 */
 void hr_breeze_tower(Pm *pm, float w, float h);
+/* HM10b3a: ...of the ring block (colonial 2's grid), w by h from the origin, whole panels stretched to fit */
+void hr_breeze_twring(Pm *pm, float w, float h);
 /* A roof railing along x from 0 to len, its end post at len (hr_rail_open: none, where another run's first post stands). */
 void hr_rail(Pm *pm, float len);
 void hr_rail_open(Pm *pm, float len);

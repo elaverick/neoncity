@@ -141,22 +141,41 @@ field to frame the house the panel's way. Captures: `python tools/panel_capture.
 ## Colonial
 
 ### COL2: the breeze tower
-1. A concrete tower between the main block and the garage wing (0.27 W), about 1 m over the ridge.
-2. A breeze grid across its front's upper part (4 blocks across, about 10 up).
-3. A slit window up its side.
+1. A concrete tower between the main block and the garage wing (0.27 W), its top about the ridge's height (the user at
+   HM10b3a's board: not over it).
+2. A grid of ornamented breeze blocks (a rosette in each) across its front, 4 across, from the first floor's sills up to
+   its top (the user at HM10b3a's board: not from a new storey over the eaves).
+3. A tall window up its side over the grid's height.
 4. [K] a tank and pipes on its top.
 5. The main block re-clad in clapboard.
 6. Two dormers on the main roof.
 7. The pedimented portico on its columns kept, under its pitched roof.
 
 ### COL3: the stone mass and glass room
-1. The old chimney rebuilt as a stone mass (0.35 W) in large irregular stones (crazy paving), rising from the ground.
-2. The stone sweeps round the glass room's side and over its top, the room set into it, and on up as the stack well over
-   the ridge (about 2 m), capped: the stone frames the room, it does not stand beside it.
-3. The glass room projecting about 1.5 m forward at the upper floor on a heavy concrete slab, a downlight under it.
-4. Dark mullions; a hood over it with pitched glass.
-5. [K] a tank beside the stack; pipes beside it.
-6. The portico kept.
+Rebuilt from the lab's mock-up (`pmodel_lab --vig colonial3`), which the user drew against their front, side and top
+views of the panel and approved at HM10b3a's board ("Amazing, love it. Make it so."). The mock-up's proportions are the
+contract; `home_lab --panel colonial 3` measures each.
+1. The front: the ground floor built out 1.0 m across the main's whole front under a 25 degree lean-to; the front gable's
+   section (0.68 W, its end at the stone's end) built out 0.3 m over the door, its pediment and roundel on it, the door
+   and portico at its middle, the portico's roof running back into the section's wall.
+2. The main hipped at its far end (a half-hip: a gable at the stone's end, a hip at the other), its rear wing at the
+   stone's end, hipped at its back.
+3. The chimney breast in crazy paving (ambientCG, the user at HM10b3a's board; its stones 3/4 of the first size at round
+   3), 1.4 m outside the end wall, its front with
+   the section's, from the ground to 0.25 m over the eaves; its shoulders weathered back 1.35 m to the stack, 2.0 m deep on
+   the ridge's line, 1.4 m over the ridge, capped.
+4. A thin concrete slab (0.3 m) at the first floor, its front 1.3 m behind the breast's, 3.1 m past the end wall, over
+   the garage (set back 0.2 m behind the stack, eaves 2.55 m); two downlights under it. The garage's roof slopes front
+   and back alone, its ridge along it run up 0.15 m into the slab, so the slab and rooms sit on it (the user at the board's
+   round 3: a hip's ends left the glass room hovering); a gable at its outer end.
+5. The glass room on the slab against the breast, 1.5 m past it: its front glass to 0.25 m under the eaves, a flat line
+   across and a slope down to it (the bridging slope from the main's pitch), a level roof behind, dark steel mullions.
+6. The box room behind it on the slab, 1.2 m back, one window to the side, its roof under the main's eaves.
+7. [K] a header tank on the stack's cap; a steel tank on a stand on the back slope and a horizontal vessel by it, piped
+   to the header; pipes from under the slab to the ground, into the slab and out of the gable; a meter on the end wall;
+   solar tubes on the rear wing's outer slope; an air conditioner on its pad by the garage; a lantern on the breast.
+8. Its lot: 17.5-20 m (the city draws the plot's design first and gives design 3 alone the wider lot); a narrower plot
+   (a row's end cut short) builds the house as built.
 
 ### COL4: the sunroom
 1. Seen from the left: a glazed sunroom across the left wing at the upper floor, wider than the wing (about 1.3 x).

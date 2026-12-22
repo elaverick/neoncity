@@ -439,6 +439,196 @@ void m_r_breeze_tower(Pm *pm) {
             bx(pm, bxx - c, byy - c, -tc, bxx, byy, tc, 0.0f);
         }
 }
+/* HM10b3a: the colonial's breeze tower's block (its sheet's panel 2: an ornamented rosette in each square cell): the tower
+ * block's webs (two blocks of 0.5 m by two, 70 mm, 0.2 m deep); in each block a heavy ring (its tube 45 mm round) into the
+ * webs, two spokes 30 mm wide across its diagonals, a small four-lobed flower of overlapping discs on their crossing with a
+ * boss, a fillet across each corner to the ring: one casting, the light through four wide openings, the panel's lit
+ * rosettes. Far: the ring an octagon, the spokes, a small square for the flower. Its faces at z -0.1..0.1. (Board round 2:
+ * the first ring alone read as a plain pane; then the user's look at the mesh: the centre floated, then its gaps too
+ * small for light.) */
+void m_r_breeze_twring(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HBREEZE);
+    const int N = 2;
+    const float B = HR_BREEZE_TW, b = B / (float)N, t = 0.5f * HR_BREEZE_TW_T, w = 0.035f;
+    for (int k = 0; k <= N; ++k) {
+        const float y0 = k == 0 ? 0.0f : k == N ? B - 2.0f * w : b * (float)k - w, y1 = k == 0 ? 2.0f * w : k == N ? B : b * (float)k + w;
+        bx(pm, 0.0f, y0, -t, B, y1, t, 0.0f);
+    }
+    for (int k = 0; k <= N; ++k) {
+        const float x0 = k == 0 ? 0.0f : k == N ? B - 2.0f * w : b * (float)k - w, x1 = k == 0 ? 2.0f * w : k == N ? B : b * (float)k + w;
+        for (int j = 0; j < N; ++j) bx(pm, x0, b * (float)j + w, -t, x1, b * (float)(j + 1) - w, t, 0.0f);
+    }
+    const float up[3] = { 0.0f, 0.0f, 1.0f }, tr = 0.045f;
+    for (int i = 0; i < N; ++i)
+        for (int j = 0; j < N; ++j) {
+            const float cx = b * ((float)i + 0.5f), cy = b * ((float)j + 0.5f), q = 0.5f * b - w;   /* (q: the cell's half) */
+            const float R = q - tr + 0.005f;   /* (the ring's tube into the webs a little) */
+            pm_push(pm); pm_translate(pm, cx, cy, 0.0f); pm_scale(pm, 1.0f, 1.0f, t * 0.92f / tr); pm_rotate_x(pm, HALF_PI);
+            pm_torus(pm, R, tr, L0 ? 16 : L1 ? 10 : 8, L0 ? 6 : L1 ? 4 : 3);
+            pm_pop(pm);
+            /* (far: the ring as an octagon, the flower as a diamond on its point, as the street sees the rosette: the game
+             * draws this level from about 11 m, the board's captures showed plain panes without it) */
+            /* (one casting: every part held to the frame. The user's look at the mesh, 2026-12-22: the far level's diamond
+             * and the near levels' lobes had floated free of the ring) */
+            const float ri = R - tr;   /* (the ring's inner radius) */
+            /* two thin spokes across the diagonals from ring to ring, the centre held on them (the user, 2026-12-22: open
+             * the gaps, the light through them) */
+            const float e = 0.7071f * (ri + 0.5f * tr), sw = 0.03f;
+            beam(pm, cx - e, cy - e, 0.0f, cx + e, cy + e, 0.0f, sw, 2.0f * t * 0.78f, up);
+            beam(pm, cx - e, cy + e, 0.0f, cx + e, cy - e, 0.0f, sw, 2.0f * t * 0.78f, up);
+            if (L2) {
+                /* a small square on its corners' diagonals over the spokes' crossing: the light through four wide gaps */
+                const float a = 0.44f * ri;
+                bx(pm, cx - a, cy - a, -t * 0.82f, cx + a, cy + a, t * 0.82f, 0.0f);
+                continue;
+            }
+            /* the flower: four discs on the diagonals, overlapping each other, reaching 0.62 of the way to the ring, on the
+             * spokes, a boss over the middle; the light through four wide crescents between it and the ring */
+            const float ld = 0.344f * ri, lr = 0.8f * ld;
+            cyl_z(pm, -t * 0.86f, t * 0.86f, cx, cy, 0.6f * ld, L0 ? 8 : 6);
+            for (int c = 0; c < 4; ++c) {
+                const float sx = c & 1 ? 1.0f : -1.0f, sy = c & 2 ? 1.0f : -1.0f;
+                cyl_z(pm, -t * 0.82f, t * 0.82f, cx + sx * ld * 0.7071f, cy + sy * ld * 0.7071f, lr, L0 ? 10 : 7);
+                /* the corner's fillet out to the ring */
+                beam(pm, cx + sx * q * 0.45f, cy + sy * q, 0.0f, cx + sx * q, cy + sy * q * 0.45f, 0.0f, 0.05f, 2.0f * t * 0.9f, up);
+            }
+        }
+}
+/* ------------------------------------------- the colonial's stone stack (HM10b3a) --- */
+/* Design 3's plant (its sheet's panel 3 and the user's front, side and top views of it, 2026-12-22): the header tank on the
+ * stone stack's cap, the horizontal vessel on the main roof by the steel tank, the evacuated-tube water heater on the
+ * room's roof behind. */
+
+/* The header tank: a low steel tank with round ends on four short feet over the stack's cap, a band round its middle, a
+ * raised lid with two louvred vents, a flanged stub out of its +z side (towards +x) for the riser down to the glass room.
+ * x along it, z across, feet on y 0. */
+void m_r_header_tank(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HGALV);
+    const float L = HR_HDR_L, D = HR_HDR_D, f = 0.07f, top = HR_HDR_H, rr = 0.16f, e = 0.14f;
+    const float hx = 0.5f * L - rr, hz = 0.5f * D - rr;
+    if (L2) {   /* far: a chamfered block on its feet */
+        bx(pm, -0.5f * L, f, -0.5f * D, 0.5f * L, top, 0.5f * D, 0.0f);
+        for (int k = 0; k < 4; ++k) {
+            const float x = (k & 1 ? 1.0f : -1.0f) * (0.5f * L - 0.2f), z = (k & 2 ? 1.0f : -1.0f) * (0.5f * D - 0.17f);
+            bx(pm, x - 0.035f, 0.0f, z - 0.035f, x + 0.035f, f, z + 0.035f, 0.0f);
+        }
+        return;
+    }
+    /* the body: its section round at the ends (e), turned round its plan's rounded rectangle */
+    PmProf p[12];
+    int n = 0;
+    p[n++] = (PmProf){ 0.0f, f, 0 };
+    {
+        const int q = L0 ? 3 : 2;
+        for (int k = 0; k <= q; ++k) { const float a = -HALF_PI + HALF_PI * (float)k / (float)q; p[n++] = (PmProf){ rr - e + e * cosf(a), f + e + e * sinf(a), 0 }; }
+        for (int k = 0; k <= q; ++k) { const float a = HALF_PI * (float)k / (float)q; p[n++] = (PmProf){ rr - e + e * cosf(a), top - e + e * sinf(a), 0 }; }
+    }
+    p[n++] = (PmProf){ 0.0f, top, 0 };
+    pm_lathe(pm, p, n, segs(pm, 16, 8), hx, hz);
+    /* the feet */
+    for (int k = 0; k < 4; ++k) {
+        const float x = (k & 1 ? 1.0f : -1.0f) * (0.5f * L - 0.2f), z = (k & 2 ? 1.0f : -1.0f) * (0.5f * D - 0.17f);
+        bx(pm, x - 0.035f, 0.0f, z - 0.035f, x + 0.035f, f + 0.02f, z + 0.035f, 0.0f);
+    }
+    /* the band: over its top and down both faces round x 0, a little proud of the body's section there */
+    {
+        float s[24][2];
+        int m = 0;
+        for (int k = 1; k + 1 < n; ++k) { s[m][0] = -(hz + p[k].r + 0.012f); s[m][1] = p[k].y; ++m; }   /* (up one face) */
+        for (int k = n - 2; k >= 1; --k) { s[m][0] = hz + p[k].r + 0.012f; s[m][1] = p[k].y; ++m; }      /* (down the other) */
+        pm_push(pm); pm_rotate_y(pm, HALF_PI); pm_extrude(pm, (const float (*)[2])s, m, -0.03f, 0.03f); pm_pop(pm);
+    }
+    /* the lid and its two louvred vents (HR_HDR_LID_X, _Z its half sizes; the vents HR_HDR_VENT_X out, inside 0.1 D of the
+     * middle across: the pipes come in through the lid clear of them) */
+    const float lx = HR_HDR_LID_X, lz = HR_HDR_LID_Z, vh = 0.09f * L, vz = 0.09f * D;
+    bx(pm, -lx, top - 0.01f, -lz, lx, top + 0.035f, lz, 0.008f);
+    for (int s2 = 0; s2 < 2; ++s2) {
+        const float x = s2 ? HR_HDR_VENT_X : -HR_HDR_VENT_X;
+        bx(pm, x - vh, top + 0.035f, -vz, x + vh, top + 0.075f, vz, 0.0f);
+        if (L0) {
+            pm_mat(pm, PMAT_HIRON);
+            for (int k = 0; k < 4; ++k) { const float zz = -0.7f * vz + 0.4667f * vz * (float)k; bx(pm, x - vh + 0.025f, top + 0.075f, zz - 0.008f, x + vh - 0.025f, top + 0.088f, zz + 0.008f, 0.0f); }
+            pm_mat(pm, PMAT_HGALV);
+        }
+    }
+    /* the stub and its flange out of the +z side, low, towards +x */
+    cyl_z(pm, 0.5f * D - 0.06f, 0.5f * D + 0.1f, HR_HDR_STUB_X, f + 0.13f, 0.045f, segs(pm, 10, 6));
+    cyl_z(pm, 0.5f * D + 0.06f, 0.5f * D + 0.09f, HR_HDR_STUB_X, f + 0.13f, 0.075f, segs(pm, 12, 6));
+}
+
+/* The vessel: a horizontal steel cylinder with dished heads and two bands on two saddles, two nozzles on its top (the
+ * pipes' to the tank and from the main), along x, on y 0 centred. */
+void m_r_vessel(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HGALV);
+    const float L = HR_VES_L, R = HR_VES_R, Y = HR_VES_Y, h = 0.5f * L;
+    PmProf p[20];
+    int n = 0;
+    p[n++] = (PmProf){ 0.0f, -h, 0 };
+    if (!L2) { p[n++] = (PmProf){ 0.55f * R, -h + 0.02f, 0 }; p[n++] = (PmProf){ 0.85f * R, -h + 0.07f, 0 }; }
+    p[n++] = (PmProf){ R, -h + 0.17f, L2 };
+    if (!L2)
+        for (int b = 0; b < 2; ++b) {
+            const float y = b ? h / 3.0f : -h / 3.0f;
+            p[n++] = (PmProf){ R, y - 0.03f, 1 }; p[n++] = (PmProf){ R + 0.012f, y - 0.02f, 1 };
+            p[n++] = (PmProf){ R + 0.012f, y + 0.02f, 1 }; p[n++] = (PmProf){ R, y + 0.03f, 1 };
+        }
+    p[n++] = (PmProf){ R, h - 0.17f, L2 };
+    if (!L2) { p[n++] = (PmProf){ 0.85f * R, h - 0.07f, 0 }; p[n++] = (PmProf){ 0.55f * R, h - 0.02f, 0 }; }
+    p[n++] = (PmProf){ 0.0f, h, 0 };
+    pm_push(pm); pm_translate(pm, 0.0f, Y, 0.0f); pm_rotate_z(pm, -HALF_PI); pm_lathe(pm, p, n, segs(pm, 20, 8), 0.0f, 0.0f); pm_pop(pm);
+    /* the saddles: a web into its underside on a base plate */
+    for (int s = 0; s < 2; ++s) {
+        const float x = s ? 0.3f * L : -0.3f * L;
+        bx(pm, x - 0.05f, 0.02f, -0.75f * R, x + 0.05f, Y - 0.55f * R, 0.75f * R, 0.0f);
+        bx(pm, x - 0.1f, 0.0f, -0.85f * R, x + 0.1f, 0.02f, 0.85f * R, 0.0f);
+    }
+    if (L2) return;
+    /* the nozzles, flanged */
+    for (int s = 0; s < 2; ++s) {
+        const float x = s ? 0.36f * L : -0.36f * L, r = s ? 0.04f : 0.05f;
+        cyl_y(pm, Y + 0.8f * R, Y + R + 0.13f, x, 0.0f, r, segs(pm, 10, 6));
+        cyl_y(pm, Y + R + 0.1f, Y + R + 0.13f, x, 0.0f, r + 0.03f, segs(pm, 12, 6));
+    }
+}
+
+/* The water heater: evacuated tubes in two banks lying up a slope from a bottom rail into a manifold under a storage
+ * cylinder along its top, on rails and feet. Its frame the slope's: y 0 the roof's top, z up the slope from its foot,
+ * x across it centred. */
+void m_r_solar_tubes(Pm *pm) {
+    quiet(pm);
+    const float W = HR_STH_W, Z1 = HR_STH_L, yt = 0.17f, rt = 0.029f, zc = Z1 + 0.12f, yc = 0.36f, rc = 0.2f;
+    pm_mat(pm, PMAT_HGALV);
+    bx(pm, -0.5f * W, 0.11f, 0.0f, 0.5f * W, 0.16f, 0.07f, 0.0f);                        /* the foot rail */
+    bx(pm, -0.5f * W - 0.02f, 0.12f, Z1 - 0.1f, 0.5f * W + 0.02f, 0.24f, Z1 + 0.02f, 0.0f);  /* the manifold */
+    for (int k = 0; k < 3; ++k) {                                                              /* the side and middle rails */
+        const float x = (float)(k - 1) * (0.5f * W - 0.02f);
+        bx(pm, x - 0.02f, 0.08f, 0.0f, x + 0.02f, 0.12f, Z1, 0.0f);
+        bx(pm, x - 0.035f, 0.0f, -0.02f, x + 0.035f, 0.11f, 0.09f, 0.0f);                     /* its foot */
+    }
+    for (int s = 0; s < 2; ++s) {                                                              /* the cylinder's cradles */
+        const float x = s ? 0.4f * W : -0.4f * W;
+        bx(pm, x - 0.03f, 0.0f, zc - 0.08f, x + 0.03f, yc - 0.1f, zc + 0.08f, 0.0f);
+    }
+    cyl_x(pm, -0.5f * W - 0.08f, 0.5f * W + 0.08f, yc, zc, rc, segs(pm, 20, 8));               /* the storage cylinder */
+    if (!L2)
+        for (int s = 0; s < 2; ++s) {                                                          /* its end caps */
+            const float x = s ? 0.5f * W + 0.06f : -0.5f * W - 0.11f;
+            cyl_x(pm, x, x + 0.05f, yc, zc, rc + 0.012f, segs(pm, 20, 8));
+        }
+    pm_mat(pm, PMAT_HGLASS);
+    if (L2) { bx(pm, -0.5f * W + 0.04f, yt - rt, 0.07f, 0.5f * W - 0.04f, yt + rt, Z1 - 0.1f, 0.0f); return; }
+    /* the tubes: two banks either side of the middle rail */
+    const int N = 10;
+    for (int b = 0; b < 2; ++b)
+        for (int k = 0; k < N; ++k) {
+            const float x0 = b ? 0.03f : -0.5f * W + 0.03f, x = x0 + (0.5f * W - 0.06f) * ((float)k + 0.5f) / (float)N;
+            cyl_z(pm, 0.07f, Z1 - 0.1f, x, yt, rt, segs(pm, 8, 5));
+        }
+}
+
 /* ------------------------------------------------------------- starter bars --- */
 void m_r_rebar(Pm *pm) {
     quiet(pm);
@@ -976,6 +1166,15 @@ void hr_breeze_tower(Pm *pm, float w, float h) {
     const float sx = w / ((float)nx * HR_BREEZE_TW), sy = h / ((float)ny * HR_BREEZE_TW);
     for (int j = 0; j < ny; ++j)
         for (int i = 0; i < nx; ++i) place_at(pm, PMK_R_BREEZE_TOWER, HR_BREEZE_TW * sx * (float)i, HR_BREEZE_TW * sy * (float)j, 0.0f, sx, sy, 1.0f);
+}
+
+void hr_breeze_twring(Pm *pm, float w, float h) {
+    int nx = (int)floorf(w / HR_BREEZE_TW + 0.5f), ny = (int)floorf(h / HR_BREEZE_TW + 0.5f);
+    if (nx < 1) nx = 1;
+    if (ny < 1) ny = 1;
+    const float sx = w / ((float)nx * HR_BREEZE_TW), sy = h / ((float)ny * HR_BREEZE_TW);
+    for (int j = 0; j < ny; ++j)
+        for (int i = 0; i < nx; ++i) place_at(pm, PMK_R_BREEZE_TWRING, HR_BREEZE_TW * sx * (float)i, HR_BREEZE_TW * sy * (float)j, 0.0f, sx, sy, 1.0f);
 }
 
 void hr_rail_open(Pm *pm, float len) {

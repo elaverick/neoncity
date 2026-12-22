@@ -180,6 +180,13 @@ static void profile(const HGraph *g, int u, const HCharSet *cs, RProf *P) {
      * no planting this pass (vines, trailing plants) */
     /* (HM10b2b: 4 and 5 a steel tank (4's plant box and solar canopy the design's own), 6 the aircon on its tower the design's) */
     const int dsg = g->style == HS_TRIPLEDECKER ? home_unit_design(g, u) : 0;
+    /* HM10b3a: the colonial's 2 and 3 a steel tank (2's on its tower's deck, 3's on the roof by its stack), 2 no solar (its
+     * panel's none), no planting this pass */
+    const int cdsg = g->style == HS_BUILDERCOLONIAL ? home_unit_design(g, u) : 0;
+    if (cdsg == 2 || cdsg == 3) {
+        P->tanks = 1.0f; P->steel = 1.0f; P->stand = 0.0f; P->vine = P->trail = 0.0f;
+        if (cdsg == 2) P->solar = P->canopy = 0.0f;
+    }
     if (dsg >= 2) {
         P->solar = P->canopy = P->ridge = 0.0f;
         P->tanks = dsg == 2 || dsg == 4 || dsg == 5 ? 1.0f : 0.0f; P->stand = 0.0f; P->steel = 1.0f;
@@ -987,6 +994,8 @@ static int service_run(RU *r) {
     const HGraph *g = d->g;
     const int forced = run_forced(g->style);   /* (a forced panel's run: on its house, the viewer's right, as drawn) */
     if (forced == 0 || (forced < 0 && !ch(r->o, 0x5A1u, run_share(g->style)))) return 0;
+    /* (HM10b3a, the board's round 2: the colonial's 3 runs its own, the panel's, up its stack: home_insert.c col3_pipes) */
+    if (g->style == HS_BUILDERCOLONIAL && r->u < g->nunit && home_unit_design(g, r->u) == 3) return 0;
     const uint32_t inst0 = d->D->pm && d->D->pm->inst ? d->D->pm->inst->n : 0;
     Bundle B;
     bundle_of(r, &B);
@@ -1001,6 +1010,9 @@ static int service_run(RU *r) {
      * down the side behind its crown pipe and louvres (home_region.c td_design); never first abreast of a tank */
     const int tdSide = home_td_run_side(g, r->u);
     if (tdSide) right = tdSide;
+    /* HM10b3a: the colonial's 2 and 3 on their tower's side (its panels': down its back corner; beside the stack) */
+    for (int i = 0; i < g->nins && !tdSide; ++i)
+        if (g->ins[i].unit == r->u && g->ins[i].kind == HI_TOWER && g->ins[i].design) right = home_col_side(g, &g->ins[i]);
     /* a favoured side wall within 2.5 m of its plot's edge is a slot the street never sees into: its front's corner first */
     double favGap = 1e9;
     if (r->u < g->nunit)
@@ -1776,6 +1788,47 @@ static int ridge_canopy(RU *r) {
     return 1;
 }
 
+/* HM10b3a: COL2's pipes by its tank on the tower's deck (its sheet's panel 2: risers beside and behind the tank, over it
+ * into its lid, a gooseneck vent standing higher): the tank at (x, z) on deck k, rad its clearance, yT its top. Placed only
+ * where the deck is clear for them. */
+static void tower_tank_pipes(DC *d, int u, const Deck *k, double x, double z, double rad, double yT) {
+    const double sg = x < 0.5 * (k->x0 + k->x1) ? 1.0 : -1.0;   /* (towards the deck's middle) */
+    const double xa = x + sg * (rad + 0.02), xb = xa + sg * 0.17, zb = z + 0.15, zc = z + rad + 0.04;
+    /* (clear of the tank's own room: from its edge out) */
+    const double ea = x + sg * (rad + 0.005), eb = xb + sg * 0.38;
+    if (!deck_clear(d, k, fmin(ea, eb), z - 0.1, fmax(ea, eb), zb + 0.1, yT + 1.3 - k->y)) return;
+    const int back = deck_clear(d, k, x - 0.1, z + rad + 0.005, x + 0.1, zc + 0.1, yT - k->y);
+    const double o[3] = { 0.0, 0.0, 0.0 }, ey[3] = { 0.0, 1.0, 0.0 }, ez[3] = { 0.0, 0.0, 1.0 };
+    const float sx = (float)d->sx, up[3] = { 0.0f, 1.0f, 0.0f };
+    const float y0 = (float)k->y - 0.02f, yt = (float)yT;
+    hc_begin(d, u);
+    hc_push_yz(d, o, ey, ez);
+    /* the feed: up beside the tank, over and down into its lid */
+    const float A[4][3] = { { sx * (float)xa, y0, (float)z }, { sx * (float)xa, yt + 0.45f, (float)z },
+                            { sx * (float)x, yt + 0.45f, (float)z }, { sx * (float)x, yt - 0.02f, (float)z } };
+    hr_pipe_big(d->pm, 0.06f, A, 4);
+    /* the vent: up higher beside it, its gooseneck turned outwards */
+    const float B[4][3] = { { sx * (float)xb, y0, (float)zb }, { sx * (float)xb, yt + 1.05f, (float)zb },
+                            { sx * (float)(xb + sg * 0.28), yt + 1.05f, (float)zb }, { sx * (float)(xb + sg * 0.28), yt + 0.8f, (float)zb } };
+    hr_pipe_big(d->pm, 0.045f, B, 4);
+    /* the draw-off: from behind, into the tank's side low down */
+    if (back) {
+        const float C[3][3] = { { sx * (float)x, y0, (float)zc }, { sx * (float)x, yt - 0.35f, (float)zc }, { sx * (float)x, yt - 0.35f, (float)(z + 0.2) } };
+        hr_pipe_big(d->pm, 0.045f, C, 3);
+        const float f[3] = { sx * (float)x, y0 + 0.22f, (float)zc };
+        hr_pipe_piece(d->pm, PMK_R_FLANGE, 0.045f, f, up);
+    }
+    const float fa[3] = { sx * (float)xa, y0 + 0.25f, (float)z }, fb[3] = { sx * (float)xb, y0 + 0.37f, (float)zb };
+    const float va[3] = { sx * (float)xa, y0 + 0.62f, (float)z };
+    hr_pipe_piece(d->pm, PMK_R_FLANGE, 0.06f, fa, up);
+    hr_pipe_piece(d->pm, PMK_R_FLANGE, 0.045f, fb, up);
+    hr_pipe_piece(d->pm, PMK_R_VALVE, 0.06f, va, up);
+    hc_pop(d);
+    hc_done(d);
+    const double lo[3] = { fmin(xa, xb + sg * 0.28) - 0.1, k->y, z - 0.1 }, hi[3] = { fmax(xa, xb + sg * 0.28) + 0.1, yT + 1.15, (back ? zc : zb) + 0.1 };
+    hc_occupy(d, lo, hi);
+}
+
 /* A tank on a pitched roof: on a flat extension's roof behind, or on a cradle on the back slope by the ridge. */
 static int pitched_tank(RU *r) {
     DC *d = r->d;
@@ -1790,13 +1843,18 @@ static int pitched_tank(RU *r) {
         if (g->ins[i].unit != r->u || !home_tower_deck(g, &g->ins[i], &tx0, &tz0, &tx1, &tz1, &ty)) continue;
         const double dyu = d->C->dy ? d->C->dy[r->u] : 0.0;
         const Deck k = { tx0, tz0, tx1, tz1, ty + dyu, ty + dyu, 0 };
+        /* (HM10b3a: COL2's tank at its deck's front, where the street sees it over the cap, its pipes beside it: the board's
+         * round 2) */
+        const int col2 = g->style == HS_BUILDERCOLONIAL && g->ins[i].design == 2;
         for (int c = 0; c < 4; ++c) {
-            const double x = c & 1 ? k.x1 - rad : k.x0 + rad, z = c & 2 ? k.z0 + rad : k.z1 - rad;
+            const int front = col2 ? !(c & 2) : (c & 2);
+            const double x = c & 1 ? k.x1 - rad : k.x0 + rad, z = front ? k.z0 + rad : k.z1 - rad;
             if (!deck_clear(d, &k, x - rad, z - rad, x + rad, z + rad, h)) continue;
             const double p[3] = { x, k.y, z };
             place_tank(d, r->u, p, steel, size, 0.0f);
             const double lo[3] = { x - rad, k.y, z - rad }, hi[3] = { x + rad, k.y + h, z + rad };
             hc_occupy(d, lo, hi);
+            if (col2) tower_tank_pipes(d, r->u, &k, x, z, rad, k.y + (steel ? HR_STEEL_H : HR_TANK_H) * size);
             return 1;
         }
     }

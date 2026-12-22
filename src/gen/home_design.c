@@ -49,9 +49,12 @@ static const HDesign DESIGNS[] = {
     /* the colonial (HS_BUILDERCOLONIAL) */
     { HS_BUILDERCOLONIAL, 1, 0, -1, -1, 0, "the house as built", "the house as built", +1, COL_CAM(14.0f, 0.52f, 0.98f, 0.23f) },
     { HS_BUILDERCOLONIAL, 2, K(HI_TOWER), HIF_SCREEN, -1, 0, "the breeze tower: a concrete tower between the main and the garage, "
-      "breeze block across its front, rising clear of the ridge with tanks", "the screen tower (HM5n3b2, HM10)", +1, COL_CAM(14.0f, 0.52f, 0.98f, 0.23f) },
-    { HS_BUILDERCOLONIAL, 3, K(HI_TOWER), HIF_CONCRETE, -1, 0, "the stone mass and glass room: a rubble mass, a glass room proud of "
-      "it upstairs on a slab, the stone on up as a stack over the ridge", "the rubble tower with its glass room (HM10)", +1, COL_CAM(14.0f, 0.52f, 0.98f, 0.24f) },
+      "ornamented breeze block across its front from the first floor up, its top about the ridge's height, a tank on it", "built (HM10b3a)", +1, COL_CAM(14.0f, 0.52f, 0.98f, 0.23f) },
+    { HS_BUILDERCOLONIAL, 3, K(HI_TOWER), HIF_CONCRETE, -1, 0, "the stone mass and glass room: the end chimney breast in crazy paving, "
+      "outside the gable wall, its shoulders weathered back to a stack over the ridge with a header tank on its cap; a thin slab at "
+      "the first floor carrying a glass room against it and a box room behind, over the garage set back behind the stack; the "
+      "ground floor built out under a lean-to, the front gable's section out over the door; a tank and vessel on the roof, pipes "
+      "down the stack (the lab's mock-up)", "built (HM10b3a)", +1, COL_CAM(14.0f, 0.52f, 0.98f, 0.24f) },
     { HS_BUILDERCOLONIAL, 4, K(HI_BOX), HIF_GLASS, -1, HDF_HUNG, "the sunroom: a glazed room cantilevered across a wing upstairs, "
       "wider than it, in a heavy concrete frame", "a hung glass box", -1, -1, 30.0f, 1.2f, 26.0f, 0.82f, 0.50f, 0.97f, 0.19f },
     { HS_BUILDERCOLONIAL, 5, K(HI_FRAME) | K(HI_SCREEN), -1, HIS_ARCH, HDF_CENTRED, "the arch: a full-height round-headed concrete "
@@ -94,7 +97,7 @@ void home_design_force(int style, int panel) { g_forced = style < 0 ? NULL : hom
 const HDesign *home_design_forced(int style) { return g_forced && g_forced->style == style ? g_forced : NULL; }
 
 /* ---------------------------------------------------------------------------
- * HM10b2a: the owners' designs (the plan's "HM10b2a's design")
+ * HM10b2a: the owners' designs (the plan's "HM10b2a's design"; HM10b3a: the colonial's detached houses too)
  *
  * A triple-decker's owner draws a design with the graph, before its roof and front are built, since a design may change its
  * body (a flat roof, a drum in the bay's place, the stack rebuilt). Retrofitted three in five (draw_plans' own hash: the same
@@ -103,17 +106,27 @@ const HDesign *home_design_forced(int style) { return g_forced && g_forced->styl
  * triple-decker is; a design's flat roof is its own main's).
  * ------------------------------------------------------------------------- */
 
-int home_design_drawn(int style) { return style == HS_TRIPLEDECKER; }
-int home_design_built(int style, int panel) { return style == HS_TRIPLEDECKER && panel >= 2 && panel <= 6; }   /* (HM10b2b: all five) */
+/* (HM10b3a: the colonial's too, its detached houses: its 2 and 3 built, 4-6 standing in as their kinds until b3b) */
+int home_design_drawn(int style) { return style == HS_TRIPLEDECKER || style == HS_BUILDERCOLONIAL; }
+int home_design_built(int style, int panel) {
+    if (style == HS_TRIPLEDECKER) return panel >= 2 && panel <= 6;   /* (HM10b2b: all five) */
+    if (style == HS_BUILDERCOLONIAL) return panel == 2 || panel == 3;
+    return 0;
+}
 
-int home_design_draw(const HGraph *g, int u) {
-    if (!home_design_drawn(g->style) || g->arch != HOME_DETACHED || u < 0 || u >= g->nunit) return 0;
-    const HDesign *F = home_design_forced(g->style);
+int home_design_seed(int style, int arch, uint32_t seed) {
+    if (!home_design_drawn(style) || arch != HOME_DETACHED) return 0;
+    const HDesign *F = home_design_forced(style);
     if (F) return F->panel > 1 ? F->panel : 0;
-    const uint32_t h = hash_combine(g->unit[u].seed, 0x1C2A0u);
+    const uint32_t h = hash_combine(seed, 0x1C2A0u);
     if (hash_float(hash_combine(h, 1u)) >= 0.6f) return 0;
     const int k = (int)(hash_float(hash_combine(h, 0xDE5u)) * 5.0f);
     return 2 + (k > 4 ? 4 : k);
+}
+
+int home_design_draw(const HGraph *g, int u) {
+    if (u < 0 || u >= g->nunit) return 0;
+    return home_design_seed(g->style, g->arch, g->unit[u].seed);
 }
 
 int home_design_flat(const HGraph *g, int u) {

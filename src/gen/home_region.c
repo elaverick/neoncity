@@ -999,27 +999,31 @@ static void colonial(DC *d, int u, int mi, const HVol *p) {
     float xa = 0.0f, xb = 0.0f, pg, ft;
     const int xg = home_xgable(g, u, &xa, &xb, &pg, &ft);
     const double yl = home_cornice_top(m) - PED_CORNICE_H + dy;
+    const double zx = m->z0 - un->xgOut;   /* (HM10b3a: design 3's section built out) */
     if (xg) {
         const double hw = 0.5 * (xb - xa), xc = 0.5 * (xa + xb), rise = hw * tan(pg * 0.017453292519943295);
-        const double q[3] = { xc, yl, m->z0 };
+        const double q[3] = { xc, yl, zx };
         hc_push_wall(d, q, FRONT_M[0], FRONT_M[1]);
         hk_pediment(d->pm, (float)hw, pg, 0.0f);
         hc_pop(d);
         const double yv = 0.5 * (m->eaves + ft + rise - PED_HEAD_H) - 0.05;
-        if (yv - HK_VENT_R > m->eaves + 0.15 && yv + HK_VENT_R < ft + rise - PED_HEAD_H - 0.25) put_front(d, PMK_H_GABLE_VENT, xc, yv + dy, m->z0, 0.0, 1.0, 1.0);
+        if (yv - HK_VENT_R > m->eaves + 0.15 && yv + HK_VENT_R < ft + rise - PED_HEAD_H - 0.25) put_front(d, PMK_H_GABLE_VENT, xc, yv + dy, zx, 0.0, 1.0, 1.0);
     }
     /* the eaves' dentil cornice along the front (the main's slice of it), cut where the pediment's level one stands */
     if (cs->dentil && m->roof != HR_FLAT) {
         const double sa = fmax(m->x0, un->x0), sb = fmin(m->x1, un->x1);
         const int freeA = m->x0 >= un->x0 - 0.01, freeB = m->x1 <= un->x1 + 0.01;   /* (not at a party wall) */
         if (xg) {
-            dentil_run(d, FRONT_M, -m->z0, sa, xa, yl, freeA, 0);
-            dentil_run(d, FRONT_M, -m->z0, xb, sb, yl, 0, freeB);
+            /* (HM10b3a: short of design 3's section's side walls, the fascias' ends there) */
+            const double cut = un->xgOut > 0.0f ? 0.01 : 0.0;
+            if (xa - sa > 0.3) dentil_run(d, FRONT_M, -m->z0, sa, xa - cut, yl, freeA, 0);
+            if (sb - xb > 0.3) dentil_run(d, FRONT_M, -m->z0, xb + cut, sb, yl, 0, freeB);
         } else dentil_run(d, FRONT_M, -m->z0, sa, sb, yl, freeA, freeB);
         /* and the side-gabled garage's, along its front eaves, returned at its free end */
         for (int i = 0; i < g->nvol; ++i) {
             const HVol *w = &g->vol[i];
             if (w->role != HV_WING || w->kind != HWING_GARAGE || w->unit != u || w->roof != HR_GABLE || !w->ridgeX) continue;
+            if (home_jut(g, u)) continue;   /* (HM10b3a: design 3's plain under its downlights, its panel's) */
             const int mainW = fabsf(w->x0 - m->x1) < 0.05f;
             dentil_run(d, FRONT_M, -w->z0, w->x0, w->x1, home_cornice_top(w) - PED_CORNICE_H + dy, !mainW, mainW);
         }

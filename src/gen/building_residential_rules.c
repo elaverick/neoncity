@@ -379,6 +379,10 @@ void home_repair_all(HGraph *g, int level, BLog *log) {
 
 #define REJECT(tag, ...) do { blog_printf(log, "  rejected %s: ", tag); blog_printf(log, __VA_ARGS__); blog_printf(log, "\n"); ok = 0; } while (0)
 
+/* HM10b3a: the colonial's design 3's ground floor built out across its main's front (HWING_JUT), or NULL: what stands
+ * before it (the portico, the door) is on its front as on a main's */
+static const HVol *jut_of(const HGraph *g, int unit) { return home_jut(g, unit); }
+
 static int check_volumes(const HGraph *g, int mi, BLog *log) {
     int ok = 1;
     const float minPitch = home_style_min_pitch(g->style);
@@ -398,7 +402,10 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
         /* attached_to: what isn't a main hangs on one and touches it */
         if (v->role > HV_ROW) {
             if (v->parent < 0 || v->parent >= g->nvol || g->vol[v->parent].role > HV_ROW) REJECT("attached", "%s %d is attached to nothing", nm, i);
-            else if (vol_gap(v, &g->vol[v->parent]) > 0.05f) REJECT("attached", "%s %d stands %.2f m off its main", nm, i, vol_gap(v, &g->vol[v->parent]));
+            /* (HM10b3a: or on its jut; or its garage, the stone breast between them) */
+            else if (vol_gap(v, &g->vol[v->parent]) > 0.05f && !(v->unit < g->nunit && jut_of(g, v->unit) && vol_gap(v, jut_of(g, v->unit)) <= 0.05f) &&
+                     !(v->unit < g->nunit && jut_of(g, v->unit) && v->role == HV_WING && v->kind == HWING_GARAGE && vol_gap(v, &g->vol[v->parent]) <= COL3_BREAST + 0.05f))
+                REJECT("attached", "%s %d stands %.2f m off its main", nm, i, vol_gap(v, &g->vol[v->parent]));
         } else if (i != mi) REJECT("shared roof", "a second main (%s %d)", nm, i);
         /* roofs: a pitched span at most 12 m across the shorter side, at the style's least pitch */
         if (v->roof == HR_GABLE || v->roof == HR_HIP) {
@@ -409,7 +416,9 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
                 if (span > SPAN_MAX + 1e-3f) REJECT("span", "%s %d spans %.1f m", nm, i, span);
                 if (span > along + HEPS) REJECT("span side", "%s %d spans its longer side (%.1f of %.1f m)", nm, i, span, along);
             }
-            if (v->pitch < minPitch - 0.01f || v->pitch > 60.0f) REJECT("pitch", "%s %d pitched at %.1f deg", nm, i, v->pitch);
+            /* (HM10b3a: the colonial's design 3's garage under a low hip, its eaves under the slab's edge) */
+            const float least = home_car_wing(v) && g->style == HS_BUILDERCOLONIAL && v->unit < g->nunit && jut_of(g, v->unit) ? COL3_GARAGE_P : minPitch;
+            if (v->pitch < least - 0.01f || v->pitch > 60.0f) REJECT("pitch", "%s %d pitched at %.1f deg", nm, i, v->pitch);
         } else if (v->roof == HR_LEAN) {
             if (v->parent < 0) REJECT("lean", "%s %d leans against nothing", nm, i);
             else {
@@ -439,7 +448,7 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
         if (home_car_wing(v) && v->parent >= 0) {
             const HVol *p = &g->vol[v->parent];
             /* (HM5n2b1: the colonial's double garage side-gabled, its ridge along the street: its sheet's panel 1) */
-            const int colonial = g->style == HS_BUILDERCOLONIAL && v->roof == HR_GABLE && v->ridgeX;
+            const int colonial = g->style == HS_BUILDERCOLONIAL && ((v->roof == HR_GABLE && v->ridgeX) || (v->roof == HR_HIP && v->unit < g->nunit && jut_of(g, v->unit)));
             if (v->roof != HR_LEAN && v->roof != HR_FLAT && !colonial) REJECT("garage", "garage %d has a %s roof", i, home_roof_name(v->roof));
             if (v->z0 < p->z0 + 0.3f) REJECT("garage", "garage %d is not set back from the front wall", i);
             if (v->x0 < ux0 + home_garage_clear(YARD) - HEPS || v->x1 > ux1 - home_garage_clear(YARD) + HEPS) REJECT("garage clearance", "garage %d is under %.2f m from the plot's side", i, home_garage_clear(YARD));
@@ -447,7 +456,9 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
         /* bays and porches on the front, short of the street */
         if ((v->role == HV_BAY || v->role == HV_PORCH) && !(v->role == HV_PORCH && home_porch_recessed(v->kind))) {
             if (v->z0 < YARD->proj - HEPS) REJECT("projection", "%s %d comes within %.2f m of the street", nm, i, v->z0);
-            if (v->parent >= 0 && fabsf(v->z1 - g->vol[v->parent].z0) > HEPS) REJECT("projection", "%s %d is not on the front wall", nm, i);
+            const HVol *jt = v->unit < g->nunit ? jut_of(g, v->unit) : NULL;   /* (HM10b3a: or the jut's front) */
+            if (v->parent >= 0 && fabsf(v->z1 - g->vol[v->parent].z0) > HEPS && !(jt && fabsf(v->z1 - jt->z0) <= HEPS))
+                REJECT("projection", "%s %d is not on the front wall", nm, i);
         }
     }
     /* HM5e1: what is carved out of a main stays inside it, under its first floor: a reveal, a five-foot way behind its
@@ -467,7 +478,8 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
         float xa, xb;
         if (!home_xgable(g, k, &xa, &xb, NULL, NULL)) continue;
         const HVol *m = &g->vol[mi];
-        if (xa < fmaxf(m->x0, g->unit[k].x0) + 0.5f - HEPS || xb > fminf(m->x1, g->unit[k].x1) - 0.5f + HEPS)
+        const float cm = g->unit[k].xgOut > 0.0f ? 0.0f : 0.5f;   /* (HM10b3a: design 3's section at the main's end, the stone's) */
+        if (xa < fmaxf(m->x0, g->unit[k].x0) + cm - HEPS || xb > fminf(m->x1, g->unit[k].x1) - cm + HEPS)
             REJECT("xgable", "unit %d's front gable (%.1f..%.1f) leaves its front (%.1f..%.1f)", k, xa, xb, m->x0, m->x1);
     }
     /* HM5n2b2: a Spanish tower in a front corner of its main, up past its roof (a bell tower's belfry over it); a bell gable on
@@ -589,7 +601,8 @@ static int check_doors(const HGraph *g, int mi, BLog *log) {
         if (tw && (fabsf(d->z - (tw->z0 + TD6_REVEAL)) > HEPS || d0 < tw->x0 + 0.2f || d1 > tw->x1 - 0.2f)) REJECT("door wall", "unit %d's door is not in its tower's reveal", k);
         if (porch < 0 && !tw && home_door_balcony(g, k) < 0 && home_door_insert(g, k) < 0) REJECT("porch", "unit %d's door has no porch, canopy, balcony or box over it", k);
         const int recessed = porch >= 0 && home_porch_recessed(g->vol[porch].kind);
-        if (!recessed && !tw && fabsf(d->z - m->z0) > HEPS) REJECT("door wall", "unit %d's door is not in the front wall", k);
+        const HVol *jt = jut_of(g, k);   /* (HM10b3a: or in the jut's front, design 3's) */
+        if (!recessed && !tw && fabsf(d->z - m->z0) > HEPS && !(jt && fabsf(d->z - jt->z0) <= HEPS)) REJECT("door wall", "unit %d's door is not in the front wall", k);
         /* opens_on: a path to the street that crosses no building (the volumes' own outlines) */
         if (d->path < 0 || d->path >= g->nsite || g->site[d->path].kind != HE_PATH) { REJECT("path", "unit %d's door has no path", k); continue; }
         const HSite *p = &g->site[d->path];

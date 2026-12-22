@@ -30,6 +30,13 @@ Bugs to fix one by one, each committed and pushed before the next. Fixed ones le
    window under it). A fence board against a gate's brace (PMK_R_FENCE_BOARD, PMK_R_GATE_BRACE, 24 pairs) at the back. Found
    by HM10b2b's kit scan (`city_test --zfight 8200.3 7468.7 6 inst --design tripledecker 1`, and the same groups under every
    design that keeps the bay); not HM10b2b's. Mitre the pieces at the bay's angles, or stop each short of the next's.
+5. **The colonial's side-wall fittings flush with each other.** On the builder's colonials' side walls round the slice the
+   shutters (PMK_H_SHUTTER_LOUVRE) overlap their window's casing (PMK_H_CASING) by about 7 cm in its plane (155-465 pairs a
+   wall), and meet the downpipes' clips (PMK_H_PIPE_CLIP), the eaves' dentil cornice (PMK_H_CORNICE_DENTIL) and the gutter's
+   stop end (PMK_H_GUTTER_STOP against PMK_H_GUTTER_OGEE) flush; the downpipe's swan neck and shoe flush with the pipe.
+   Found by HM10b3a's kit scan (`city_test --zfight 8080 7538 16 inst --design colonial 1`, and the same kinds under design
+   2 on other houses); not HM10b3a's. Set the shutters clear of the casing (or narrow them where the wall is tight), and
+   step the clips and the cornice off the shutters' face.
 
 ## Daylight quality issues
 
@@ -1237,8 +1244,9 @@ The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the targe
     bay's red brick spandrels dropped at the board, every canted bay's third face glazed; HM10b2b (panels 4, 5 and 6)
     signed off 2026-12-21 with the board's calls as built: the house as built always gabled, TD6's door in its tower and its buttress to the slab (the user's
     answers); the buttresses plumb piers raked towards the pavement alone, and TD4's breeze in cutouts through its inner
-    buttress against the bay, the ground's an open gap with a black iron rail (the user's corrections in the lab); next
-    HM10b3a (the colonial's panels 2 and 3).
+    buttress against the bay, the ground's an open gap with a black iron rail (the user's corrections in the lab); HM10b3a
+    (the colonial's panels 2 and 3) built 2026-12-22: design 2 after its board's round 2, design 3 rebuilt to the lab's
+    mock-up from the user's views on its own wider lot (17.5-20 m), at the board for sign-off; next HM10b3b (panels 4-6).
 - **Revisit the sky-visibility denoising** (after HM8a's game test, 2026-12-13): the traced sky's dither hatch under
   galleries, eaves and porches is now averaged out over each pixel's 3x3 on its surface (lighting.glsl `shadowsBegin`),
   which took the high-pass noise on a shaded wall from 11.2% to 7.7%. Some grain is left. More taps and a slower blend in

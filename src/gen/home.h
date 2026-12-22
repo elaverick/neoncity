@@ -85,8 +85,10 @@ enum { HWING_ROOM = 0, HWING_GARAGE, HWING_CARPORT, HWING_TOWER, HWING_DRUM,
        HWING_SHAFT,     /* HM9a1: a brutalist point block's service shaft up an end wall (S6) */
        HWING_PODIUM,    /* HM9a1: a brutalist block's plinth, the podium under its slab (section 13.6) */
        HWING_SERVICE,   /* HM9b1: Trellick's detached service tower past a slab's end (its bridges and crown the shell's) */
-       HWING_TDTOWER }; /* HM10b2b: the triple-decker's tower (its design 6, its sheet's panel 6) in the bay's place: the common
+       HWING_TDTOWER,   /* HM10b2b: the triple-decker's tower (its design 6, its sheet's panel 6) in the bay's place: the common
                            stair, the door at its foot, a storey over the roof (home_shell_td.c) */
+       HWING_JUT };     /* HM10b3a: the colonial's design 3's ground floor built out across the main's front under a lean-to (its
+                           sheet's panel 3): the door in its front, the portico before it (COL3_JUT) */
 /* Boundaries: kinds, and where they run. A railing (HM5e3) is iron or steel bars on a kerb or a dwarf wall: Georgian and
  * brownstone area railings, the Victorian front's. */
 enum { HB_NONE = 0, HB_WALL, HB_HEDGE, HB_FENCE, HB_RAILING, HB_COUNT };
@@ -174,10 +176,13 @@ typedef struct HVol {
     uint8_t arch;                        /* a recessed porch's: its head an arch (and its door's) */
     uint8_t gtop;                        /* HM5n2b2: a front-gabled main's street gable carried up as a bell gable (HBG_*) */
     float   x0, z0, x1, z1;
-    float   y0, eaves, top;              /* the ground, the wall plate, the ridge (a flat roof's parapet) */
+    float   y0, eaves, top;              /* the ground, the wall plate, the ridge (a flat roof's parapet); a garage's, in the
+                                            city, the lowest ground at its door, under its unit's (src/city/homes.c) */
     float   pitch, overhang;             /* degrees; the eaves' overhang (m) */
     uint8_t low;                         /* HM10b2a: a flat main's parapet a low upstand under a rail (HVOL_LOW over its deck:
                                             the triple-decker's drum design, its sheet's panel 3), not a parapet wall */
+    uint8_t hipEnd;                      /* HM10b3a: a gabled roof hipped at one end of its ridge (HSIDE_* + 1; 0 none: the
+                                            colonial's design 3's main, its rear wing) */
     uint8_t butt;                        /* HM10b2b: a porch stack's outer buttress's reach past the side wall (cm: the
                                             triple-decker's design 4, TD4_OUT_MAX at most) */
 } HVol;
@@ -207,6 +212,7 @@ typedef struct HUnit {
     /* HM5n2b1: a front gable over the middle of its front, flush with the wall, its ridge run back into the main's slope (the
      * builder's colonial's pediment: its sheet's panel 1): xgA..xgB along x, else 0 (home_xgable gives its pitch and foot) */
     float    xgA, xgB;
+    float    xgOut;              /* HM10b3a: ...its section built out xgOut from the front from the ground up (design 3's) */
     /* (snag 2026-12-01) how far the ground falls from the unit's footing (the highest under the house: src/city/homes.c) to
      * where its front steps reach it, 0-1.2 m: the steps add risers down to it, so the first is as low as the rest (0 in the
      * lab's level plots) */
@@ -415,6 +421,7 @@ typedef struct HInsert {
                                 /* HM5c2c1 stairs: a flight's width, a tread, the way it rises along the front (+1 to +x) */
     float   door;               /* HM5c2c1 stairs: the upper doors' middle (along its wall), one at each landing on a floor */
     uint8_t wall;               /* HM5c2c1: the wall it stands against (HIW_*); every kind but a stair's the street front */
+    uint8_t design;             /* HM10b3a: the unit's design whose own piece it is (the colonial's 2, 3 towers), 0 the grammar's */
 } HInsert;
 /* HM5c2c1: an insertion's wall. A stair may stand against the street front (a front yard's), the back (into the rear yard,
  * towards the lane) or a free side (the side gap of a detached house, a semi's open side, a terrace's end unit). in->z is
@@ -948,6 +955,100 @@ int         home_tower_rubble(const HGraph *g, const HInsert *in, HTowerRubble *
 float       home_tower_lip(const HGraph *g, const HInsert *in);
 /* ...the cast canopy over its door (x0..x1 along its front, its foot y, out z0..z1; 0 where none) */
 int         home_tower_canopy(const HGraph *g, const HInsert *in, float *x0, float *x1, float *y, float *z0, float *z1);
+/* HM10b3a: the colonial's designs' towers (HInsert.design; docs/residential-panels-na.md COL2, COL3), at the main's end on
+ * its garage wing's side, the outer face COL_EXT_MAX at most past the end wall (hiding the roof's edge there):
+ *   2, the breeze tower (its sheet's panel 2): COL2_W_F of the front (COL2_W_MIN-_MAX), COL2_OUT proud, its cap's top COL2_RISE
+ *      over the ridge (the board's round 2: a little under it, so that it stands about level with the peak
+ *      from the street, forward of the ridge as it is), its head COL2_BACK back over the
+ *      slope; a grid of the rosette blocks COL2_ACROSS across in its front from the first floor's sills to COL2_TOP_GAP under
+ *      the cap, in whole pairs of rows (the kit's block is two by two), each about COL2_BLOCK (home_tower_screen); no door; a
+ *      tall window up its free side over the grid's height (home_col_slit).
+ *   3, the stone mass and glass room (panel 3, home_col_stone; the user's front, side and top views and the lab's mock-up,
+ *      pmodel_lab --vig colonial3, signed off 2026-12-22): its own house (building_residential.c col3_body): the ground floor
+ *      built out COL3_JUT across the main's front under a lean-to (COL3_JUT_P; HWING_JUT), the door in it under the portico;
+ *      the front gable's section (COL3_SEC_F of the front, COL3_SEC_MIN-_MAX) at the stone's end built out COL3_SEC from the
+ *      ground (HUnit.xgOut), its three windows over the door, the far part's one; the main hipped at its far end, gabled at
+ *      the stone's (HVol.hipEnd); a two-storey rear wing at the stone's end (COL3_WING_*), hipped at its back; the garage
+ *      set back behind the stack, sloped front and back, its ridge up into the slab (COL3_GARAGE_E its eaves). The old end chimney breast
+ *      rebuilt in crazy paving (HW_RUBBLE | HWR_CRAZY) outside the gable wall, COL3_BREAST out, from the section's front to
+ *      COL3_STACK_D/2 behind the ridge's line, COL3_BREAST_UP over the eaves, its shoulders weathered up COL3_SHOULDER to
+ *      the stack (COL3_STACK_D deep about the ridge's line) and the stack COL3_STACK over the ridge under a cast cap; a cast
+ *      slab (COL3_SLAB) at the first floor from COL3_SLAB_SET behind the breast's front out to COL3_SLAB_W past the end wall,
+ *      on back behind the breast over the garage's edge; on it the glass room against the breast (COL3_ROOM_W out,
+ *      COL3_ROOM_SET back from its front to COL3_ROOM_BACK short of its back): its front glazed to COL3_ROOM_EAVES under the
+ *      eaves, its outer side glazed rising at COL3_ROOM_P over COL3_ROOM_K of its depth then level, its roof a slope up
+ *      from the front and level behind; the box room behind it against the gable (COL3_BOX_*: COL3_BOX_GAP behind the
+ *      room, flat under a thin slab, a window on its outer face); a header tank on the cap, the plant on the main's roof
+ *      and the pipes (the dressing's). */
+#define COL_EXT_MAX   0.55f
+#define COL2_W_F      0.27f
+#define COL2_W_MIN    2.6f
+#define COL2_W_MAX    3.6f
+#define COL2_OUT      1.2f
+#define COL2_RISE     -0.3f
+#define COL2_BACK     1.8f
+#define COL2_BLOCK    0.5f
+#define COL2_ACROSS   4
+#define COL2_UP       12
+#define COL2_TOP_GAP  0.3f
+#define COL2_SLIT_W   0.45f
+#define COL3_JUT      1.0f
+#define COL3_JUT_P    25.0f
+#define COL3_SEC      0.3f
+#define COL3_SEC_F    0.68f
+#define COL3_SEC_MIN  5.4f
+#define COL3_SEC_MAX  8.0f
+#define COL3_FAR_MIN  2.6f
+#define COL3_BREAST   1.4f
+#define COL3_BREAST_UP 0.25f
+#define COL3_SHOULDER 1.35f
+#define COL3_STACK    1.4f
+#define COL3_STACK_D  2.0f
+#define COL3_CAP      0.15f
+#define COL3_SLAB     0.3f
+#define COL3_SLAB_SET 1.3f
+#define COL3_SLAB_W   3.1f
+#define COL3_ROOM_W   1.5f
+#define COL3_ROOM_SET 1.5f
+#define COL3_ROOM_BACK 0.4f
+#define COL3_ROOM_EAVES 0.25f
+#define COL3_ROOM_P   32.0f
+#define COL3_ROOM_K   0.62f
+#define COL3_BOX_W    2.8f
+#define COL3_BOX_GAP  1.2f
+#define COL3_BOX_D    3.4f
+#define COL3_BOX_H    2.5f
+#define COL3_GARAGE_P 10.0f   /* its roof's least pitch (its ridge run up into the slab sets it: 10-20) */
+#define COL3_GARAGE_E 2.55f
+#define COL3_GARAGE_IN 0.15f   /* its ridge up into the slab over it (half the slab) */
+#define COL3_WING_F   0.46f
+#define COL3_WING_MIN 3.6f
+#define COL3_WING_MAX 5.0f
+#define COL3_WING_D   5.4f
+#define COL3_KIT      40      /* the kit instances its plant adds over a unit's budget (tanks, stand, pipe runs, lights: about 60) */
+#define COL3_DEPTH_F  0.75f   /* the main no deeper than this of its width (the mock-up's 7.2 m on 10) */
+typedef struct HColStone {
+    float out;                /* the stone's side: +1 the main's x1 end, -1 its x0 */
+    float xw, xb;             /* the main's end wall; the breast's outer face (COL3_BREAST past it) */
+    float zf, zb, zs;         /* the breast's front (the section's), its back (the stack's), the stack's front */
+    float yb, ys;             /* the breast's top in front of the stack, its shoulders' top at the stack */
+    float top, cap;           /* the stack's top, its cap's */
+    float floor, foot;        /* the slab's top (the rooms' floor: the first floor's), its foot */
+    float sx, sz0, sz1;       /* the slab's outer edge (x), its front and its back (z) */
+    float rx, rz0, rz1;       /* the glass room: its outer face (x; its inner the breast's), its front glass, its back wall */
+    float ye, yt, zk;         /* ...its front glass's top, its roof's level top, where the slope meets that (z) */
+    float bx, bz0, bz1, by;   /* the box room: its outer face (x; its inner the end wall), its front, its back, its walls' top */
+    int   wing;               /* the garage the slab reaches over (its volume) */
+} HColStone;
+int         home_col_stone(const HGraph *g, const HInsert *in, HColStone *s);
+/* ...the unit's jut (HWING_JUT), or NULL */
+const HVol *home_jut(const HGraph *g, int u);
+/* ...the unit's (its design 3's insert's; 0 where none) */
+int         home_col_stone_u(const HGraph *g, int u, HColStone *s);
+/* ...COL2's slit up its free side (its middle's z, y0..y1, the side +1 x1 / -1 x0; 0 where none) */
+int         home_col_slit(const HGraph *g, const HInsert *in, float *z, float *y0, float *y1, int *side);
+/* ...its free side (+1 x1, -1 x0: the main's end wall it stands at) */
+int         home_col_side(const HGraph *g, const HInsert *in);
 /* HM10: the craftsman's glass box framed in cast concrete with a louvred panel (its sheet's 2, 6): whether, the frame's
  * palette entry (H_CONCRETE), and the louvres' run along its front (x0..x1; 0 where none) */
 int         home_box_framed(const HGraph *g, const HInsert *in);
@@ -1096,6 +1197,8 @@ const HDesign *home_design_forced(int style);              /* the forced design,
 int            home_design_drawn(int style);
 int            home_design_built(int style, int panel);
 int            home_design_draw(const HGraph *g, int u);
+/* ...the draw from a unit's seed alone (as the city's plots know it, before the house: home_plot_frontage) */
+int            home_design_seed(int style, int arch, uint32_t seed);
 /* ...whether unit u's design (built) converts its roof to flat (the triple-decker's 2-6) */
 int            home_design_flat(const HGraph *g, int u);
 /* unit u's design if built (its panel), else 0 */
@@ -1292,6 +1395,11 @@ int         home_style_storeys(int style, int arch, uint32_t h);   /* 1-4 (HOME_
  * stair with two flats either side on every floor, 10-14 m; and the fewest units a row of the style takes (a terrace's 3,
  * two closes) */
 void        home_style_frontage(int style, int arch, int region, float *lo, float *hi);
+/* ...a plot's own, its unit's seed (`seed`: its first unit's) known: the colonial's design 3's owners on a lot of their own,
+ * COL3_LOT0-COL3_LOT1 wide (its house, the lab's mock-up, needs it: the user, 2026-12-22), the rest the style's */
+void        home_plot_frontage(int style, int arch, int region, uint32_t seed, float *lo, float *hi);
+#define COL3_LOT0 17.5f
+#define COL3_LOT1 20.0f
 int         home_style_min_units(int style, int arch);
 /* A bare stoop at a front door (home_shell.c add_front and add_steps lay it, home_bound.c rails it): its landing's depth out
  * from the front wall at `front` (the front yard's depth), its risers and their tread down from the landing's front. HM5d2: a

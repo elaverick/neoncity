@@ -197,6 +197,10 @@ void home_style_frontage(int style, int arch, int region, float *lo, float *hi) 
     const HomeYard *Y = home_yard(region);
     *lo = Y->width[arch][0]; *hi = Y->width[arch][1];
 }
+void home_plot_frontage(int style, int arch, int region, uint32_t seed, float *lo, float *hi) {
+    home_style_frontage(style, arch, region, lo, hi);
+    if (style == HS_BUILDERCOLONIAL && arch == HOME_DETACHED && home_design_seed(style, arch, seed) == 3) { *lo = COL3_LOT0; *hi = COL3_LOT1; }
+}
 int home_style_min_units(int style, int arch) {
     if (arch != HOME_TERRACE) return arch == HOME_SEMI ? 2 : 1;
     return home_style_def(style)->unitW0 > 0.0f ? 2 : 3;
@@ -384,6 +388,12 @@ int home_xgable(const HGraph *g, int u, float *xa, float *xb, float *pitch, floa
     if (pitch) *pitch = pg;
     if (foot) *foot = ft;
     return 1;
+}
+
+const HVol *home_jut(const HGraph *g, int u) {
+    for (int i = 0; i < g->nvol; ++i)
+        if (g->vol[i].role == HV_WING && g->vol[i].kind == HWING_JUT && g->vol[i].unit == u) return &g->vol[i];
+    return NULL;
 }
 
 static const HVol *unit_arcade(const HGraph *g, int u) {
@@ -1213,11 +1223,15 @@ static void add_outrigger(HCtx *c, int ui, int mi, Front f) {
 }
 
 /* A garage wing on the side of the main: set back from its front, a lean-to or flat roof. */
+static float col3_garage_set(float depth);
 static int add_garage(HCtx *c, int ui, int mi, float x0, float x1) {
     HGraph *g = c->g;
     const HVol *m = &g->vol[mi];
-    const float set = rng_range(&c->r, 0.5f, 2.0f), d = rng_range(&c->r, 5.5f, 6.5f);
+    float set = rng_range(&c->r, 0.5f, 2.0f), d = rng_range(&c->r, 5.5f, 6.5f);
     const int flat = chance(&c->r, 0.4f);
+    /* HM10b3a: design 3's behind the stack (the glass room over its drive), what the rear yard spares */
+    const int d3 = c->g->style == HS_BUILDERCOLONIAL && c->design == 3 && c->level < 2;
+    if (d3) { set = col3_garage_set(m->z1 - m->z0); d = fminf(d, g->unit[ui].depth - c->Y->rearMin - (m->z0 + set)); }
     const int gi = add_vol(g, HV_WING, ui, mi, x0, m->z0 + set, x1, m->z0 + set + d, 1, HR_LEAN);
     if (gi < 0) return -1;
     HVol *w = &g->vol[gi];
@@ -1243,6 +1257,15 @@ static int add_garage(HCtx *c, int ui, int mi, float x0, float x1) {
         w->pitch = fmaxf(c->S->minPitch, c->pitch - 8.0f);
         w->overhang = 0.3f;
         w->eaves = 3.1f;   /* (its cornice over the door's head) */
+        /* (HM10b3a: design 3's sloped front and back alone, its ridge along it run up into the slab over it: its sheet's panel
+         * 3, the user at the board's round 3 (a hip's ends left the glass room hovering); its eaves low, under the slab) */
+        if (d3) {
+            const float top = c->g->plinth + c->g->storeyH - COL3_SLAB + COL3_GARAGE_IN, run = 0.5f * (w->z1 - w->z0);
+            w->roof = HR_GABLE;
+            w->ridgeX = 1;
+            w->eaves = COL3_GARAGE_E;
+            w->pitch = fminf(30.0f, fmaxf(COL3_GARAGE_P, atanf((top - w->eaves) / run) * 57.29578f));
+        }
     }
     home_vol_top(w);
     return gi;
@@ -1421,6 +1444,112 @@ static void add_tower(HCtx *c, int mi, int east, Front *f) {
 /* A clearance: the region's least and up to 60% over it. */
 static float clear_draw(HCtx *c, float min) { return min + rng_range(&c->r, 0.0f, 0.6f * min); }
 
+/* ---------------------------------------------------------------------------
+ * HM10b3a: the colonial's design 3's own house (home.h COL3_*; its sheet's panel 3, the user's front, side and top views,
+ * the lab's mock-up: pmodel_lab --vig colonial3)
+ * ------------------------------------------------------------------------- */
+
+/* the house won't stand on this plot: the owner draws again among 4-6 (the house as built where the harness forces it) */
+static int col3_off(HCtx *c, const char *why) {
+    HGraph *g = c->g;
+    home_repair(g, c->log, "design", "unit 0: %s, no design 3: another", why);
+    g->unit[0].design = home_design_forced(g->style) ? 0 : (uint8_t)(4 + (int)(hash_float(hash_combine(g->unit[0].seed, 0x1C2A3u)) * 3.0f) % 3);
+    c->design = home_unit_design(g, 0);
+    return 0;
+}
+/* the garage's set-back behind the main's front: just behind the stack's back (the glass room over the drive before it) */
+static float col3_garage_set(float depth) { return 0.5f * depth + 0.5f * COL3_STACK_D + 0.2f; }
+/* the front gable's section's width on a main W wide */
+static float col3_sec_w(float W) { return fminf(fminf(COL3_SEC_MAX, W - COL3_FAR_MIN), fmaxf(COL3_SEC_MIN, COL3_SEC_F * W)); }
+
+/* The ground floor built out COL3_JUT across the main's front under a lean-to rising to the first floor's sills (the
+ * section's ground floor in it): the user's "the bottom floor is meant to jut out, a sloped roof toward the porch" */
+static int col3_jut(HCtx *c, int mi) {
+    HGraph *g = c->g;
+    const HVol *m = &g->vol[mi];
+    const int ji = add_vol(g, HV_WING, 0, mi, m->x0, m->z0 - COL3_JUT, m->x1, m->z0, 1, HR_LEAN);
+    if (ji < 0) return -1;
+    HVol *j = &g->vol[ji];
+    j->kind = HWING_JUT;
+    lean_against(j, &g->vol[mi], COL3_JUT_P);
+    j->overhang = 0.25f;
+    j->eaves = g->plinth + g->storeyH - 0.05f;
+    home_vol_top(j);
+    return ji;
+}
+
+/* The door in the middle of the section, in the jut's front, under the portico (the house as built's, panel 1's: its paired
+ * columns where it is wide enough, else single, its pediment's apex under the section's middle window's sill), no wider than
+ * leaves 1.2 m of the section each side of it (the window between it and the stone) */
+static void col3_front(HCtx *c, int mi, int ji) {
+    HGraph *g = c->g;
+    HUnit *u = &g->unit[0];
+    const HVol *j = &g->vol[ji];
+    const float front = j->z0, dx = 0.5f * (u->xgA + u->xgB), dw = rng_range(&c->r6, 1.0f, 1.1f);
+    uint8_t lights = (uint8_t)chance(&c->r6, 0.6f);
+    const float pdraw = rng_range(&c->r6, 1.2f, 1.8f), half = 0.5f * (u->xgB - u->xgA) - 1.2f;
+    float pw = 0.0f, hmax = 0.0f;
+    for (int pass = 0; pass < 2; ++pass) {
+        const float span = dw + (lights ? 2.0f * (DOOR_LIGHT_W + DOOR_LIGHT_GAP) : 0.0f);
+        const float ep = g->plinth + portico_head(g, c->S, lights) + PORTICO_S * (PED_HEAD_H + PED_CORNICE_H) + 0.03f;
+        hmax = fminf(half, (g->plinth + g->storeyH + 0.85f - 0.15f - ep) / 0.364f);
+        pw = span + PORTICO_PAIR <= 2.0f * hmax ? span + PORTICO_PAIR : span + PORTICO_ONE;
+        if (pw <= 2.0f * hmax || !lights) break;
+        lights = 0;
+    }
+    int kind = HP_OPEN;
+    float pd = fminf(pdraw, front - c->Y->proj);
+    if (pw > 2.0f * hmax || pd < 1.2f) { kind = HP_CANOPY; lights = 0; pw = dw + rng_range(&c->r6, 0.4f, 0.8f); pd = fmaxf(0.6f, fminf(rng_range(&c->r6, 0.8f, 1.1f), front - c->Y->proj)); }
+    const int pi = add_vol(g, HV_PORCH, 0, mi, dx - 0.5f * pw, front - pd, dx + 0.5f * pw, front, 1, HR_LEAN);
+    if (pi < 0) return;
+    HVol *p = &g->vol[pi];
+    p->kind = (uint8_t)kind;
+    if (kind == HP_OPEN) {
+        p->roof = HR_GABLE; p->ridgeX = 0;
+        p->eaves = g->plinth + portico_head(g, c->S, lights) + PORTICO_S * (PED_HEAD_H + PED_CORNICE_H) + 0.03f;
+        const float sill = g->plinth + g->storeyH + 0.85f, hw = 0.5f * pw;
+        float tp = tanf(rng_range(&c->r6, 20.0f, 23.0f) * 0.0174532925f);
+        if (p->eaves + tp * hw > sill - 0.15f) tp = (sill - 0.15f - p->eaves) / hw;
+        p->pitch = fmaxf(c->S->minPitch, atanf(fmaxf(tp, 0.0f)) * 57.29578f);
+    } else {
+        lean_against(p, j, fmaxf(c->S->minPitch, c->pitch - 5.0f));
+        p->parent = (int8_t)mi;
+        p->eaves = g->plinth + 2.45f;
+        p->y0 = g->plinth + 2.25f;
+    }
+    home_vol_top(p);
+    if (g->ndoor < HG_MAX_DOOR) {
+        HDoor *d = &g->door[g->ndoor];
+        memset(d, 0, sizeof(*d));
+        d->unit = 0; d->vol = (int8_t)ji; d->path = -1; d->side = HSIDE_S;
+        d->x = dx; d->z = front; d->width = dw; d->height = c->S->doorH > 0.0f ? c->S->doorH : 2.1f;
+        d->lights = lights;
+        u->door = (int8_t)g->ndoor++;
+    }
+}
+
+/* The rear wing at the stone's end of the main, flush with its end wall: two storeys, its gable run into the main's roof,
+ * hipped at its back (the user's side view; a window on its outer side: home_shell.c) */
+static void col3_wing(HCtx *c, int mi, int east) {
+    HGraph *g = c->g;
+    const HVol *m = &g->vol[mi];
+    const HUnit *u = &g->unit[0];
+    const float W = m->x1 - m->x0, d = fminf(COL3_WING_D, u->depth - c->Y->rearMin - m->z1);
+    const float w = fminf(d, fminf(COL3_WING_MAX, fmaxf(COL3_WING_MIN, COL3_WING_F * W)));
+    if (w < 3.0f) { home_repair(g, c->log, "design", "unit 0: %.1f m behind the house, design 3 without its rear wing", d); return; }
+    const float x0 = east ? m->x1 - w : m->x0;
+    const int oi = add_vol(g, HV_OUTRIGGER, 0, mi, x0, m->z1, x0 + w, m->z1 + d, m->storeys, HR_GABLE);
+    if (oi < 0) return;
+    HVol *o = &g->vol[oi];
+    o->ridgeX = 0;
+    o->hipEnd = HSIDE_N + 1;
+    o->pitch = m->pitch;
+    o->overhang = m->overhang;
+    o->eaves = m->eaves;
+    home_vol_top(o);
+}
+
+
 static int build_detached(HCtx *c) {
     HGraph *g = c->g;
     HUnit *u = &g->unit[0];
@@ -1434,11 +1563,29 @@ static int build_detached(HCtx *c) {
     /* HM5n2a: a front-gabled style's main no wider than it is deep, so its ridge runs back from the street (its gable the
      * front: the craftsman's, the mid-century's glazed gable) */
     if (c->S->frontGable && c->roof == HR_GABLE && c->level < 2) maxW = fminf(maxW, fminf(SPAN_MAX, c->depth - 0.3f));
+    /* (HM10b3a: design 3's double garage, its sheet's panel 3's) */
+    int d3 = g->style == HS_BUILDERCOLONIAL && c->design == 3 && c->level < 2;
+    if (d3) garage = 1;
+    if (d3 && gw < 5.4f) gw = 5.4f + 0.6f * hash_float(hash_combine(u->seed, 0x1C3B0u));
     if (garage) { if (gside) cr = gclr + gw; else cl = gclr + gw; }
     if (garage && W - cl - cr < MIN_MAIN_W + 1.0f) {
         home_repair(g, c->log, "garage", "plot %.1f m wide: no room for a %.1f m garage", W, gw);
         garage = 0;
         cl = clear_draw(c, SIDE); cr = clear_draw(c, SIDE);
+    }
+    /* HM10b3a: the colonial's design 3's own house (col3_*): its stone breast between the main and the garage, the front
+     * gable's section and the far part across the front, the jut and the portico in the front yard, the garage behind the
+     * stack; where any of it won't stand, the owner draws again */
+    if (d3) {
+        float mw3 = fminf(W - cl - cr - COL3_BREAST, maxW);
+        const float dep = fmaxf(MIN_DEPTH, fminf(c->depth, COL3_DEPTH_F * mw3));
+        const char *why = !garage ? "no garage" : mw3 < COL3_SEC_MIN + COL3_FAR_MIN ? "a narrow front"
+                        : u->front - COL3_JUT - 1.2f < c->Y->proj ? "a shallow front yard"
+                        : u->depth - c->Y->rearMin - (u->front + col3_garage_set(dep)) < 4.5f ? "no room behind for the garage"
+                        : u->depth - c->Y->rearMin - (u->front + dep) < COL3_WING_MIN ? "no room behind for the rear wing" : NULL;
+        if (why) d3 = col3_off(c, why);
+        else if (gside) cr += COL3_BREAST;
+        else cl += COL3_BREAST;
     }
     float mw = W - cl - cr;
     if (mw < MIN_MAIN_W) { cl = cr = SIDE; mw = W - cl - cr; }
@@ -1450,10 +1597,13 @@ static int build_detached(HCtx *c) {
     }
     /* HM5n2b1: the colonial's main no deeper than it is wide, its ridge along the street (side-gabled: its sheet's panel 1) */
     if (g->style == HS_BUILDERCOLONIAL && c->level < 2) c->depth = fmaxf(MIN_DEPTH, fminf(c->depth, x1 - x0 - 0.3f));
+    if (d3) c->depth = fmaxf(MIN_DEPTH, fminf(c->depth, COL3_DEPTH_F * (x1 - x0)));   /* (HM10b3a: the mock-up's proportion) */
     const int mi = add_vol(g, HV_MAIN, 0, -1, x0, u->front, x1, u->front + c->depth, c->P[0].storeys, c->roof);
     if (mi < 0) return 0;
     roof_main(c, &g->vol[mi]);
     home_vol_top(&g->vol[mi]);
+    /* (design 3's main hipped at its far end, gabled at the stone's: the user's "the roof line goes across" to the stack) */
+    if (d3) g->vol[mi].hipEnd = (uint8_t)((gside ? HSIDE_W : HSIDE_E) + 1);
     /* the door's side: central on the formal styles, else to one side with the bay across */
     const int formal = g->style == HS_GEORGIAN || g->style == HS_COLONIAL || g->style == HS_SPANISH || g->style == HS_MENA_VILLA || g->style == HS_KOREA;
     const float side = rng_float(&c->r);
@@ -1472,8 +1622,19 @@ static int build_detached(HCtx *c) {
     }
     u->mirrored = (uint8_t)(f.side > 0);
     if (garage) {
-        const float g0 = gside ? x1 : u->x0 + gclr, g1 = gside ? u->x1 - gclr : x0;
+        const float b = d3 ? COL3_BREAST : 0.0f, g0 = gside ? x1 + b : u->x0 + gclr, g1 = gside ? u->x1 - gclr : x0 - b;
         if (g1 - g0 >= 2.7f) add_garage(c, 0, mi, g0, g1);
+    }
+    if (d3) {
+        /* the section over the door at the stone's end, built out from the ground; the far part the rest */
+        const HVol *m = &g->vol[mi];
+        const float sw = col3_sec_w(m->x1 - m->x0);
+        u->xgA = gside ? m->x1 - sw : m->x0; u->xgB = gside ? m->x1 : m->x0 + sw; u->xgOut = COL3_SEC;
+        const int ji = col3_jut(c, mi);
+        if (ji < 0 || !home_xgable(g, 0, NULL, NULL, NULL, NULL)) { home_repair(g, c->log, "design", "unit 0: no design 3's front"); return 0; }
+        col3_front(c, mi, ji);
+        col3_wing(c, mi, gside);
+        return 1;
     }
     front_features(c, 0, mi, f);
     /* HM5n2b1: the colonial's front gable over its middle bays, dressed as a pediment (its sheet's panel 1): three bays of five,
@@ -1939,6 +2100,20 @@ static void choose_row_na(HCtx *c) {
         if (c->knee <= 0.0f) c->knee = 0.65f + 0.2f * hash_float(hash_combine(g->unit[0].seed, 0xD5E0u));
         c->roof = HR_FLAT;
     }
+    /* HM10b3a: the colonial's designs at levels 0-1 alone (the plain house of level 2 is the house as built's last resort) */
+    if (g->style == HS_BUILDERCOLONIAL && c->level >= 2) { g->unit[0].design = 0; c->design = 0; }
+    /* ...its 2 and 3 on the sheet's two-storey house alone (COL2's grid over the first floor, COL3's room on it) */
+    /* (a one-storey house's owner draws again among the others, 4-6: three in five retrofitted still) */
+    if (g->style == HS_BUILDERCOLONIAL && (c->design == 2 || c->design == 3) && c->P[0].storeys < 2) {   /* (forced: as built) */
+        g->unit[0].design = home_design_forced(g->style) ? 0 : (uint8_t)(4 + (int)(hash_float(hash_combine(g->unit[0].seed, 0x1C2A1u)) * 3.0f) % 3);
+        c->design = home_unit_design(g, 0);
+    }
+    /* ...the breeze tower (its sheet's panel 2): side-gabled, no front gable, its two dormers in its place (home_character.c) */
+    if (g->style == HS_BUILDERCOLONIAL && c->design == 2) { c->xgable = 0; if (c->roof == HR_HIP) c->roof = HR_GABLE; c->pitch = fmaxf(c->pitch, 40.0f); }
+    /* ...the stone mass's (panel 3): side-gabled, the far end hipped and its front gable built out (build_detached: col3_*) */
+    if (g->style == HS_BUILDERCOLONIAL && c->design == 3 && c->roof == HR_HIP) c->roof = HR_GABLE;
+    /* ...and both its panels 2 and 3 keep the portico (the house as built's, panel 1: no flat hood in its place) */
+    if (g->style == HS_BUILDERCOLONIAL && (c->design == 2 || c->design == 3) && c->level < 2) c->porch = HP_OPEN;
 }
 
 static void choose_row(HCtx *c) {

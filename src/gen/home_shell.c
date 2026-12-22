@@ -271,6 +271,12 @@ void home_finish(const HGraph *g, int unit, HFinish *f) {
         if (f->zoneFin == HW_RENDER) { f->zoneFin = HW_RUBBLE; f->zoneCol = (uint8_t)pick_hex(FIN[HS_TRIPLEDECKER].col[HW_RUBBLE], hash_combine(own, 0xD2C2u)); }
         f->spall = 0;
     }
+    /* HM10b3a: the colonial's breeze tower (its sheet's panel 2) re-clads the house in clapboard (the style's siding; a brick
+     * house's stacks stay brick) */
+    if (g->style == HS_BUILDERCOLONIAL && unit >= 0 && unit < g->nunit && home_unit_design(g, unit) == 2 && f->wall != HW_SIDING) {
+        if (f->wall == HW_BRICK) { f->stack = HW_BRICK; f->stackCol = f->wallCol; }
+        f->wall = HW_SIDING; f->wallCol = (uint8_t)pick_hex(D->col[HW_SIDING], hash_combine(own, 0xC02Cu));
+    }
 }
 
 /* ---------------------------------------------------------------------------
@@ -467,7 +473,7 @@ static int subtract(const SPoly *P, const double *nf, const Solid *T, int tie, i
         }
         on = j;
     }
-    for (int j = 0; j < T->np; ++j) dd[j] = on >= 0 || exact ? T->pl[j].d : T->pl[j].d - EPS_S;
+    for (int j = 0; j < T->np; ++j) dd[j] = on >= 0 || exact || (T->flush && T->pl[j].n[1] < -0.99) ? T->pl[j].d : T->pl[j].d - EPS_S;
     if (on >= 0) dd[on] = T->pl[on].d + EPS_N;
     /* wholly outside one of T's planes: all of P stays */
     for (int j = 0; j < T->np; ++j) {
@@ -1317,7 +1323,9 @@ static void roof_of(const HGraph *g, const HVol *v, const Foot *W, const Foot *F
         const int side = side_of(F, e);
         int role;
         switch (v->roof) {
-        case HR_GABLE: role = (edge_along_x(F, e) == (v->ridgeX != 0)) ? ER_EAVES : ER_VERGE; break;
+        case HR_GABLE: role = (edge_along_x(F, e) == (v->ridgeX != 0)) ? ER_EAVES : ER_VERGE;
+            if (v->hipEnd && side == v->hipEnd - 1) role = ER_EAVES;   /* (HM10b3a: an end hipped) */
+            break;
         case HR_HIP:   role = ER_EAVES; break;
         case HR_LEAN: {
             const double hx = v->high == HSIDE_E ? 1.0 : v->high == HSIDE_W ? -1.0 : 0.0, hz = v->high == HSIDE_N ? 1.0 : v->high == HSIDE_S ? -1.0 : 0.0;
@@ -1335,6 +1343,41 @@ static void roof_of(const HGraph *g, const HVol *v, const Foot *W, const Foot *F
         if (role == ER_VERGE && side == HSIDE_S && g->style == HS_SPANISH && v->gtop) R->ext[e] = 0.0;
         /* HM5n2c: a triple-decker's street gable closed as a pediment: the kit's raking cornices its edge, its covering on them */
         if (role == ER_VERGE && side == HSIDE_S && home_td_pediment(g, v)) R->ext[e] = 0.0;
+        /* HM10b3a: a colonial's design tower at its main's gable end (COL2, COL3): the verge there stops inside the tower's
+         * outer face (the board's round 2: not out past the stack where the garage door keeps the tower in) */
+        if (role == ER_VERGE && g->style == HS_BUILDERCOLONIAL && (side == HSIDE_E || side == HSIDE_W))
+            for (int i = 0; i < g->nins; ++i) {
+                const HInsert *in = &g->ins[i];
+                if (in->kind != HI_TOWER || !in->design || in->vol < 0) continue;
+                const HVol *mv = &g->vol[in->vol];
+                if (fabsf(mv->x0 - v->x0) > 0.01f || fabsf(mv->x1 - v->x1) > 0.01f || fabsf(mv->z0 - v->z0) > 0.01f) continue;
+                const int east = in->x0 + in->x1 > v->x0 + v->x1;
+                if (east != (side == HSIDE_E)) continue;
+                R->ext[e] = fmin(R->ext[e], fmax(0.0, (east ? in->x1 - v->x1 : v->x0 - in->x0) - 0.02));
+                if (in->design == 3) R->ext[e] = 0.0;   /* (design 3's breast against the gable wall: the roof stops at it) */
+            }
+        /* HM10b3a: the colonial's design 3's garage: its verge against the house stops at its wall (the breast's face, the
+         * passage under the slab beside it) */
+        if (role == ER_VERGE && home_car_wing(v) && v->unit < g->nunit && home_jut(g, v->unit) && v->parent >= 0 && (side == HSIDE_E || side == HSIDE_W)) {
+            const int east = v->x0 + v->x1 > g->vol[v->parent].x0 + g->vol[v->parent].x1;   /* (the garage east of its main) */
+            if ((side == HSIDE_W) == east) R->ext[e] = 0.0;
+        }
+        /* HM10b3a: the colonial's design 3's jut: its lean-to stops at the stone's end (the breast before it) */
+        if (role == ER_VERGE && v->role == HV_WING && v->kind == HWING_JUT && v->unit < g->nunit) {
+            const int stoneE = g->unit[v->unit].xgB >= v->x1 - 0.01f;
+            if ((side == HSIDE_E) == stoneE) R->ext[e] = 0.0;
+        }
+        /* ...and a portico before it: its roof run on back over the jut's lean-to into the section's walls (or the main's) */
+        {
+            const HVol *jt = v->role == HV_PORCH && v->unit < g->nunit ? home_jut(g, v->unit) : NULL;
+            if (jt && role == ER_VERGE && side == HSIDE_N && fabs(v->z1 - jt->z0) < 0.05) {
+                const HUnit *un = &g->unit[v->unit];
+                const double out = v->x0 >= un->xgA - 0.01f && v->x1 <= un->xgB + 0.01f ? un->xgOut : 0.0;
+                R->ext[e] = (jt->z1 - jt->z0) - out + 0.15;
+                R->role[e] = ER_EXT;
+                continue;
+            }
+        }
         /* a unit's own part against a party wall (an outrigger back to back with its neighbour's): its verge or eaves
          * stops at the wall, never over the neighbour's (HM5e1: the townhouses' tall outriggers met there) */
         if ((role == ER_VERGE || role == ER_EAVES) && v->unit != HG_ROW_WIDE && v->unit < g->nunit) {
@@ -1498,7 +1541,8 @@ static void add_xgable(Ctx *C, int u) {
     HVol x;
     memset(&x, 0, sizeof(x));
     x.role = HV_MAIN; x.roof = HR_GABLE; x.ridgeX = 0; x.unit = (uint8_t)u; x.parent = -1; x.storeys = 1;
-    x.x0 = xa; x.x1 = xb; x.z0 = m->z0; x.z1 = 0.5f * (m->z0 + m->z1) - 0.3f;
+    const float out = g->unit[u].xgOut;   /* (HM10b3a: design 3's built out) */
+    x.x0 = xa; x.x1 = xb; x.z0 = m->z0 - out; x.z1 = 0.5f * (m->z0 + m->z1) - 0.3f;
     x.eaves = ft; x.pitch = pg; x.overhang = m->overhang;
     home_vol_top(&x);
     Foot F;
@@ -1507,6 +1551,12 @@ static void add_xgable(Ctx *C, int u) {
     roof_of(g, &x, &F, &F, 0, 0, &R);
     for (int e = 0; e < R.F.n; ++e)
         if (R.role[e] == ER_VERGE) R.ext[e] = 0.0;
+    /* (HM10b3a: design 3's eaves at the stone's end stop at the end wall, the breast against it) */
+    if (out > 0.0f) {
+        const int stoneE = xb >= m->x1 - 0.01f;
+        for (int e = 0; e < R.F.n; ++e)
+            if (R.role[e] == ER_EAVES && fabs(R.F.m[e][0]) > 0.7 && (R.F.m[e][0] > 0.0) == stoneE) R.ext[e] = 0.0;
+    }
     const int first = C->ns;
     Solid *s = solid_new(C, u, mi, 0);
     s->kind = SK_BODY;
@@ -1523,6 +1573,15 @@ static void add_xgable(Ctx *C, int u) {
         add_plane4(s, p4, NOFACE);
     }
     add_slabs(C, &x, mi, u, &R);
+    /* HM10b3a: design 3's section's walls under it, from the ground (the jut before their foot), into the main's wall; the
+     * house's cladding, its windows cut in them (add_windows: col3_bays) */
+    if (out > 0.0f) {
+        Solid *w = solid_new(C, u, mi, 0);
+        w->kind = SK_BODY;
+        box_planes(w, xa, m->y0, m->z0 - out, xb, m->eaves, m->z0 + 0.1, HF_WALL, NOFACE, NOFACE);
+        for (int q = 0; q < w->np; ++q) w->noWin[q] = 1;
+        C->xsec[u] = (int)(w - C->s);
+    }
     const double dy = C->dy ? C->dy[u] : 0.0;
     for (int i = first; i < C->ns; ++i) solid_lift(&C->s[i], dy);
 }
@@ -1945,6 +2004,7 @@ static int add_opening_arch(Ctx *C, int host, int unit, const double m[2], const
     Solid *s = solid_new(C, unit, C->s[host].vol, 1);
     s->host = host;
     s->aux = aux;
+    s->flush = back == HF_GARAGE;   /* (HM10b3a: a garage door, a lock-up's, a shop's shutter: down to the ground) */
     s->wallFin = C->s[host].wallFin; s->wallCol = C->s[host].wallCol;   /* (its reveals its host's: HM10b2a's precast bay on brick) */
     const double out = 0.02;
     /* front (open), back, the two jambs, head and sill */
@@ -2801,12 +2861,79 @@ static int front_porch_at(const HGraph *g, int unit, double x) {
     }
     return 0;
 }
+/* HM10b3a: the colonial's design 3's own bays (its sheet's panel 3, the user's front view; the lab's mock-up), a window's
+ * shutters reaching its width + 0.03 from its middle each way, kept on its own wall's run: on the main's front (the first
+ * floor: the jut before the ground floor's) the far part's window over its middle and the section's three, cut in its walls
+ * (add_xgable's) at its front; on the jut's front a wide window between the far end and the portico, a narrow one between the
+ * portico and the stone; on the garage's outer side one, behind its middle; on the rear wing's outer side one on the first
+ * floor (the garage beside its ground floor); none on the main's stone end (the breast and the rooms on it) or the jut's.
+ * The count (0: the face's own rhythm; -1: none), each one's middle along the wall, width, wall (m.(x, z) = at), its run
+ * along it and its host; k0 the first storey that has them. */
+typedef struct C3Bay { double c, w, at, s0, s1; int host; } C3Bay;
+static int col3_bays(const Ctx *C, const HVol *v, int unit, const double m[2], double at, int host, C3Bay *B, int *k0) {
+    const HGraph *g = C->g;
+    *k0 = 0;
+    if (g->style != HS_BUILDERCOLONIAL || unit >= g->nunit || g->unit[unit].xgOut <= 0.0f) return 0;
+    const HUnit *un = &g->unit[unit];
+    const HVol *mn = &g->vol[home_main(g)];
+    const double winW = C->fin[unit].winW;
+    const int east = un->xgB >= mn->x1 - 0.01f;   /* (the section and the stone at the main's x1 end) */
+    const double ox = east ? 1.0 : -1.0;
+    int n = 0;
+#define C3_PUT(C_, W_, AT_, S0_, S1_, H_) do { B[n].c = (C_); B[n].w = (W_); B[n].at = (AT_); B[n].s0 = (S0_); B[n].s1 = (S1_); B[n].host = (H_); n++; } while (0)
+    if (v->role <= HV_ROW) {
+        if (m[0] * ox > 0.7) return -1;
+        if (m[1] > -0.7) return 0;
+        *k0 = 1;
+        const double f0 = east ? v->x0 : un->xgB, f1 = east ? un->xgA : v->x1;
+        C3_PUT(0.5 * (f0 + f1), fmin(winW, 0.5 * (f1 - f0) - 0.25), at, f0, f1, host);
+        const double L = un->xgB - un->xgA;
+        const int nb = home_bay_count(g->style, L, 0);
+        const double sb = L / nb;
+        for (int b = 0; b < nb && n < 8 && C->xsec[unit] >= 0; ++b)
+            C3_PUT(un->xgA + (b + 0.5) * sb, fmin(winW, 0.5 * sb - 0.08), at + un->xgOut, un->xgA, un->xgB, C->xsec[unit]);
+        return n;
+    }
+    if (v->role == HV_WING && v->kind == HWING_JUT) {
+        if (m[0] * ox > 0.7) return -1;
+        if (m[1] > -0.7) return 0;
+        double px0 = v->x1, px1 = v->x0;   /* (the portico) */
+        for (int i = 0; i < g->nvol; ++i)
+            if (g->vol[i].role == HV_PORCH && g->vol[i].unit == unit) { px0 = g->vol[i].x0; px1 = g->vol[i].x1; }
+        if (px1 < px0) return 0;
+        const double a0 = east ? v->x0 : px1, a1 = east ? px0 : v->x1;   /* the far one's run */
+        const double b0 = east ? px1 : v->x0, b1 = east ? v->x1 : px0;   /* the stone's side's */
+        const double wa = fmin(1.6, 0.5 * (a1 - a0 - 0.6) - 0.05), wb = fmin(0.9, 0.5 * (b1 - b0 - 0.3) - 0.05);
+        if (wa >= 0.6) C3_PUT(0.5 * (a0 + a1), wa, at, a0 + 0.15, a1 - 0.15, host);
+        if (wb >= 0.5) C3_PUT(0.5 * (b0 + b1), wb, at, b0 + 0.08, b1 - 0.08, host);
+        return n ? n : -1;
+    }
+    if (v->role == HV_WING && v->kind == HWING_GARAGE) {
+        if (fabs(m[0]) < 0.7 || m[0] * ox < 0.0) return -1;   /* (its outer side alone) */
+        const double e1 = m[0], zc = v->z0 + 0.72 * (v->z1 - v->z0);   /* (e = (-m.z, m.x): along it e1 z) */
+        const double s0 = fmin(e1 * v->z0, e1 * v->z1), s1 = fmax(e1 * v->z0, e1 * v->z1);
+        C3_PUT(e1 * zc, 0.8, at, s0, s1, host);
+        return n;
+    }
+    if (v->role == HV_OUTRIGGER && fabs(m[0]) > 0.7 && m[0] * ox > 0.0) {
+        *k0 = 1;
+        const double e1 = m[0], zc = v->z0 + 0.72 * (v->z1 - v->z0);
+        const double s0 = fmin(e1 * v->z0, e1 * v->z1), s1 = fmax(e1 * v->z0, e1 * v->z1);
+        C3_PUT(e1 * zc, fmin(winW, 1.0), at, s0, s1, host);
+        return n;
+    }
+#undef C3_PUT
+    return 0;
+}
+
 static void add_windows(Ctx *C, int vi, int unit) {
     const HGraph *g = C->g;
     HVol own;
     const HVol *v = home_unit_vol(g, vi, unit, &own);
     const int host = C->body[vi][unit];
-    if (host < 0 || !habitable(v) || (v->role == HV_WING && v->kind == HWING_GARAGE)) return;
+    /* (HM10b3a: but the colonial's design 3's garage: a window on its outer side) */
+    const int col3g = v->role == HV_WING && v->kind == HWING_GARAGE && g->style == HS_BUILDERCOLONIAL && unit < g->nunit && g->unit[unit].xgOut > 0.0f;
+    if (host < 0 || !habitable(v) || (v->role == HV_WING && v->kind == HWING_GARAGE && !col3g)) return;
     if (v->role == HV_WING && v->kind == HWING_DRUM && g->style == HS_TRIPLEDECKER) { hs_td_drum_windows(C, vi, unit, host); return; }
     if (v->role == HV_WING && v->kind == HWING_TDTOWER) { hs_td_tower_windows(C, vi, unit, host); return; }   /* HM10b2b */   /* HM10b2a */
     if (v->role == HV_WING && v->kind == HWING_DRUM) { drum_windows(C, vi, unit, v, host); return; }   /* HM5n2b2 */
@@ -2838,8 +2965,15 @@ static void add_windows(Ctx *C, int vi, int unit) {
         if (L < (bay ? 0.5 : 1.4)) continue;
         /* a side wall (square to the street) has fewer: wider bays, and some left blank */
         const int side = !bay && fabs(m[0]) > 0.7;
-        const int nb = bay ? 1 : home_bay_count(g->style, L, side);
+        /* (HM10b3a: the colonial's design 3's own bays) */
+        C3Bay cb[8];
+        int ck0 = 0;
+        const int ncb = col3_bays(C, v, unit, m, at, host, cb, &ck0);
+        if (ncb < 0 || (col3g && ncb == 0)) continue;
+        const int nb = ncb > 0 ? ncb : bay ? 1 : home_bay_count(g->style, L, side);
         const double bw = L / nb;
+        const double atF = at, s0F = s0, s1F = s1;
+        const int hostF = host;
         /* the courtyard house's street walls (HM5e1): blank but for a few small windows, the ground floor's set high */
         const int blank = g->style == HS_COURTYARD && !bay;
         /* HM5n2a: the mid-century's window wall and clerestory band (mc_front): their bays' own windows give way */
@@ -2857,7 +2991,7 @@ static void add_windows(Ctx *C, int vi, int unit) {
                 if (fabs(cb - dx) > far) { far = fabs(cb - dx); rb = b; }
             }
         }
-        for (int k = 0; k < v->storeys; ++k) {
+        for (int k = ncb > 0 ? ck0 : 0; k < v->storeys; ++k) {
             const double floorY = g->plinth + k * g->storeyH;
             double sill = floorY + (k == 0 ? 0.75 : 0.85), head = fmin(floorY + home_win_head(g), v->eaves - (home_bay_gabled(v) ? BAYG_DROP + 0.15 : 0.25));
             /* a bay's lights reach its corner posts when the kit dresses it (hk_bay's: the face less 0.13 m) */
@@ -2874,8 +3008,12 @@ static void add_windows(Ctx *C, int vi, int unit) {
             if (tall) { sill = tSill; head = tHead; ww0 = fmin(1.15, bw - 0.5); }
             const double sill0 = sill, head0 = head;
             for (int b = 0; b < nb; ++b) {
-                const double c = s0 + (b + 0.5) * bw;
-                double ww = ww0, sill = sill0, head = head0, rrise = 0.0;
+                const double c = ncb > 0 ? cb[b].c : s0 + (b + 0.5) * bw;
+                double ww = ncb > 0 ? cb[b].w : ww0, sill = sill0, head = head0, rrise = 0.0;
+                const double at = ncb > 0 ? cb[b].at : atF;   /* (design 3's section's windows in its walls, before the main's) */
+                const int host = ncb > 0 ? cb[b].host : hostF;
+                const double s0 = ncb > 0 ? cb[b].s0 : s0F, s1 = ncb > 0 ? cb[b].s1 : s1F;
+                if (ncb > 0 && (host < 0 || ww < 0.4)) continue;
                 if (k == 0 && b == rb) {
                     const double crown = fmin(floorY + g->storeyH - 0.35, v->eaves - 0.3);
                     const double sc = fmin(1.1, fmin((bw - 0.7) / SPAN_RWIN_W, (crown - floorY - 0.3) / SPAN_RWIN_H));
@@ -2928,7 +3066,9 @@ static void add_windows(Ctx *C, int vi, int unit) {
                     clash = fabs(dm - at) < 1.6 && fabs(ds - c) < 0.5 * (ww + home_door_span(dr)) + (home_pointed(g) && dr->arch ? 1.2 : home_round_kit(g) && dr->arch ? 0.7 : 0.3);
                 }
                 if (clash) continue;
-                if (side && hash_float(hash3i(g->unit[unit].seed ^ 0x51DEu, vi * 8 + i, k, b)) < 0.4f) continue;
+                /* (HM10b3a: none left blank on design 3's garage or its rear wing's outer side: the user's side view) */
+                const int keep3 = ncb > 0 || (v->role == HV_OUTRIGGER && g->style == HS_BUILDERCOLONIAL && g->unit[unit].xgOut > 0.0f);
+                if (side && !keep3 && hash_float(hash3i(g->unit[unit].seed ^ 0x51DEu, vi * 8 + i, k, b)) < 0.4f) continue;
                 /* nothing standing in front of it: a box from the wall out 0.35 m round the window */
                 double lo[3], hi[3];
                 const double ax = m[0] * at + e[0] * a0, az = m[1] * at + e[1] * a0;
@@ -3795,7 +3935,8 @@ double home_deck_steps(const HGraph *g, int u, const HVol *p, double *x0, double
     if (dx - 0.5 * sw < p->x0 + 0.06) s = p->x0 + 0.06 - (dx - 0.5 * sw);
     else if (dx + 0.5 * sw > p->x1 - 0.06) s = p->x1 - 0.06 - (dx + 0.5 * sw);
     const int nrs = home_step_risers(g, u, P, NULL);
-    const double back = p->parent >= 0 ? g->vol[p->parent].z0 : p->z1;
+    const HVol *jt = home_jut(g, u);   /* (HM10b3a: a portico on design 3's jut, its deck to the jut's front) */
+    const double back = jt && fabs(p->z1 - jt->z0) < 0.05 ? p->z1 : p->parent >= 0 ? g->vol[p->parent].z0 : p->z1;
     double notch = nrs > 1 ? fmin(0.24 * (nrs - 1) - (p->z0 - 0.1), back - p->z0 - 0.7) : 0.0;
     if (notch < 0.05 || sw > p->x1 - p->x0 - 0.12) { notch = 0.0; s = 0.0; }
     *x0 = dx + s - 0.5 * sw; *x1 = dx + s + 0.5 * sw;
@@ -4036,7 +4177,9 @@ int home_garage_door(const HGraph *g, int vi, double *x0, double *w, double *h) 
     const double W = v->x1 - v->x0;
     double gw = fmin(W - 0.5, W > 4.8 ? 4.8 : 2.5), gh = fmin(2.1, v->eaves - 0.3);
     /* HM5n2b1: the colonial's sectional doors, the kit's (its sheet's panel 1: a double on the double garage) */
-    if (g->style == HS_BUILDERCOLONIAL) { gw = W - 0.5 >= GARAGE_W2 ? GARAGE_W2 : W - 0.5 >= GARAGE_W1 ? GARAGE_W1 : 0.0; gh = fmin(GARAGE_H, v->eaves - 0.35); }    if (gw < 1.8) return 0;
+    /* (HM10b3a: a double garage's double door, its piers 0.2 m at least: a 5.4 m garage had the single; a 3.0 m one none) */
+    if (g->style == HS_BUILDERCOLONIAL) { gw = W - 0.4 >= GARAGE_W2 ? GARAGE_W2 : W - 0.4 >= GARAGE_W1 ? GARAGE_W1 : 0.0; gh = fmin(GARAGE_H, v->eaves - 0.35); }
+    if (gw < 1.8) return 0;
     *x0 = 0.5 * (v->x0 + v->x1) - 0.5 * gw; *w = gw; *h = gh;
     return 1;
 }
@@ -4062,10 +4205,11 @@ static void add_garage_door(Ctx *C, int vi) {
      * shops', always down: their sheets') */
     const int reg = home_style_region(g->style);
     if (reg == PLAN_REGION_SAS || reg == PLAN_REGION_SEA || reg == PLAN_REGION_LAT || reg == PLAN_REGION_MENA || reg == PLAN_REGION_SSA) {
-        add_opening(C, host, u, mm, e, x0, w->z0, gw, 0.0, h, 0.15, HF_GARAGE, opening_aux(gw, h, 1) | HOUSE_SHOP_VACANT << HOUSE_AUX_HOURS);
+        add_opening(C, host, u, mm, e, x0, w->z0, gw, w->y0, w->y0 + h, 0.15, HF_GARAGE, opening_aux(gw, h, 1) | HOUSE_SHOP_VACANT << HOUSE_AUX_HOURS);
         return;
     }
-    add_opening(C, host, u, mm, e, x0, w->z0, gw, 0.0, h, 0.15, HF_GARAGE, opening_aux(gw, h, HGD_PATTERN + kind));
+    /* (HM10b3a: from the garage's floor, the lowest ground at its door in the city: src/city/homes.c row_bases) */
+    add_opening(C, host, u, mm, e, x0, w->z0, gw, w->y0, w->y0 + h, 0.15, HF_GARAGE, opening_aux(gw, h, HGD_PATTERN + kind));
 }
 
 /* ---------------------------------------------------------------------------
@@ -4096,6 +4240,7 @@ static void shell_build(const HGraph *g, int lod, const float *dy, HShellFn fn, 
         for (int u = 0; u < g->nunit && u < HG_MAX_UNITS; ++u) home_char_set(g, u, &C.cs[u]);
     for (int i = 0; i < HG_MAX_VOL; ++i)
         for (int u = 0; u < HG_MAX_UNITS; ++u) C.body[i][u] = -1;
+    for (int u = 0; u < HG_MAX_UNITS; ++u) C.xsec[u] = -1;
     C.maxPieces = 256;
     C.pool = (SPoly *)malloc(sizeof(SPoly) * (size_t)C.maxPieces * 2);
     if (!C.pool) abort();

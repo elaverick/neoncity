@@ -99,6 +99,8 @@ static void row_set(const HGraph *g, HCharSet *s) {
         int xg = 0;
         for (int u = 0; u < g->nunit; ++u) xg |= home_xgable(g, u, NULL, NULL, NULL, NULL);
         if (!xg && home_main_pitched(g) && ch(h, 7, 0.4f)) { s->dormer = 1 + HK_DORMER_GABLE; s->dormerN = 3; }
+        /* HM10b3a: the breeze tower's (its sheet's panel 2) two, in the front gable's place */
+        if (g->arch == HOME_DETACHED && home_unit_design(g, 0) == 2 && home_main_pitched(g)) { s->dormer = 1 + HK_DORMER_GABLE; s->dormerN = 2; }
         break;
     }
     case HS_ROWHOUSE:
@@ -519,6 +521,8 @@ int home_kit_budget(const HGraph *g, int u) {
         /* HM8b2: and its region's kit's (home_block_kit_rate: about what each kit adds a bay a storey) */
         return (int)fmaxf((float)UNIT_BUDGET, (8.0f + home_block_kit_rate(g)) * bays * (float)g->bk.storeys);
     }
+    /* HM10b3a: the colonial's design 3 on its own wider lot, its panel's plant over the house's */
+    if (g->style == HS_BUILDERCOLONIAL && u >= 0 && u < g->nunit && home_unit_design(g, u) == 3) return UNIT_BUDGET + COL3_KIT;
     if (g->style != HS_TENEMENT || u < 0 || u >= g->nunit) return UNIT_BUDGET;
     return (int)((float)UNIT_BUDGET * fmaxf(1.0f, (g->unit[u].x1 - g->unit[u].x0) / 5.0f));
 }
@@ -1772,6 +1776,28 @@ static void dress_ridges(DC *d, const HsRoof *hr) {
     if (R->kind == HR_GABLE) {
         int v1 = -1, v2 = -1;
         for (int f = 0; f < 4; ++f) if (R->role[f] != ER_EAVES) { if (v1 < 0) v1 = f; else v2 = f; }
+        if (v1 >= 0 && v2 < 0 && R->role[(v1 + 2) % 4] == ER_EAVES) {
+            /* HM10b3a: a gable hipped at one end (HVol.hipEnd: the colonial's design 3): the ridge from the verge's
+             * middle to half the span in from the hip's eaves, the hips from that eaves' corners up to it */
+            const int h = (v1 + 2) % 4;
+            const double *a0 = R->F.p[v1], *a1 = R->F.p[(v1 + 1) % 4], *h0 = R->F.p[h], *h1 = R->F.p[(h + 1) % 4];
+            const double half = 0.5 * sqrt((a1[0] - a0[0]) * (a1[0] - a0[0]) + (a1[1] - a0[1]) * (a1[1] - a0[1]));
+            const double y = R->E + R->t * half + hr->dy, ea = R->role[v1] == ER_VERGE ? R->ext[v1] : 0.0;
+            const double a[3] = { 0.5 * (a0[0] + a1[0]) + R->F.m[v1][0] * ea, y, 0.5 * (a0[1] + a1[1]) + R->F.m[v1][1] * ea };
+            const double b[3] = { 0.5 * (h0[0] + h1[0]) - R->F.m[h][0] * half, y, 0.5 * (h0[1] + h1[1]) - R->F.m[h][1] * half };
+            const double ia = R->role[v1] == ER_VERGE ? 0.01 : 0.0;
+            const double ra[3] = { a[0] - R->F.m[v1][0] * ia, y, a[2] - R->F.m[v1][1] * ia };
+            ridge_run(d, hr, ra, b, crest);
+            ridge_ends(d, hr, a, b);
+            for (int k = 0; k < 2; ++k) {
+                const int c = (h + k) % 4, pe = (c + 3) % 4;
+                const double ox = R->F.p[c][0] + (R->F.m[c][0] + R->F.m[pe][0]) * R->ov, oz = R->F.p[c][1] + (R->F.m[c][1] + R->F.m[pe][1]) * R->ov;
+                const double lo[3] = { ox, R->E - R->t * R->ov + hr->dy, oz };
+                if (!cs->lean) ridge_run(d, hr, lo, b, 0);
+            }
+            done(d);
+            return;
+        }
         if (v1 < 0 || v2 < 0) { done(d); return; }
         const double *a0 = R->F.p[v1], *a1 = R->F.p[(v1 + 1) % 4], *b0 = R->F.p[v2], *b1 = R->F.p[(v2 + 1) % 4];
         const double half = 0.5 * sqrt((a1[0] - a0[0]) * (a1[0] - a0[0]) + (a1[1] - a0[1]) * (a1[1] - a0[1]));
@@ -1909,6 +1935,45 @@ static void dress_slopes(DC *d, const HsRoof *hr) {
                     d->D->st.dormers++;
                     placed = 1;
                     occupy_slope(d, q, m, dd, w, deep, tall);
+                }
+            }
+            /* HM10b3a: the breeze tower's two (its sheet's panel 2): over the window columns either side of the middle where both
+             * fit, else the next pair along, else at the quarters of the slope's part clear of the tower */
+            if (!placed && front && cs->dormerN == 2 && fabs(dd[0]) > 0.9 && R->E + R->t * in + tall + 0.2 < ridgeY) {
+                float s0b, bwb;
+                const int nb = home_front_bays(g, hr->vol, u, &s0b, &bwb);
+                double ca = a, cb = b;
+                for (int i = 0; i < g->nins; ++i) {
+                    const HInsert *ti = &g->ins[i];
+                    if (ti->unit != u || ti->kind != HI_TOWER) continue;
+                    const double t0x = (ti->x0 - 0.4 - R->F.p[e][0]) / dd[0], t1x = (ti->x1 + 0.4 - R->F.p[e][0]) / dd[0];
+                    const double lo = fmin(t0x, t1x), hi = fmax(t0x, t1x);
+                    if (lo - ca >= cb - hi) cb = fmin(cb, lo); else ca = fmax(ca, hi);
+                }
+                double pairs[4][2];
+                int np = 0;
+                for (int k = 0; k < 3 && nb >= 3; ++k) {
+                    const int c0 = nb / 2 - 1 + (k == 1 ? -1 : k == 2 ? 1 : 0), c1 = c0 + 2;
+                    if (c0 < 0 || c1 >= nb) continue;
+                    pairs[np][0] = ((s0b + (c0 + 0.5) * bwb) - R->F.p[e][0]) / dd[0];
+                    pairs[np][1] = ((s0b + (c1 + 0.5) * bwb) - R->F.p[e][0]) / dd[0];
+                    np++;
+                }
+                pairs[np][0] = ca + 0.25 * (cb - ca); pairs[np][1] = ca + 0.75 * (cb - ca); np++;
+                for (int k = 0; k < np && !placed; ++k) {
+                    int ok = 1;
+                    for (int j = 0; j < 2 && ok; ++j)
+                        ok = pairs[k][j] - 0.5 * w >= ca + 0.3 && pairs[k][j] + 0.5 * w <= cb - 0.3 && slope_fits(d, hr, e, pairs[k][j], w, in, deep, tall);
+                    if (!ok) continue;
+                    for (int j = 0; j < 2; ++j) {
+                        const double q[3] = { R->F.p[e][0] + dd[0] * pairs[k][j] - m[0] * in, R->E + R->t * in + hr->dy, R->F.p[e][1] + dd[1] * pairs[k][j] - m[1] * in };
+                        push_wall(d, q, m[0], m[1]);
+                        hk_dormer(d->pm, dk, (float)w);
+                        pop(d);
+                        d->D->st.dormers++;
+                        occupy_slope(d, q, m, dd, w, deep, tall);
+                    }
+                    placed = 1;
                 }
             }
             if (!placed && R->E + R->t * in + tall + 0.2 < ridgeY) {

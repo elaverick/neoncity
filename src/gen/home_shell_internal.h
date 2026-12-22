@@ -35,6 +35,9 @@ typedef struct Solid {
     uint8_t  kind;            /* SK_*: what a window may stand behind (box_blocked) */
     uint8_t  wallFin, wallCol, roofFin, roofCol, trimCol, stepFin;
     uint8_t  stair;           /* HM8a: a stair pane's stairwell (house_surf.h HOUSE_STAIR_*), its face's finish; 0 none */
+    uint8_t  flush;           /* HM10b3a: an opening down to its host's foot (a garage door's): its bottom not shrunk by EPS_S,
+                                 so no strip of wall is left under it (the city's footing stretched it into a lip a car would
+                                 have to climb) */
     int8_t   unit, vol;
     int      host;            /* an opening's: the solid its faces lie in */
     uint32_t aux;             /* an opening's size and pattern; a far body's window rhythm */
@@ -136,6 +139,7 @@ typedef struct Ctx {
     HFinish fin[HG_MAX_UNITS];
     HCharSet cs[HG_MAX_UNITS];
     int     body[HG_MAX_VOL][HG_MAX_UNITS];   /* each volume's body solid (a row's main's per unit slice), -1 */
+    int     xsec[HG_MAX_UNITS];               /* HM10b3a: a unit's front gable's section's walls (add_xgable; its windows), -1 */
     int     firstSlab[HG_MAX_VOL], lastSlab[HG_MAX_VOL];
     SPoly   *pool, *piece, *next;
     int     maxPieces;

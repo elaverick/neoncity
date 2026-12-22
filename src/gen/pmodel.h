@@ -478,6 +478,11 @@ enum {
     PMK_R_BREEZE_TOWER,
     /* HM10b1: North America's service runs (pmodel_retrofit.c): a short-radius bend, a flange, a cabinet, a junction box */
     PMK_R_ELBOW_SR, PMK_R_FLANGE, PMK_R_CABINET, PMK_R_JBOX,
+    /* HM10b3a: the colonial's breeze tower's ring block (its sheet's panel 2: the tower's block, a ring in each) */
+    PMK_R_BREEZE_TWRING,
+    /* HM10b3a: the colonial's design 3's plant (pmodel_retrofit.c): the stack's header tank, the roof's horizontal vessel, the
+     * evacuated-tube water heater */
+    PMK_R_HEADER_TANK, PMK_R_VESSEL, PMK_R_SOLAR_TUBES,
     /* vehicles (pmodel_retrofit.c): the urban pod's pieces, its model's (models.h PM_POD_*) in the car's frame, empty
      * where it isn't loaded: the body, its canopy's glass, and each door with its window */
     PMK_V_POD_BODY, PMK_V_POD_GLASS, PMK_V_POD_DOOR_L, PMK_V_POD_DOOR_L_GLASS, PMK_V_POD_DOOR_R, PMK_V_POD_DOOR_R_GLASS,

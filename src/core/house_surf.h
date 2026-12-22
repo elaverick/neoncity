@@ -87,6 +87,9 @@
 /* params w of a brick wall, reveal, stack or coping: old stock brick, sooted (assets/materials/house_brick.json),
  * the styles built before the war; without it, facade_brick's wire-cut. The palette entry is the low three bits. */
 #define HOUSE_COL_OLD 0x10u
+/* params w of a rubble wall (HW_RUBBLE): its stones laid as crazy paving, large random polygons (assets/materials/
+ * house_crazy.json; HM10b3a: the colonial's design 3's mass), not squared; the palette entry the low two bits */
+#define HWR_CRAZY 0x04u
 
 /* Roof finishes (params z of HF_ROOF and HF_FLAT) */
 #define HRM_CLAY     0    /* plain clay tiles, pantiles */

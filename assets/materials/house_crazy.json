@@ -1,0 +1,16 @@
+// Crazy paving laid up a wall: large flat stones in random polygons, their joints thin and gritty (HW_RUBBLE with
+// HWR_CRAZY, shadeHouse): the colonial's design 3's stone mass (its sheet's panel 3: the old chimney breast refaced),
+// under the unit's stone (house_palette.glsl H_RUBBLE; pbrGrain).
+// PavingStones054 (ambientCG, CC0; 1.9 by 3.8 m), packed at its own 683 by 1024 by tools/pbr_pack.c.
+{
+  "maps": {
+    "albedo": "../textures/paving_stones_054/albedo.png",
+    "normal": "../textures/paving_stones_054/normal.png",
+    "orm":    "../textures/paving_stones_054/orm.png"
+  },
+  "tile": [2.1375, 4.275],     // metres per image (a 2:3 image), 1.125 of its own: stones 19-38 cm (the user at HM10b3a's
+                               // round 3: 3/4 of the first's 2.85 by 5.7)
+  "albedo_mean": [0.269, 0.229, 0.138],   // per channel (pbr_pack): the tint divides by it
+  // how much of the albedo's variation shows (1 all); how strongly the normal map bends the surface (1 as authored)
+  "params": [0.9, 1.0]
+}

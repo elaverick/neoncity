@@ -2810,8 +2810,12 @@ static void check_block_plots(const Block *b, PlotStats *st) {
         for (int a = 0; a < HOME_ARCH_COUNT; ++a) dmax = fmaxf(dmax, Y->depth[a][1]);
         const float room = p->depth - HOME_HOUSE_MIN - Y->rearMin;
         /* (HM5d2: by style: a tenement's units are closes, home_style_frontage) */
-        float wlo, whi;
+        float wlo, whi, plo, phi;
         home_style_frontage(p->style, p->arch % 3, p->region, &wlo, &whi);
+        /* (HM10b3a: a plot whose design wants its own lot (the colonial's design 3) up to that lot's width; one the
+         * row's end cut short as narrow as the style's) */
+        home_plot_frontage(p->style, p->arch % 3, p->region, p->seed, &plo, &phi);
+        whi = fmaxf(whi, phi);
         CHECK(p->arch < HOME_ARCH_COUNT && w >= wlo - 1e-3 && w <= whi + 1e-3, "block %08x plot %d (%s) is %.2f m wide",
               b->seed, i, HM_ARCH[p->arch % 3], w);
         CHECK(p->depth >= Y->frontMin + HOME_HOUSE_MIN + Y->rearMin - 1e-3f && p->depth <= dmax + 1e-3f, "block %08x plot %d is %.1f m deep", b->seed, i, p->depth);

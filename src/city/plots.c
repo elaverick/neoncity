@@ -209,16 +209,18 @@ static double lay_rows(PlotCtx *P, const Strip *s, uint32_t road, int arch, doub
             end = x = x + 2.0 * w;
         } else {
             /* (HM5n2b1: a style's own frontage where it has one: the colonial's wider lot for its five bays and garage wing; the
-             * row's style first, as a terrace's) */
-            double dlo = lo, dhi = hi;
+             * row's style first, as a terrace's; HM10b3a: its design 3's owners' own, as its plot's seed draws it: add_plot's) */
+            double dlo = lo, dhi = hi, slo = lo;
             {
                 uint32_t built;
-                float flo, fhi;
-                home_style_frontage(row_style(P, road, arch, rowSeed, &built), arch, P->region, &flo, &fhi);
-                dlo = flo; dhi = fhi;
+                float flo, fhi, glo, ghi;
+                const int style = row_style(P, road, arch, rowSeed, &built);
+                home_plot_frontage(style, arch, P->region, hash_combine(rowSeed, 1u), &flo, &fhi);
+                home_style_frontage(style, arch, P->region, &glo, &ghi);
+                dlo = flo; dhi = fhi; slo = glo;
             }
             double w = rng_range(r, (float)dlo, (float)dhi);
-            if (b - x < w) { if (b - x >= dlo) w = b - x; else break; }
+            if (b - x < w) { if (b - x >= dlo) w = b - x; else if (b - x >= slo) w = b - x; else break; }
             add_plot(P, s, road, x, x + w, arch, 0, 1, rowSeed);
             end = x = x + w;
         }

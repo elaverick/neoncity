@@ -994,7 +994,8 @@ static int zfight_scan(double X, double Z, double R) {
                 }
                 mesh_free(&m);
             }
-    /* ZF_PROBE (HM7b3): each garage door's foot against the yard piece in front of it (both as built, in the world) */
+    /* ZF_PROBE (HM7b3): each garage door's foot against the yard piece in front of it (both as built, in the world); and a
+     * LIP line for any wall in front of it */
     if (getenv("ZF_PROBE"))
         for (int i = 0; i < n; ++i) {
             const ZfTri *a = &tris[i];
@@ -1016,6 +1017,23 @@ static int zfight_scan(double X, double Z, double R) {
             }
             printf("  garage foot (%.2f, %.2f) at %.3f; in front, material %d at %.3f (%+.3f); ground there %.3f\n", a->p[lo][0] + X, a->p[lo][2] + Z,
                    a->p[lo][1], cm, cy, a->p[lo][1] - cy, city_ground_y(px + X, pz + Z));
+            {   /* (HM10b3a) and any wall standing in front of the door's middle, low: a lip under it a car would climb (the city's
+                 * footing once stretched a 2 mm strip left under the opening into one) */
+                const float tx = -a->n[2], tz = a->n[0];
+                const float cx = (a->p[0][0] + a->p[1][0] + a->p[2][0]) / 3.0f, cz = (a->p[0][2] + a->p[1][2] + a->p[2][2]) / 3.0f;
+                for (int j = 0; j < n; ++j) {
+                    const ZfTri *t = &tris[j];
+                    if (fabsf(t->n[1]) > 0.5f || t->n[0] * a->n[0] + t->n[2] * a->n[2] < 0.9f) continue;
+                    float d = (t->p[0][0] - cx) * a->n[0] + (t->p[0][2] - cz) * a->n[2], s0 = 1e9f, s1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+                    if (d < 0.01f || d > 0.4f) continue;
+                    for (int k = 0; k < 3; ++k) {
+                        const float sa = (t->p[k][0] - cx) * tx + (t->p[k][2] - cz) * tz;
+                        s0 = fminf(s0, sa); s1 = fmaxf(s1, sa); y0 = fminf(y0, t->p[k][1]); y1 = fmaxf(y1, t->p[k][1]);
+                    }
+                    if (s0 < 0.0f && s1 > 0.0f && y0 < a->p[lo][1] + 1.0f)
+                        printf("    LIP: material %d surface %d %.3f m in front, %.3f..%.3f up\n", t->prm[0], t->prm[1] & 15, d, y0, y1);
+                }
+            }
         }
     ZfGroup g[256];
     int ng = 0, pairs = 0;

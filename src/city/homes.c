@@ -174,6 +174,22 @@ static void row_bases(HGraph *G, HomeRow *r) {
         const float fall = base[k] - 0.02f - city_ground_y(x, z);
         u->fall = fall < 0.05f ? 0.0f : fminf(fall, 1.2f);
     }
+    /* (HM10b3a) a garage's floor at the lowest ground along its door, as a lock-up's (HM7b3), so a car drives straight in:
+     * its body and its door go down to it (the house stands on the highest ground under it, and the walls' footing had
+     * stretched the wall under the door into a step) */
+    if (!home_lockup(G) && !home_block(G))
+        for (int i = 0; i < G->nvol; ++i) {
+            HVol *v = &G->vol[i];
+            double gx, gw, gh;
+            if (v->role != HV_WING || v->kind != HWING_GARAGE || v->y0 > 0.01f || v->unit >= G->nunit || !home_garage_door(G, i, &gx, &gw, &gh)) continue;
+            float lo = 1e9f;
+            for (int a = 0; a <= 6; ++a) {
+                double x, z;
+                home_to_world(G, (float)(gx + 0.1 + (gw - 0.2) * a / 6.0), v->z0 - 0.15f, &x, &z);
+                lo = fminf(lo, city_ground_y(x, z));
+            }
+            v->y0 = fminf(0.0f, lo + 0.006f - base[v->unit]);
+        }
 }
 
 const HGraph *chunk_gen_home(ChunkGen *g, int ri) {
