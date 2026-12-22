@@ -613,9 +613,14 @@ static int check_doors(const HGraph *g, int mi, BLog *log) {
         if (d->path < 0 || d->path >= g->nsite || g->site[d->path].kind != HE_PATH) { REJECT("path", "unit %d's door has no path", k); continue; }
         const HSite *p = &g->site[d->path];
         if (p->z0 > HEPS) REJECT("path", "unit %d's path stops %.2f m short of the street", k, p->z0);
-        if (p->x0 > d->x - 0.3f || p->x1 < d->x + 0.3f) REJECT("path", "unit %d's path misses its door", k);
+        /* (HM10b3b3: design 6's to its porch's steps' foot, in front of the tower beside them; up them onto the terrace, along it to
+         * the door) */
+        HColPylon P6;
+        const int c6 = home_col_pylon_u(g, k, &P6) && fabsf(d->x - P6.dx) < 0.05f;
+        if (c6 && fabsf((P6.sd > 0.0f ? p->x0 : p->x1) - P6.sf) > 0.05f) REJECT("path", "unit %d's path misses its porch's steps", k);
+        if (!c6 && (p->x0 > d->x - 0.3f || p->x1 < d->x + 0.3f)) REJECT("path", "unit %d's path misses its door", k);
         if (p->x0 < u->x0 - HEPS || p->x1 > u->x1 + HEPS) REJECT("path", "unit %d's path leaves its plot", k);
-        const float reach = tw ? tw->z0 : porch >= 0 && !recessed && g->vol[porch].kind != HP_CANOPY ? g->vol[porch].z0 : m->z0;
+        const float reach = c6 ? P6.sz1 : tw ? tw->z0 : porch >= 0 && !recessed && g->vol[porch].kind != HP_CANOPY ? g->vol[porch].z0 : m->z0;
         if (p->z1 < reach - HEPS) REJECT("path", "unit %d's path stops %.2f m short of its door", k, reach - p->z1);
         for (int i = 0; i < g->nvol; ++i) {
             const HVol *v = &g->vol[i];

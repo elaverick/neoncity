@@ -134,7 +134,7 @@ static int blocked(const HGraph *g, float x0, float z0, float x1, float z1, floa
         const HInsert *in = &g->ins[i];
         if (in->s0 != 0) continue;
         float a0, a1, b0, b1;
-        home_ins_rect(in, in->x0, in->x1, 0.0f, fmaxf(in->depth, in->w) + 0.3f, &a0, &a1, &b0, &b1);
+        home_ins_ground(g, in, &a0, &a1, &b0, &b1);
         if (x1 + pad > a0 && x0 - pad < a1 && z1 + pad > b0 && z0 - pad < b1) return 1;
     }
     for (int i = 0; i < g->nchim; ++i) {

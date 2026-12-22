@@ -1345,10 +1345,12 @@ static void roof_of(const HGraph *g, const HVol *v, const Foot *W, const Foot *F
         if (role == ER_VERGE && side == HSIDE_S && home_td_pediment(g, v)) R->ext[e] = 0.0;
         /* HM10b3a: a colonial's design tower at its main's gable end (COL2, COL3): the verge there stops inside the tower's
          * outer face (the board's round 2: not out past the stack where the garage door keeps the tower in) */
-        if (role == ER_VERGE && g->style == HS_BUILDERCOLONIAL && (side == HSIDE_E || side == HSIDE_W))
+        /* (HM10b3b3: and design 6's at its gabled main's end, the board's round 3: the verge there stops inside its outer face) */
+        if ((role == ER_VERGE || role == ER_EAVES) && g->style == HS_BUILDERCOLONIAL && (side == HSIDE_E || side == HSIDE_W))
             for (int i = 0; i < g->nins; ++i) {
                 const HInsert *in = &g->ins[i];
                 if (in->kind != HI_TOWER || !in->design || in->vol < 0) continue;
+                if (role == ER_EAVES && in->design != 6) continue;
                 const HVol *mv = &g->vol[in->vol];
                 if (fabsf(mv->x0 - v->x0) > 0.01f || fabsf(mv->x1 - v->x1) > 0.01f || fabsf(mv->z0 - v->z0) > 0.01f) continue;
                 const int east = in->x0 + in->x1 > v->x0 + v->x1;
@@ -3951,6 +3953,9 @@ static void add_front(Ctx *C, int u) {
     /* HM10b3b2: the arch's door, landing and steps are its frame's (home_shell_ins.c add_col5) */
     HColArch A5;
     if (home_col_arch_u(g, u, &A5)) return;
+    /* (HM10b3b3: the pylons' door: onto the porch's terrace, up its steps at the tower (home_shell_ins.c add_col6), no stoop) */
+    HColPylon P6;
+    const int c6 = home_col_pylon_u(g, u, &P6);
     const int mi = d->vol;
     const HVol *m = &g->vol[mi];
     const HFinish *fin = &C->fin[u];
@@ -4031,7 +4036,7 @@ static void add_front(Ctx *C, int u) {
                 hd->x = dx + 0.5 * d->width; hd->z = p->z0; hd->w = d->width; hd->y0 = P + dyu; hd->y1 = P + d->height + dyu; hd->recess = 0.06;
             }
         }
-    } else if (P > 0.05 && stoop) {
+    } else if (P > 0.05 && stoop && !c6) {
         /* a stoop at the door (home_stoop: its landing and treads, every riser kept; HM5d2: a tenement's landing over the
          * area, its steps down to the railings) */
         float df, tr;
@@ -4042,7 +4047,7 @@ static void add_front(Ctx *C, int u) {
         add_step_box(C, u, mi, d->x - 0.5 * sw, m->z0 - depth, d->x + 0.5 * sw, m->z0, P, fin->step);
         zf = m->z0 - depth;
     }
-    if (stoop && !(p && home_craft_porch(g, p))) add_steps(C, u, mi, d->x + stx - 0.5 * sw, d->x + stx + 0.5 * sw, zf, P, fin->step, stoopTread);
+    if (stoop && !c6 && !(p && home_craft_porch(g, p))) add_steps(C, u, mi, d->x + stx - 0.5 * sw, d->x + stx + 0.5 * sw, zf, P, fin->step, stoopTread);
     if (stoop && g->style == HS_SPANISH && (!p || kind != HP_VERANDA || sarc)) spanish_risers(C, u, mi, d->x - 0.5 * sw, d->x + 0.5 * sw, zf, P);   /* HM5n2b2 */
     if (sarc && kind == HP_RECESSED && host >= 0) spanish_loggia(C, u, m, p, host, &arc, d);   /* HM5n2b2 */
     /* a recessed porch: carved out of the front, the door at its back; a street-line front's reveal from the pavement,

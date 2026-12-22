@@ -3471,8 +3471,8 @@ overlap at the bay's mitres, and a fence board against a gate's brace. These are
 The builder's colonial's owners draw designs as the triple-decker's do (`home_design_draw`: three in five retrofitted, one
 of the sheet's designs 2-6 each). This applies to its detached houses at levels 0-1 alone: its terraced and semi-detached
 rows are not the sheet's house and keep the generic draw. Designs 2 and 3 build themselves (the lists in
-docs/residential-panels-na.md are the contract). Design 4 builds itself since HM10b3b1 (below); 5 and 6 stand in as their
-tables' kinds until HM10b3b2 and HM10b3b3.
+docs/residential-panels-na.md are the contract). Design 4 builds itself since HM10b3b1 (below); 5 and 6 stood in as their
+tables' kinds until HM10b3b2 and HM10b3b3 built them (below).
 
 **Where they go.** Both are a solid tower carried as the design's own (`HI_TOWER` with `HInsert.design` 2 or 3, `place_col`).
 It stands at the main's end on the garage wing's side, its outer face flush with the end wall or past it by the eaves' reach
@@ -3656,6 +3656,103 @@ the rail; no porch, the car on the drive, no chimneys, the low wall 3.25 m. `cit
 detached --design colonial 5` finds 20 groups, every one of a kind the same scan with design 4 finds: litter lying on the
 road, pavement and lots (`MAT_LITTER` against `MAT_ROAD`, `_SIDEWALK`, `_LOT`), and one pair of street metal 7 m up. None
 are the house's shell or kit.
+
+## The colonial's pylons and service tower (HM10b3b3)
+
+Design 6 (panel 6, `home_col_pylon`) is built to the lab's mock-up (`pmodel_lab --vig colonial6`, signed off 2026-12-22 on
+board 9etoG1gys7hwqfRzSVkvqb), changed at its own board (V7bXdXt5CEiF2AB8Cvsr9U) in two rounds. Round 2 took the mock-up's
+glass gable off the door: the lean-to runs the front's whole length, the door under it, and the steps come up in front of
+the tower. Round 3 took the mock-up's hip and one-piece tower: the main is side-gabled and the tower is three parts. The
+mock-up still has the gable, the hip and the one big tower. Like designs 3-5 it changes its whole house. With it, all five
+of the colonial's designs are built.
+
+**Its house** (`build_detached`, `choose_row_na`): two storeys, side-gabled (its roof sloping front to back only, the gable
+ends at the ends), with no front gable, no portico, no chimney mass and no chimneys. A one-storey house's owner keeps the
+house as built. The main needs five bays (`COL6_MAIN_MIN`, 10.4 m), so the lean-to's stretch before the door holds the door
+and its lanterns. The garage is always drawn at the tower's end: a double (5.4-6.0 m) where the main still has 11 m beside
+it, else a single (3.0-3.6 m), at least 1.3 m behind the front. It gets designs 3-5's lot, 17.5-20 m
+(`home_plot_frontage`). The porch needs 3.65 m of front yard past the yard's own projection, so where the plot's depth
+allows the house is set back to that; a plot too shallow for it, or a main under five bays, leaves the house as built.
+The door is at 0.71 of the front, in the middle of the lean-to's stretch between the door's beam and the tower
+(`home_col6_door`), with a fanlight and two iron lanterns. Four windows run upstairs and three down, the tower hiding the
+fifth bay. Two gabled dormers sit on the street slope clear of the tower.
+
+Owners sent on to 6 are drawn again for it. Where design 3's or 5's pieces are refused while the house is being built, the
+owner goes to 6 after the body is laid out, so `col_late6` draws the level again at once, built for 6 (`redrawNow`). An
+owner sent to 6 in the insertions' draw on a house not built for it does the same. Only a refusal on the house built for 6
+leaves it as built.
+
+**The pylons and the lean-to** (`HI_TOWER` with `HInsert.design` 6, `place_col`, `add_col6`):
+- Two tapered cast pylons, 1.3 × 1.2 m at the foot and 0.84 × 0.8 m at the head, their heads 0.4 m under the first floor
+  (3.06 m on the lab's house). Their middles stand 2.6 m out: one 0.45 m in from the far end, one on the bays' boundary
+  three of five from it, between the first floor's windows (0.60 of the front).
+- On each, its own cast beam, square ended 0.3 m past the pylon's head and rising back to the wall, its top under the first
+  floor's sills: the far one 0.5 m square (0.15 m under the sills at the wall), the door's 0.6 m (0.10 m under them after
+  rising 0.55 m).
+- A frosted glass lean-to the front's whole length, from the far beam's inner face to the tower's, on a steel front beam,
+  a wall plate and rafters, the beams standing up through it. The stretch past the door's pylon (2.23 m) rests on a steel
+  edge rafter along the tower's face, with one rafter over the door's middle. Three downlights hang under the front beam on
+  the far stretch and one under the rafter over the door.
+- A raised terrace at the plinth's height, 2.9 m out, from the far end to the tower. A low wall 0.5 m over it runs along
+  its front between the pylons' feet and on to the tower. Its open end is at the tower, and the steps come up onto it from
+  the drive's side in front of the tower (`home_col6_steps`: 0.3 m treads, a riser for each 0.17 m of the plinth), 1.35 m
+  across. The door's path runs from the street to their foot, and the gate moves with it (`lay_site`; the rules accept a
+  path to the steps' foot).
+- The pylons, the low wall and the tower's parts are solid to walk into (homes.c); the terrace and the steps are walked on
+  like a stoop.
+
+**The tower** (round 3): at the main's end on the garage's side, its inner face 0.2 of the front in from the end (the
+fifth bay behind it), its outer face past the end wall by the verge's reach (`col_ext`, 0.31 m on the lab's house, at most
+0.55 m). The gable's verge there stops inside it (`roof_of`). Its three parts:
+- The front part: the tower's inner 0.55 (`COL6_FR_F`, 1.56 m), 1.2 m proud, from the ground. Its front's top is 0.2 m over
+  the eaves (`COL6_FR_UP`), and its top climbs back from there at the roof's pitch, just over the roof. Two lit slits run up
+  its side towards the garage, before the wall (the ground floor's and the first floor's).
+- The shaft: the outer part, 1.27 m across and 1.8 m deep (`COL6_SH_D`). It stands set back where the front part's top
+  reaches the ridge's height (0.23 m under it on the lab's house, its front 3.12 m behind the house's front, its back at
+  most on the ridge's line), and rises from the ground to 1 m over the ridge under a cast cap 0.18 m thick, 0.08 m out
+  round it. (The question at the board put the shaft's front at the house's front wall. The user's answer that the front
+  part's top climbs at the roof's pitch to the shaft at the ridge governs, and the clean panel agrees.)
+- The secondary tower: behind the shaft (0.6 m behind its front, `COL6_ST_IN`) and 1.0 m past its outer face over the
+  garage (`COL6_ST_W`), 1.8 m deep, rising out of the garage's roof. Its top is level with the gabled dormers' tops (0.8 m
+  up the slope, 1.75 m tall; 2.32 m over the eaves on the lab's house), and 0.5 m under the ridge where the dormers have
+  no room.
+
+**Materials**: everything cast (the tower's parts, the cap, the pylons, the beams, the low wall and the terrace) is precast
+cast stone, each house cream, cool grey or buff, the precast panels of design 5's wing. The lean-to's steel is dark trim,
+and its glass is frosted (`PMK_R_PANE`). The house keeps the cladding it drew.
+
+**The kit** ([K], `col6_dress`): the two lanterns and one downlight are the unit's three real lamps; the other downlights
+glow without lighting. A steel tank (`hr_tank`) stands at the middle of the shaft's cap. Its four pipes (0.09 and 0.06 m in
+radius) run out over the cap's outer edge and down the shaft's outer face, between it and the secondary tower, into the
+garage's roof. Where no garage roof is under them, they run to the ground and into a cabinet at the shaft's foot. The
+house's kit keeps off the tower's parts (`col3_box`). There is no other retrofit kit and no generic service run (the
+design's pipes are its own). Its unit's kit budget is 230 + 40 (`COL6_KIT`).
+
+**Shares**: over the lab's 10,000 rows (a detached colonial unit), designs 2 0.042, 3 0.065, 4 0.083, 5 0.114, 6 0.125,
+none 0.571. Until now design 6's stand-in took every owner another design refused, so the colonial was three in five
+retrofitted. Built to the mock-up, 6 refuses shallow plots, mains under five bays and one-storey houses, and those stay
+as built: the colonial is now 0.43 retrofitted (signed off as built at the board). The lab's floor for the colonial's
+retrofitted share went from 0.5 to 0.38. Forced round the slice, 6 stands on 175 of the 527 colonials (0.33).
+
+**Cost**: detached near 1,101.4 triangles a house, far 65.9, inside the budgets (1,110 and 66). Design 6's house costs
+1,198 near and 202 far (the stand-in's was 1,307 and 192), and it stands on fewer houses than the stand-in did, so the
+budgets stay.
+
+**Checks**: `home_lab N` fails a design-6 unit without its tower and porch. `home_lab --panel buildercolonial 6` measures 44
+proportions, from the mock-up and the board's rounds 2 and 3, and fails any out of range: the tower 0.20 W in from the
+end and 0.31 past the end wall; the front part 0.55 of the tower (1.56 m), 1.20 proud, its front's top 0.20 over the
+eaves, its top meeting the shaft 0.23 under the ridge; the shaft 1.27 by 1.80, its front 3.12 behind the front, its back
+on the ridge's line, its top 1.00 over the ridge; the secondary tower 1.00 past the shaft, 0.60 behind its front, its top
+2.32 over the eaves; the pylons' heads 3.06, 2.60 out, the far one 0.45 in, the door's at 0.60 W; the beams 0.30 past the
+heads, the far beam's top 0.15 under the sills, the door's rising 0.55 to 0.10 under them; the lean-to from the far beam to
+the tower, 2.23 before the door, its front 0.25 behind the beams' ends; the terrace 2.90 out and the low wall both to the
+tower; the steps 1.35 across, their foot 0.11 of the tower's width along its front; the door at 0.71 W, in the middle of
+its stretch; the path from the steps' foot to the tower's front; the main side-gabled, with no front gable, two storeys
+and five bays; no porch, the garage beside the tower, no chimneys, four windows up and three down. `city_test --zfight
+8206.6 7532.3 30 nokit detached --design colonial 6` finds 30 groups, pair for pair the ones the same scan with design 5
+forced finds: litter on the road, pavement and lots, a street prop's own faces, and street metal. None are the house's
+shell or kit. The capture harness's box for a house (`home_design_box`) runs to the porch's front, so its search for a
+clear view counts the pylons as the house's.
 
 ## Massing and parts
 

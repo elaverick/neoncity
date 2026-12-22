@@ -166,6 +166,7 @@ static float tower_top(const HInsert *in, const HVol *m) {
     if (in->design == 3) return m->top + COL3_STACK;
     if (in->design == 4) return m->eaves - COL4_GLASS + COL4_BAND + COL4_STK_UP;   /* (HM10b3b1: COL4's stack box's top, HColSun.sy1) */
     if (in->design == 5) return m->top + COL5_OVER + 0.1f;   /* (HM10b3b2: COL5's coping's top at the apex, a margin) */
+    if (in->design == 6) return m->top + COL6_OVER;   /* (HM10b3b3: COL6's shaft's top, its cap's foot) */
     /* HM10: the rubble's stack 0.6 m over the ridge (2 m over a flat roof's deck) */
     if (home_tower_solid(in) && in->face == HIF_CONCRETE)
         return m->eaves + fminf(TOWER_RISE + 1.0f, tower_rises(m) ? 2.0f : fmaxf(TOWER_HEAD, m->top - m->eaves + 0.6f));
@@ -1043,6 +1044,10 @@ float home_tower_back(const HGraph *g, const HInsert *in) {
         HColSun S;
         return home_col_sun(g, in, &S) ? S.zb + 0.1f - in->z : 0.0f;
     }
+    if (in->design == 6) {   /* HM10b3b3: (the shaft's back, the secondary tower's) */
+        HColPylon P;
+        return home_col_pylon(g, in, &P) ? fmaxf(P.tzb, P.qz1) - in->z : 0.0f;
+    }
     HVol own;
     const HVol *m = home_unit_vol(g, in->vol, in->unit, &own);
     /* HM5n3b2: a solid tower's over a pitched main's street slope (none against a front gable or the colonial's cross gable: it
@@ -1411,6 +1416,88 @@ int home_col_arch_u(const HGraph *g, int u, HColArch *a) {
     return 0;
 }
 
+/* HM10b3b3: the pylons and the service tower (home.h COL6_*, HColPylon; the lab's mock-up, pmodel_lab --vig colonial6): the
+ * insert spans the tower along the front (its inner face to its outer, past the end wall), COL6_OUT out; the porch follows
+ * from the main's front in fifths (its bays) from its far end, and the first floor. */
+int home_col_pylon(const HGraph *g, const HInsert *in, HColPylon *p) {
+    if (in->kind != HI_TOWER || in->design != 6 || in->unit < 0 || in->unit >= g->nunit) return 0;
+    HVol own;
+    const HVol *m = home_unit_vol(g, in->vol, in->unit, &own);
+    memset(p, 0, sizeof(*p));
+    const float W = m->x1 - m->x0, o = in->x0 + in->x1 > m->x0 + m->x1 ? 1.0f : -1.0f;
+    p->sd = o; p->W = W; p->z0 = in->z;
+    p->xe = o > 0.0f ? m->x1 : m->x0; p->xf = o > 0.0f ? m->x0 : m->x1;
+    p->xi = o > 0.0f ? in->x0 : in->x1; p->xo = o > 0.0f ? in->x1 : in->x0;
+#define CU(t) (p->xf + o * (t))   /* (along the front from the far end) */
+    p->F = g->plinth + g->storeyH; p->eaves = m->eaves; p->ridge = m->top;
+    /* the tower in three (the board, round 3): the front part its inner share, proud, its front's top over the eaves and its
+     * top rising back at the roof's pitch to the ridge's height; the slim shaft the rest, set back there (in front of the
+     * ridge), to its top over the ridge; the secondary tower behind it and past it over the garage, to the dormers' tops */
+    p->xs = p->xi + o * COL6_FR_F * fabsf(p->xo - p->xi);
+    p->tzf = in->z - in->depth;
+    p->fy = m->eaves + COL6_FR_UP; p->tp = tanf(m->pitch * 0.0174532925f);
+    const float zr = 0.5f * (m->z0 + m->z1);
+    p->zs = p->tp > 0.05f ? p->tzf + (m->top - p->fy) / p->tp : in->z;
+    p->zs = fmaxf(in->z + 0.5f, fminf(p->zs, zr - COL6_SH_D));
+    p->tzb = p->zs + COL6_SH_D;
+    p->top = m->top + COL6_OVER;
+    p->qx1 = p->xo + o * COL6_ST_W; p->qz0 = p->zs + COL6_ST_IN; p->qz1 = fminf(p->qz0 + COL6_ST_D, m->z1 - 0.2f);
+    p->qtop = fminf(m->eaves + p->tp * COL6_DM_IN + COL6_DM_TALL, m->top - 0.5f);   /* (under the ridge where the dormers have no room) */
+    /* the pylons: the far one in from the far end, the door's on the bays' boundary three of five along (between the first
+     * floor's windows); their heads under the first floor, their beams square ended past them and rising back to the wall */
+    const float bw = W / 5.0f;
+    p->px[0] = CU(COL6_PY_FAR); p->px[1] = CU(3.0f * bw);
+    p->pz = in->z - COL6_PZ;
+    p->ph = p->F - COL6_PY_DOWN;
+    p->bz = p->pz - COL6_PY_Z1 - COL6_BM_PAST;
+    p->fb0 = p->ph + COL6_BM_FAR; p->fb1 = p->F + COL6_BM_WALL + 0.5f * COL6_BM_FAR;
+    p->db0 = p->ph + COL6_BM_DOOR; p->db1 = p->F + COL6_BM_WALL + 0.5f * COL6_BM_DOOR;
+    /* the lean-to from the far beam's inner face to the tower's, the door's beam through it; the door in the middle of its
+     * stretch beyond that beam */
+    p->la = p->px[0] + o * 0.5f * COL6_BM_FAR; p->lb = p->xi;
+    p->na = p->px[1] + o * 0.5f * COL6_BM_DOOR;
+    p->gz = p->pz - COL6_LT_FRONT;
+    p->lf = p->ph + 0.1f; p->lw = p->F + 0.15f;
+    p->dx = 0.5f * (p->na + p->lb);
+    /* the terrace from the far end to the tower, its low wall along the front between the pylons' feet and on to the tower; the
+     * steps up onto its open end from the tower's end, in front of the tower */
+    p->ta = p->xf; p->tb = p->xi; p->tz = in->z - COL6_TER;
+    p->wa = p->px[0] + o * (COL6_PY_X0 + 0.01f); p->wb = p->px[1] - o * (COL6_PY_X0 + 0.01f);
+    p->wc = p->px[1] + o * (COL6_PY_X0 + 0.01f); p->wd = p->xi;
+    home_col6_steps(m, o, g->plinth, &p->sh, &p->sf, &p->sz0, &p->sz1, &p->nr);
+    p->gx0 = fminf(CU(COL6_PY_FAR - COL6_PY_X0), p->xo); p->gx1 = fmaxf(CU(COL6_PY_FAR - COL6_PY_X0), p->xo);
+    p->gz0 = fminf(fminf(p->bz, p->gz), p->pz - COL6_PY_Z0) - 0.1f;
+#undef CU
+    const HUnit *un = &g->unit[in->unit];
+    const int door = un->door >= 0 && fabsf(g->door[un->door].x - p->dx) < 0.02f;
+    return door && m->storeys >= 2 && m->roof == HR_GABLE && m->ridgeX && !m->hipEnd && W >= COL6_MAIN_MIN - 0.01f &&
+           o * (p->lb - p->na) > 1.5f && p->bz - 0.1f >= home_yard(g->region)->proj && o * (p->xo - p->sf) > 0.0f &&
+           p->qz1 > p->qz0 + 1.0f;
+}
+
+void home_col6_steps(const HVol *m, float sd, float plinth, float *head, float *foot, float *z0, float *z1, int *nr) {
+    const float o = sd > 0.0f ? 1.0f : -1.0f, xe = o > 0.0f ? m->x1 : m->x0, W = m->x1 - m->x0;
+    const int n = (int)fmaxf(1.0f, floorf(plinth / 0.17f + 0.5f));
+    *head = xe - o * COL6_TW_F * W;
+    *foot = *head + o * COL6_TREAD * (float)(n - 1);
+    *z0 = m->z0 - COL6_PZ + 0.05f;   /* (the low wall's back) */
+    *z1 = m->z0 - COL6_OUT;          /* (the tower's front) */
+    *nr = n;
+}
+
+void home_ins_ground(const HGraph *g, const HInsert *in, float *x0, float *x1, float *z0, float *z1) {
+    home_ins_rect(in, in->x0, in->x1, 0.0f, fmaxf(in->depth, in->w) + 0.3f, x0, x1, z0, z1);
+    HColPylon P;
+    if (home_col_pylon(g, in, &P)) {
+        *x0 = fminf(*x0, P.gx0 - 0.3f); *x1 = fmaxf(*x1, P.gx1 + 0.3f); *z0 = fminf(*z0, P.gz0 - 0.3f); *z1 = fmaxf(*z1, P.z0);
+    }
+}
+int home_col_pylon_u(const HGraph *g, int u, HColPylon *p) {
+    for (int i = 0; i < g->nins; ++i)
+        if (g->ins[i].unit == u && home_col_pylon(g, &g->ins[i], p)) return 1;
+    return 0;
+}
+
 int home_insert_members(const HGraph *g, const HInsert *in, HMember *out, int max) {
     if (!home_insert_membered(in) || in->vol < 0 || in->unit < 0 || in->unit >= g->nunit) return 0;
     MB b = { out, 0, max, g, in };
@@ -1513,6 +1600,11 @@ int home_door_insert(const HGraph *g, int u) {
         if (in->unit == u && stair_over_door(in, d)) return i;
         /* (HM10b3b2: COL5's frame round it, the door at the back of its reveal) */
         if (in->unit == u && in->kind == HI_TOWER && in->design == 5 && d->x > in->x0 && d->x < in->x1) return i;
+        /* (HM10b3b3: COL6's lean-to over it, between the door's beam and the tower) */
+        if (in->unit == u && in->kind == HI_TOWER && in->design == 6) {
+            HColPylon P;
+            if (home_col_pylon(g, in, &P) && fabsf(d->x - P.dx) < 0.05f) return i;
+        }
         if (home_insert_membered(in) || home_insert_roof(in->kind) || in->unit != u || in->s0 != 1 || in->depth < 0.6f - HEPS || fabsf(d->z - in->z) > HEPS) continue;
         if (d->x - 0.5f * d->width >= in->x0 + 0.05f - HEPS && d->x + 0.5f * d->width <= in->x1 - 0.05f + HEPS) return i;
     }
@@ -1855,6 +1947,29 @@ static const char *ins_fault(const HGraph *g, const HInsert *in, int n) {
             if (g->ins[i].unit == u) return "apart";
         return NULL;
     }
+    /* HM10b3b3: COL6's tower at the main's end on the house built for it (building_residential.c: side-gabled, its door between
+     * the door's beam and the tower), its outer face within the verge's reach past the end wall; its porch and its secondary
+     * tower inside the unit's plot, the porch clear of the street's line, nothing else of the house before the front there (a
+     * porch, a wing); no stack in the tower */
+    if (in->kind == HI_TOWER && in->design == 6) {
+        HColPylon P;
+        if (!home_col_pylon(g, in, &P)) return "design";
+        const float ex = P.sd * (P.xo - P.xe);
+        if (fabsf(fabsf(P.xe - P.xi) - COL6_TW_F * P.W) > 0.02f || ex < -HEPS || ex > COL_EXT_MAX + HEPS) return "party";
+        if (P.gx0 < g->unit[u].x0 - HEPS || P.gx1 > g->unit[u].x1 + HEPS) return "party";
+        if (fminf(P.xe, P.qx1) < g->unit[u].x0 + 0.1f || fmaxf(P.xe, P.qx1) > g->unit[u].x1 - 0.1f) return "party";
+        for (int i = 0; i < g->nvol; ++i) {
+            const HVol *v = &g->vol[i];
+            if (i != mi && v->unit == u && v->z0 < m->z0 - 0.01f && overlap(v->x0, v->x1, P.gx0, P.gx1, 0.0f)) return "under";
+        }
+        for (int i = 0; i < g->nchim; ++i) {
+            const HChimney *c = &g->chim[i];
+            if (overlap(c->x - 0.5f * c->w, c->x + 0.5f * c->w, in->x0, in->x1, 0.2f) && overlap(c->z - 0.5f * c->d, c->z + 0.5f * c->d, P.tzf, P.tzb, 0.2f)) return "chimney";
+        }
+        for (int i = 0; i < n; ++i)
+            if (g->ins[i].unit == u) return "apart";
+        return NULL;
+    }
     /* HM10b3b1: COL4's sunroom: out past the end wall inside its unit's plot, over the front yard clear of the street's line,
      * its inner end clear of the portico, nothing else of the house where it stands (a wing, a stack) */
     if (in->kind == HI_TOWER && in->design == 4) {
@@ -2154,6 +2269,26 @@ static float col_ext(const HGraph *g, const HVol *m, int u, int sd) {
     return fmaxf(ex, 0.0f);
 }
 
+/* HM10b3b3: COL6's tower as place_col lays it: at the garage's end (else the seed's), its inner face COL6_TW_F of the front in
+ * from the end wall, its outer face out past it by col_ext */
+static int col_side(const HGraph *g, const HVol *m, int u) {
+    int side = 0;
+    for (int i = 0; i < g->nvol; ++i)
+        if (g->vol[i].unit == u && home_car_wing(&g->vol[i])) side = g->vol[i].x0 + g->vol[i].x1 > m->x0 + m->x1 ? +1 : -1;
+    if (!side) side = hash_combine(g->unit[u].seed, 0x1C3A0u) & 1u ? +1 : -1;
+    return side;
+}
+static void col6_insert(const HGraph *g, int mi, int u, HInsert *in) {
+    HVol own;
+    const HVol *m = home_unit_vol(g, mi, u, &own);
+    const int sd = col_side(g, m, u);
+    const float W = m->x1 - m->x0, ext = col_ext(g, m, u, sd), xe = sd > 0 ? m->x1 : m->x0;
+    const float xi = xe - (float)sd * COL6_TW_F * W, xo = xe + (float)sd * ext;
+    memset(in, 0, sizeof(*in));
+    in->unit = (int8_t)u; in->vol = (int8_t)mi; in->kind = HI_TOWER; in->design = 6; in->z = m->z0; in->depth = COL6_OUT;
+    in->s0 = 0; in->s1 = (uint8_t)(m->storeys > 0 ? m->storeys - 1 : 0);
+    in->x0 = fminf(xi, xo); in->x1 = fmaxf(xi, xo);
+}
 static int col_fits(const HGraph *g, int mi, int u, int dsg) {
     /* (COL3's house is built for it, its jut and its section: building_residential.c's col3_*) */
     if (dsg == 3) return home_jut(g, u) != NULL;
@@ -2171,6 +2306,15 @@ static int col_fits(const HGraph *g, int mi, int u, int dsg) {
         in.x0 = g->door[un->door].x - 0.5f * fw; in.x1 = in.x0 + fw;
         HColArch A;
         return home_col_arch(g, &in, &A) && A.zf - COL5_WALL_PAST >= home_yard(g->region)->proj + 0.1f;
+    }
+    /* HM10b3b3: COL6's on the house built for it (building_residential.c: side-gabled, its door between the door's beam and the tower,
+     * five bays):
+     * the insert as place_col lays it */
+    if (dsg == 6) {
+        HInsert in;
+        col6_insert(g, mi, u, &in);
+        HColPylon P;
+        return home_col_pylon(g, &in, &P) && P.gx0 >= g->unit[u].x0 - HEPS && P.gx1 <= g->unit[u].x1 + HEPS;
     }
     /* HM10b3b1: COL4's room as place_col lays it: two storeys, its side yard (the room and its band past the end wall, inside
      * the plot), its front yard (clear of the street's line), at least 3 m across between the end and the door */
@@ -2213,6 +2357,7 @@ static void draw_plans(HGraph *g, int mi) {
     if (home_design_drawn(g->style) && (g->style != HS_BUILDERCOLONIAL || g->arch == HOME_DETACHED)) {
         for (int u = 0; u < g->nunit; ++u) {
             int dn = g->unit[u].design;
+            const int d0 = dn;   /* (HM10b3b3: the design its house was built for) */
             /* (HM10b3a: the colonial's 2 or 3 where its tower has no room: the owner draws again among 4-6, three in five still
              * retrofitted; under the harness's forcing the house as built, so it finds the houses the city builds them on) */
             if (g->style == HS_BUILDERCOLONIAL && (dn == 2 || dn == 3) && !col_fits(g, mi, u, dn)) {
@@ -2230,8 +2375,20 @@ static void draw_plans(HGraph *g, int mi) {
                 dn = home_design_forced(g->style) ? 0 : 6;
                 g->unit[u].design = (uint8_t)dn;
             }
+            /* (HM10b3b3: COL6's body is its house's (side-gabled, its door beside the tower, no portico): an owner sent to 6 here, on
+             * a house built for another design, keeps 6 and places nothing yet, and building_residential.c draws the house
+             * again for it (home_build_at: col_redraw); on the house built for 6, where its tower and porch won't stand, the
+             * house as built (drawn again too)) */
+            if (g->style == HS_BUILDERCOLONIAL && dn == 6 && d0 != 6 && !home_design_forced(g->style)) {
+                g->insPlan[u] = 0;
+                continue;
+            }
+            if (g->style == HS_BUILDERCOLONIAL && dn == 6 && !col_fits(g, mi, u, dn)) {
+                dn = 0;
+                g->unit[u].design = 0;
+            }
             const HDesign *Du = dn ? home_design(g->style, dn) : NULL;
-            if (Du && g->style == HS_BUILDERCOLONIAL && dn >= 2 && dn <= 5 && home_design_built(g->style, dn)) {
+            if (Du && g->style == HS_BUILDERCOLONIAL && dn >= 2 && dn <= 6 && home_design_built(g->style, dn)) {
                 g->insPlan[u] = (uint16_t)(1u << HI_TOWER);
                 continue;
             }
@@ -3147,6 +3304,44 @@ static int place_col(HGraph *g, int mi, int u, int dsg, BLog *log) {
         g->unit[u].design = 0;
         return 0;
     }
+    /* HM10b3b3: COL6's tower at the garage's end (col6_insert), its porch before the front: the stacks in the tower's way or at
+     * its end go, and the trees under the porch */
+    if (dsg == 6) {
+        static const uint8_t CONC6[4] = { 0, 2, 3, 0 };   /* (H_CONCRETE: its panel's pale cast stone: cream twice, the cool grey, buff) */
+        HInsert c6;
+        col6_insert(g, mi, u, &c6);
+        c6.face = HIF_CONCRETE; c6.fin = HW_CONCRETE; c6.col = CONC6[(int)(rng_float(&q) * 4.0f) & 3];
+        const float xe = c6.x0 + c6.x1 > m->x0 + m->x1 ? m->x1 : m->x0;
+        HChimney keep[HG_MAX_CHIM];
+        const int nkeep = g->nchim;
+        memcpy(keep, g->chim, sizeof(HChimney) * (size_t)nkeep);
+        int n = 0;
+        for (int i = 0; i < g->nchim; ++i) {
+            const HChimney *c = &g->chim[i];
+            if (fabsf(c->x - xe) >= 1.2f && !overlap(c->x - 0.5f * c->w, c->x + 0.5f * c->w, c6.x0, c6.x1, 0.5f)) g->chim[n++] = *c;
+        }
+        g->nchim = n;
+        const char *why = NULL;
+        if (try_add(g, c6, -1, log, &why)) {
+            HColPylon P;
+            home_col_pylon(g, &g->ins[g->nins - 1], &P);
+            for (int i = g->nsite - 1; i >= 0; --i) {
+                const HSite *t = &g->site[i];
+                if (t->kind != HE_TREE || !overlap(t->x0, t->x1, P.gx0 - 0.5f, P.gx1 + 0.5f, 0.0f) || !overlap(t->z0, t->z1, P.gz0 - 0.5f, m->z0, 0.0f)) continue;
+                for (int k = i; k + 1 < g->nsite; ++k) g->site[k] = g->site[k + 1];
+                g->nsite--;
+                for (int k = 0; k < g->ndoor; ++k) if (g->door[k].path > i) g->door[k].path--;
+            }
+            blog_printf(log, "  design 6's tower %.2f m at the %s end, %.2f past it; the door at %.2f of the front\n", c6.x1 - c6.x0,
+                        P.sd > 0.0f ? "+x" : "-x", P.sd * (P.xo - P.xe), fabsf(P.dx - P.xf) / W);
+            return 1;
+        }
+        g->nchim = nkeep;
+        memcpy(g->chim, keep, sizeof(HChimney) * (size_t)nkeep);
+        home_repair(g, log, "design", "unit %d: no room for design 6's tower (%s)", u, why ? why : "?");
+        g->unit[u].design = 0;
+        return 0;
+    }
     /* HM10b3b2: COL5's frame about the door, COL5_W_F of the front across; a tree's place under it or its low walls goes */
     if (dsg == 5) {
         if (un->door < 0) {
@@ -3239,7 +3434,7 @@ static int place_col(HGraph *g, int mi, int u, int dsg, BLog *log) {
 
 static void place_tower(HGraph *g, int mi, int u, BLog *log) {
     /* HM10b3a: the colonial's built designs place their own */
-    if (g->style == HS_BUILDERCOLONIAL && home_unit_design(g, u) >= 2 && home_unit_design(g, u) <= 5 && place_col(g, mi, u, home_unit_design(g, u), log))
+    if (g->style == HS_BUILDERCOLONIAL && home_unit_design(g, u) >= 2 && home_unit_design(g, u) <= 6 && place_col(g, mi, u, home_unit_design(g, u), log))
         return;
     const int face = tower_face(g, u);
     Rng r = rng_make(hash_combine(g->unit[u].seed, 0x1C2C0u + (uint32_t)HI_TOWER));
@@ -3465,6 +3660,95 @@ static void col4_dress(DC *d, const HGraph *g, const HInsert *in, const HColSun 
         }
         col3_box(d, tx - o * 0.5, fmax4 - 0.3 + dy, zr - 1.0, tx - o * 1.3, ty + 0.7 + dy, zr + 0.2);
     }
+}
+
+/* HM10b3b3: COL6's dressing (the lab's mock-up, pmodel_lab --vig colonial6; the plan's HM10b3b3; its gable gone at the board):
+ * the frosted glass over the lean-to's rafters either side of the door's beam (PMK_R_PANE, clear of the steel under it);
+ * downlights under the lean-to's front beam and its rafter over the door; iron lanterns either side of the door where they fit
+ * between the door's beam and the tower; [K] the steel tank on the cap, four pipes out of it forward over the cap, out over the shaft's
+ * outer edge and down its outer face (between its side slit and the garage's eaves), into it over a cabinet at its foot. */
+static void col6_pane(DC *d, const double a[3], const double b[3], const double c[3], double dy) {
+    const double org[3] = { a[0], a[1] + dy, a[2] }, ey[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] }, ez[3] = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+    hc_push_yzn(d, org, ey, ez);
+    pm_place(d->pm, PMK_R_PANE);
+    hc_pop(d);
+}
+static void col6_dress(DC *d, const HGraph *g, const HInsert *in, const HColPylon *Q, double dy) {
+    const HUnit *un = &g->unit[in->unit];
+    const double o = Q->sd, z0 = Q->z0, P = g->plinth;
+    /* the glass: the lean-to's from over its front beam to over its wall plate, either side of the door's beam */
+    {
+        const double st[2][2] = { { Q->la, Q->px[1] - o * 0.5 * COL6_BM_DOOR }, { Q->na, Q->lb } };
+        for (int s = 0; s < 2; ++s) {
+            const double la = st[s][0] + o * 0.01, lb = st[s][1] - o * 0.01;
+            const double a[3] = { la, Q->lf + 0.24, Q->gz - 0.1 }, b[3] = { lb, Q->lf + 0.24, Q->gz - 0.1 }, c[3] = { la, Q->lw + 0.22, z0 - 0.08 };
+            col6_pane(d, a, b, c, dy);
+        }
+    }
+    /* the downlights: three under the front beam's far stretch, one under the rafter over the door a metre out from it */
+    for (int k = 0; k < 3; ++k) {
+        push_at(d, Q->la + (Q->px[1] - o * 0.5 * COL6_BM_DOOR - Q->la) * (0.2 + 0.3 * k), Q->lf - 0.13 + dy, Q->gz, 1.0, 0.0);
+        pm_place(d->pm, PMK_R_DOWNLIGHT);
+        hc_pop(d);
+    }
+    {
+        const double z = z0 - 1.0, f = (z - Q->gz) / (z0 - 0.08 - Q->gz), y = Q->lf + 0.15 + f * (Q->lw - Q->lf - 0.03) - 0.07;
+        push_at(d, Q->dx, y + dy, z, 1.0, 0.0);
+        pm_place(d->pm, PMK_R_DOWNLIGHT);
+        hc_pop(d);
+    }
+    /* the lanterns either side of the door, both or none */
+    if (un->door >= 0) {
+        const double half = 0.5 * fabs(Q->lb - Q->na), dw = g->door[un->door].width, off = fmin(0.85, half - 0.2), y = P + 1.8;
+        if (off >= 0.5 * dw + 0.2) {
+            for (int s = 0; s < 2; ++s) {
+                const double p[3] = { Q->dx + (s ? off : -off), y + dy, z0 };
+                hc_push_wall(d, p, 0.0, -1.0);
+                pm_place(d->pm, PMK_H_LANTERN_IRON);
+                hc_pop(d);
+                col3_box(d, p[0] - 0.13, y - 0.4 + dy, z0 - 0.45, p[0] + 0.13, y + 0.3 + dy, z0 - 0.02);
+            }
+        }
+    }
+    col3_box(d, Q->gx0, dy, Q->gz0, Q->gx1, Q->db1 + 0.4 + dy, z0 - 0.02);   /* (the porch: the house's kit keeps off it) */
+    /* the tank on the shaft's cap, at its middle; its pipes out over the cap's outer edge and down the shaft's outer face before
+     * the secondary tower, into the garage's roof (where none, to the ground and into a cabinet at the shaft's foot) */
+    const double cy = Q->top + COL6_CAP, cxs = 0.5 * (Q->xs + Q->xo), czt = 0.5 * (Q->zs + Q->tzb);
+    push_at(d, cxs, cy + dy, czt, 1.0, 0.0);
+    hr_tank(d->pm, 1, 1.0f, 0.0f);
+    hc_pop(d);
+    const double xp = Q->xo + o * 0.2;
+    int gw = -1;
+    for (int i = 0; i < g->nvol; ++i) {
+        const HVol *w = &g->vol[i];
+        if (w->unit == in->unit && home_car_wing(w) && xp > w->x0 + 0.1 && xp < w->x1 - 0.1 && Q->zs > w->z0 + 0.1 && Q->zs + 0.6 < w->z1 - 0.1) gw = i;
+    }
+    double ylow = cy;
+    for (int k = 0; k < 4; ++k) {
+        const float r = k == 0 ? 0.09f : 0.06f;
+        const double z = Q->zs + 0.11 + 0.13 * k, y = cy + 0.95 - 0.17 * k;
+        const double yl = gw >= 0 ? home_roof_y(&g->vol[gw], (float)xp, (float)z) - 0.05 : 0.95;
+        ylow = fmin(ylow, yl);
+        if (gw >= 0) {
+            const double p[4][3] = { { cxs + o * 0.3, y, czt }, { cxs + o * 0.3, y, z }, { xp, y, z }, { xp, yl, z } };
+            col_pipe(d, r, p, 4, dy);
+        } else {
+            const double p[5][3] = { { cxs + o * 0.3, y, czt }, { cxs + o * 0.3, y, z }, { xp, y, z }, { xp, 0.95, z }, { Q->xo - o * 0.05, 0.95, z } };
+            col_pipe(d, r, p, 5, dy);
+        }
+    }
+    if (gw < 0) {
+        const double p[3] = { Q->xo, dy, Q->zs + 0.3 };
+        hc_push_wall(d, p, o, 0.0);
+        pm_place(d->pm, PMK_R_CABINET);
+        hc_pop(d);
+    }
+    col3_box(d, Q->xs - o * 0.1, cy - 0.2 + dy, Q->zs - 0.2, Q->xo + o * 0.5, cy + HR_STEEL_H + 1.2 + dy, Q->tzb + 0.2);
+    col3_box(d, Q->xo, ylow - 0.1 + dy, Q->zs - 0.1, Q->xo + o * 0.45, cy + 1.2 + dy, Q->qz0);
+    /* (the tower's parts: the house's kit keeps off them) */
+    col3_box(d, Q->xi, dy, Q->tzf, Q->xs, Q->ridge + 0.5 + dy, Q->zs + 0.05);
+    col3_box(d, Q->xs, dy, Q->zs - 0.05, Q->xo, cy + dy, Q->tzb + 0.05);
+    col3_box(d, Q->xe, dy, Q->qz0, Q->qx1, Q->qtop + 0.3 + dy, Q->qz1);
 }
 
 /* HM10b3b2: COL5's pipes: straight lengths of the steel pipe between the points (the hip's runs are not square to the rest),
@@ -4120,6 +4404,9 @@ void hs_inserts(DC *d) {
             /* HM10b3b2: COL5's lights, screens, plant box, aerial, solar and pipes (col5_dress) */
             HColArch CA5;
             if (home_col_arch(g, in, &CA5)) col5_dress(d, g, in, &CA5, dy);
+            /* HM10b3b3: COL6's glass, lights, tank, pipes and cabinet (col6_dress) */
+            HColPylon CP6;
+            if (home_col_pylon(g, in, &CP6)) col6_dress(d, g, in, &CP6, dy);
             /* HM10: a downlight under the door's canopy (lit by the house's hours, as the kit's lights) */
             float cx0, cx1, cy, cz0, cz1;
             if (home_tower_canopy(g, in, &cx0, &cx1, &cy, &cz0, &cz1)) {

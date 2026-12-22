@@ -996,6 +996,19 @@ int city_home_outlines(ChunkGen *g, int ri, double (*v)[4][2], int max, int walk
                 if (A5.eL > 0.0f) n = outline_rect(G, fminf(A5.ea, A5.ea + o * A5.eL), A5.ez0, fmaxf(A5.ea, A5.ea + o * A5.eL), A5.zf + 0.3f, v, n, max);
                 continue;
             }
+            /* (HM10b3b3: the pylons' feet, the low wall's two runs, the tower's front part before the front, its shaft and its
+             * secondary tower past the end wall; the terrace and its steps walked up as a stoop's) */
+            HColPylon P6;
+            if (home_col_pylon(G, in, &P6)) {
+                for (int s = 0; s < 2 && n < max; ++s)
+                    n = outline_rect(G, P6.px[s] - COL6_PY_X0, P6.pz - COL6_PY_Z0, P6.px[s] + COL6_PY_X0, P6.pz + COL6_PY_Z0, v, n, max);
+                if (n < max) n = outline_rect(G, fminf(P6.wa, P6.wb), P6.pz - 0.25f, fmaxf(P6.wa, P6.wb), P6.pz + 0.05f, v, n, max);
+                if (n < max) n = outline_rect(G, fminf(P6.wc, P6.wd), P6.pz - 0.25f, fmaxf(P6.wc, P6.wd), P6.pz + 0.05f, v, n, max);
+                if (n < max) n = outline_rect(G, fminf(P6.xi, P6.xs), P6.tzf, fmaxf(P6.xi, P6.xs), in->z, v, n, max);
+                if (n < max) n = outline_rect(G, fminf(P6.xe, P6.xo), P6.zs, fmaxf(P6.xe, P6.xo), P6.tzb, v, n, max);
+                if (n < max) n = outline_rect(G, fminf(P6.xe, P6.qx1), P6.qz0, fmaxf(P6.xe, P6.qx1), P6.qz1, v, n, max);
+                continue;
+            }
             if (in->s0 == 0) n = outline_rect(G, in->x0, in->z - in->depth, in->x1, in->z, v, n, max);
             continue;
         }

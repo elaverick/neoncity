@@ -152,6 +152,7 @@ void m_r_breeze_twring(Pm *pm);
  * evacuated-tube water heater */
 void m_r_header_tank(Pm *pm); void m_r_vessel(Pm *pm); void m_r_solar_tubes(Pm *pm);
 void m_r_plant_box(Pm *pm);   /* HM10b3b2 */
+void m_r_pane(Pm *pm);        /* HM10b3b3 */
 void m_r_rail(Pm *pm);
 void m_r_meter(Pm *pm);        void m_r_lantern(Pm *pm);     void m_r_bulkhead(Pm *pm);
 void m_r_gate_bars(Pm *pm);    void m_r_gate_sheet(Pm *pm);  void m_r_razor(Pm *pm);

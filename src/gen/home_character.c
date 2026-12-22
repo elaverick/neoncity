@@ -101,6 +101,13 @@ static void row_set(const HGraph *g, HCharSet *s) {
         if (!xg && home_main_pitched(g) && ch(h, 7, 0.4f)) { s->dormer = 1 + HK_DORMER_GABLE; s->dormerN = 3; }
         /* HM10b3a: the breeze tower's (its sheet's panel 2) two, in the front gable's place */
         if (g->arch == HOME_DETACHED && home_unit_design(g, 0) == 2 && home_main_pitched(g)) { s->dormer = 1 + HK_DORMER_GABLE; s->dormerN = 2; }
+        /* HM10b3b3: the pylons' (panel 6): its two gabled dormers, a fanlight over the door; its lanterns either side of the
+         * door its own (home_insert.c col6_dress: between the door's beam and the tower), the garage's kept */
+        if (g->arch == HOME_DETACHED && home_unit_design(g, 0) == 6) {
+            if (home_main_pitched(g)) { s->dormer = 1 + HK_DORMER_GABLE; s->dormerN = 2; }
+            s->surround = HK_CASE_FANLIGHT;
+            s->ilantern &= (uint8_t)~1u;
+        }
         break;
     }
     case HS_ROWHOUSE:
@@ -527,6 +534,8 @@ int home_kit_budget(const HGraph *g, int u) {
     if (g->style == HS_BUILDERCOLONIAL && u >= 0 && u < g->nunit && home_unit_design(g, u) == 4) return UNIT_BUDGET + COL4_KIT;
     /* (HM10b3b2: design 5's breeze blocks, pipes, plant box, aerial, solar and lights) */
     if (g->style == HS_BUILDERCOLONIAL && u >= 0 && u < g->nunit && home_unit_design(g, u) == 5) return UNIT_BUDGET + COL5_KIT;
+    /* (HM10b3b3: design 6's tank, pipes, cabinet, glass and lights) */
+    if (g->style == HS_BUILDERCOLONIAL && u >= 0 && u < g->nunit && home_unit_design(g, u) == 6) return UNIT_BUDGET + COL6_KIT;
     if (g->style != HS_TENEMENT || u < 0 || u >= g->nunit) return UNIT_BUDGET;
     return (int)((float)UNIT_BUDGET * fmaxf(1.0f, (g->unit[u].x1 - g->unit[u].x0) / 5.0f));
 }
@@ -1968,8 +1977,18 @@ static void dress_slopes(DC *d, const HsRoof *hr) {
                     const double lo = fmin(t0x, t1x), hi = fmax(t0x, t1x);
                     if (lo - ca >= cb - hi) cb = fmin(cb, lo); else ca = fmax(ca, hi);
                 }
-                double pairs[4][2];
+                double pairs[10][2];
                 int np = 0;
+                /* (HM10b3b3: design 6's pair COL6 2.6 m apart about the middle of the slope's part clear of the tower (its
+                 * mock-up's), slid along where the hip or the tower's shoulder is in the way) */
+                if (g->style == HS_BUILDERCOLONIAL && home_unit_design(g, u) == 6) {
+                    static const double SL[5] = { 0.0, 0.4, -0.4, 0.8, -0.8 };
+                    for (int k = 0; k < 5; ++k) {
+                        pairs[np][0] = 0.5 * (ca + cb) + SL[k] - 1.3;
+                        pairs[np][1] = 0.5 * (ca + cb) + SL[k] + 1.3;
+                        np++;
+                    }
+                }
                 for (int k = 0; k < 3 && nb >= 3; ++k) {
                     const int c0 = nb / 2 - 1 + (k == 1 ? -1 : k == 2 ? 1 : 0), c1 = c0 + 2;
                     if (c0 < 0 || c1 >= nb) continue;
@@ -2276,6 +2295,15 @@ void hc_push_along(DC *d, const double p[3], const double dir[3]) { push_along(d
 void hc_push_yz(DC *d, const double p[3], const double ey[3], const double ez[3]) {
     float o[3], y[3] = { (float)(d->sx * ey[0]), (float)ey[1], (float)ey[2] }, z[3] = { (float)(d->sx * ez[0]), (float)ez[1], (float)ez[2] };
     const float x[3] = { y[1] * z[2] - y[2] * z[1], y[2] * z[0] - y[0] * z[2], y[0] * z[1] - y[1] * z[0] };
+    mesh_pt(d, p, o);
+    pm_push(d->pm);
+    pm_frame(d->pm, o, x, y, z);
+}
+void hc_push_yzn(DC *d, const double p[3], const double ey[3], const double ez[3]) {
+    float o[3], y[3] = { (float)(d->sx * ey[0]), (float)ey[1], (float)ey[2] }, z[3] = { (float)(d->sx * ez[0]), (float)ez[1], (float)ez[2] };
+    float x[3] = { y[1] * z[2] - y[2] * z[1], y[2] * z[0] - y[0] * z[2], y[0] * z[1] - y[1] * z[0] };
+    const float l = sqrtf(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+    if (l > 1e-6f) for (int k = 0; k < 3; ++k) x[k] /= l;
     mesh_pt(d, p, o);
     pm_push(d->pm);
     pm_frame(d->pm, o, x, y, z);

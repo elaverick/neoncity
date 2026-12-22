@@ -1254,7 +1254,13 @@ The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the targe
     built to the mock-up, the garage converted to its wing, on the wider lot and the mock-up's 12 x 9 proportion (the main as deep as the
     frame's cross roof needs), the detached budgets 1,100 -> 1,110 near and 64 -> 66 far; at the board the frame's
     brutalist cast concrete became dressed stone (house_ashlar, Bricks107A, the user's pick after a limestone try) and
-    the wing smooth cast stone (board DHi8sJJmMzqjvBxFj69zdF); next HM10b3b3 (the pylons).
+    the wing smooth cast stone (board DHi8sJJmMzqjvBxFj69zdF); HM10b3b3 (design 6, the pylons and service tower) signed
+    off 2026-12-22 with every call as built (the colonial 0.43 retrofitted, the tower 0.31 m past the end wall, precast,
+    the garage always built, three real lamps), after two rounds at its board (V7bXdXt5CEiF2AB8Cvsr9U): round 2 the
+    lean-to the front's whole length with the door under it and the steps up in front of the tower (no gable over the
+    door); round 3 the main side-gabled and the tower in three (the front part's top climbing the roof to a slim shaft
+    at the ridge, a secondary tower behind it at the dormers' height); all five colonial designs built; next HM10b4a
+    (the craftsman's panels 2 and 6).
 - **Revisit the sky-visibility denoising** (after HM8a's game test, 2026-12-13): the traced sky's dither hatch under
   galleries, eaves and porches is now averaged out over each pixel's 3x3 on its surface (lighting.glsl `shadowsBegin`),
   which took the high-pass noise on a shaded wall from 11.2% to 7.7%. Some grain is left. More taps and a slower blend in

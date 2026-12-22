@@ -1192,6 +1192,100 @@ int         home_col_arch_wing(const HGraph *g, int u);
 /* ...the main's depth its frame needs on a main W wide at its pitch and overhang: its cross roof meets the street slope short
  * of the ridge (home_col_arch's test) */
 float       home_col5_depth(float W, float pitch, float overhang);
+/* HM10b3b3: the colonial's design 6, the pylons and the service tower (its sheet's panel 6; the lab's mock-up, pmodel_lab --vig
+ * colonial6, signed off 2026-12-22; docs/residential-panels-na.md COL6). Along the main's front from its far end (u 0) to the
+ * tower's end (u W, the garage's): the tower's inner face at COL6_TW_F of the front from that end (the fifth bay behind it),
+ * its outer face past the end wall by the verge's reach (col_ext: the gable's verge there stops inside it). The tower in three
+ * (the user at the board, round 3, 2026-12-22: the one big tower far too big): the front part its inner COL6_FR_F, COL6_OUT
+ * proud from the ground, its front's top COL6_FR_UP over the eaves, its top rising back from there at the roof's pitch (just
+ * over the roof) to the ridge's height; there, set back behind it, the slim shaft the outer part, COL6_SH_D deep, from the
+ * ground to COL6_OVER over the ridge under a cast cap (COL6_CAP, COL6_CAP_OUT out round it), past the end wall over the
+ * garage's roof; behind the shaft and past it over the garage the secondary tower (COL6_ST_*), only as high as the dormers'
+ * tops. Two lit slits up the front part's side towards the garage, before the wall. Two tapered cast pylons (COL6_PY_*), their middles
+ * COL6_PZ out: one COL6_PY_FAR in from the far end, one on the bays' boundary three of five from it (between the first floor's
+ * windows); on each its cast beam, square ended COL6_BM_PAST past the pylon's head and rising back to the wall, its top under
+ * the first floor's sills (the far one COL6_BM_FAR square, the door's COL6_BM_DOOR). A lean-to of frosted glass the front's
+ * whole length, from the far beam to the tower's inner face (the beams standing up through it), on a steel front beam, a wall
+ * plate and rafters, an edge rafter along the tower's face (the user at the board, 2026-12-22: no gable over the door; the
+ * canopy runs the length, the door under it); downlights under it. A raised terrace (the plinth's height) from the far end to
+ * the tower, COL6_TER out, a low wall along its front between the pylons' feet and on to the tower; its open end at the tower,
+ * the steps up onto it from the tower's end in front of the tower (COL6_TREAD a tread), the door's path to their foot. The
+ * door in the middle between the door's beam and the tower (about 0.71 of the front),
+ * a fanlight and iron lanterns either side; four windows up and three down west of it (the house's, the tower hiding the fifth
+ * bay); two gabled dormers; side-gabled, its roof sloping front to back only (the board, round 3), no front gable, no portico,
+ * no chimneys. [K] a steel tank on the cap, four pipes from it out over the shaft's outer edge and down its outer face, before
+ * the secondary tower, into the garage's roof (col6_dress). */
+#define COL6_TW_F      0.2f
+#define COL6_FR_F      0.55f     /* the front part's share of the tower's width (its inner part; the shaft the rest) */
+#define COL6_OUT       1.2f      /* the front part proud of the front */
+#define COL6_FR_UP     0.2f      /* ...its front's top over the eaves */
+#define COL6_OVER      1.0f      /* the shaft's top over the ridge */
+#define COL6_CAP       0.18f
+#define COL6_CAP_OUT   0.08f
+#define COL6_SH_D      1.8f      /* the shaft's depth (its back at most the ridge's line) */
+#define COL6_ST_W      1.0f      /* the secondary tower: past the shaft's outer face, */
+#define COL6_ST_IN     0.6f      /* ...its front behind the shaft's (the pipes down between), */
+#define COL6_ST_D      1.8f      /* ...deep */
+#define COL6_DM_IN     0.8f      /* the gabled dormers' (home_character.c): up the slope from its eaves, */
+#define COL6_DM_TALL   1.75f     /* ...tall: the secondary tower's top level with theirs */
+#define COL6_SLIT_W    0.28f
+#define COL6_PZ        2.6f
+#define COL6_PY_FAR    0.45f
+#define COL6_PY_X0     0.65f     /* the pylons' half sizes: at the foot across and deep, */
+#define COL6_PY_Z0     0.6f
+#define COL6_PY_X1     0.42f     /* ...at the head */
+#define COL6_PY_Z1     0.4f
+#define COL6_PY_DOWN   0.4f      /* their heads under the first floor */
+#define COL6_BM_PAST   0.3f
+#define COL6_BM_FAR    0.5f
+#define COL6_BM_DOOR   0.6f
+#define COL6_BM_WALL   0.45f     /* the beams' middles over the first floor at the wall */
+#define COL6_LT_FRONT  0.45f     /* the lean-to's front past the pylons' middles */
+#define COL6_TER       2.9f
+#define COL6_WALL_H    0.5f      /* the low wall over the terrace */
+#define COL6_WALL_T    0.3f
+#define COL6_TREAD     0.3f      /* the steps' treads */
+#define COL6_MAIN_MIN  10.4f     /* the least main: five bays, the lean-to's stretch before the door wide enough for it and its lanterns */
+#define COL6_KIT       40        /* the kit instances its dressing adds over a unit's budget (tank, pipes, cabinet, panes, lights) */
+typedef struct HColPylon {
+    float sd;                 /* the tower's end: +1 the main's x1, -1 its x0 */
+    float xf, xe;             /* the main's far end and the tower's end (its end wall) */
+    float W;                  /* the main's front */
+    float z0;                 /* its front */
+    float xi, xs, xo;         /* the tower's inner face, the shaft's inner face (the front part between), its outer face */
+    float tzf;                /* the front part's front */
+    float fy, tp;             /* ...its front's top, its top's rise a metre back (the roof's pitch) */
+    float zs, tzb;            /* the shaft's front (the front part's top meets it) and back */
+    float top;                /* the shaft's top (the cap's foot) */
+    float qx1, qz0, qz1, qtop;   /* the secondary tower: from the end wall to qx1, its front and back, its top */
+    float F, eaves, ridge;    /* the first floor, the main's eaves and ridge */
+    float ph;                 /* the pylons' heads */
+    float pz;                 /* their middles' z */
+    float px[2];              /* their middles along x: [0] the far one, [1] the door's */
+    float bz;                 /* the beams' fronts */
+    float fb0, fb1;           /* the far beam's top at its front and at the wall */
+    float db0, db1;           /* the door's beam's top at its front and at the wall */
+    float la, lb;             /* the lean-to: from the far beam's inner face, to the tower's inner face (along x) */
+    float na;                 /* ...its stretch before the door from the door's beam's outer face (to lb) */
+    float gz;                 /* its front */
+    float lf, lw;             /* its front beam's middle and its wall plate's */
+    float dx;                 /* the door */
+    float ta, tb, tz;         /* the terrace: from the far end, to the tower, its front */
+    float wa, wb, wc, wd;     /* the low wall: between the pylons' feet, from the door's pylon's to the tower */
+    float sh, sf, sz0, sz1;   /* the steps: their head (the tower's inner face), their foot, across */
+    int   nr;                 /* ...their risers */
+    float gx0, gx1, gz0;      /* the porch's ground (the yards keep off it): along x, its front */
+} HColPylon;
+int         home_col_pylon(const HGraph *g, const HInsert *in, HColPylon *p);
+/* ...its door from the main's far end on a front W long: in the middle between the door's beam and the tower */
+static inline float home_col6_door(float W) { return 0.5f * (0.6f * W + 0.5f * COL6_BM_DOOR + (1.0f - COL6_TW_F) * W); }
+int         home_col_pylon_u(const HGraph *g, int u, HColPylon *p);
+/* ...its steps from the main m, the tower's end sd and the plinth, before the tower is placed (lay_site's door path runs to
+ * their foot): their head and foot along x, across z */
+void        home_col6_steps(const HVol *m, float sd, float plinth, float *head, float *foot, float *z0, float *z1, int *nr);
+/* a grounded insertion's ground in the yard, with a margin (home_ins_rect's; COL6's its porch's too): what the yards' beds,
+ * clutter and lanes keep off */
+void        home_ins_ground(const HGraph *g, const HInsert *in, float *x0, float *x1, float *z0, float *z1);
 /* ...the unit's jut (HWING_JUT), or NULL */
 const HVol *home_jut(const HGraph *g, int u);
 /* ...the unit's (its design 3's insert's; 0 where none) */

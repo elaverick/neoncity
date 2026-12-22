@@ -189,7 +189,8 @@ static void profile(const HGraph *g, int u, const HCharSet *cs, RProf *P) {
     }
     /* (HM10b3b1: 4's tank and aerials on its ridge the design's own (col4_dress); no solar, canopy or planting: its panel's) */
     /* (HM10b3b2: and 5's, its plant box, aerial and solar the design's own (col5_dress)) */
-    if (cdsg == 4 || cdsg == 5) {
+    /* (HM10b3b3: and 6's, its tank on its tower's cap and its pipes the design's own (col6_dress)) */
+    if (cdsg == 4 || cdsg == 5 || cdsg == 6) {
         P->tanks = 0.0f; P->stand = 0.0f; P->aerial = P->cross = 0.0f; P->solar = P->canopy = P->ridge = 0.0f; P->vine = P->trail = 0.0f;
     }
     if (dsg >= 2) {
@@ -1001,7 +1002,8 @@ static int service_run(RU *r) {
     if (forced == 0 || (forced < 0 && !ch(r->o, 0x5A1u, run_share(g->style)))) return 0;
     /* (HM10b3a, the board's round 2: the colonial's 3 runs its own, the panel's, up its stack: home_insert.c col3_pipes) */
     /* (HM10b3b2: and 5 its own, out of its plant box down the hip to the balcony: home_insert.c col5_dress) */
-    if (g->style == HS_BUILDERCOLONIAL && r->u < g->nunit && (home_unit_design(g, r->u) == 3 || home_unit_design(g, r->u) == 5)) return 0;
+    /* (HM10b3b3: and 6 its own, from its tank down its tower's outer face to its cabinet) */
+    if (g->style == HS_BUILDERCOLONIAL && r->u < g->nunit && (home_unit_design(g, r->u) == 3 || home_unit_design(g, r->u) >= 5)) return 0;
     const uint32_t inst0 = d->D->pm && d->D->pm->inst ? d->D->pm->inst->n : 0;
     Bundle B;
     bundle_of(r, &B);

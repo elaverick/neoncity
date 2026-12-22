@@ -219,11 +219,39 @@ proportions are the contract; `home_lab --panel colonial 5` measures each.
    allows. A plot too shallow to set it back draws design 6.
 
 ### COL6: the pylons and the service tower
-1. Two tapered concrete pylons (angled legs) in place of the portico's columns, carrying a raked steel and glass canopy.
-2. A concrete tower at the right end of the main block (0.2 W), above the ridge, with slit windows.
-3. A bundle of pipes stacked from the tank across the tower's top and down it.
-4. The body and the garage kept.
-5. [K] a tank on the tower.
+Rebuilt from the lab's mock-up (`pmodel_lab --vig colonial6`, signed off on board 9etoG1gys7hwqfRzSVkvqb) and changed at
+its own board (V7bXdXt5CEiF2AB8Cvsr9U). Round 2 took the mock-up's glass gable off the door, and round 3 its hip and
+one-piece tower; the mock-up still has all three. The mock-up's proportions, as the board changed them, are the
+contract; `home_lab --panel buildercolonial 6` measures each.
+1. The main: two storeys, side-gabled (its roof sloping front to back only), with no front gable, no portico and no
+   chimneys, at least five bays (10.4 m). The door is at about 0.71 of the front, beside the tower, with a fanlight and an
+   iron lantern either side. Four windows run upstairs and three down, the tower hiding the fifth bay. Two gabled
+   dormers.
+2. Two tapered cast pylons, 1.3 × 1.2 m at the foot and 0.84 × 0.8 m at the head, their heads 0.4 m under the first
+   floor, their middles 2.6 m out: one 0.45 m in from the far end, one on the bays' boundary three of five from it. On
+   each, its own cast beam, square ended 0.3 m past its head and rising back to the wall, its top under the first floor's
+   sills (the far one 0.5 m square, the door's 0.6 m).
+3. A frosted glass lean-to on steel the front's whole length, from the far beam to the tower, the beams standing up
+   through it and the door under it (round 2: no gable over the door). Past the door's pylon it rests on an edge rafter
+   along the tower's face. Downlights under it.
+4. A raised terrace at the plinth's height, 2.9 m out, from the far end to the tower, behind a low wall 0.5 m high along
+   its front. Its open end is at the tower, and the steps come up onto it in front of the tower from the drive's side
+   (round 2). The door's path runs to their foot.
+5. The tower at the garage's end, its inner face 0.2 W in from the end, past the end wall by the verge's reach, in three
+   parts (round 3):
+   - the front part, its inner 0.55, 1.2 m proud, its front's top just over the eaves, its top climbing back at the
+     roof's pitch, with lit slits up its side towards the garage;
+   - the slim shaft, about 1.3 × 1.8 m, set back where the front part's top reaches the ridge's height, rising 1 m over
+     the ridge under a cast cap;
+   - the secondary tower behind the shaft and 1 m past it over the garage, rising out of the garage's roof, its top
+     level with the dormers' tops.
+6. Everything cast in precast cast stone (cream, cool grey or buff); the steel dark; the glass frosted.
+7. [K] a steel tank on the shaft's cap; four pipes from it out over the cap's edge and down between the shaft and the
+   secondary tower into the garage's roof (to a cabinet at the shaft's foot where there is no garage roof).
+8. The body kept; the garage always built at the tower's end (a double where the main still has 11 m beside it, else a
+   single), at least 1.3 m behind the front.
+9. Its lot: 17.5-20 m (designs 3-5's), and it is set back for the porch where the yard is shallower than it needs and the
+   plot's depth allows. A plot too shallow for that, a main under five bays or a one-storey house stays as built.
 
 ## Craftsman
 

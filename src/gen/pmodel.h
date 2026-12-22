@@ -485,6 +485,8 @@ enum {
     PMK_R_HEADER_TANK, PMK_R_VESSEL, PMK_R_SOLAR_TUBES,
     /* HM10b3b2: the colonial's design 5's plant box on the ridge (pmodel_retrofit.c) */
     PMK_R_PLANT_BOX,
+    /* HM10b3b3: the colonial's design 6's canopies' frosted glass, a pane on a sheared frame (pmodel_retrofit.c) */
+    PMK_R_PANE,
     /* vehicles (pmodel_retrofit.c): the urban pod's pieces, its model's (models.h PM_POD_*) in the car's frame, empty
      * where it isn't loaded: the body, its canopy's glass, and each door with its window */
     PMK_V_POD_BODY, PMK_V_POD_GLASS, PMK_V_POD_DOOR_L, PMK_V_POD_DOOR_L_GLASS, PMK_V_POD_DOOR_R, PMK_V_POD_DOOR_R_GLASS,

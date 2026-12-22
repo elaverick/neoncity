@@ -1123,7 +1123,159 @@ static void add_col5(Ctx *C, const HInsert *in, int idx) {
 #undef HI
 }
 
+/* ===========================================================================
+ * HM10b3b3, COL6: the pylons and the service tower (home_col_pylon; the lab's mock-up, pmodel_lab --vig colonial6;
+ * docs/residential-panels-na.md COL6). Cast stone in precast panels (in->col): the shaft from the ground to its cap before
+ * the main's wall, on back over the roof from under the eaves (the strip past the end wall over the garage's roof); the
+ * shoulder to over the eaves; the cap out round the shaft; three slits up the shaft's front by its outer edge and one up its
+ * outer side, lit (the stair's glass). The pylons, tapered (each face a plane through its foot's edge and its head's); their
+ * beams square ended past them, their tops and feet rising back to the wall; the wall beam from the door's to the tower.
+ * Near: the lean-to's steel (its front beam, wall plate and five rafters) and the gable's (its rakes, its ridge and its outer
+ * eave), black (the frosted glass on them is the kit's: col6_dress); the terrace and its low wall, the walk and its steps.
+ * Far: the shaft, the shoulder, the cap, the pylons and the cast beams. */
+/* a steel member along a->b: w across (level, square to it), h deep (square to it, in its upright plane) */
+static void c6_member(Ctx *C, int u, const double a[3], const double b[3], double w, double h) {
+    double d[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
+    const double L = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), lh = sqrt(d[0] * d[0] + d[2] * d[2]);
+    if (L < 0.05 || lh < 1e-3) return;
+    for (int k = 0; k < 3; ++k) d[k] /= L;
+    const double sv[3] = { -d[2] * L / lh, 0.0, d[0] * L / lh };   /* (level, square to it) */
+    double n[3] = { d[1] * sv[2] - d[2] * sv[1], d[2] * sv[0] - d[0] * sv[2], d[0] * sv[1] - d[1] * sv[0] };
+    if (n[1] < 0.0) for (int k = 0; k < 3; ++k) n[k] = -n[k];
+    Solid *s = c5_solid(C, u, HW_CONCRETE, COL3_STEEL);
+    hs_plane(s, sv[0], sv[1], sv[2], a[0] + 0.5 * w * sv[0], a[1], a[2] + 0.5 * w * sv[2], HF_TRIM);
+    hs_plane(s, -sv[0], -sv[1], -sv[2], a[0] - 0.5 * w * sv[0], a[1], a[2] - 0.5 * w * sv[2], HF_TRIM);
+    hs_plane(s, n[0], n[1], n[2], a[0] + 0.5 * h * n[0], a[1] + 0.5 * h * n[1], a[2] + 0.5 * h * n[2], HF_TRIM);
+    hs_plane(s, -n[0], -n[1], -n[2], a[0] - 0.5 * h * n[0], a[1] - 0.5 * h * n[1], a[2] - 0.5 * h * n[2], HF_TRIM);
+    hs_plane(s, -d[0], -d[1], -d[2], a[0], a[1], a[2], HF_TRIM);
+    hs_plane(s, d[0], d[1], d[2], b[0], b[1], b[2], HF_TRIM);
+    col_end(C, s, u);
+}
+/* ...a's and b's ends run on e0 and e1 past them */
+static void c6_member_x(Ctx *C, int u, const double a[3], const double b[3], double w, double h, double e0, double e1) {
+    double d[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
+    const double L = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (L < 0.05) return;
+    double p[3], q[3];
+    for (int k = 0; k < 3; ++k) { p[k] = a[k] - d[k] / L * e0; q[k] = b[k] + d[k] / L * e1; }
+    c6_member(C, u, p, q, w, h);
+}
+/* a cast beam along z over x0..x1 from its square front at zf back into the wall at zw: its top through (zf, yf) and (za, ya),
+ * its foot h under it */
+static void c6_beam(Ctx *C, int u, double x0, double x1, double zf, double zw, double yf, double za, double ya, double h, int fin, int col) {
+    const double dz = za - zf, dy = ya - yf, l = sqrt(dz * dz + dy * dy);
+    Solid *s = c5_solid(C, u, fin, col);
+    hs_plane(s, -1.0, 0.0, 0.0, fmin(x0, x1), 0.0, 0.0, HF_WALL);
+    hs_plane(s, 1.0, 0.0, 0.0, fmax(x0, x1), 0.0, 0.0, HF_WALL);
+    hs_plane(s, 0.0, 0.0, -1.0, 0.0, 0.0, zf, HF_WALL);
+    hs_plane(s, 0.0, 0.0, 1.0, 0.0, 0.0, zw, NOFACE);
+    hs_plane(s, 0.0, dz / l, -dy / l, 0.0, yf, zf, HF_COPING);
+    hs_plane(s, 0.0, -dz / l, dy / l, 0.0, yf - h, zf, HF_WALL);
+    col_end(C, s, u);
+}
+/* a tapered pylon about (cx, cz) from the ground to y1: half x0 by z0 at its foot, x1 by z1 at its head */
+static int c6_pylon(Ctx *C, int u, double cx, double cz, double y1, double hx0, double hz0, double hx1, double hz1, int fin, int col) {
+    Solid *s = c5_solid(C, u, fin, col);
+    const double ax = hx0 - hx1, az = hz0 - hz1, lx = sqrt(y1 * y1 + ax * ax), lz = sqrt(y1 * y1 + az * az);
+    hs_plane(s, y1 / lx, ax / lx, 0.0, cx + hx0, 0.0, cz, HF_WALL);
+    hs_plane(s, -y1 / lx, ax / lx, 0.0, cx - hx0, 0.0, cz, HF_WALL);
+    hs_plane(s, 0.0, az / lz, y1 / lz, cx, 0.0, cz + hz0, HF_WALL);
+    hs_plane(s, 0.0, az / lz, -y1 / lz, cx, 0.0, cz - hz0, HF_WALL);
+    hs_plane(s, 0.0, 1.0, 0.0, cx, y1, cz, HF_COPING);
+    hs_plane(s, 0.0, -1.0, 0.0, cx, 0.0, cz, NOFACE);
+    return col_end(C, s, u);
+}
+static void add_col6(Ctx *C, const HInsert *in, int idx) {
+    const HGraph *g = C->g;
+    const int u = in->unit, far = C->lod == HSH_FAR;
+    HColPylon Q;
+    if (!home_col_pylon(g, in, &Q)) return;
+    const double o = Q.sd, z0 = in->z, zw = z0 + INTO_WALL, P = g->plinth;
+    const int F = in->fin, cc = in->col | HWC_PRECAST;
+    const HFinish *fin = &C->fin[u];
+#define LO(p, q) fmin(p, q)
+#define HI(p, q) fmax(p, q)
+    /* ---- the tower in three (the board, round 3). The front part: proud from the ground, its front's top over the eaves, its
+     * top rising back at the roof's pitch to the ridge's height where the shaft stands (its back above the roof there) ---- */
+    int fr;
+    {
+        const double tl = sqrt(1.0 + (double)Q.tp * Q.tp);
+        Solid *s = c5_solid(C, u, F, cc);
+        hs_plane(s, -1.0, 0.0, 0.0, LO(Q.xi, Q.xs), 0.0, 0.0, HF_WALL);
+        hs_plane(s, 1.0, 0.0, 0.0, HI(Q.xi, Q.xs), 0.0, 0.0, HF_WALL);
+        hs_plane(s, 0.0, 0.0, -1.0, 0.0, 0.0, Q.tzf, HF_WALL);
+        hs_plane(s, 0.0, 0.0, 1.0, 0.0, 0.0, Q.zs, HF_WALL);
+        hs_plane(s, 0.0, 1.0 / tl, -Q.tp / tl, 0.0, Q.fy, Q.tzf, HF_COPING);
+        hs_plane(s, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, NOFACE);
+        fr = (int)(s - C->s);
+        col_end(C, s, u);
+    }
+    /* the shaft: the outer part, set back behind it, from the ground to over the ridge; its cap */
+    ubox(C, u, LO(Q.xs, Q.xo), 0.0, Q.zs, HI(Q.xs, Q.xo), Q.top, Q.tzb, HF_WALL, NOFACE, NOFACE, F, cc);
+    ubox(C, u, LO(Q.xs - o * COL6_CAP_OUT, Q.xo + o * COL6_CAP_OUT), Q.top, Q.zs - COL6_CAP_OUT, HI(Q.xs - o * COL6_CAP_OUT, Q.xo + o * COL6_CAP_OUT),
+         Q.top + COL6_CAP, Q.tzb + COL6_CAP_OUT, HF_WALL, HF_COPING, HF_WALL, HW_CONCRETE, cc);
+    /* the secondary tower: behind the shaft and past it, against the end wall (its inner face in it), to the dormers' tops */
+    ubox(C, u, LO(Q.xe - o * 0.05, Q.qx1), 0.0, Q.qz0, HI(Q.xe - o * 0.05, Q.qx1), Q.qtop, Q.qz1, HF_WALL, HF_COPING, NOFACE, F, cc);
+    /* ---- the pylons and their beams; the wall beam ---- */
+    for (int s = 0; s < 2; ++s) c6_pylon(C, u, Q.px[s], Q.pz, Q.ph, COL6_PY_X0, COL6_PY_Z0, COL6_PY_X1, COL6_PY_Z1, F, cc);
+    c6_beam(C, u, Q.px[0] - 0.5 * COL6_BM_FAR, Q.px[0] + 0.5 * COL6_BM_FAR, Q.bz, zw, Q.fb0, z0, Q.fb1, COL6_BM_FAR, F, cc);
+    c6_beam(C, u, Q.px[1] - 0.5 * COL6_BM_DOOR, Q.px[1] + 0.5 * COL6_BM_DOOR, Q.bz, zw, Q.db0, z0, Q.db1, COL6_BM_DOOR, F, cc);
+    if (far) return;
+    /* ---- near: the slits (the stair's glass, lit): two up the front part's side towards the garage, before the wall ---- */
+    {
+        const uint32_t aux = shared_aux(idx, HG_STAIR);
+        const double ms[2] = { o, 0.0 }, es[2] = { 0.0, o }, sw = COL6_SLIT_W, zc = z0 - 0.5 * COL6_OUT;
+        const double sy[2][2] = { { P + 0.6, Q.F - 0.5 }, { Q.F + 0.4, Q.eaves - 0.4 } };
+        for (int k = 0; k < 2; ++k) {
+            if (sy[k][1] - sy[k][0] < 0.6) continue;
+            const int op = hs_opening(C, fr, u, ms, es, Q.xs, zc - es[1] * 0.5 * sw, sw, sy[k][0], sy[k][1], 0.12, HF_GLASS,
+                                      aux | (hs_opening_aux(sw, sy[k][1] - sy[k][0], 0) & 0xFFFFFu));
+            opening_finish(C, op, in, F, cc);
+        }
+    }
+    /* ---- the lean-to's steel the front's length, from the far beam to the tower (the door's beam through it): the front beam and
+     * the wall plate, the rafters about a metre apart in each stretch, an edge rafter along the tower's face ---- */
+    {
+        const double fa[3] = { Q.la, Q.lf, Q.gz }, fb[3] = { Q.lb, Q.lf, Q.gz };
+        c6_member_x(C, u, fa, fb, 0.18, 0.26, 0.05, 0.0);
+        const double wa[3] = { Q.la, Q.lw, z0 - 0.08 }, wb[3] = { Q.lb, Q.lw, z0 - 0.08 };
+        c6_member_x(C, u, wa, wb, 0.12, 0.2, 0.05, 0.05);   /* (its end in the tower) */
+        const double st[2][2] = { { Q.la, Q.px[1] - o * 0.5 * COL6_BM_DOOR }, { Q.na, Q.lb } };
+        for (int s = 0; s < 2; ++s) {
+            const double L = o * (st[s][1] - st[s][0]);   /* (before the door an even count: one over the door's middle) */
+            const int n = s ? 2 * (int)fmax(1.0, floor(L / 2.2 + 0.5)) : (int)fmax(2.0, floor(L / 1.1 + 0.5));
+            for (int k = 1; k < n; ++k) {
+                const double x = st[s][0] + (st[s][1] - st[s][0]) * k / n;
+                const double ra[3] = { x, Q.lf + 0.15, Q.gz }, rb[3] = { x, Q.lw + 0.12, z0 - 0.08 };
+                c6_member(C, u, ra, rb, 0.07, 0.14);
+            }
+        }
+        const double xr = Q.lb - o * 0.04;
+        const double ea[3] = { xr, Q.lf + 0.15, Q.gz }, eb[3] = { xr, Q.lw + 0.12, z0 - 0.08 };
+        c6_member(C, u, ea, eb, 0.08, 0.14);
+    }
+    /* ---- the terrace (the plinth's height) the front's length to the tower, its low wall on it along the front (the door's pylon
+     * between its two runs); the steps up onto its open end from the tower's end ---- */
+    {
+        int k = ubox(C, u, LO(Q.ta, Q.tb), 0.0, Q.tz, HI(Q.ta, Q.tb), P, zw, HF_STEP, HF_STEP, NOFACE, F, cc);
+        col_face(&C->s[k], 3, NOFACE);
+        C->s[k].stepFin = (uint8_t)fin->step;
+        ubox(C, u, LO(Q.wa, Q.wb), P, Q.pz - 0.25, HI(Q.wa, Q.wb), P + COL6_WALL_H, Q.pz + 0.05, HF_WALL, HF_COPING, NOFACE, F, cc);
+        ubox(C, u, LO(Q.wc, Q.wd), P, Q.pz - 0.25, HI(Q.wc, Q.wd), P + COL6_WALL_H, Q.pz + 0.05, HF_WALL, HF_COPING, NOFACE, F, cc);
+        for (int r = 1; r < Q.nr; ++r) {
+            const double h = P * (Q.nr - r) / Q.nr, a = Q.sh - o * 0.01, b = Q.sh + o * COL6_TREAD * r;
+            const int q = ubox(C, u, LO(a, b), 0.0, Q.sz0, HI(a, b), h, Q.sz1, HF_STEP, HF_STEP, NOFACE, F, cc);
+            col_face(&C->s[q], 3, NOFACE);                  /* (its back against the tower's front) */
+            col_face(&C->s[q], o > 0.0 ? 0 : 1, NOFACE);    /* (its head in the terrace's end) */
+            C->s[q].stepFin = (uint8_t)fin->step;
+        }
+    }
+#undef LO
+#undef HI
+}
+
 static void add_tower_solid(Ctx *C, const HInsert *in, int idx, double y0, double y1) {
+    if (in->design == 6) { add_col6(C, in, idx); return; }       /* HM10b3b3 */
     if (in->design == 5) { add_col5(C, in, idx); return; }       /* HM10b3b2 */
     if (in->design == 2) { add_col2(C, in, idx, y1); return; }   /* HM10b3a */
     if (in->design == 3) { add_col3(C, in, idx, y1); return; }

@@ -283,7 +283,7 @@ static void gather(Yard *Y) {
         if (in->s0 != 0) continue;
         float a0, a1, b0, b1;
         if (!home_insert_membered(in)) {
-            home_ins_rect(in, in->x0, in->x1, 0.0f, fmaxf(in->depth, in->w) + 0.3f, &a0, &a1, &b0, &b1);
+            home_ins_ground(g, in, &a0, &a1, &b0, &b1);
             add_ob(Y, a0, b0, a1, b1, 0);
             continue;
         }

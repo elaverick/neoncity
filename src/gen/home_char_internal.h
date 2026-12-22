@@ -40,6 +40,8 @@ void   hc_done(DC *d);
  * frame (x made right-handed in the mesh's frame, so nothing is ever mirrored) */
 void   hc_push_wall(DC *d, const double p[3], double mx, double mz);
 void   hc_push_yz(DC *d, const double p[3], const double ey[3], const double ez[3]);
+/* (HM10b3b3: ...its x the unit normal: a thin module keeps its thickness on any frame) */
+void   hc_push_yzn(DC *d, const double p[3], const double ey[3], const double ez[3]);
 void   hc_push_along(DC *d, const double p[3], const double dir[3]);   /* x along dir, y as near up as that allows */
 void   hc_pop(DC *d);
 /* a run on a wall (its face m.(x, z) = at, along e from sa to sb, at height y, `out` proud): the frame at the end the kit's x

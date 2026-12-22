@@ -386,6 +386,14 @@ void m_r_plant_box(Pm *pm) {
         bx(pm, hw - 0.25f, 0.7f, hd, hw - 0.2f, 0.9f, hd + 0.025f, 0.0f);      /* its handle */
     }
 }
+/* HM10b3b3: a pane of frosted glass (the colonial's design 6's canopies: its mock-up's): the unit square in y and z from the
+ * origin, thin in x, for a frame whose y and z are its edges (home_character.c hc_push_yzn); unlit */
+void m_r_pane(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HFROST);
+    pm->part = 0;
+    bx(pm, -0.006f, 0.0f, 0.0f, 0.006f, 1.0f, 1.0f, 0.0f);
+}
 /* A junction box on a wall (its foot's middle at the origin, out +z): a cast box, its lid, a gland under it. HR_JBOX_* */
 void m_r_jbox(Pm *pm) {
     quiet(pm);

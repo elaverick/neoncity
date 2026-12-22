@@ -635,7 +635,7 @@ typedef struct Ins { long units, planned, kind[HI_COUNT], wantA, gotA, want[HI_C
                      long rmSide, rmSideGlass, twFace[HIF_COUNT], twDeck, stacks, stackConc;
                      long framed, pergola, canopy; } Ins;   /* HM10 */
 static Ins g_ins[HS_COUNT];
-static long g_design[HS_COUNT][8], g_drums[HS_COUNT], g_breeze[HS_COUNT][2], g_dtower[HS_COUNT][6];   /* (HM10b3a: the designs' own towers, 2 and 3; HM10b3b1: 4's room; HM10b3b2: 5's arch) */   /* HM10b2a: a drawn style's units by their design; its drums built */
+static long g_design[HS_COUNT][8], g_drums[HS_COUNT], g_breeze[HS_COUNT][2], g_dtower[HS_COUNT][7];   /* (HM10b3a: the designs' own towers, 2 and 3; HM10b3b1: 4's room; HM10b3b2: 5's arch; HM10b3b3: 6's tower) */   /* HM10b2a: a drawn style's units by their design; its drums built */
 /* HM7a: what the yards are laid in, by style: the fronts', backs', paths', drives' and passages' finishes, lawns (and among the
  * well-off colonials and mid-centuries), beds and drains a unit, and the yards' sites checked inside their plots and clear of
  * the house (home_yards) */
@@ -812,6 +812,8 @@ static void survey_ins(const HGraph *g) {
             {   /* (HM10b3b2: 5's counted where its arch stands: home_col_arch, its wing and its slope) */
                 HColArch A5;
                 if (in->design == 5 && home_col_arch(g, in, &A5)) g_dtower[g->style][5]++;
+                HColPylon P6;   /* (HM10b3b3: 6's where its tower and porch stand: home_col_pylon) */
+                if (in->design == 6 && home_col_pylon(g, in, &P6)) g_dtower[g->style][6]++;
             }
             b->twHead += home_tower_back(g, in) > 0.0f;
             float dx0, dz0, dx1, dz1, dy;
@@ -1013,7 +1015,11 @@ static int ins_check(void) {
             if (b->planned || b->n) { printf("FAIL: %s has insertions without a sheet\n", home_style_name(st)); failures++; }
             continue;
         }
-        if (b->planned / U < 0.5 || b->planned / U > 0.7) { printf("FAIL: %s: %.0f%% of units retrofitted (three in five)\n", home_style_name(st), 100.0 * b->planned / U); failures++; }
+        /* (HM10b3b3: the colonial's five designs all built to their mock-ups, none a stand-in left to take the rest: three in
+         * five draw one, a design that won't stand on the house (a narrow main, a shallow front yard, one storey) leaves the
+         * house as built: about 0.43 retrofitted at the board) */
+        const double lo = st == HS_BUILDERCOLONIAL ? 0.38 : 0.5;
+        if (b->planned / U < lo || b->planned / U > 0.7) { printf("FAIL: %s: %.0f%% of units retrofitted (three in five)\n", home_style_name(st), 100.0 * b->planned / U); failures++; }
         if (b->wantA >= 50 && b->gotA < 0.6 * b->wantA) { printf("FAIL: %s: %ld of %ld units drawing a box or rounded bay got one\n", home_style_name(st), b->gotA, b->wantA); failures++; }
         /* HM5c2c2: the RCC and self-built sheets' panel 1: stubs on most of their flat roofs */
         if ((st == HS_RCC || st == HS_SELFBUILT) && b->flatUnits >= 200 && (b->stubUnits < 0.55 * b->flatUnits || b->stubUnits > 0.85 * b->flatUnits)) {
@@ -1053,9 +1059,10 @@ static int ins_check(void) {
         /* (HM10b3a: the colonial's designs 2 and 3 each with its own tower; 6's stand-in its rubble tower until HM10b3b; HM10b3b1:
          * 4 its room; HM10b3b2: 5 its arch) */
         if (st == HS_BUILDERCOLONIAL && b->units >= 200 && (g_dtower[st][2] != g_design[st][2] || g_dtower[st][3] != g_design[st][3] || g_dtower[st][4] != g_design[st][4]
-                                                             || g_dtower[st][5] != g_design[st][5])) {
-            printf("FAIL: buildercolonial: towers %ld (design 2's %ld of %ld, 3's %ld of %ld, 4's rooms %ld of %ld, 5's arches %ld of %ld)\n", b->built[HI_TOWER], g_dtower[st][2],
-                   g_design[st][2], g_dtower[st][3], g_design[st][3], g_dtower[st][4], g_design[st][4], g_dtower[st][5], g_design[st][5]); failures++;
+                                                             || g_dtower[st][5] != g_design[st][5] || g_dtower[st][6] != g_design[st][6])) {
+            printf("FAIL: buildercolonial: towers %ld (design 2's %ld of %ld, 3's %ld of %ld, 4's rooms %ld of %ld, 5's arches %ld of %ld, 6's %ld of %ld)\n", b->built[HI_TOWER],
+                   g_dtower[st][2], g_design[st][2], g_dtower[st][3], g_design[st][3], g_dtower[st][4], g_design[st][4], g_dtower[st][5], g_design[st][5],
+                   g_dtower[st][6], g_design[st][6]); failures++;
         }
         (void)T;
         if (st == HS_TRIPLEDECKER && b->built[HI_TOWER] && b->twFace[HIF_SCREEN] != b->built[HI_TOWER]) {
@@ -2710,7 +2717,8 @@ static int lab_panel(int argc, char **argv) {
     int seed = -1, tried = 0;
     /* (HM10b3a: the colonial's 2 and 3 with the garage wing beside the tower, as their panels draw it, in a first pass) */
     /* (HM10b3b1: and 4 with it on the far side from the sunroom, its panel's) */
-    const int wantWing = D->style == HS_BUILDERCOLONIAL && D->panel >= 2 && D->panel <= 4;
+    /* (HM10b3b3: and 6 with it beside the tower, its panel's) */
+    const int wantWing = D->style == HS_BUILDERCOLONIAL && ((D->panel >= 2 && D->panel <= 4) || D->panel == 6);
     for (int pass = wantWing ? 0 : 1; pass < 2 && seed < 0; ++pass)
     for (int s = from; s < from + 4000 && seed < 0; ++s, ++tried) {
         const int n = make_row(0, D->style, hash_combine(0x40A1Bu, (uint32_t)s), P);   /* (detached: archetype 0, as --view's) */
@@ -2819,6 +2827,15 @@ static int lab_panel(int argc, char **argv) {
     printf("  house: main %.1f m wide, %.1f m deep, %.1f m to its top (eaves %.1f), %d storeys\n", W, m->z1 - m->z0, m->top - m->y0, m->eaves - m->y0, m->storeys);
     printf("  camera: %.1f m off its front's middle, %.0f degrees off its normal (%s side), eye %.1f m, field %.1f degrees\n", dist, D->off,
            D->side > 0 ? "right" : "left", D->eye, hf);
+    {   /* (HM10b3b3: the house's shell, near and far: a design's cost against the budgets) */
+        FaceList Ls = { 0 };
+        HShellStats sn, sf;
+        home_shell(g, HSH_NEAR, dy, collect_face, &Ls, &sn);
+        Ls.n = 0;
+        home_shell(g, HSH_FAR, dy, collect_face, &Ls, &sf);
+        free(Ls.f);
+        printf("  shell: near %d triangles, far %d\n", sn.tris, sf.tris);
+    }
     for (int i = 0; i < g->nins; ++i) {
         const HInsert *in = &g->ins[i];
         float y0, y1;
@@ -3106,6 +3123,84 @@ static int lab_panel(int argc, char **argv) {
             PROP("car: on the drive", car, 1.0, 1.0);
             PROP("chimneys: none", g->nchim, 0.0, 0.0);
             PROP("low wall: on the wing's side, long (m)", A.eL, 1.2, COL5_EWALL_L + 0.01);
+        }
+    }
+    /* HM10b3b3: the colonial's pylons and service tower (COL6; the lab's mock-up, pmodel_lab --vig colonial6, signed off
+     * 2026-12-22: on a 12 m main, the tower 2.4 m across at the garage's end, 1.2 m out, 1.0 m over the ridge, its shoulder 0.9 m
+     * over the eaves; the pylons 3 m tall, 2.6 m out, the far one 0.45 m in, the door's at 6.9 m (0.575 of the front); the door at
+     * 8.3 m (0.69); four windows up, three down; at the board, 2026-12-22: the lean-to the front's length to the tower, no gable, the
+     * steps up in front of the tower; round 3: the tower in three (the front part, its top rising back up the roof to the slim
+     * shaft at the ridge, the secondary tower behind the shaft at the dormers' height), the main side-gabled) */
+    if (D->style == HS_BUILDERCOLONIAL && dsg == 6) {
+        HColPylon Q;
+        if (!home_col_pylon_u(g, 0, &Q)) { printf("  no pylons  OUT OF RANGE\n"); bad++; }
+        else {
+            const double o = Q.sd, sill = Q.F + 0.85;
+            PROP("tower: its inner face in from the end, of W", o * (Q.xe - Q.xi) / W, COL6_TW_F - 0.01, COL6_TW_F + 0.01);
+            PROP("tower: out past the end wall (m)", o * (Q.xo - Q.xe), 0.1, COL_EXT_MAX + 0.01);
+            PROP("front part: of the tower's width", (Q.xs - Q.xi) / (Q.xo - Q.xi), COL6_FR_F - 0.01, COL6_FR_F + 0.01);
+            PROP("front part: across (m)", o * (Q.xs - Q.xi), 1.3, 1.9);
+            PROP("front part: proud of the front (m)", m->z0 - Q.tzf, COL6_OUT - 0.01, COL6_OUT + 0.01);
+            PROP("front part: its front's top over the eaves (m)", Q.fy - m->eaves, COL6_FR_UP - 0.01, COL6_FR_UP + 0.01);
+            PROP("front part: its top at the shaft under the ridge (m)", m->top - (Q.fy + Q.tp * (Q.zs - Q.tzf)), -0.05, 0.6);
+            PROP("shaft: across (m)", o * (Q.xo - Q.xs), 1.1, 1.6);
+            PROP("shaft: deep (m)", Q.tzb - Q.zs, COL6_SH_D - 0.01, COL6_SH_D + 0.01);
+            PROP("shaft: its front behind the front (m)", Q.zs - m->z0, 2.0, 4.5);
+            PROP("shaft: its back before the ridge's line (m)", 0.5 * (m->z0 + m->z1) - Q.tzb, -0.01, 1.5);
+            PROP("shaft: its top over the ridge (m)", Q.top - m->top, COL6_OVER - 0.01, COL6_OVER + 0.01);
+            PROP("side tower: past the shaft (m)", o * (Q.qx1 - Q.xo), COL6_ST_W - 0.01, COL6_ST_W + 0.01);
+            PROP("side tower: behind the shaft's front (m)", Q.qz0 - Q.zs, COL6_ST_IN - 0.01, COL6_ST_IN + 0.01);
+            PROP("side tower: its top over the eaves (the dormers') (m)", Q.qtop - m->eaves, 1.5, 2.6);
+            PROP("pylons: their heads over the ground (m)", Q.ph, 2.6, 3.3);
+            PROP("pylons: out from the front (m)", m->z0 - Q.pz, COL6_PZ - 0.01, COL6_PZ + 0.01);
+            PROP("pylons: the far one in from the far end (m)", o * (Q.px[0] - Q.xf), COL6_PY_FAR - 0.01, COL6_PY_FAR + 0.01);
+            PROP("pylons: the door's along the front, of W", o * (Q.px[1] - Q.xf) / W, 0.55, 0.61);
+            PROP("beams: past the pylons' heads (m)", Q.pz - COL6_PY_Z1 - Q.bz, COL6_BM_PAST - 0.01, COL6_BM_PAST + 0.01);
+            PROP("far beam: its top under the sills at the wall (m)", sill - Q.fb1, 0.1, 0.25);
+            PROP("door's beam: its rise to the wall (m)", Q.db1 - Q.db0, 0.4, 1.0);
+            PROP("door's beam: its top under the sills at the wall (m)", sill - Q.db1, 0.05, 0.25);
+            PROP("lean-to: from the far beam to the tower's face (m)", o * (Q.lb - Q.la) - (W - COL6_PY_FAR - 0.5 * COL6_BM_FAR - COL6_TW_F * W), -0.01, 0.01);
+            PROP("lean-to: before the door, across (m)", o * (Q.lb - Q.na), 1.5, 2.7);
+            PROP("lean-to: its front past the beams' ends (m)", Q.bz - Q.gz, -0.3, 0.1);
+            PROP("terrace: out from the front (m)", m->z0 - Q.tz, COL6_TER - 0.01, COL6_TER + 0.01);
+            PROP("terrace: to the tower (m)", o * (Q.xi - Q.tb), -0.01, 0.01);
+            PROP("low wall: to the tower (m)", o * (Q.xi - Q.wd), -0.01, 0.01);
+            PROP("steps: across, the wall to the tower (m)", Q.sz1 - Q.sz0, 1.09, 2.0);
+            PROP("steps: their foot in front of the tower, of its width", (Q.sf - Q.xi) / (Q.xo - Q.xi), 0.0, 0.8);
+            if (g->unit[0].door >= 0) {
+                const HDoor *dr = &g->door[g->unit[0].door];
+                PROP("door: along the front, of W", o * (dr->x - Q.xf) / W, 0.66, 0.76);
+                PROP("door: in the middle before the door's beam and the tower (m)", fabs(dr->x - 0.5 * (Q.na + Q.lb)), 0.0, 0.02);
+                if (dr->path >= 0) {
+                    const HSite *ps = &g->site[dr->path];
+                    PROP("path: from the steps' foot (m)", fabs((o > 0.0 ? ps->x0 : ps->x1) - Q.sf), 0.0, 0.02);
+                    PROP("path: to the tower's front (m)", Q.tzf - ps->z1, -0.01, 0.01);
+                } else { printf("  no path  OUT OF RANGE\n"); bad++; }
+            } else { printf("  no door  OUT OF RANGE\n"); bad++; }
+            PROP("main: side-gabled", m->roof == HR_GABLE && m->ridgeX && !m->hipEnd, 1.0, 1.0);
+            PROP("main: no front gable", home_xgable(g, 0, NULL, NULL, NULL, NULL), 0.0, 0.0);
+            PROP("main: two storeys", m->storeys, 2.0, 2.0);
+            PROP("main: five bays", home_bay_count(g->style, W, 0), 5.0, 5.0);
+            int porch = 0, wing = 0, up = 0, down = 0;
+            for (int i = 0; i < g->nvol; ++i) {
+                porch += g->vol[i].role == HV_PORCH && g->vol[i].unit == 0;
+                if (home_car_wing(&g->vol[i]) && (g->vol[i].x0 + g->vol[i].x1 > m->x0 + m->x1) == (o > 0.0)) wing = 1;
+            }
+            /* (the front's windows: the shell's glass in the main's front, not the slits) */
+            for (int i = 0; i < L.n; ++i) {
+                const HShellFace *f = &L.f[i];
+                if (f->surf != HF_GLASS || f->nrm[2] > -0.9f || f->n < 3) continue;
+                double cxw = 0.0, cyw = 0.0, czw = 0.0;
+                for (int k = 0; k < f->n; ++k) { cxw += f->p[k][0]; cyw += f->p[k][1]; czw += f->p[k][2]; }
+                cxw /= f->n; cyw /= f->n; czw /= f->n;
+                if (czw < m->z0 - 0.02 || czw > m->z0 + 0.4 || cxw < m->x0 || cxw > m->x1 || cyw > m->eaves) continue;
+                if (cyw < Q.F) down++; else up++;
+            }
+            PROP("porch: none (the pylons')", porch, 0.0, 0.0);
+            PROP("garage: beside the tower", wing, 1.0, 1.0);
+            PROP("chimneys: none", g->nchim, 0.0, 0.0);
+            PROP("windows: up the front", up, 4.0, 4.0);
+            PROP("windows: down the front", down, 3.0, 3.0);
         }
     }
 #undef PROP

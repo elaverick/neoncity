@@ -64,9 +64,13 @@ static const HDesign DESIGNS[] = {
       "box across at the first floor, an arched window over), low cast walls before it; the garage converted to a narrow wing of "
       "rooms behind breeze screens, a balcony on it and an upper storey set back; a plant box and an aerial on the ridge, its "
       "pipes down to the balcony (the lab's mock-up)", "built (HM10b3b2)", +1, COL_CAM(10.0f, 0.52f, 0.97f, 0.16f) },
-    { HS_BUILDERCOLONIAL, 6, K(HI_FRAME) | K(HI_TOWER), HIF_CONCRETE, HIS_CHAMFER, HDF_CENTRED, "the pylon porch: two concrete pylons "
-      "carrying a raked canopy, a concrete service tower with its pipes", "a portal frame over the portico, the rubble tower",
-      -1, COL_CAM(14.0f, 0.52f, 0.97f, 0.21f) },
+    { HS_BUILDERCOLONIAL, 6, K(HI_TOWER), HIF_CONCRETE, -1, 0, "the pylons and the service tower: two tapered cast pylons before "
+      "the front, a cast beam on each rising back to the wall, a frosted glass lean-to on them the front's length to the tower, "
+      "the door under it; a raised terrace behind a low wall, its steps up in front of the tower; the cast tower at the garage's "
+      "end in three: its front part proud, its top rising up the roof, lit slits in its side; the slim shaft behind it over the "
+      "ridge, a steel tank on its cap, its pipes down into the garage's roof before a lower tower at the dormers' height; "
+      "side-gabled, two gabled dormers (the lab's mock-up, the board's)", "built (HM10b3b3)",
+      +1, COL_CAM(14.0f, 0.52f, 0.97f, 0.21f) },
     /* the craftsman (HS_CRAFTSMAN) */
     { HS_CRAFTSMAN, 1, 0, -1, -1, 0, "the house as built", "the house as built", 0, CR_CAM(0.49f, 0.93f, 0.20f) },
     { HS_CRAFTSMAN, 2, K(HI_BOX), HIF_GLASS, -1, HDF_HUNG, "the added storey: a flat-roofed concrete storey over one side, a framed "
@@ -114,7 +118,7 @@ const HDesign *home_design_forced(int style) { return g_forced && g_forced->styl
 int home_design_drawn(int style) { return style == HS_TRIPLEDECKER || style == HS_BUILDERCOLONIAL; }
 int home_design_built(int style, int panel) {
     if (style == HS_TRIPLEDECKER) return panel >= 2 && panel <= 6;   /* (HM10b2b: all five) */
-    if (style == HS_BUILDERCOLONIAL) return panel >= 2 && panel <= 5;   /* (HM10b3b1: 4; HM10b3b2: 5) */
+    if (style == HS_BUILDERCOLONIAL) return panel >= 2 && panel <= 6;   /* (HM10b3b1: 4; HM10b3b2: 5; HM10b3b3: 6) */
     return 0;
 }
 
@@ -266,6 +270,9 @@ void home_design_box(const HGraph *g, int u, double a[2], double b[2], double *d
         const HInsert *in = &g->ins[i];
         if (in->unit != u || in->wall != HIW_FRONT) continue;
         x0 = fminf(x0, in->x0); x1 = fmaxf(x1, in->x1); z0 = fminf(z0, in->z - in->depth);
+        /* (HM10b3b3: COL6's porch before the front: its pylons, beams and steps) */
+        HColPylon P;
+        if (in->design == 6 && home_col_pylon(g, in, &P)) { x0 = fminf(x0, P.gx0); x1 = fmaxf(x1, P.gx1); z0 = fminf(z0, P.gz0); }
     }
     a[0] = x0; a[1] = z0; b[0] = x1; b[1] = z0;
     *depth = z1 - z0;

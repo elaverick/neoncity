@@ -202,7 +202,7 @@ void home_plot_frontage(int style, int arch, int region, uint32_t seed, float *l
     /* (HM10b3b1: and design 4's: its main, its garage and the sunroom's reach past the far end, its mock-up's; HM10b3b2: and
      * 5's, its 12 m main for the frame and a window bay each side, and the converted wing beside it) */
     const int dsg = style == HS_BUILDERCOLONIAL && arch == HOME_DETACHED ? home_design_seed(style, arch, seed) : 0;
-    if (dsg >= 3 && dsg <= 5) { *lo = COL3_LOT0; *hi = COL3_LOT1; }
+    if (dsg >= 3 && dsg <= 6) { *lo = COL3_LOT0; *hi = COL3_LOT1; }   /* (HM10b3b3: and 6's, its five bays and its garage) */
 }
 int home_style_min_units(int style, int arch) {
     if (arch != HOME_TERRACE) return arch == HOME_SEMI ? 2 : 1;
@@ -561,6 +561,11 @@ typedef struct HCtx {
                                                     recessed porch widened to a loggia behind an arcade */
     int              design;      /* HM10b2a: the detached house's owner's design (HUnit.design: home_design_draw), built (its
                                      panel) or 0 */
+    int              redraw, redraws;   /* HM10b3b3: the colonial's design the house is drawn again for (+1; 0 the draw's), and
+                                           how often (home_build_at: col_redraw) */
+    int              tside;       /* HM10b3b3: design 6's tower's end (+1 the main's x1, -1 its x0: build_detached) */
+    int              redrawNow;   /* HM10b3b3: build_detached sent the owner to 6 (3's or 5's pieces refused): the level drawn
+                                     again for it at once (col_late6) */
 } HCtx;
 
 static int wpick(Rng *r, const float *w, int n) {
@@ -840,6 +845,20 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
         memset(d, 0, sizeof(*d));
         d->unit = (int8_t)ui; d->vol = (int8_t)mi; d->path = -1; d->side = HSIDE_S;
         d->x = 0.5f * (f.ux0 + f.ux1); d->z = front; d->width = COL5_DOOR_W; d->height = g->storeyH - COL5_BOX_DOWN;
+        u->door = (int8_t)g->ndoor++;
+        return;
+    }
+    /* HM10b3b3: the pylons' (the colonial's design 6): the door under the lean-to in the middle between the door's pylon's beam
+     * and the tower (home_col6_door: about 0.71 of the front from its far end); no porch (the lean-to shelters it:
+     * home_door_insert), no bay; the terrace and its steps the porch's (home_shell_ins.c add_col6) */
+    if (g->style == HS_BUILDERCOLONIAL && c->design == 6 && c->level < 2) {
+        if (g->ndoor >= HG_MAX_DOOR) return;
+        const HVol *mv = &g->vol[mi];
+        const float o = c->tside > 0 ? 1.0f : -1.0f, xf = o > 0.0f ? mv->x0 : mv->x1;
+        HDoor *d = &g->door[g->ndoor];
+        memset(d, 0, sizeof(*d));
+        d->unit = (int8_t)ui; d->vol = (int8_t)mi; d->path = -1; d->side = HSIDE_S;
+        d->x = xf + o * home_col6_door(mv->x1 - mv->x0); d->z = front; d->width = dw; d->height = c->S->doorH > 0.0f ? c->S->doorH : 2.1f;
         u->door = (int8_t)g->ndoor++;
         return;
     }
@@ -1246,6 +1265,11 @@ static int add_garage(HCtx *c, int ui, int mi, float x0, float x1) {
     /* HM10b3a: design 3's behind the stack (the glass room over its drive), what the rear yard spares */
     const int d3 = c->g->style == HS_BUILDERCOLONIAL && c->design == 3 && c->level < 2;
     if (d3) { set = col3_garage_set(m->z1 - m->z0); d = fminf(d, g->unit[ui].depth - c->Y->rearMin - (m->z0 + set)); }
+    /* (HM10b3b3: design 6's back behind the tower's pipes down its outer face (its mock-up's 1.8 m)) */
+    if (c->g->style == HS_BUILDERCOLONIAL && c->design == 6 && c->level < 2) {
+        set = fmaxf(set, 1.3f);
+        d = fminf(d, g->unit[ui].depth - c->Y->rearMin - (m->z0 + set));
+    }
     const int gi = add_vol(g, HV_WING, ui, mi, x0, m->z0 + set, x1, m->z0 + set + d, 1, HR_LEAN);
     if (gi < 0) return -1;
     HVol *w = &g->vol[gi];
@@ -1464,11 +1488,18 @@ static float clear_draw(HCtx *c, float min) { return min + rng_range(&c->r, 0.0f
  * ------------------------------------------------------------------------- */
 
 /* the house won't stand on this plot: the owner draws again among 4-6 (the house as built where the harness forces it) */
+/* HM10b3b3: an owner sent to 6 while the house is being built for another design: 6's body is its house's (side-gabled, set back,
+ * its door beside the tower, its garage), so the level is drawn again for it (home_build_at) */
+static void col_late6(HCtx *c) {
+    if (c->design == 6 && c->level < 2 && !home_design_forced(c->g->style)) { c->redraw = 7; c->redrawNow = 1; }
+}
+
 static int col3_off(HCtx *c, const char *why) {
     HGraph *g = c->g;
     home_repair(g, c->log, "design", "unit 0: %s, no design 3: another", why);
     g->unit[0].design = home_design_forced(g->style) ? 0 : (uint8_t)(4 + (int)(hash_float(hash_combine(g->unit[0].seed, 0x1C2A3u)) * 3.0f) % 3);
     c->design = home_unit_design(g, 0);
+    col_late6(c);
     return 0;
 }
 /* the garage's set-back behind the main's front: just behind the stack's back (the glass room over the drive before it) */
@@ -1602,6 +1633,14 @@ static int build_detached(HCtx *c) {
     /* (HM10b3b2: design 5's garage converted to its wing: the side and the drive's width drawn as a garage's) */
     int d5 = g->style == HS_BUILDERCOLONIAL && c->design == 5 && c->level < 2;
     if (d5) garage = 1;
+    /* (HM10b3b3: design 6's, its panel's double where the main keeps five wide bays beside it (COL6_MAIN_MIN and a margin),
+     * else a single) */
+    int d6 = g->style == HS_BUILDERCOLONIAL && c->design == 6 && c->level < 2;
+    if (d6) {
+        garage = 1;
+        gw = 5.4f + 0.6f * hash_float(hash_combine(u->seed, 0x1C6B0u));
+        if (W - (gside ? cl : cr) - (gclr + gw) < COL6_MAIN_MIN + 0.6f) gw = 3.0f + 0.6f * hash_float(hash_combine(u->seed, 0x1C6B1u));
+    }
     if (d3 && gw < 5.4f) gw = 5.4f + 0.6f * hash_float(hash_combine(u->seed, 0x1C3B0u));
     /* (HM10b3b1: design 4's a single where a double leaves no room for its main and the sunroom's side: its panel's garage) */
     if (d4 && gw > 3.6f && W - SIDE - (gclr + gw) - (COL4_PAST + COL4_BAND_OUT + 0.6f) < 8.0f) gw = 3.0f + 0.6f * hash_float(hash_combine(u->seed, 0x1C3B1u));
@@ -1640,6 +1679,20 @@ static int build_detached(HCtx *c) {
             g->unit[0].design = home_design_forced(g->style) ? 0 : 6;
             c->design = home_unit_design(g, 0);
             d5 = 0;
+            col_late6(c);
+        }
+    }
+    /* HM10b3b3: design 6's own house: five bays wide enough for the door's gable (COL6_MAIN_MIN), the front yard deep enough
+     * for the porch; where it won't stand, the house as built */
+    if (d6) {
+        const float mw6 = fminf(W - cl - cr, maxW);
+        const char *why = mw6 < COL6_MAIN_MIN ? "a narrow front"
+                        : u->front - c->Y->proj < COL6_PZ + COL6_PY_Z1 + COL6_BM_PAST + 0.1f ? "a shallow front yard" : NULL;
+        if (why) {
+            home_repair(g, c->log, "design", "unit 0: %s, no design 6: the house as built", why);
+            g->unit[0].design = 0;
+            c->design = 0;
+            d6 = 0;
         }
     }
     /* HM10b3b1: design 4's sunroom out past the main's end away from the garage: room kept for it there (COL4_PAST, its band and
@@ -1692,6 +1745,10 @@ static int build_detached(HCtx *c) {
         const float b = d3 ? COL3_BREAST : 0.0f, g0 = gside ? x1 + b : u->x0 + gclr, g1 = gside ? u->x1 - gclr : x0 - b;
         if (g1 - g0 >= 2.7f) add_garage(c, 0, mi, g0, g1);
     }
+    /* (HM10b3b3: design 6's tower at the garage's end, else the seed's: home_insert.c col_side's) */
+    c->tside = hash_combine(u->seed, 0x1C3A0u) & 1u ? +1 : -1;
+    for (int i = 0; i < g->nvol; ++i)
+        if (g->vol[i].unit == 0 && home_car_wing(&g->vol[i])) c->tside = g->vol[i].x0 + g->vol[i].x1 > g->vol[mi].x0 + g->vol[mi].x1 ? +1 : -1;
     /* (HM10b3b1: design 4's main hipped at the sunroom's end, its mock-up's: the room's roof and stack box against the hip) */
     if (d4) g->vol[mi].hipEnd = (uint8_t)((home_col_sun_side(g, mi, 0) > 0 ? HSIDE_E : HSIDE_W) + 1);
     if (d3) {
@@ -1723,7 +1780,8 @@ static int build_detached(HCtx *c) {
         add_extension(c, 0, mi, x0 + at, x0 + at + ew);
     }
     /* (HM10b3b2: design 5's none: the mock-up's roof carries its plant box) */
-    if (!d5 && !(c->mass && add_mass(c, mi))) chimneys_detached(c, mi);
+    /* (HM10b3b3: and 6's none: its panel's, the tower its stack) */
+    if (!d5 && !d6 && !(c->mass && add_mass(c, mi))) chimneys_detached(c, mi);
     return 1;
 }
 
@@ -1951,6 +2009,18 @@ static void lay_site(HCtx *c) {
             }
             const float pw = rng_range(&c->r, 0.9f, 1.2f);
             float px0 = d->x - 0.5f * pw, px1 = d->x + 0.5f * pw;
+            /* (HM10b3b3: design 6's to its porch's steps' foot in front of the tower, up beside them to its front: the steps climb
+             * onto the terrace's open end, the door along it) */
+            if (g->style == HS_BUILDERCOLONIAL && c->design == 6 && c->level < 2 && mi == d->vol) {
+                const float o = c->tside > 0 ? 1.0f : -1.0f, xf = o > 0.0f ? m->x0 : m->x1;
+                if (fabsf(d->x - (xf + o * home_col6_door(m->x1 - m->x0))) < 0.02f) {
+                    float sh, sf, sz0, sz1;
+                    int nr;
+                    home_col6_steps(m, o, g->plinth, &sh, &sf, &sz0, &sz1, &nr);
+                    px0 = fminf(sf, sf + o * pw); px1 = fmaxf(sf, sf + o * pw);
+                    zEnd = sz1;
+                }
+            }
             if (px0 < u->x0) { px1 += u->x0 - px0; px0 = u->x0; }
             if (px1 > u->x1) { px0 -= px1 - u->x1; px1 = u->x1; }
             const int si = add_site(g, HE_PATH, k, px0, 0.0f, px1, zEnd);
@@ -2174,6 +2244,7 @@ static void choose_row_na(HCtx *c) {
      * triple-decker's 2-6 a flat roof, its deck at the old wall plate (the knee wall kept as the roof's depth: the top floor
      * unchanged, the roof line where the old eaves were and the parapet over them: the panels') */
     g->unit[0].design = (uint8_t)home_design_draw(g, 0);
+    if (c->redraw) g->unit[0].design = (uint8_t)(c->redraw - 1);   /* (HM10b3b3: drawn again for the design built on it) */
     c->design = home_unit_design(g, 0);
     if (g->style == HS_TRIPLEDECKER && c->design) {
         if (c->knee <= 0.0f) c->knee = 0.65f + 0.2f * hash_float(hash_combine(g->unit[0].seed, 0xD5E0u));
@@ -2216,6 +2287,20 @@ static void choose_row_na(HCtx *c) {
         HUnit *u = &g->unit[0];
         const float need = c->Y->proj + COL5_OUT + COL5_WALL_PAST + 0.25f;   /* (a margin over build_detached's test) */
         if (u->front < need && u->depth - need - c->Y->rearMin >= COL5_WING_SET + COL5_WING_BACK + COL5_WING_MIN) {
+            u->front = need;
+            c->depth = fmaxf(MIN_DEPTH, fminf(c->depth, u->depth - u->front - c->Y->rearMin));
+        }
+    }
+    /* HM10b3b3: the pylons (panel 6) on the sheet's two-storey house alone (the beams under the first floor's sills): a
+     * one-storey house's owner keeps the house as built; side-gabled, its roof sloping front to back only (the board's round 3:
+     * not the mock-up's hip), no front gable, no chimney mass; no portico
+     * (front_features: the door under the porch's lean-to); set back for the porch where the plot's depth allows */
+    if (g->style == HS_BUILDERCOLONIAL && c->design == 6 && c->P[0].storeys < 2) { g->unit[0].design = 0; c->design = 0; }
+    if (g->style == HS_BUILDERCOLONIAL && c->design == 6 && c->level < 2) {
+        c->roof = HR_GABLE; c->xgable = 0; c->mass = 0;
+        HUnit *u = &g->unit[0];
+        const float need = c->Y->proj + COL6_PZ + COL6_PY_Z1 + COL6_BM_PAST + 0.35f;   /* (the beams' fronts, a margin) */
+        if (u->front < need && u->depth - need - c->Y->rearMin >= 8.0f) {
             u->front = need;
             c->depth = fmaxf(MIN_DEPTH, fminf(c->depth, u->depth - u->front - c->Y->rearMin));
         }
@@ -2296,6 +2381,21 @@ void home_repair_all(HGraph *g, int level, BLog *log);
 
 void home_build(const HomePlot *row, int n, float affluence, HGraph *g, BLog *log) { home_build_at(row, n, affluence, 0, g, log); }
 
+/* HM10b3b3: the colonial's design 6 changes its house's body (hipped, its door off the middle, no portico): a house whose
+ * design went to 6 after it was built for another (2-5 refused where their pieces won't stand), or from 6 to the house as
+ * built (its tower or porch refused), is drawn again at the same level for the design it ends with (6 then the house as
+ * built at most: twice a level, four times in all) */
+static int col_redraw(HCtx *c, int drawn) {
+    HGraph *g = c->g;
+    if (g->style != HS_BUILDERCOLONIAL || g->arch != HOME_DETACHED || c->level >= 2 || c->redraws >= 4 || g->nunit < 1) return 0;
+    const int fin = home_unit_design(g, 0);
+    if (fin == drawn || (fin != 6 && drawn != 6)) return 0;
+    blog_printf(c->log, "  design %d drawn, %d built: the house drawn again for it\n", drawn, fin);
+    c->redraw = fin + 1;
+    c->redraws++;
+    return 1;
+}
+
 void home_build_at(const HomePlot *row, int n, float affluence, int first, HGraph *g, BLog *log) {
     if (n > 0 && row[0].arch == HOME_LOCKUP) { home_lockup_build(row, n, affluence, g); return; }   /* HM7b3 */
     if (n > 0 && home_arch_block(row[0].arch)) { home_block_build(row, n, affluence, first, g, log); return; }   /* HM8a */
@@ -2316,15 +2416,21 @@ void home_build_at(const HomePlot *row, int n, float affluence, int first, HGrap
         c.r6 = rng_make(hash_combine(hash_combine(row[0].seed, 0x45E2u), (uint32_t)level));  /* HM5n2's */
         init_graph(&c, row, n);
         choose_row(&c);
+        const int drawn = c.design;
         blog_printf(log, " level %d: %s roof at %.0f deg, main %.1f m deep%s%s%s\n", level, home_roof_name(c.roof), c.pitch, c.depth,
                     c.garage ? ", garage" : "", c.bay ? ", bays" : "", c.outrig ? ", outriggers" : "");
         int built = g->arch == HOME_TERRACE ? build_terrace(&c) : g->arch == HOME_SEMI ? build_semi(&c) : build_detached(&c);
+        if (c.redrawNow) {   /* HM10b3b3: sent to 6 as it was built: drawn again for it */
+            c.redrawNow = 0;
+            if (c.redraws < 4) { c.redraws++; blog_printf(log, "  design %d drawn, sent to 6: the house drawn again for it\n", drawn); --level; continue; }
+        }
         if (!built) { blog_printf(log, "  rejected fit: the proposal does not fit its plots\n"); continue; }
         home_repair_all(g, level, log);
         home_balconies(g, level, log);
         lay_site(&c);
         home_bounds(g, level, log);   /* HM5e3 */
         home_inserts(g, level, log);  /* HM5c2 */
+        if (col_redraw(&c, drawn)) { --level; continue; }   /* HM10b3b3 */
         home_back_gates(g, level, log);   /* HM7b1b */
         home_things(g);               /* HM7b2 */
         home_yards(g);                /* HM7a */
