@@ -67,6 +67,9 @@
 #define HWC_CAST     0x20u   /* fair-faced cast concrete (house_concrete_cast), its formwork's joints and tie holes (F12) */
 #define HWC_BUSH     0x40u   /* bush-hammered to its aggregate (house_concrete_bush; F13, F14) */
 #define HWC_ENAMEL   0x80u   /* a spandrel's enamelled panel (F1): the low bit H_SPANDREL's entry, glossy, no set */
+/* HW_STONE's colour: the palette entry (low 2 bits) and */
+#define HWS_ASHLAR   0x04u   /* HM10b3b2: dressed stone in courses (house_ashlar, Bricks107A) in its own colours (the
+                                colonial arch's frame and low walls) */
 
 /* Tile sets (HW_TILE's colour, low 3 bits): the materials house_tile_<set>, the user's art (tools/tile_pack.py), in this order */
 #define HWT_AZULEJO_A   0   /* blue and white */

@@ -983,6 +983,19 @@ int city_home_outlines(ChunkGen *g, int ri, double (*v)[4][2], int max, int walk
     for (int i = 0; i < G->nins && n < max; ++i) {
         const HInsert *in = &G->ins[i];
         if (!home_insert_membered(in)) {
+            /* (HM10b3b2: the colonial's arch: its piers, the entrance's glass at the back of its reveal (the door in it), its low
+             * walls; the landing and steps walked up as a stoop's) */
+            HColArch A5;
+            if (home_col_arch(G, in, &A5)) {
+                const float o = A5.sd, cx = A5.cx;
+                n = outline_rect(G, cx - A5.fh, A5.zf, cx - A5.R, in->z, v, n, max);
+                n = outline_rect(G, cx + A5.R, A5.zf, cx + A5.fh, in->z, v, n, max);
+                n = outline_rect(G, cx - A5.R, A5.ze, cx + A5.R, in->z, v, n, max);
+                const float wa = cx - o * (A5.fh + 0.05f), wb = cx - o * (A5.fh + 0.05f + COL5_WALL_W);
+                n = outline_rect(G, fminf(wa, wb), A5.zf - COL5_WALL_PAST, fmaxf(wa, wb), in->z - COL5_WALL_IN, v, n, max);
+                if (A5.eL > 0.0f) n = outline_rect(G, fminf(A5.ea, A5.ea + o * A5.eL), A5.ez0, fmaxf(A5.ea, A5.ea + o * A5.eL), A5.zf + 0.3f, v, n, max);
+                continue;
+            }
             if (in->s0 == 0) n = outline_rect(G, in->x0, in->z - in->depth, in->x1, in->z, v, n, max);
             continue;
         }

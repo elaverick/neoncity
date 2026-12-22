@@ -1,0 +1,15 @@
+// Dressed stone in courses (HM10b3b2, the colonial arch's frame and its low walls: HW_STONE with HWS_ASHLAR): pillowed
+// blocks, each its own stone (buff, tan, grey, banded sandstone), in their own colours (house_palette.glsl H_ASHLAR is
+// this mean, so the tint is the image's own).
+// Bricks107A (ambientCG, CC0), packed at 1024 by tools/pbr_pack.c.
+{
+  "maps": {
+    "albedo": "../textures/bricks_107a/albedo.png",
+    "normal": "../textures/bricks_107a/normal.png",
+    "orm":    "../textures/bricks_107a/orm.png"
+  },
+  "tile": 3.2,                 // metres per image: eight courses of 0.4 m, blocks about 0.53 m long
+  "albedo_mean": [0.260, 0.192, 0.114],   // per channel (pbr_pack): the tint divides by it
+  // how much of the albedo's variation shows (1 all); how strongly the normal map bends the surface (1 as authored)
+  "params": [1.0, 1.0]
+}

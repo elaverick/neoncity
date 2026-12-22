@@ -525,6 +525,8 @@ int home_kit_budget(const HGraph *g, int u) {
     if (g->style == HS_BUILDERCOLONIAL && u >= 0 && u < g->nunit && home_unit_design(g, u) == 3) return UNIT_BUDGET + COL3_KIT;
     /* (HM10b3b1: design 4's tank, stand, aerials, lights and pipes) */
     if (g->style == HS_BUILDERCOLONIAL && u >= 0 && u < g->nunit && home_unit_design(g, u) == 4) return UNIT_BUDGET + COL4_KIT;
+    /* (HM10b3b2: design 5's breeze blocks, pipes, plant box, aerial, solar and lights) */
+    if (g->style == HS_BUILDERCOLONIAL && u >= 0 && u < g->nunit && home_unit_design(g, u) == 5) return UNIT_BUDGET + COL5_KIT;
     if (g->style != HS_TENEMENT || u < 0 || u >= g->nunit) return UNIT_BUDGET;
     return (int)((float)UNIT_BUDGET * fmaxf(1.0f, (g->unit[u].x1 - g->unit[u].x0) / 5.0f));
 }
@@ -1162,8 +1164,22 @@ static void dress_door(DC *d, const HsDoor *dr) {
     int kind = cs->door, sur = HK_CASE_NONE;
     double fanH = 0.5;      /* a fanlight's height: the module's 0.5 m, less under a low porch's head */
     double canopyY = p ? p->y0 + dyu : 0.0;
+    HColArch A5;
+    const int c5 = !dr->porch && home_col_arch_u(g, u, &A5);   /* HM10b3b2: the arch's transom double door in its glass */
     if (dr->porch) kind = HK_DOOR_HALF;   /* an enclosed porch's own door: half glazed */
-    else if (dr->arch) {
+    else if (c5) {
+        const double pp[3] = { dr->x, dr->y0, dr->z };
+        begin(d, u);
+        push_wall(d, pp, 0.0, -1.0);
+        hk_door(d->pm, HK_DOOR_TRANSOM, HK_CASE_NONE, (float)dr->w, (float)(dr->y1 - dr->y0), (float)dr->recess);
+        pop(d);
+        done(d);
+        d->doorX[u] = dr->x;
+        d->doorHalf[u] = A5.R + 0.05;
+        d->doorTop[u] = A5.crown + dyu;
+        d->D->st.doors++;
+        return;
+    } else if (dr->arch) {
         /* an arched door's or China's gate's leaves are the shell's (HM5e1): the kit sets down nothing, the door's room
          * on the wall is its reveal's; but a pointed one's (HM5b2b) are the kit's studded leaves, stretched to it as the
          * shell cut it (POINT_RISE: the kit's shape) */

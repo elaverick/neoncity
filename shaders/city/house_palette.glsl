@@ -15,6 +15,8 @@ const vec3 H_SIDING[12] = vec3[](vec3(0.66, 0.66, 0.63), vec3(0.62, 0.57, 0.45),
 // limestone, blond sandstone, brownstone, red sandstone (HM5d2, the tenements'; granite until then, unused); the brownstone
 // warmed to its sheet's brown sandstone (HM5n2c: it was a dark chocolate, the rowhouse's alone)
 const vec3 H_STONE[4] = vec3[](vec3(0.52, 0.47, 0.37), vec3(0.48, 0.36, 0.24), vec3(0.31, 0.19, 0.125), vec3(0.40, 0.18, 0.12));
+// HM10b3b2: the dressed stone's (HWS_ASHLAR): house_ashlar's own mean, so its blocks keep the image's colours
+const vec3 H_ASHLAR = vec3(0.260, 0.192, 0.114);
 const vec3 H_BLOCK[6] = vec3[](vec3(0.36, 0.35, 0.33), vec3(0.24, 0.24, 0.23), vec3(0.56, 0.55, 0.51), vec3(0.58, 0.44, 0.42),
                                vec3(0.42, 0.50, 0.56), vec3(0.55, 0.46, 0.34));
 // HM5c2: the retrofits' cast concrete (boxes, rounded bays): pale cream, warm and cool greys, buff, a dark grey, and the
@@ -60,7 +62,7 @@ vec3 houseWallColour(uint fin, uint c) {
     if (fin == HW_BRICK)  return H_BRICK[c & 7u];
     if (fin == HW_RENDER) return houseSoot(H_RENDER[c & 15u]);
     if (fin == HW_SIDING) return houseSoot(H_SIDING[c % 12u]);
-    if (fin == HW_STONE)  return H_STONE[c & 3u];
+    if (fin == HW_STONE)  return (c & HWS_ASHLAR) != 0u ? H_ASHLAR : H_STONE[c & 3u];
     if (fin == HW_CONCRETE) return (c & HWC_ENAMEL) != 0u ? houseSoot(H_SPANDREL[c & 1u]) : houseSoot(H_CONCRETE[c & 7u]);
     if (fin == HW_TILE)   return H_TILE[min(c & 7u, 5u)];
     if (fin == HW_CLAY)   return H_CLAYB[c & 3u];

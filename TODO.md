@@ -1250,7 +1250,11 @@ The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the targe
     double door from 5.4 m and its door down to the drive) with its units' kit budget 230 + 40 as built; HM10b3b (panels
     4-6) mocked up in the lab and signed off 2026-12-22, then split by design: HM10b3b1 (design 4, the sunroom) signed
     off 2026-12-22 as built, on design 3's wider lot with its garage forced to the far side, its corner pier nearer the panel than the
-    mock-up's clad bays, the detached near budget 1,090 -> 1,100; next HM10b3b2 (the arch) and HM10b3b3 (the pylons).
+    mock-up's clad bays, the detached near budget 1,090 -> 1,100; HM10b3b2 (design 5, the arch) signed off 2026-12-22 as
+    built to the mock-up, the garage converted to its wing, on the wider lot and the mock-up's 12 x 9 proportion (the main as deep as the
+    frame's cross roof needs), the detached budgets 1,100 -> 1,110 near and 64 -> 66 far; at the board the frame's
+    brutalist cast concrete became dressed stone (house_ashlar, Bricks107A, the user's pick after a limestone try) and
+    the wing smooth cast stone (board DHi8sJJmMzqjvBxFj69zdF); next HM10b3b3 (the pylons).
 - **Revisit the sky-visibility denoising** (after HM8a's game test, 2026-12-13): the traced sky's dither hatch under
   galleries, eaves and porches is now averaged out over each pixel's 3x3 on its surface (lighting.glsl `shadowsBegin`),
   which took the high-pass noise on a shaded wall from 11.2% to 7.7%. Some grain is left. More taps and a slower blend in

@@ -39,6 +39,9 @@
 #define HR_CAB_W       0.56f
 #define HR_CAB_H       0.78f
 #define HR_CAB_D       0.30f
+#define HR_PBOX_W      2.00f   /* HM10b3b2: the plant box on the ridge (COL5's): across, */
+#define HR_PBOX_H      1.55f   /* ...high (its foot sat in the ridge), */
+#define HR_PBOX_D      1.30f   /* ...deep */
 #define HR_JBOX_W      0.24f
 #define HR_JBOX_H      0.30f
 #define HR_JBOX_D      0.13f
@@ -148,6 +151,7 @@ void m_r_breeze_twring(Pm *pm);
 /* HM10b3a: the colonial's design 3's plant (its sheet's panel 3): the stack's header tank, the roof's vessel, the
  * evacuated-tube water heater */
 void m_r_header_tank(Pm *pm); void m_r_vessel(Pm *pm); void m_r_solar_tubes(Pm *pm);
+void m_r_plant_box(Pm *pm);   /* HM10b3b2 */
 void m_r_rail(Pm *pm);
 void m_r_meter(Pm *pm);        void m_r_lantern(Pm *pm);     void m_r_bulkhead(Pm *pm);
 void m_r_gate_bars(Pm *pm);    void m_r_gate_sheet(Pm *pm);  void m_r_razor(Pm *pm);

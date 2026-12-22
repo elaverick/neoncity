@@ -635,7 +635,7 @@ typedef struct Ins { long units, planned, kind[HI_COUNT], wantA, gotA, want[HI_C
                      long rmSide, rmSideGlass, twFace[HIF_COUNT], twDeck, stacks, stackConc;
                      long framed, pergola, canopy; } Ins;   /* HM10 */
 static Ins g_ins[HS_COUNT];
-static long g_design[HS_COUNT][8], g_drums[HS_COUNT], g_breeze[HS_COUNT][2], g_dtower[HS_COUNT][5];   /* (HM10b3a: the designs' own towers, 2 and 3; HM10b3b1: 4's room) */   /* HM10b2a: a drawn style's units by their design; its drums built */
+static long g_design[HS_COUNT][8], g_drums[HS_COUNT], g_breeze[HS_COUNT][2], g_dtower[HS_COUNT][6];   /* (HM10b3a: the designs' own towers, 2 and 3; HM10b3b1: 4's room; HM10b3b2: 5's arch) */   /* HM10b2a: a drawn style's units by their design; its drums built */
 /* HM7a: what the yards are laid in, by style: the fronts', backs', paths', drives' and passages' finishes, lawns (and among the
  * well-off colonials and mid-centuries), beds and drains a unit, and the yards' sites checked inside their plots and clear of
  * the house (home_yards) */
@@ -809,6 +809,10 @@ static void survey_ins(const HGraph *g) {
         }
         if (in->kind == HI_TOWER) {
             if (in->design >= 2 && in->design <= 4) g_dtower[g->style][in->design]++;
+            {   /* (HM10b3b2: 5's counted where its arch stands: home_col_arch, its wing and its slope) */
+                HColArch A5;
+                if (in->design == 5 && home_col_arch(g, in, &A5)) g_dtower[g->style][5]++;
+            }
             b->twHead += home_tower_back(g, in) > 0.0f;
             float dx0, dz0, dx1, dz1, dy;
             b->twFace[in->face % HIF_COUNT]++; b->twDeck += home_tower_deck(g, in, &dx0, &dz0, &dx1, &dz1, &dy);   /* HM5n3b2 */
@@ -1047,10 +1051,11 @@ static int ins_check(void) {
             printf("FAIL: craftsman: %ld of %ld roof rooms through a side slope\n", b->rmSide, b->built[HI_ROOFROOM]); failures++;
         }
         /* (HM10b3a: the colonial's designs 2 and 3 each with its own tower; 6's stand-in its rubble tower until HM10b3b; HM10b3b1:
-         * 4 its room) */
-        if (st == HS_BUILDERCOLONIAL && b->units >= 200 && (g_dtower[st][2] != g_design[st][2] || g_dtower[st][3] != g_design[st][3] || g_dtower[st][4] != g_design[st][4])) {
-            printf("FAIL: buildercolonial: towers %ld (design 2's %ld of %ld, 3's %ld of %ld, 4's rooms %ld of %ld)\n", b->built[HI_TOWER], g_dtower[st][2], g_design[st][2],
-                   g_dtower[st][3], g_design[st][3], g_dtower[st][4], g_design[st][4]); failures++;
+         * 4 its room; HM10b3b2: 5 its arch) */
+        if (st == HS_BUILDERCOLONIAL && b->units >= 200 && (g_dtower[st][2] != g_design[st][2] || g_dtower[st][3] != g_design[st][3] || g_dtower[st][4] != g_design[st][4]
+                                                             || g_dtower[st][5] != g_design[st][5])) {
+            printf("FAIL: buildercolonial: towers %ld (design 2's %ld of %ld, 3's %ld of %ld, 4's rooms %ld of %ld, 5's arches %ld of %ld)\n", b->built[HI_TOWER], g_dtower[st][2],
+                   g_design[st][2], g_dtower[st][3], g_design[st][3], g_dtower[st][4], g_design[st][4], g_dtower[st][5], g_design[st][5]); failures++;
         }
         (void)T;
         if (st == HS_TRIPLEDECKER && b->built[HI_TOWER] && b->twFace[HIF_SCREEN] != b->built[HI_TOWER]) {
@@ -1495,14 +1500,19 @@ static int shell_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
      * the terraces' 687.2 to 766.9 within 780; the fences behind are kit, apart from the shells) */
     /* (HM10b3b1: 1100 a detached house: the colonial's sunroom, a body change (the room, the main hipped at its end, the front
      * gable and the portico on every one), took HM10b3a's 1089.8 to 1093.4) */
-    const float nearBudget = a == HOME_DETACHED ? 1100.0f : a == HOME_SEMI ? 880.0f : 780.0f;
+    /* (HM10b3b2: 1110: the colonial's arch, its frame, glazing steel, landing, low walls and the converted wing (about 1,980 a
+     * house, as designs 3's and 4's) on one colonial house in nine, took 1093.4 to 1100.4; signed off at the board) */
+    const float nearBudget = a == HOME_DETACHED ? 1110.0f : a == HOME_SEMI ? 880.0f : 780.0f;
     if (S.nearTris / (per ? per : 1) > nearBudget) { printf("FAIL: %s: near shells over budget\n", ARCH[a]); failures++; }
     /* (HM5n2c: 62.5 a detached house, its average taken over the rows the city builds alone (city_row): the lab's brownstone houses,
      * which no city builds, had held it at 60.8; on the city's own rows HEAD's was 61.95, the triple-decker's full bay and stack 62.2) */
     /* (HM5n3b1: 63 a detached house: North America's insertions took HEAD's 62.4 to 62.8) */
     /* (HM5n3b2: 64: the solid towers, which rise past the roofs and are seen far, and the side dormers, about one detached
      * North American house in five (the user, 2026-12-06), took 62.8 to 63.6) */
-    if (S.farTris / (per ? per : 1) > (a == HOME_DETACHED ? 64.0f : 60.0f)) { printf("FAIL: %s: far shells over budget\n", ARCH[a]); failures++; }
+    /* (HM10b3b2: 66: the colonial's arch, its frame, wing and upper storey seen far on one colonial house in nine (about 257
+     * triangles at far, as designs 3's and 4's), and the draws it refuses falling to design 6's stand-in tower, took 63.6 to
+     * 65.3; signed off at the board) */
+    if (S.farTris / (per ? per : 1) > (a == HOME_DETACHED ? 66.0f : 60.0f)) { printf("FAIL: %s: far shells over budget\n", ARCH[a]); failures++; }
     if (closeN) {
         /* HM5d2: a tenement close (docs/residential-target.md "Budgets") */
         printf("  tenement closes: near %.1f triangles a close (most %d), far %.1f (most %d)\n", closeTris[0] / closeN, closeMax[0], closeTris[1] / closeN, closeMax[1]);
@@ -3046,6 +3056,56 @@ static int lab_panel(int argc, char **argv) {
             for (int i = 0; i < g->nvol; ++i)
                 if (home_car_wing(&g->vol[i]) && (g->vol[i].x0 + g->vol[i].x1 > m->x0 + m->x1) != (o > 0.0)) wing = 1;
             PROP("garage: on the far side", wing, 1.0, 1.0);
+        }
+    }
+    /* HM10b3b2: the colonial's arch (COL5; the lab's mock-up, pmodel_lab --vig colonial5, signed off 2026-12-22: on a 12 m main,
+     * the frame 5 m across and 1.2 m out of the glass, the arch 3 m across springing at 5.5 m, its gable at 50 degrees to 9.6 m;
+     * the wing 2 m wide, 0.8 m back, its upper storey 1.4 m behind its front to 0.6 m over the eaves) */
+    if (D->style == HS_BUILDERCOLONIAL && dsg == 5) {
+        HColArch A;
+        if (!home_col_arch_u(g, 0, &A)) { printf("  no arch  OUT OF RANGE\n"); bad++; }
+        else {
+            const HVol *wv = &g->vol[A.wing];
+            PROP("frame: across, of W", 2.0 * A.fh / W, COL5_W_F - 0.04, COL5_W_F + 0.01);
+            PROP("frame: proud of the front (m)", m->z0 - A.zf, COL5_OUT - 0.01, COL5_OUT + 0.01);
+            PROP("frame: its reveal, the glass back from its front (m)", A.ze - A.zf, 0.8, 1.2);
+            PROP("glass: out past the eaves (m)", m->z0 - m->overhang - A.ze, COL5_GLASS_IN - 0.01, COL5_GLASS_IN + 0.01);
+            PROP("arch: across, of the frame", A.R / A.fh, COL5_R_F - 0.01, COL5_R_F + 0.01);
+            PROP("arch: its crown over the eaves (m)", A.crown - m->eaves, 0.5, 0.7);
+            PROP("arch: its springing over the box (m)", A.S - A.yt, 0.3, 2.0);
+            PROP("gable: its pitch", A.pitch, COL5_PITCH_MIN, COL5_PITCH + 0.01);
+            PROP("gable: its apex under the ridge (m)", m->top - A.A, 0.1, 0.8);
+            PROP("coping: its top over the ridge (m)", A.A + COL5_COPE * sqrt(1.0 + (double)A.t * A.t) - m->top, -0.6, 0.2);
+            {   /* (its ridge meets the street slope short of the main's; the mock-up's 12 m by 9 main, its ridge about 3 m long) */
+                const double zv = m->z0 + (A.A + COL5_ROOF_T - m->eaves) / tan(m->pitch * 0.017453292519943295);
+                PROP("cross roof: its meeting short of the ridge's line (m)", 0.5 * (m->z0 + m->z1) - zv, 0.1, 1.5);
+                PROP("main: deep, of W", (m->z1 - m->z0) / W, 0.65, 0.85);
+                PROP("main: its ridge's length (m)", (m->x1 - m->x0) - (m->z1 - m->z0), 2.4, 4.5);
+            }
+            if (g->unit[0].door >= 0) {
+                const HDoor *dr = &g->door[g->unit[0].door];
+                PROP("door: off the frame's middle (m)", fabs(dr->x - A.cx), 0.0, 0.01);
+                PROP("door: its head the box's foot (m)", fabs(g->plinth + dr->height - A.yb), 0.0, 0.01);
+            } else { printf("  no door  OUT OF RANGE\n"); bad++; }
+            PROP("box: its foot under the first floor (m)", A.floor - A.yb, COL5_BOX_DOWN - 0.01, COL5_BOX_DOWN + 0.01);
+            PROP("box: out of the glass (m)", A.bo, 0.45, 0.95);
+            PROP("main: hipped", m->roof == HR_HIP, 1.0, 1.0);
+            PROP("main: no front gable", home_xgable(g, 0, NULL, NULL, NULL, NULL), 0.0, 0.0);
+            PROP("main: two storeys", m->storeys, 2.0, 2.0);
+            PROP("wing: across (m)", wv->x1 - wv->x0, COL5_WING_W - 0.01, COL5_WING_W + 0.01);
+            PROP("wing: set back (m)", wv->z0 - m->z0, COL5_WING_SET - 0.01, COL5_WING_SET + 0.01);
+            PROP("wing: its slab's top at the first floor (m)", fabs(A.gt - A.floor), 0.0, 0.01);
+            PROP("wing: its upper storey behind its front (m)", A.uz - A.wz0, COL5_INSET - 0.01, COL5_INSET + 0.01);
+            PROP("wing: its upper storey over the eaves (m)", A.ut - m->eaves, COL5_UP - 0.01, COL5_UP + 0.01);
+            PROP("wing: its upper storey deep (m)", A.wz1 - A.uz, 3.0, 9.0);
+            PROP("balcony door: behind the rail (m)", A.dz0 - A.wz0, COL5_RAIL_D - 0.01, COL5_RAIL_D + 0.3);
+            int porch = 0, car = 0;
+            for (int i = 0; i < g->nvol; ++i) porch += g->vol[i].role == HV_PORCH && g->vol[i].unit == 0;
+            for (int i = 0; i < g->nsite; ++i) car += g->site[i].kind == HE_CAR;
+            PROP("porch: none (the reveal's)", porch, 0.0, 0.0);
+            PROP("car: on the drive", car, 1.0, 1.0);
+            PROP("chimneys: none", g->nchim, 0.0, 0.0);
+            PROP("low wall: on the wing's side, long (m)", A.eL, 1.2, COL5_EWALL_L + 0.01);
         }
     }
 #undef PROP

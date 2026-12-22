@@ -382,6 +382,12 @@ void home_repair_all(HGraph *g, int level, BLog *log) {
 /* HM10b3a: the colonial's design 3's ground floor built out across its main's front (HWING_JUT), or NULL: what stands
  * before it (the portico, the door) is on its front as on a main's */
 static const HVol *jut_of(const HGraph *g, int unit) { return home_jut(g, unit); }
+/* HM10b3b2: the colonial's design 5's converted wing, its flat roof the balcony behind the frame's rail (its insert's) */
+static int col5_balcony(const HGraph *g, int vi) {
+    const HVol *v = &g->vol[vi];
+    HColArch A;
+    return v->unit < g->nunit && home_col_arch_u(g, v->unit, &A) && A.wing == vi;
+}
 
 static int check_volumes(const HGraph *g, int mi, BLog *log) {
     int ok = 1;
@@ -428,8 +434,8 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
                 if (!faces) REJECT("lean", "%s %d rises away from its parent's wall", nm, i);
             }
             if (v->pitch < minPitch - 0.01f || v->pitch > 60.0f) REJECT("pitch", "%s %d leans at %.1f deg", nm, i, v->pitch);
-        } else if (habitable(v) && v->parapet != 2 && !home_vol_cast(g, i) && !home_open_flat(g->style, v))   /* (HM5c2c2: a deck cast for a
-                                                                                                   new storey's walls; HM5n2a: the mid-century's open eaves) */
+        } else if (habitable(v) && v->parapet != 2 && !home_vol_cast(g, i) && !home_open_flat(g->style, v) && !col5_balcony(g, i))   /* (HM5c2c2: a deck
+                                                                         cast for a new storey's walls; HM5n2a: the mid-century's open eaves) */
             REJECT("parapet", "%s %d has a flat roof without a parapet", nm, i);
         if (v->top < v->eaves - 1e-4f || v->eaves <= v->y0) REJECT("height", "%s %d: eaves %.2f, top %.2f", nm, i, v->eaves, v->top);
         /* heights against the parent: lower; a lean-to or flat part under its eaves; a ridge running in under its ridge */

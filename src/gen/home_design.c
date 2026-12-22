@@ -59,9 +59,11 @@ static const HDesign DESIGNS[] = {
       "away from the garage, out past the front and the end wall, on a cast slab under a deep cast band, a box on its inner end, "
       "a low hipped roof and a stack box behind; the corner under it clad; a tank between aerials on the ridge (the lab's "
       "mock-up)", "built (HM10b3b1)", -1, -1, 30.0f, 1.2f, 26.0f, 0.82f, 0.50f, 0.97f, 0.19f },
-    { HS_BUILDERCOLONIAL, 5, K(HI_FRAME) | K(HI_SCREEN), -1, HIS_ARCH, HDF_CENTRED, "the arch: a full-height round-headed concrete "
-      "arch framing a two-storey glazed entrance, a breeze screen on the wing", "an arched frame round the door, a screen strip",
-      -1, COL_CAM(10.0f, 0.52f, 0.97f, 0.16f) },
+    { HS_BUILDERCOLONIAL, 5, K(HI_TOWER), HIF_CONCRETE, -1, 0, "the arch: the main's middle rebuilt as a cast frame, piers either "
+      "side of a round-headed opening under a steep gable to the ridge, a two-storey glazed entrance in it (a double door, a cast "
+      "box across at the first floor, an arched window over), low cast walls before it; the garage converted to a narrow wing of "
+      "rooms behind breeze screens, a balcony on it and an upper storey set back; a plant box and an aerial on the ridge, its "
+      "pipes down to the balcony (the lab's mock-up)", "built (HM10b3b2)", +1, COL_CAM(10.0f, 0.52f, 0.97f, 0.16f) },
     { HS_BUILDERCOLONIAL, 6, K(HI_FRAME) | K(HI_TOWER), HIF_CONCRETE, HIS_CHAMFER, HDF_CENTRED, "the pylon porch: two concrete pylons "
       "carrying a raked canopy, a concrete service tower with its pipes", "a portal frame over the portico, the rubble tower",
       -1, COL_CAM(14.0f, 0.52f, 0.97f, 0.21f) },
@@ -112,7 +114,7 @@ const HDesign *home_design_forced(int style) { return g_forced && g_forced->styl
 int home_design_drawn(int style) { return style == HS_TRIPLEDECKER || style == HS_BUILDERCOLONIAL; }
 int home_design_built(int style, int panel) {
     if (style == HS_TRIPLEDECKER) return panel >= 2 && panel <= 6;   /* (HM10b2b: all five) */
-    if (style == HS_BUILDERCOLONIAL) return panel >= 2 && panel <= 4;   /* (HM10b3b1: 4) */
+    if (style == HS_BUILDERCOLONIAL) return panel >= 2 && panel <= 5;   /* (HM10b3b1: 4; HM10b3b2: 5) */
     return 0;
 }
 
@@ -231,6 +233,9 @@ int home_design_hand(const HGraph *g, int u, const HDesign *d) {
     const float mid = 0.5f * (fmaxf(m->x0, g->unit[u].x0) + fminf(m->x1, g->unit[u].x1));
     float x = mid;
     int found = 0;
+    /* (HM10b3b2: the colonial's design 5's converted wing: its frame is the front's middle) */
+    const int w5 = d->style == HS_BUILDERCOLONIAL && d->panel == 5 ? home_col_arch_wing(g, u) : -1;
+    if (w5 >= 0) { x = 0.5f * (g->vol[w5].x0 + g->vol[w5].x1); found = 1; }
     /* a design's first kind (in the kinds' order), else the triple-decker's porch stack, else the colonial's garage */
     for (int k = 0; k < HI_COUNT && !found && d->kinds; ++k) {
         if (!(d->kinds >> k & 1u)) continue;

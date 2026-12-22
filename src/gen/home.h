@@ -1093,6 +1093,105 @@ int         home_col_sun(const HGraph *g, const HInsert *in, HColSun *s);
 int         home_col_sun_u(const HGraph *g, int u, HColSun *s);
 /* ...the end of the main its room stands at (+1 x1, -1 x0): away from the unit's car wing, else by its seed */
 int         home_col_sun_side(const HGraph *g, int mi, int u);
+/* HM10b3b2: the colonial's design 5, the arch (its sheet's panel 5; the lab's mock-up, pmodel_lab --vig colonial5, signed
+ * off 2026-12-22; docs/residential-panels-na.md COL5): the main's middle rebuilt as a frame of dressed stone (house_ashlar,
+ * HWS_ASHLAR; the user's pick at the board) COL5_W_F of the front across
+ * (COL5_W_MIN-_MAX), centred on the door, COL5_OUT proud: two piers either side of a round-headed opening (COL5_R_F of the
+ * frame's half-width its radius, its crown COL5_CROWN over the eaves), a gable over it from COL5_FOOT over the roof at the
+ * eaves' edge (the mock-up's eaves, its roof's height at its overhang; the game's main's at its wall plate) at COL5_PITCH to its apex (lowered to keep its coping's top COL5_OVER at most over the ridge, no lower than COL5_PITCH_MIN),
+ * a coping (COL5_COPE) on its rakes, the cross roof behind them back into the main's slope; a slit near the apex and one
+ * up the pier away from the wing, a lantern on each pier. In the opening the two-storey glazed entrance, its glass out past
+ * the eaves (the main's overhang and COL5_GLASS_IN): the double door (HK_DDOOR_W) to the box's foot between glazing, the cast
+ * box across it at the first floor (COL5_BOX_DOWN under it to COL5_BOX_UP over it, COL5_BOX_OUT out) with a downlight
+ * under it, the arched window over it in black steel; a landing up into the reveal and steps; low cast walls in the front
+ * yard either side (a breeze band in the one on the wing's side). The garage converted (the user's call): a wing COL5_WING_W
+ * wide at the main's end, COL5_WING_SET back, a storey of rooms (HWING_ROOM, flat) to the first floor, a breeze screen over
+ * glass across its front and a tall window down its outer side; a cast band (COL5_BAND) at its roof, a balcony on it
+ * behind a short rail of breeze blocks (a cast kerb, the blocks, a cast coping: COL5_RAIL_*) along the front and back down
+ * the outer side; the upper storey COL5_INSET behind the wing's front across its width, to COL5_UP over the main's eaves
+ * under a cast parapet slab (COL5_PARA), its front a breeze screen over glass, its outer side breeze; a glazed door from
+ * the main's first floor onto the balcony in its end wall (COL5_BDOOR_*); the car on the drive. The main hipped, no front
+ * gable, no portico, no chimneys, as deep as the cross roof needs to meet its street slope short of the ridge
+ * (home_col5_depth: about the mock-up's 12 m by 9, its ridge about 3 m long for the plant box). [K] a plant box on the
+ * ridge, a Yagi aerial; two solar panels on the upper storey's roof;
+ * three pipes from the box down the hip on the wing's side and the end wall into the balcony's floor (col5_dress). */
+#define COL5_W_F       0.42f
+#define COL5_W_MIN     3.8f
+#define COL5_W_MAX     5.6f
+#define COL5_R_F       0.6f
+#define COL5_OUT       1.5f
+#define COL5_CROWN     0.6f
+#define COL5_FOOT      0.2f
+#define COL5_PITCH     50.0f
+#define COL5_PITCH_MIN 40.0f
+#define COL5_OVER      0.3f    /* (the coping's top over the ridge at most: tower_top's) */
+#define COL5_COPE      0.16f   /* the coping's thickness, square to the rake */
+#define COL5_COPE_OUT  0.08f   /* the coping out past the frame's faces */
+#define COL5_ROOF_T    0.12f   /* the cross roof's covering over the rakes */
+#define COL5_ROOF_DOWN 0.1f    /* ...its foot under the main's slope */
+#define COL5_UNDER_RIDGE 0.02f /* ...its ridge under the main's at the apex */
+#define COL5_GLASS_IN  0.2f
+#define COL5_BOX_DOWN  0.3f
+#define COL5_BOX_UP    0.6f
+#define COL5_BOX_SHORT 0.3f    /* the box's front short of the frame's */
+#define COL5_BAR_UNDER 0.6f    /* the side glazing's transom under the box */
+#define COL5_SLIT_W    0.22f   /* the apex's slit */
+#define COL5_PSLIT_W   0.25f   /* the pier's */
+#define COL5_LAND      0.4f    /* the landing out past the frame's front */
+#define COL5_WALL_H    0.9f    /* the low walls: the block on the far side, */
+#define COL5_WALL_W    0.95f
+#define COL5_WALL_IN   0.4f    /* ...its back off the front wall, */
+#define COL5_WALL_PAST 1.0f    /* ...its front past the frame's, */
+#define COL5_EWALL_H   0.85f   /* the one on the wing's side, */
+#define COL5_EWALL_L   3.25f
+#define COL5_EWALL_D   0.7f
+#define COL5_EWALL_OUT 0.9f    /* ...its back out from the front wall */
+#define COL5_MAIN_MIN  9.0f    /* the least main: the frame and a window bay each side */
+#define COL5_DOOR_W    1.3f    /* the double door (the kit's HK_DDOOR_W) */
+#define COL5_WING_W    2.0f
+#define COL5_WING_SET  0.8f
+#define COL5_WING_BACK 1.0f    /* its back short of the main's */
+#define COL5_WING_MIN  5.0f    /* its least depth (a wing's, the rear garden's repair) */
+#define COL5_BAND      0.3f
+#define COL5_BAND_OUT  0.05f
+#define COL5_RAIL_K    0.15f
+#define COL5_RAIL_B    0.7f
+#define COL5_RAIL_C    0.15f
+#define COL5_RAIL_D    0.2f    /* its kerb's back behind the wing's front (the balcony door's front edge) */
+#define COL5_INSET     1.4f
+#define COL5_UP        0.6f
+#define COL5_PARA      0.3f
+#define COL5_BDOOR_W   0.8f
+#define COL5_BDOOR_H   2.2f
+#define COL5_KIT       40      /* the kit instances its dressing adds over a unit's budget (box, aerial, solar, pipes, lights) */
+typedef struct HColArch {
+    float sd;                 /* the wing's side: +1 the main's x1 end, -1 its x0 */
+    float cx, fh, R;          /* the frame's middle, half-width, the arch's radius */
+    float z0, zf, ze;         /* the main's front, the frame's front, the entrance's glass */
+    float S, crown;           /* the springing and the crown */
+    float Ef, A, t;           /* the gable's foot (its rakes at the frame's sides), its apex, tan of its pitch */
+    float pitch;              /* (degrees) */
+    float floor, yb, yt, bo;  /* the first floor; the box's foot and top, its reach out from the glass */
+    float dw, dh;             /* the door's width and height (from the plinth to the box's foot) */
+    float ridge, zr;          /* the main's ridge; where the cross roof's ridge meets its front slope */
+    int   wing;               /* the converted wing's volume, or -1 */
+    float xw, xo;             /* the main's end wall (the wing's inner side) and the wing's outer face */
+    float wz0, wz1;           /* the wing's front and back */
+    float gt;                 /* its band's top (the balcony's floor) */
+    float uz, ut;             /* the upper storey's front, its roof's top (the parapet slab's foot) */
+    float dz0, dz1;           /* the balcony door along the end wall */
+    float sz0, sz1;           /* the upper storey's outer side's screen along z (sz1 <= sz0: none) */
+    float tz0, tz1;           /* the wing's tall window down its outer side (tz1 <= tz0: none) */
+    float ea, eL, ez0;        /* the low wall on the wing's side: from x ea, eL along (towards the wing; 0 none), its front */
+    float bx0, bw;            /* ...its breeze band's recess (its lower x, its width; 0 none) */
+} HColArch;
+int         home_col_arch(const HGraph *g, const HInsert *in, HColArch *a);
+int         home_col_arch_u(const HGraph *g, int u, HColArch *a);
+/* ...the unit's converted wing (design 5's HWING_ROOM at the main's end), or -1 */
+int         home_col_arch_wing(const HGraph *g, int u);
+/* ...the main's depth its frame needs on a main W wide at its pitch and overhang: its cross roof meets the street slope short
+ * of the ridge (home_col_arch's test) */
+float       home_col5_depth(float W, float pitch, float overhang);
 /* ...the unit's jut (HWING_JUT), or NULL */
 const HVol *home_jut(const HGraph *g, int u);
 /* ...the unit's (its design 3's insert's; 0 where none) */
@@ -1449,7 +1548,8 @@ int         home_style_storeys(int style, int arch, uint32_t h);   /* 1-4 (HOME_
 void        home_style_frontage(int style, int arch, int region, float *lo, float *hi);
 /* ...a plot's own, its unit's seed (`seed`: its first unit's) known: the colonial's design 3's owners on a lot of their own,
  * COL3_LOT0-COL3_LOT1 wide (its house, the lab's mock-up, needs it: the user, 2026-12-22; HM10b3b1: design 4's too, its
- * garage and the sunroom's reach past the far end), the rest the style's */
+ * garage and the sunroom's reach past the far end; HM10b3b2: and 5's, its wide main and the converted wing), the rest the
+ * style's */
 void        home_plot_frontage(int style, int arch, int region, uint32_t seed, float *lo, float *hi);
 #define COL3_LOT0 17.5f
 #define COL3_LOT1 20.0f

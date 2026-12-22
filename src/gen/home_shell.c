@@ -2934,6 +2934,7 @@ static void add_windows(Ctx *C, int vi, int unit) {
     /* (HM10b3a: but the colonial's design 3's garage: a window on its outer side) */
     const int col3g = v->role == HV_WING && v->kind == HWING_GARAGE && g->style == HS_BUILDERCOLONIAL && unit < g->nunit && g->unit[unit].xgOut > 0.0f;
     if (host < 0 || !habitable(v) || (v->role == HV_WING && v->kind == HWING_GARAGE && !col3g)) return;
+    if (home_col_arch_wing(g, unit) == vi) return;   /* (HM10b3b2: the arch's converted wing's are its own: add_col5) */
     if (v->role == HV_WING && v->kind == HWING_DRUM && g->style == HS_TRIPLEDECKER) { hs_td_drum_windows(C, vi, unit, host); return; }
     if (v->role == HV_WING && v->kind == HWING_TDTOWER) { hs_td_tower_windows(C, vi, unit, host); return; }   /* HM10b2b */   /* HM10b2a */
     if (v->role == HV_WING && v->kind == HWING_DRUM) { drum_windows(C, vi, unit, v, host); return; }   /* HM5n2b2 */
@@ -3947,6 +3948,9 @@ static void add_front(Ctx *C, int u) {
     const HUnit *un = &g->unit[u];
     if (un->door < 0) return;
     const HDoor *d = &g->door[un->door];
+    /* HM10b3b2: the arch's door, landing and steps are its frame's (home_shell_ins.c add_col5) */
+    HColArch A5;
+    if (home_col_arch_u(g, u, &A5)) return;
     const int mi = d->vol;
     const HVol *m = &g->vol[mi];
     const HFinish *fin = &C->fin[u];

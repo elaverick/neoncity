@@ -190,11 +190,33 @@ contract; `home_lab --panel colonial 3` measures each.
 10. The portico and the garage kept.
 
 ### COL5: the arch
-1. The front gable rebuilt in concrete as a full-height round arch (the main block's middle third, a deep reveal).
-2. A two-storey glazed entrance in the arch, a slab across it at the first floor with a downlight.
-3. A breeze panel on the right wing (its upper two thirds).
-4. [K] a plant box and solar panels on the roof.
-5. Pipes down the far side.
+Rebuilt from the lab's mock-up (`pmodel_lab --vig colonial5`, signed off on board 9etoG1gys7hwqfRzSVkvqb). The mock-up's
+proportions are the contract; `home_lab --panel colonial 5` measures each.
+1. The main: two storeys, hipped, with no front gable, no portico and no chimneys. It is 12 m by 9 in the mock-up; the game
+   makes it as deep as the cross roof needs to meet the street slope short of the ridge (about 0.74 of its width), which
+   leaves a ridge of about 3 m.
+2. The frame: the main's middle rebuilt in dressed stone, 0.42 of the front, centred on the door, 1.5 m proud. Two piers
+   stand either side of a round-headed opening 0.6 of the frame wide, its crown 0.6 m over the eaves. Over it is a gable
+   at 50 degrees from 0.2 m over the roof's eaves edge, its coping meeting the ridge, and a cross roof behind it running
+   back into the street slope. There is a slit near the apex and one up the pier away from the wing, and a lantern on
+   each pier.
+3. The entrance in the opening: glass 0.2 m out past the eaves, the reveal about 1 m deep. A double door with a transom runs
+   up to a cast box across the opening (0.3 m under the first floor to 0.6 m over it), with a downlight under the box. Over
+   the box is an arched window in black steel: three mullions, two transoms and a bar round the arch. A landing rises
+   into the reveal, with steps down to the path.
+4. Low cast walls stand in the front yard either side, 1 m past the frame. The one on the wing's side runs short of the
+   drive and has a breeze band in it.
+5. The garage converted (the user's call): a wing 2 m wide at the main's end, 0.8 m back from the front, one storey of
+   rooms up to the first floor. A breeze screen sits over glass across its front and a tall window runs down its outer
+   side. A cast band runs round its roof, and a balcony sits on it behind a short breeze rail. The upper storey is set
+   1.4 m behind the wing's front and rises 0.6 m over the eaves under a cast slab; its front is a breeze screen over
+   glass and its outer side is breeze. A glazed door leads from the main's first floor onto the balcony. The car stands
+   on the drive.
+6. [K] a plant box on the ridge, a Yagi aerial beyond it (away from the wing), two solar panels tilted on the upper
+   storey's slab, and three pipes from the box along the ridge, down the hip on the wing's side, over the eaves and down
+   into the balcony's floor.
+7. Its lot: 17.5-20 m (designs 3 and 4's), and it is set back to 3.2 m where the yard is shallower and the plot's depth
+   allows. A plot too shallow to set it back draws design 6.
 
 ### COL6: the pylons and the service tower
 1. Two tapered concrete pylons (angled legs) in place of the portico's columns, carrying a raked steel and glass canopy.

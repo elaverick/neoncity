@@ -2003,6 +2003,7 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_R_JBOX] = { "r_jbox", m_r_jbox, { 90, 60, 20 }, 1 },
     [PMK_R_BREEZE_TWRING] = { "r_breeze_twring", m_r_breeze_twring, { 2100, 1060, 460 }, 0 },   /* (HM10b3a: the rosettes' rings, lobes and spokes; far, an octagon, spokes and a square) */
     [PMK_R_HEADER_TANK] = { "r_header_tank", m_r_header_tank, { 700, 360, 90 }, 0 },
+    [PMK_R_PLANT_BOX] = { "r_plant_box", m_r_plant_box, { 260, 120, 24 }, 0 },
     [PMK_R_VESSEL] = { "r_vessel", m_r_vessel, { 800, 500, 90 }, 0 },
     [PMK_R_SOLAR_TUBES] = { "r_solar_tubes", m_r_solar_tubes, { 1100, 650, 150 }, 0 },
     /* the urban pod: its model's every level (a car is seen far; the body twice, its inside seen through the glass) */

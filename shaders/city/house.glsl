@@ -31,7 +31,7 @@ int houseWallSet(uint fin, uint col) {
     if (fin == HW_BRICK)  return (col & HOUSE_COL_OLD) != 0u ? PBR_HOUSE_BRICK : PBR_FACADE_BRICK;
     if (fin == HW_RENDER) return (col & 15u) == 15u ? PBR_HOUSE_ROUGHCAST : PBR_HOUSE_RENDER;
     if (fin == HW_SIDING) return PBR_HOUSE_SIDING;
-    if (fin == HW_STONE)  return PBR_FACADE_STONE;
+    if (fin == HW_STONE)  return (col & HWS_ASHLAR) != 0u ? PBR_HOUSE_ASHLAR : PBR_FACADE_STONE;   // (HM10b3b2: dressed stone)
     if (fin == HW_CONCRETE) return (col & HWC_ENAMEL) != 0u ? PBR_KIT_PAINT : (col & HWC_BUSH) != 0u ? PBR_HOUSE_CONCRETE_BUSH : (col & HWC_CAST) != 0u ? PBR_HOUSE_CONCRETE_CAST : PBR_CONCRETE;
     if (fin == HW_CLAY)   return PBR_HOUSE_CLAY_BLOCK;
     if (fin == HW_TIMBER) return PBR_HOUSE_CHARRED;

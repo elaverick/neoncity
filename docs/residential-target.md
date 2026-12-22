@@ -3585,6 +3585,78 @@ heads, the upstand 0.25; the glass 2.71 m high, 0.10 under the eaves, 0.15 in; t
 the far side. `city_test --zfight 8202.4 7474.3 30 --design colonial 4` finds no pairs that the same scan without the
 design does not: the house adds none.
 
+## The colonial's arch (HM10b3b2)
+
+Design 5 (panel 5, `home_col_arch`) is built to the lab's mock-up (`pmodel_lab --vig colonial5`, signed off 2026-12-22 on
+board 9etoG1gys7hwqfRzSVkvqb). Like designs 3 and 4 it changes its whole house, and it converts the garage as well.
+
+**Its house** (`build_detached`, `choose_row_na`): two storeys, hipped, with no front gable, no portico and no chimneys. A
+one-storey house draws again (6). The main is as deep as the frame's cross roof needs to meet the street slope short of
+the ridge (`home_col5_depth`), about 0.74 of its width. That is the mock-up's 12 m by 9, and it leaves a ridge of about
+3 m for the plant box. The garage is always drawn (a single, 3.0-3.6 m), and `col5_wing` builds it as the converted wing
+instead. It gets designs 3 and 4's lot, 17.5-20 m (`home_plot_frontage`), since a main of 9 m or more with the wing beside
+it needs one. Where the front yard is shallower than the frame and its low walls need (3.2 m) and the plot's depth
+allows, the house is set back to that; a plot too shallow for that draws 6. Where the frame still won't stand on the house
+(`col_fits`), the owner draws 6.
+
+**The frame** (`HI_TOWER` with `HInsert.design` 5, `place_col`, `add_col5`):
+- Dressed stone in courses (`house_ashlar`, [Bricks107A](https://ambientcg.com/view?id=Bricks107A); `HWS_ASHLAR`), the
+  user's pick at the board: pillowed blocks about 0.53 m long in 0.4 m courses, each its own stone (buff, tan, grey,
+  banded sandstone) in the image's own colours. The rakes' copings are smooth cast stone.
+  It is 0.42 of the front (3.8-5.6 m), centred on the door, 1.5 m proud. Two piers stand either side of a round-headed
+  opening 0.6 of the frame wide, its crown 0.6 m over the eaves. The arch is 11 voussoir wedges (5 at far), each cut to
+  the arch's circle.
+- The gable: 50 degrees from 0.2 m over the roof at its eaves' edge (the mock-up's eaves; the game's main measures its
+  eaves at the wall plate), lowered where its apex would pass under the ridge (40 at least). A coping runs on each rake
+  (near only), and a cross roof behind them runs back into the main's street slope inside the hips.
+- A slit near the apex and one up the pier away from the wing.
+- The entrance: glass 0.2 m out past the eaves, behind a reveal of about 1 m. A double door with a transom (`dress_door`,
+  `HK_DOOR_TRANSOM`) runs up to a cast box across the opening (0.3 m under the first floor to 0.6 m over it), with a
+  downlight under it. Over the box is an arched window in black steel: three mullions, two transoms and a bar round the
+  arch.
+- A landing rises into the reveal, with steps down to the path. Low cast walls stand either side 1 m past the frame; the
+  one on the wing's side stops short of the drive and has a breeze band in it.
+
+**The wing** (`col5_wing`; `add_col5`): 2 m wide at the main's end, 0.8 m back from the front, flat-roofed, in smooth
+precast panels the stone's buff. It is one storey of rooms to the first floor. Across its front is a breeze screen over
+glass, and a tall window runs down its outer side. A cast band runs round its roof, and a balcony sits on it behind a
+breeze rail (a cast kerb, the blocks, a cast coping) along the front and back down the outer side. The upper storey is
+set 1.4 m behind the wing's front, rising 0.6 m over the eaves under a cast slab; its front is a breeze screen over
+glass and its outer side is breeze. A glazed door from the main's first floor opens onto the balcony behind the rail.
+The main's end wall over the wing has no windows of the house's. The car stands on the drive in front of the wing, with
+a drop kerb (the drive's).
+
+**The kit** ([K], `col5_dress`): lanterns on the piers and the downlight under the box, the unit's three real lamps.
+Breeze blocks fill the wing's recesses, its rail and the low wall's band. On the ridge, the plant box
+(`PMK_R_PLANT_BOX`, new: galvanised, louvred, a lid and a vent) stands just off the middle away from the wing, with a
+Yagi aerial beyond it on the ridge (left off where the ridge is too short for both). Two solar panels tilt 15 degrees on
+the upper storey's slab. Three pipes run from the box along the ridge, down the hip on the wing's side, over the eaves
+and down the end wall into the balcony's floor. There is no other retrofit kit: no tanks, solar, canopy, aerials,
+planting, or the service run (the design's pipes are its own). Its unit's kit budget is 230 + 40 (`COL5_KIT`).
+
+**Shares**: over the lab's 10,000 rows (a detached colonial unit), designs 2 0.042, 3 0.065, 4 0.084, 5 0.115, 6 0.292,
+none 0.402. Before the main took the mock-up's depth, a 9 m main with a 1.5 m-deep frame held the arch on 0.4% of
+colonials; the lot, the set-back and the depth took it to 11.5%. Forced round the slice, 5 builds on 0.33 of the
+colonials.
+
+**Cost**: detached near 1,100.4 triangles a house, far 65.3. The arch costs about 1,980 near and 257 far a house, like
+designs 3 (2,209 / 202) and 4 (1,563 / 262), but now stands on one colonial in nine. The far shell drops the copings, the
+band and the parapet (the upper storey runs to the slab's top), and five voussoirs stand in for eleven. The draws it
+refuses fall to design 6's stand-in tower, which is seen far. The budgets go from 1,100 to 1,110 near and from 64 to 66
+far (signed off at the board).
+
+**Checks**: `home_lab N` fails a design-5 unit without its arch. `home_lab --panel buildercolonial 5` measures 31 of the
+mock-up's proportions and fails any out of range: the frame 0.42 W, 1.50 m proud, its reveal 0.94; the glass 0.20 past
+the eaves; the arch 0.60 of the frame, its crown 0.60 over the eaves, its springing 1.45 over the box; the gable at 50,
+its apex 0.23 under the ridge, the coping's top 0.02 over it; the cross roof meeting the slope 0.15 short of the ridge's
+line; the main 0.74 W deep, its ridge 3.35 m; the door at the frame's middle, its head at the box's foot; the box 0.30
+under the first floor, 0.64 out; the main hipped, with no front gable and two storeys; the wing 2.00 wide, 0.80 back, its
+slab at the first floor, its upper storey 1.40 behind and 0.60 over the eaves, 6.21 deep; the balcony door 0.20 behind
+the rail; no porch, the car on the drive, no chimneys, the low wall 3.25 m. `city_test --zfight 8183.9 7442.1 30 nokit
+detached --design colonial 5` finds 20 groups, every one of a kind the same scan with design 4 finds: litter lying on the
+road, pavement and lots (`MAT_LITTER` against `MAT_ROAD`, `_SIDEWALK`, `_LOT`), and one pair of street metal 7 m up. None
+are the house's shell or kit.
+
 ## Massing and parts
 
 | Part | Size | Notes |
@@ -3629,6 +3701,7 @@ craftsman roofs sheet.
 | Bush-hammered concrete (F13) | `house_concrete_bush` ([Concrete037](https://ambientcg.com/view?id=Concrete037)) | struck to the aggregate | brutalist piers, columns, podiums, towers and shafts (`HWC_BUSH`) |
 | Painted lap siding | `house_siding` ([WoodSiding009](https://ambientcg.com/view?id=WoodSiding009)) | paint dulled, boards' edges grimed | na craftsman, builder's colonial, mid-century low house, tripledecker; uk modern; Japan |
 | Stone (ashlar, brownstone) | `facade_stone` (Tiles143, the city's) | stained limestone | rowhouse, seu, mena |
+| Dressed stone | `house_ashlar` ([Bricks107A](https://ambientcg.com/view?id=Bricks107A)) | its own colours, block by block | the colonial arch's frame and low walls (`HWS_ASHLAR`) |
 | Slate | `house_slate` ([RoofingTiles003](https://ambientcg.com/view?id=RoofingTiles003)) | streaked dark grey | uk, rowhouse, Japan |
 | Concrete tiles | `house_concrete_tile` ([RoofingTiles009](https://ambientcg.com/view?id=RoofingTiles009)) | blackened, moss down the joints | uk post-war and modern, re-roofed Victorian and Georgian, na tract and ranch, sea, sas, ssa |
 | Shingles | `house_shingle` ([RoofingTiles015C](https://ambientcg.com/view?id=RoofingTiles015C)) | dirty, lichen-spotted | na; ambientCG has no asphalt shingle, these square tabs read as one from the street |

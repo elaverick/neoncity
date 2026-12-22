@@ -844,7 +844,287 @@ static void add_col4(Ctx *C, const HInsert *in, int idx) {
 #undef HI
 }
 
+/* ===========================================================================
+ * HM10b3b2, COL5: the arch (home_col_arch; the lab's mock-up, pmodel_lab --vig colonial5; docs/residential-panels-na.md
+ * COL5). The frame in dressed stone (house_ashlar; the wing and the copings cast stone) from 0.05 m into the main's
+ * front out to zf: its piers either side of the opening, the arch's voussoirs above the springing (COL5_SEG wedges,
+ * each a sector of the arch beyond its chord, so the soffit is faceted round it), all under its rakes; the coping on
+ * the rakes; the cross roof behind them in the house's covering, its foot under the main's street slope, closing where
+ * the two meet; the entrance's glass the front of a block between the piers out past the eaves (hiding the main's eaves
+ * and gutter there), the door cut in it, the box across it at the first floor, black steel bars on it and round the
+ * arch; the landing up into the reveal and its steps; the low walls before the front. The converted wing's body cast,
+ * its front a recess (glass behind the breeze blocks), a tall window down its outer side; the band round its slab, the
+ * rail's kerb and coping (the breeze blocks between the dressing's), the upper storey (its front and outer side
+ * recessed for their screens), its parapet slab; the glazed door from the main's first floor. Far: the piers, the
+ * voussoirs, the coping, the cross roof, the glass, the box; the wing's band, upper storey and slab. */
+#define COL5_SEG 11        /* the arch's voussoirs (odd: one at the crown, the apex's slit in it) */
+#define COL5_STONE HWS_ASHLAR         /* the frame's dressed stone (house_ashlar) */
+#define COL5_CAST  3                   /* the wing's and the copings' cast stone: H_CONCRETE's buff */
+#define COL5_BAR 0.08      /* the entrance's steel bars */
+/* a solid of the frame's (its finish), its planes to be added; col_end ends it */
+static Solid *c5_solid(Ctx *C, int u, int fin, int col) {
+    Solid *s = hs_solid_new(C, u, -1, 0);
+    s->kind = SK_INS;
+    s->wallFin = (uint8_t)fin; s->wallCol = (uint8_t)col; s->trimCol = (uint8_t)col;
+    return s;
+}
+/* sector k of n of the arch about (cx, S) (its radial sides, a NOFACE each, `side` the surface): between angles k pi / n and
+ * (k + 1) pi / n, counter-clockwise from +x */
+static void c5_sector(Solid *s, double cx, double S, int k, int n, int side) {
+    const double a = PI_D * k / n, b = PI_D * (k + 1) / n;
+    hs_plane(s, sin(a), -cos(a), 0.0, cx, S, 0.0, side);
+    hs_plane(s, -sin(b), cos(b), 0.0, cx, S, 0.0, side);
+}
+/* ...beyond its chord at radius r (`out` 0) or inside the chord at r (`out` 1) */
+static void c5_chord(Solid *s, double cx, double S, int k, int n, double r, int out, int surf) {
+    const double a = PI_D * k / n, m = PI_D * (k + 0.5) / n, sg = out ? 1.0 : -1.0;
+    hs_plane(s, sg * cos(m), sg * sin(m), 0.0, cx + r * cos(a), S + r * sin(a), 0.0, surf);
+}
+static void add_col5(Ctx *C, const HInsert *in, int idx) {
+    const HGraph *g = C->g;
+    const int u = in->unit, far = C->lod == HSH_FAR;
+    HColArch A;
+    if (!home_col_arch(g, in, &A)) return;
+    HVol own;
+    const HVol *m = home_unit_vol(g, in->vol, u, &own);
+    const double cx = A.cx, fh = A.fh, R = A.R, z0 = in->z, zf = A.zf, ze = A.ze, zw = z0 + INTO_WALL, t = A.t;
+    const double tm = tan(m->pitch * COL3_DEG), sec = sqrt(1.0 + (double)t * t), o = A.sd;
+    const double P = g->plinth;
+    /* (the frame, its low walls and the cross roof's sides dressed stone; the wing, its rail and the rakes' copings smooth
+     * cast stone in a buff; the steel's trim) */
+    const int cc = COL5_STONE, F = HW_STONE, WF = HW_CONCRETE, wc = COL5_CAST | HWC_PRECAST, SF = HW_CONCRETE;
+    const HFinish *fin = &C->fin[u];
+#define LO(p, q) fmin(p, q)
+#define HI(p, q) fmax(p, q)
+    /* ---- the frame: its piers (under their rake, the coping over), the voussoirs over the springing ---- */
+    int pier[2];
+    for (int s = 0; s < 2; ++s) {
+        const double xa = s ? cx + R : cx - fh, xb = s ? cx + fh : cx - R;
+        Solid *p = col_box(C, u, xa, 0.0, zf, xb, A.A + 1.0, zw, HF_WALL, NOFACE, NOFACE, F, cc);
+        col_face(p, 3, NOFACE);
+        hs_plane(p, s ? t : -t, 1.0, 0.0, cx, A.A, 0.0, NOFACE);
+        pier[s] = col_end(C, p, u);
+    }
+    int vous[COL5_SEG];
+    const int nseg = far ? 5 : COL5_SEG;
+    for (int k = 0; k < nseg; ++k) {
+        Solid *w = col_box(C, u, cx - R - 0.05, A.S - 0.01, zf, cx + R + 0.05, A.A + 1.0, zw, NOFACE, NOFACE, NOFACE, F, cc);
+        col_face(w, 2, HF_WALL);   /* (its front) */
+        c5_sector(w, cx, A.S, k, nseg, NOFACE);
+        c5_chord(w, cx, A.S, k, nseg, R, 0, HF_WALL);   /* (the soffit) */
+        hs_plane(w, -t, 1.0, 0.0, cx, A.A, 0.0, NOFACE);
+        hs_plane(w, t, 1.0, 0.0, cx, A.A, 0.0, NOFACE);
+        vous[k < COL5_SEG ? k : 0] = col_end(C, w, u);
+    }
+    /* the coping on each rake (COL5_COPE square to it, out COL5_COPE_OUT past the frame's faces), meeting at the apex (not at
+     * far: the cross roof's rakes the outline there) */
+    for (int s = 0; s < 2 && !far; ++s) {
+        const double sg = s ? 1.0 : -1.0, xe = cx + sg * (fh + COL5_COPE_OUT);
+        Solid *c = c5_solid(C, u, HW_CONCRETE, COL5_CAST);
+        hs_plane(c, sg * t, 1.0, 0.0, cx, A.A + COL5_COPE * sec, 0.0, HF_COPING);
+        hs_plane(c, -sg * t, -1.0, 0.0, cx, A.A - 0.01, 0.0, HF_WALL);
+        hs_plane(c, -sg, 0.0, 0.0, cx, 0.0, 0.0, NOFACE);
+        hs_plane(c, sg, 0.0, 0.0, xe, 0.0, 0.0, HF_WALL);
+        hs_plane(c, 0.0, 0.0, -1.0, 0.0, 0.0, zf - COL5_COPE_OUT, HF_WALL);
+        hs_plane(c, 0.0, 0.0, 1.0, 0.0, 0.0, zw, HF_WALL);
+        col_end(C, c, u);
+    }
+    /* the cross roof: under the rakes raised COL5_ROOF_T, over the main's street slope less COL5_ROOF_DOWN, between the frame's
+     * sides (its ends there the frame's cast face carried back), from the front's line to where it closes */
+    {
+        Solid *x = c5_solid(C, u, F, cc);
+        hs_plane(x, -t, 1.0, 0.0, cx, A.A + COL5_ROOF_T, 0.0, HF_ROOF);
+        hs_plane(x, t, 1.0, 0.0, cx, A.A + COL5_ROOF_T, 0.0, HF_ROOF);
+        hs_plane(x, -1.0, 0.0, 0.0, cx - fh, 0.0, 0.0, HF_WALL);
+        hs_plane(x, 1.0, 0.0, 0.0, cx + fh, 0.0, 0.0, HF_WALL);
+        hs_plane(x, 0.0, -1.0, tm, 0.0, m->eaves - COL5_ROOF_DOWN, z0, NOFACE);
+        hs_plane(x, 0.0, 0.0, -1.0, 0.0, 0.0, z0, NOFACE);
+        col_end(C, x, u);
+    }
+    /* ---- the entrance: the glass between the piers out past the eaves (its front), the box across it ---- */
+    int E;
+    {
+        Solid *e = col_box(C, u, cx - R - 0.05, 0.0, ze, cx + R + 0.05, A.crown + 0.05, zw, NOFACE, NOFACE, NOFACE, F, cc);
+        col_face(e, 2, HF_GLASS);
+        E = col_end(C, e, u);
+        C->s[E].aux = shared_aux(idx, HG_PLAIN);
+    }
+    {
+        const int k = ubox(C, u, cx - R - 0.05, A.yb, ze - A.bo, cx + R + 0.05, A.yt, ze + 0.05, HF_WALL, HF_COPING, HF_WALL, F, cc);
+        col_face(&C->s[k], 0, NOFACE);
+        col_face(&C->s[k], 1, NOFACE);
+    }
+    /* ---- the converted wing: cast; its band, the upper storey and its slab ---- */
+    const int wv = A.wing, wb = wv >= 0 ? C->body[wv][u] : -1;
+    const double xw = A.xw, xo = A.xo, wz0 = A.wz0, wz1 = A.wz1, gt = A.gt, uz = A.uz, ut = A.ut;
+    const double xi = xw - o * INTO_WALL;
+    if (wb >= 0) {
+        Solid *b = &C->s[wb];
+        b->wallFin = (uint8_t)WF; b->wallCol = (uint8_t)wc; b->trimCol = (uint8_t)in->col;
+        for (int i = 0; i < b->np; ++i) b->noWin[i] = 1;
+    }
+    /* (the main's end wall over the wing: no windows of the house's, the balcony door its own) */
+    {
+        const int mb = C->body[in->vol][u];
+        if (mb >= 0)
+            for (int i = 0; i < C->s[mb].np; ++i)
+                if (fabs(C->s[mb].pl[i].n[0] - o) < 0.01 && fabs(C->s[mb].pl[i].d - o * xw) < 0.05) C->s[mb].noWin[i] = 1;
+    }
+    /* (at far the upper storey to its slab's top, no band) */
+    if (!far) ubox(C, u, LO(xi, xo + o * COL5_BAND_OUT), gt - COL5_BAND, wz0 - COL5_BAND_OUT, HI(xi, xo + o * COL5_BAND_OUT), gt, wz1, HF_WALL, HF_COPING, HF_WALL, WF, wc);
+    int U;
+    {
+        Solid *s = col_box(C, u, LO(xi, xo), gt, uz, HI(xi, xo), far ? ut + COL5_PARA : ut, wz1, HF_WALL, far ? HF_COPING : NOFACE, NOFACE, WF, wc);
+        U = col_end(C, s, u);
+    }
+    if (!far) ubox(C, u, LO(xi, xo + o * 0.05), ut, uz - 0.05, HI(xi, xo + o * 0.05), ut + COL5_PARA, wz1, HF_WALL, HF_COPING, HF_WALL, WF, wc);
+    if (far) {
+        /* (the rail a block) */
+        ubox(C, u, LO(xi, xo + o * 0.05), gt, wz0 - 0.05, HI(xi, xo + o * 0.05), gt + COL5_RAIL_K + COL5_RAIL_B + COL5_RAIL_C, wz0 + COL5_RAIL_D, HF_WALL, HF_COPING, NOFACE, WF, wc);
+        ubox(C, u, LO(xo - o * COL5_RAIL_D, xo + o * 0.05), gt, wz0 + COL5_RAIL_D, HI(xo - o * COL5_RAIL_D, xo + o * 0.05), gt + COL5_RAIL_K + COL5_RAIL_B + COL5_RAIL_C, uz, HF_WALL, HF_COPING, NOFACE, WF, wc);
+        return;
+    }
+    /* ---- near: the frame's slits, the door, the steel, the landing and steps, the low walls ---- */
+    const double mF[2] = { 0.0, -1.0 }, eF[2] = { 1.0, 0.0 };
+    {
+        /* the pier's away from the wing; the apex's in the crown's voussoir, from over the crown to under the apex */
+        const int ps = o > 0.0 ? 0 : 1;
+        const double sx = o > 0.0 ? cx - fh + 0.35 : cx + fh - 0.35 - COL5_PSLIT_W;
+        const double sy0 = A.floor + 0.3, sy1 = fmin(A.floor + 2.4, A.Ef - 0.6);
+        if (sy1 - sy0 > 0.8) {
+            const int op = hs_opening(C, pier[ps], u, mF, eF, sx, zf, COL5_PSLIT_W, sy0, sy1, 0.1, HF_GLASS, hs_opening_aux(COL5_PSLIT_W, sy1 - sy0, HG_PLAIN));
+            opening_finish(C, op, in, F, cc);
+        }
+        const double ay0 = A.crown + 0.3, ay1 = A.A - 1.1;
+        if (ay1 - ay0 > 0.45) {
+            const int op = hs_opening(C, vous[COL5_SEG / 2], u, mF, eF, cx - 0.5 * COL5_SLIT_W, zf, COL5_SLIT_W, ay0, ay1, 0.1, HF_GLASS, hs_opening_aux(COL5_SLIT_W, ay1 - ay0, HG_PLAIN));
+            opening_finish(C, op, in, F, cc);
+        }
+    }
+    /* the door in the glass, the kit's transom double door in it (dress_door) */
+    {
+        const int op = hs_opening(C, E, u, mF, eF, cx - 0.5 * A.dw, ze, A.dw, P, A.yb, 0.1, HF_DOOR, hs_opening_aux(A.dw, A.yb - P, 0));
+        opening_finish(C, op, in, F, cc);
+        C->st.doors++;
+        if (C->kit) {
+            const double dyu = C->dy ? C->dy[u] : 0.0;
+            GROW(C->door, C->ndoor, C->capdoor);
+            HsDoor *hd = &C->door[C->ndoor++];
+            memset(hd, 0, sizeof(*hd));
+            hd->unit = (int8_t)u; hd->vol = (int8_t)in->vol;
+            hd->x = cx; hd->z = ze; hd->w = A.dw; hd->y0 = P + dyu; hd->y1 = A.yb + dyu; hd->recess = 0.1;
+        }
+    }
+    /* the steel: a hair off the glass; the door's jambs and the side lights' transoms under the box; the arched window's
+     * mullions and transoms (the voussoirs and the piers cut them to the arch), the bar round the arch */
+    {
+        const double B = 0.5 * COL5_BAR, z1 = ze - 0.001, z0b = z1 - 0.07;
+        for (int s = 0; s < 2; ++s) {
+            const double sg = s ? 1.0 : -1.0, xj = cx + sg * (0.5 * A.dw + B), xs = cx + sg * R;
+            const int k = ubox(C, u, xj - B, P, z0b, xj + B, A.yb, z1, HF_TRIM, NOFACE, NOFACE, SF, COL3_STEEL);
+            col_face(&C->s[k], 3, NOFACE);
+            const double ty = A.yb - COL5_BAR_UNDER;
+            const int r = ubox(C, u, LO(xj, xs), ty - B, z0b, HI(xj, xs), ty + B, z1, HF_TRIM, HF_TRIM, HF_TRIM, SF, COL3_STEEL);
+            col_face(&C->s[r], 3, NOFACE);
+            col_face(&C->s[r], s ? 1 : 0, NOFACE);
+        }
+        for (int i = -1; i <= 1; ++i) {
+            const double x = cx + 0.5 * R * i;
+            const int k = ubox(C, u, x - B, A.yt, z0b, x + B, A.crown + 0.1, z1, HF_TRIM, NOFACE, NOFACE, SF, COL3_STEEL);
+            col_face(&C->s[k], 3, NOFACE);
+        }
+        const double ty[2] = { A.yt + 0.25 * (A.crown - A.yt), A.S - B };
+        for (int j = 0; j < 2; ++j) {
+            const int k = ubox(C, u, cx - R, ty[j] - B, z0b, cx + R, ty[j] + B, z1, HF_TRIM, HF_TRIM, HF_TRIM, SF, COL3_STEEL);
+            col_face(&C->s[k], 0, NOFACE); col_face(&C->s[k], 1, NOFACE); col_face(&C->s[k], 3, NOFACE);
+        }
+        for (int k = 0; k < COL5_SEG; ++k) {
+            Solid *b = col_box(C, u, cx - R - 0.05, A.S - 0.01, z0b, cx + R + 0.05, A.crown + 0.1, z1, NOFACE, NOFACE, NOFACE, SF, COL3_STEEL);
+            col_face(b, 2, HF_TRIM);
+            c5_sector(b, cx, A.S, k, COL5_SEG, NOFACE);
+            c5_chord(b, cx, A.S, k, COL5_SEG, R - COL5_BAR, 0, HF_TRIM);
+            c5_chord(b, cx, A.S, k, COL5_SEG, R + 0.04, 1, NOFACE);
+            col_end(C, b, u);
+        }
+    }
+    /* the landing up into the reveal (its back in the glass's block), out COL5_LAND past the frame; its steps down */
+    {
+        const double lx0 = cx - R - 0.2, lx1 = cx + R + 0.2, zl = zf - COL5_LAND;
+        const int nr = (int)fmax(1.0, floor(P / 0.17 + 0.5));
+        const int k = ubox(C, u, lx0, 0.0, zl, lx1, P, ze + 0.05, HF_STEP, HF_STEP, NOFACE, F, cc);
+        C->s[k].stepFin = (uint8_t)fin->step;
+        for (int r = 1; r < nr; ++r) {
+            const double h = P * (nr - r) / nr;
+            const int q = ubox(C, u, lx0, 0.0, zl - 0.3 * r, lx1, h, zl + 0.01, HF_STEP, HF_STEP, NOFACE, F, cc);
+            C->s[q].stepFin = (uint8_t)fin->step;
+        }
+    }
+    /* the low walls: a block on the side away from the wing, the long one on the wing's side (its breeze band's recess) */
+    {
+        const double wa = cx - o * (fh + 0.05), wb2 = cx - o * (fh + 0.05 + COL5_WALL_W);
+        ubox(C, u, LO(wa, wb2), 0.0, zf - COL5_WALL_PAST, HI(wa, wb2), COL5_WALL_H, z0 - COL5_WALL_IN, HF_WALL, HF_COPING, NOFACE, F, cc);
+        if (A.eL > 0.0f) {
+            const double ea = A.ea, eb = ea + o * A.eL;
+            const int k = ubox(C, u, LO(ea, eb), 0.0, A.ez0, HI(ea, eb), COL5_EWALL_H, zf + 0.3, HF_WALL, HF_COPING, NOFACE, F, cc);
+            if (A.bw > 0.0f) {
+                const int op = hs_opening(C, k, u, mF, eF, A.bx0, A.ez0, A.bw, 0.2, 0.7, 0.2, HF_WALL, 0u);
+                opening_finish(C, op, in, F, cc);
+            }
+        }
+    }
+    /* ---- the wing's own: its front's recess (glass behind the screen), its outer side's tall window; the rail's kerb and
+     * coping (front, then back down the outer side to the upper storey); the upper storey's recesses; the balcony door ---- */
+    const double mO[2] = { o, 0.0 }, eO[2] = { 0.0, o };
+    if (wb >= 0) {
+        const double fx = LO(xw, xo) + 0.3, fw = fabs(xo - xw) - 0.6;
+        int op = hs_opening(C, wb, u, mF, eF, fx, wz0, fw, 0.9, gt - 0.65, 0.3, HF_GLASS, shared_aux(idx, HG_PLAIN));
+        opening_finish(C, op, in, WF, wc);
+        const double tz0 = A.tz0, tz1 = A.tz1;
+        if (tz1 - tz0 > 0.6) {
+            op = hs_opening(C, wb, u, mO, eO, xo, o > 0.0 ? tz0 : tz1, tz1 - tz0, 0.5, gt - 0.8, 0.12, HF_GLASS, hs_opening_aux(tz1 - tz0, gt - 0.8 - 0.5, HG_PLAIN));
+            opening_finish(C, op, in, WF, wc);
+        }
+    }
+    {
+        const double K = COL5_RAIL_K, RB = COL5_RAIL_B, RC = COL5_RAIL_C, top = gt + K + RB + RC, d = COL5_RAIL_D;
+        ubox(C, u, LO(xi, xo + o * 0.05), gt, wz0 - 0.05, HI(xi, xo + o * 0.05), gt + K, wz0 + d, HF_WALL, HF_COPING, NOFACE, WF, wc);
+        ubox(C, u, LO(xi, xo + o * 0.07), top - RC, wz0 - 0.07, HI(xi, xo + o * 0.07), top, wz0 + d + 0.02, HF_WALL, HF_COPING, HF_WALL, WF, wc);
+        ubox(C, u, LO(xo - o * d, xo + o * 0.05), gt, wz0 + d, HI(xo - o * d, xo + o * 0.05), gt + K, uz, HF_WALL, HF_COPING, NOFACE, WF, wc);
+        ubox(C, u, LO(xo - o * (d + 0.02), xo + o * 0.07), top - RC, wz0 + d, HI(xo - o * (d + 0.02), xo + o * 0.07), top, uz, HF_WALL, HF_COPING, HF_WALL, WF, wc);
+        /* (its corner: a cast post between the front's blocks and the side's) */
+        ubox(C, u, LO(xo - o * d, xo + o * 0.05), gt + K, wz0 - 0.05, HI(xo - o * d, xo + o * 0.05), top - RC, wz0 + d, HF_WALL, NOFACE, NOFACE, WF, wc);
+    }
+    {
+        const double fx = LO(xw, xo) + 0.3, fw = fabs(xo - xw) - 0.6;
+        int op = hs_opening(C, U, u, mF, eF, fx, uz, fw, gt + 0.4, ut - 0.4, 0.3, HF_GLASS, shared_aux(idx, HG_PLAIN));
+        opening_finish(C, op, in, WF, wc);
+        const double sz0 = A.sz0, sz1 = A.sz1;
+        if (sz1 - sz0 > 0.8) {
+            op = hs_opening(C, U, u, mO, eO, xo, o > 0.0 ? sz0 : sz1, sz1 - sz0, gt + 0.5, ut - 0.5, 0.3, HF_GLASS, shared_aux(idx, HG_PLAIN));
+            opening_finish(C, op, in, WF, wc);
+        }
+    }
+    {
+        const int mb = C->body[in->vol][u];
+        if (mb >= 0) {
+            const int op = hs_opening(C, mb, u, mO, eO, xw, o > 0.0 ? A.dz0 : A.dz1, COL5_BDOOR_W, gt, gt + COL5_BDOOR_H, 0.1, HF_GLASS,
+                                      hs_opening_aux(COL5_BDOOR_W, COL5_BDOOR_H, HG_PLAIN));
+            opening_finish(C, op, in, fin->wall, fin->wallCol);
+            /* its frame: the jambs and the head in the reveal at the glass, black steel */
+            const double gx = xw - o * 0.1, fx0 = gx + o * 0.001, fx1 = gx + o * 0.06, B = 0.06;
+            for (int s = 0; s < 2; ++s) {
+                const double za = s ? A.dz1 - B : A.dz0, zb = za + B;
+                ubox(C, u, LO(fx0, fx1), gt, za, HI(fx0, fx1), gt + COL5_BDOOR_H, zb, HF_TRIM, NOFACE, NOFACE, SF, COL3_STEEL);
+            }
+            ubox(C, u, LO(fx0, fx1), gt + COL5_BDOOR_H - B, A.dz0, HI(fx0, fx1), gt + COL5_BDOOR_H, A.dz1, HF_TRIM, NOFACE, HF_TRIM, SF, COL3_STEEL);
+        }
+    }
+#undef LO
+#undef HI
+}
+
 static void add_tower_solid(Ctx *C, const HInsert *in, int idx, double y0, double y1) {
+    if (in->design == 5) { add_col5(C, in, idx); return; }       /* HM10b3b2 */
     if (in->design == 2) { add_col2(C, in, idx, y1); return; }   /* HM10b3a */
     if (in->design == 3) { add_col3(C, in, idx, y1); return; }
     if (in->design == 4) { add_col4(C, in, idx); return; }       /* HM10b3b1 */

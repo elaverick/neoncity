@@ -359,6 +359,33 @@ void m_r_cabinet(Pm *pm) {
         bx(pm, -0.08f, H - 0.2f, D - 0.006f, 0.08f, H - 0.1f, D + 0.004f, 0.0f);   /* a gauge's window */
     }
 }
+/* HM10b3b2: the plant box on the colonial's design 5's ridge (its sheet's panel 5; the lab's mock-up): a galvanised box, its
+ * foot's middle at the origin, its front +z, HR_PBOX_* (its foot sits down in the ridge); its lid out over it all round, a
+ * louvred panel and a door's seams on its front, a vent on its lid. */
+void m_r_plant_box(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HGALV);
+    const float hw = 0.5f * HR_PBOX_W, H = HR_PBOX_H, hd = 0.5f * HR_PBOX_D;
+    bx(pm, -hw, 0.0f, -hd, hw, H, hd, L0 ? 0.02f : 0.0f);
+    bx(pm, -hw - 0.1f, H, -hd - 0.1f, hw + 0.1f, H + 0.07f, hd + 0.1f, L0 ? 0.01f : 0.0f);   /* its lid */
+    if (L2) return;
+    /* the louvred panel: slats canted out over a dark slot */
+    pm_mat(pm, PMAT_HIRON);
+    bx(pm, -hw + 0.15f, 0.55f, hd - 0.004f, -0.1f, 1.2f, hd + 0.002f, 0.0f);
+    pm_mat(pm, PMAT_HGALV);
+    const int ns = L0 ? 7 : 3;
+    for (int k = 0; k < ns; ++k) {
+        const float y = 0.57f + 0.61f * ((float)k + 0.5f) / (float)ns;
+        bx(pm, -hw + 0.15f, y - 0.012f, hd, -0.1f, y + 0.018f, hd + 0.025f, 0.0f);
+    }
+    bx(pm, 0.2f, H + 0.07f, -0.25f, 0.7f, H + 0.22f, 0.25f, 0.0f);   /* the vent on the lid */
+    if (L0) {
+        pm_mat(pm, PMAT_HIRON);
+        bx(pm, 0.1f, 0.12f, hd, 0.105f, H - 0.12f, hd + 0.004f, 0.0f);          /* the door's seams */
+        bx(pm, hw - 0.1f, 0.12f, hd, hw - 0.095f, H - 0.12f, hd + 0.004f, 0.0f);
+        bx(pm, hw - 0.25f, 0.7f, hd, hw - 0.2f, 0.9f, hd + 0.025f, 0.0f);      /* its handle */
+    }
+}
 /* A junction box on a wall (its foot's middle at the origin, out +z): a cast box, its lid, a gland under it. HR_JBOX_* */
 void m_r_jbox(Pm *pm) {
     quiet(pm);
