@@ -199,7 +199,9 @@ void home_style_frontage(int style, int arch, int region, float *lo, float *hi) 
 }
 void home_plot_frontage(int style, int arch, int region, uint32_t seed, float *lo, float *hi) {
     home_style_frontage(style, arch, region, lo, hi);
-    if (style == HS_BUILDERCOLONIAL && arch == HOME_DETACHED && home_design_seed(style, arch, seed) == 3) { *lo = COL3_LOT0; *hi = COL3_LOT1; }
+    /* (HM10b3b1: and design 4's: its main, its garage and the sunroom's reach past the far end, its mock-up's) */
+    const int dsg = style == HS_BUILDERCOLONIAL && arch == HOME_DETACHED ? home_design_seed(style, arch, seed) : 0;
+    if (dsg == 3 || dsg == 4) { *lo = COL3_LOT0; *hi = COL3_LOT1; }
 }
 int home_style_min_units(int style, int arch) {
     if (arch != HOME_TERRACE) return arch == HOME_SEMI ? 2 : 1;
@@ -1566,7 +1568,12 @@ static int build_detached(HCtx *c) {
     /* (HM10b3a: design 3's double garage, its sheet's panel 3's) */
     int d3 = g->style == HS_BUILDERCOLONIAL && c->design == 3 && c->level < 2;
     if (d3) garage = 1;
+    /* (HM10b3b1: design 4's garage too, its panel's on the far side from the sunroom) */
+    const int d4 = g->style == HS_BUILDERCOLONIAL && c->design == 4 && c->level < 2;
+    if (d4) garage = 1;
     if (d3 && gw < 5.4f) gw = 5.4f + 0.6f * hash_float(hash_combine(u->seed, 0x1C3B0u));
+    /* (HM10b3b1: design 4's a single where a double leaves no room for its main and the sunroom's side: its panel's garage) */
+    if (d4 && gw > 3.6f && W - SIDE - (gclr + gw) - (COL4_PAST + COL4_BAND_OUT + 0.6f) < 8.0f) gw = 3.0f + 0.6f * hash_float(hash_combine(u->seed, 0x1C3B1u));
     if (garage) { if (gside) cr = gclr + gw; else cl = gclr + gw; }
     if (garage && W - cl - cr < MIN_MAIN_W + 1.0f) {
         home_repair(g, c->log, "garage", "plot %.1f m wide: no room for a %.1f m garage", W, gw);
@@ -1586,6 +1593,14 @@ static int build_detached(HCtx *c) {
         if (why) d3 = col3_off(c, why);
         else if (gside) cr += COL3_BREAST;
         else cl += COL3_BREAST;
+    }
+    /* HM10b3b1: design 4's sunroom out past the main's end away from the garage: room kept for it there (COL4_PAST, its band and
+     * a margin) where the plot allows (home_insert.c's col_fits draws again where it won't) */
+    if (d4) {
+        const int rs = garage ? (gside ? -1 : +1) : (hash_combine(u->seed, 0x1C3A0u) & 1u ? -1 : +1);
+        const float need = COL4_PAST + COL4_BAND_OUT + 0.6f;
+        float *cs = rs > 0 ? &cr : &cl;
+        if (*cs < need && W - cl - cr - (need - *cs) >= 8.0f) *cs = need;
     }
     float mw = W - cl - cr;
     if (mw < MIN_MAIN_W) { cl = cr = SIDE; mw = W - cl - cr; }
@@ -1625,6 +1640,8 @@ static int build_detached(HCtx *c) {
         const float b = d3 ? COL3_BREAST : 0.0f, g0 = gside ? x1 + b : u->x0 + gclr, g1 = gside ? u->x1 - gclr : x0 - b;
         if (g1 - g0 >= 2.7f) add_garage(c, 0, mi, g0, g1);
     }
+    /* (HM10b3b1: design 4's main hipped at the sunroom's end, its mock-up's: the room's roof and stack box against the hip) */
+    if (d4) g->vol[mi].hipEnd = (uint8_t)((home_col_sun_side(g, mi, 0) > 0 ? HSIDE_E : HSIDE_W) + 1);
     if (d3) {
         /* the section over the door at the stone's end, built out from the ground; the far part the rest */
         const HVol *m = &g->vol[mi];
@@ -2114,6 +2131,14 @@ static void choose_row_na(HCtx *c) {
     if (g->style == HS_BUILDERCOLONIAL && c->design == 3 && c->roof == HR_HIP) c->roof = HR_GABLE;
     /* ...and both its panels 2 and 3 keep the portico (the house as built's, panel 1: no flat hood in its place) */
     if (g->style == HS_BUILDERCOLONIAL && (c->design == 2 || c->design == 3) && c->level < 2) c->porch = HP_OPEN;
+    /* HM10b3b1: the sunroom (panel 4) on the sheet's two-storey house alone (its room at the first floor: a one-storey house's
+     * owner draws again, 5 or 6); side-gabled with its front gable (the panel's, the room's box at its rake), hipped at the
+     * room's end (build_detached), the portico kept */
+    if (g->style == HS_BUILDERCOLONIAL && c->design == 4 && c->P[0].storeys < 2) {
+        g->unit[0].design = home_design_forced(g->style) ? 0 : (uint8_t)(5 + (int)(hash_float(hash_combine(g->unit[0].seed, 0x1C2A4u)) * 2.0f) % 2);
+        c->design = home_unit_design(g, 0);
+    }
+    if (g->style == HS_BUILDERCOLONIAL && c->design == 4 && c->level < 2) { if (c->roof == HR_HIP) c->roof = HR_GABLE; c->xgable = 1; c->porch = HP_OPEN; }
 }
 
 static void choose_row(HCtx *c) {

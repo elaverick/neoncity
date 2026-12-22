@@ -1041,6 +1041,58 @@ typedef struct HColStone {
     int   wing;               /* the garage the slab reaches over (its volume) */
 } HColStone;
 int         home_col_stone(const HGraph *g, const HInsert *in, HColStone *s);
+/* HM10b3b1: the colonial's design 4, the sunroom (its sheet's panel 4, seen from the house's left; the lab's mock-up,
+ * pmodel_lab --vig colonial4, signed off 2026-12-22; docs/residential-panels-na.md COL4): a glazed room at the first floor
+ * across the main's end away from the garage (home_col_sun_side), from COL4_PAST past the end wall to COL4_DOOR short of the
+ * door's middle (clear of the portico), COL4_OUT proud of the front and back COL4_BACK behind it; a cast slab under it
+ * (COL4_SLAB, its foot clear of the ground floor's windows) rising COL4_UP round the glass as its upstand; full-height glass
+ * COL4_INSET in from the slab's edge up to COL4_GLASS under the eaves, dark steel mullions (COL4_BAYS across the front,
+ * COL4_SIDE down the side) and a rail at three quarters; its back and inner end walls; a cast band (COL4_BAND) over it
+ * COL4_BAND_OUT past the slab, a cast box (COL4_BOX_L by COL4_BOX_H) on its inner end over the front gable's rake, a low
+ * hipped roof (COL4_ROOF_P) behind the band, a cast stack box at the room's back outer corner (COL4_STK_*); the ground
+ * floor's corner under it clad in precast panels (COL4_PIER along the front and the end wall); the main hipped at the
+ * room's end (HVol.hipEnd), its front gable and portico kept. [K] a steel tank on its stand on the ridge between two
+ * aerials, its pipes into the roof; downlights under the slab's reach (col4_dress). */
+#define COL4_PAST     1.6f
+#define COL4_DOOR     1.85f
+#define COL4_OUT      1.7f
+#define COL4_BACK     3.5f
+#define COL4_SLAB     0.45f
+#define COL4_UP       0.25f
+#define COL4_INSET    0.15f
+#define COL4_GLASS    0.1f
+#define COL4_BAYS     6
+#define COL4_SIDE     4
+#define COL4_BAND     0.75f
+#define COL4_BAND_OUT 0.25f
+#define COL4_BOX_L    1.1f
+#define COL4_BOX_H    0.6f
+#define COL4_BOX_GAP  0.2f    /* the box's back short of the main's front (the gable's rake behind it) */
+#define COL4_ROOF_P   30.0f
+#define COL4_ROOF_IN  0.3f    /* the hipped roof's foot down in the band */
+#define COL4_STK_IN   0.5f    /* the stack box: in from the room's outer face, */
+#define COL4_STK_W    1.8f    /* ...across, */
+#define COL4_STK_D    1.3f    /* ...deep, */
+#define COL4_STK_BACK 0.3f    /* ...in from the room's back, */
+#define COL4_STK_UP   1.6f    /* ...its top over the band's */
+#define COL4_PIER     1.25f
+#define COL4_PIER_T   0.1f
+#define COL4_KIT      30      /* the kit instances its dressing adds over a unit's budget (tank, stand, aerials, lights, pipes) */
+typedef struct HColSun {
+    float out;                /* the room's side: +1 the main's x1 end, -1 its x0 */
+    float xw, xo, xi;         /* the main's end wall; the room's outer face (the slab's edge) and its inner end */
+    float zf, zb;             /* its front (the slab's edge) and its back */
+    float foot, floor, yg;    /* the slab's foot, the first floor, the slab's top round the glass (the glass's foot) */
+    float yt, bt;             /* the glass's head (the band's foot) and the band's top */
+    float xg, zg;             /* the glass's planes: the outer side's (x) and the front's (z) */
+    float rx;                 /* the hipped roof's inner end (the box's outer end) */
+    float sx0, sx1, sz0, sz1, sy1;   /* the stack box (its foot the roof's, bt - COL4_ROOF_IN) */
+    float px, pz;             /* the corner's cladding: along the front to px, back along the end wall to pz */
+} HColSun;
+int         home_col_sun(const HGraph *g, const HInsert *in, HColSun *s);
+int         home_col_sun_u(const HGraph *g, int u, HColSun *s);
+/* ...the end of the main its room stands at (+1 x1, -1 x0): away from the unit's car wing, else by its seed */
+int         home_col_sun_side(const HGraph *g, int mi, int u);
 /* ...the unit's jut (HWING_JUT), or NULL */
 const HVol *home_jut(const HGraph *g, int u);
 /* ...the unit's (its design 3's insert's; 0 where none) */
@@ -1396,7 +1448,8 @@ int         home_style_storeys(int style, int arch, uint32_t h);   /* 1-4 (HOME_
  * two closes) */
 void        home_style_frontage(int style, int arch, int region, float *lo, float *hi);
 /* ...a plot's own, its unit's seed (`seed`: its first unit's) known: the colonial's design 3's owners on a lot of their own,
- * COL3_LOT0-COL3_LOT1 wide (its house, the lab's mock-up, needs it: the user, 2026-12-22), the rest the style's */
+ * COL3_LOT0-COL3_LOT1 wide (its house, the lab's mock-up, needs it: the user, 2026-12-22; HM10b3b1: design 4's too, its
+ * garage and the sunroom's reach past the far end), the rest the style's */
 void        home_plot_frontage(int style, int arch, int region, uint32_t seed, float *lo, float *hi);
 #define COL3_LOT0 17.5f
 #define COL3_LOT1 20.0f

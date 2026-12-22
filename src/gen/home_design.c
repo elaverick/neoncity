@@ -55,8 +55,10 @@ static const HDesign DESIGNS[] = {
       "the first floor carrying a glass room against it and a box room behind, over the garage set back behind the stack; the "
       "ground floor built out under a lean-to, the front gable's section out over the door; a tank and vessel on the roof, pipes "
       "down the stack (the lab's mock-up)", "built (HM10b3a)", +1, COL_CAM(14.0f, 0.52f, 0.98f, 0.24f) },
-    { HS_BUILDERCOLONIAL, 4, K(HI_BOX), HIF_GLASS, -1, HDF_HUNG, "the sunroom: a glazed room cantilevered across a wing upstairs, "
-      "wider than it, in a heavy concrete frame", "a hung glass box", -1, -1, 30.0f, 1.2f, 26.0f, 0.82f, 0.50f, 0.97f, 0.19f },
+    { HS_BUILDERCOLONIAL, 4, K(HI_TOWER), HIF_CONCRETE, -1, 0, "the sunroom: a glazed room at the first floor across the main's end "
+      "away from the garage, out past the front and the end wall, on a cast slab under a deep cast band, a box on its inner end, "
+      "a low hipped roof and a stack box behind; the corner under it clad; a tank between aerials on the ridge (the lab's "
+      "mock-up)", "built (HM10b3b1)", -1, -1, 30.0f, 1.2f, 26.0f, 0.82f, 0.50f, 0.97f, 0.19f },
     { HS_BUILDERCOLONIAL, 5, K(HI_FRAME) | K(HI_SCREEN), -1, HIS_ARCH, HDF_CENTRED, "the arch: a full-height round-headed concrete "
       "arch framing a two-storey glazed entrance, a breeze screen on the wing", "an arched frame round the door, a screen strip",
       -1, COL_CAM(10.0f, 0.52f, 0.97f, 0.16f) },
@@ -110,7 +112,7 @@ const HDesign *home_design_forced(int style) { return g_forced && g_forced->styl
 int home_design_drawn(int style) { return style == HS_TRIPLEDECKER || style == HS_BUILDERCOLONIAL; }
 int home_design_built(int style, int panel) {
     if (style == HS_TRIPLEDECKER) return panel >= 2 && panel <= 6;   /* (HM10b2b: all five) */
-    if (style == HS_BUILDERCOLONIAL) return panel == 2 || panel == 3;
+    if (style == HS_BUILDERCOLONIAL) return panel >= 2 && panel <= 4;   /* (HM10b3b1: 4) */
     return 0;
 }
 

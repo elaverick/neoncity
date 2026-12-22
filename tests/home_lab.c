@@ -635,7 +635,7 @@ typedef struct Ins { long units, planned, kind[HI_COUNT], wantA, gotA, want[HI_C
                      long rmSide, rmSideGlass, twFace[HIF_COUNT], twDeck, stacks, stackConc;
                      long framed, pergola, canopy; } Ins;   /* HM10 */
 static Ins g_ins[HS_COUNT];
-static long g_design[HS_COUNT][8], g_drums[HS_COUNT], g_breeze[HS_COUNT][2], g_dtower[HS_COUNT][4];   /* (HM10b3a: the designs' own towers, 2 and 3) */   /* HM10b2a: a drawn style's units by their design; its drums built */
+static long g_design[HS_COUNT][8], g_drums[HS_COUNT], g_breeze[HS_COUNT][2], g_dtower[HS_COUNT][5];   /* (HM10b3a: the designs' own towers, 2 and 3; HM10b3b1: 4's room) */   /* HM10b2a: a drawn style's units by their design; its drums built */
 /* HM7a: what the yards are laid in, by style: the fronts', backs', paths', drives' and passages' finishes, lawns (and among the
  * well-off colonials and mid-centuries), beds and drains a unit, and the yards' sites checked inside their plots and clear of
  * the house (home_yards) */
@@ -808,7 +808,7 @@ static void survey_ins(const HGraph *g) {
             if (lost > b->stMost) b->stMost = lost;
         }
         if (in->kind == HI_TOWER) {
-            if (in->design == 2 || in->design == 3) g_dtower[g->style][in->design]++;
+            if (in->design >= 2 && in->design <= 4) g_dtower[g->style][in->design]++;
             b->twHead += home_tower_back(g, in) > 0.0f;
             float dx0, dz0, dx1, dz1, dy;
             b->twFace[in->face % HIF_COUNT]++; b->twDeck += home_tower_deck(g, in, &dx0, &dz0, &dx1, &dz1, &dy);   /* HM5n3b2 */
@@ -1046,10 +1046,11 @@ static int ins_check(void) {
         if (st == HS_CRAFTSMAN && b->built[HI_ROOFROOM] >= 100 && !b->rmSide) {
             printf("FAIL: craftsman: %ld of %ld roof rooms through a side slope\n", b->rmSide, b->built[HI_ROOFROOM]); failures++;
         }
-        /* (HM10b3a: the colonial's designs 2 and 3 each with its own tower; 6's stand-in its rubble tower until HM10b3b) */
-        if (st == HS_BUILDERCOLONIAL && b->units >= 200 && (g_dtower[st][2] != g_design[st][2] || g_dtower[st][3] != g_design[st][3])) {
-            printf("FAIL: buildercolonial: towers %ld (design 2's %ld of %ld, 3's %ld of %ld)\n", b->built[HI_TOWER], g_dtower[st][2], g_design[st][2],
-                   g_dtower[st][3], g_design[st][3]); failures++;
+        /* (HM10b3a: the colonial's designs 2 and 3 each with its own tower; 6's stand-in its rubble tower until HM10b3b; HM10b3b1:
+         * 4 its room) */
+        if (st == HS_BUILDERCOLONIAL && b->units >= 200 && (g_dtower[st][2] != g_design[st][2] || g_dtower[st][3] != g_design[st][3] || g_dtower[st][4] != g_design[st][4])) {
+            printf("FAIL: buildercolonial: towers %ld (design 2's %ld of %ld, 3's %ld of %ld, 4's rooms %ld of %ld)\n", b->built[HI_TOWER], g_dtower[st][2], g_design[st][2],
+                   g_dtower[st][3], g_design[st][3], g_dtower[st][4], g_design[st][4]); failures++;
         }
         (void)T;
         if (st == HS_TRIPLEDECKER && b->built[HI_TOWER] && b->twFace[HIF_SCREEN] != b->built[HI_TOWER]) {
@@ -1492,7 +1493,9 @@ static int shell_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
     /* (HM7b1b: 1090 a detached house, 880 a semi's unit: the walls round the backs, their copings, the doors' lintels and the
      * compounds' piers carried round took HEAD's 967.7 to 1081.7 and 775.7 to 873.6, the lab's rows given the city's backs;
      * the terraces' 687.2 to 766.9 within 780; the fences behind are kit, apart from the shells) */
-    const float nearBudget = a == HOME_DETACHED ? 1090.0f : a == HOME_SEMI ? 880.0f : 780.0f;
+    /* (HM10b3b1: 1100 a detached house: the colonial's sunroom, a body change (the room, the main hipped at its end, the front
+     * gable and the portico on every one), took HM10b3a's 1089.8 to 1093.4) */
+    const float nearBudget = a == HOME_DETACHED ? 1100.0f : a == HOME_SEMI ? 880.0f : 780.0f;
     if (S.nearTris / (per ? per : 1) > nearBudget) { printf("FAIL: %s: near shells over budget\n", ARCH[a]); failures++; }
     /* (HM5n2c: 62.5 a detached house, its average taken over the rows the city builds alone (city_row): the lab's brownstone houses,
      * which no city builds, had held it at 60.8; on the city's own rows HEAD's was 61.95, the triple-decker's full bay and stack 62.2) */
@@ -2696,7 +2699,8 @@ static int lab_panel(int argc, char **argv) {
     const int from = argc > 5 ? atoi(argv[5]) : 0;
     int seed = -1, tried = 0;
     /* (HM10b3a: the colonial's 2 and 3 with the garage wing beside the tower, as their panels draw it, in a first pass) */
-    const int wantWing = D->style == HS_BUILDERCOLONIAL && (D->panel == 2 || D->panel == 3);
+    /* (HM10b3b1: and 4 with it on the far side from the sunroom, its panel's) */
+    const int wantWing = D->style == HS_BUILDERCOLONIAL && D->panel >= 2 && D->panel <= 4;
     for (int pass = wantWing ? 0 : 1; pass < 2 && seed < 0; ++pass)
     for (int s = from; s < from + 4000 && seed < 0; ++s, ++tried) {
         const int n = make_row(0, D->style, hash_combine(0x40A1Bu, (uint32_t)s), P);   /* (detached: archetype 0, as --view's) */
@@ -2710,7 +2714,7 @@ static int lab_panel(int argc, char **argv) {
                 const HInsert *tw = &g->ins[i];
                 if (tw->kind != HI_TOWER || !tw->design) continue;
                 for (int k = 0; k < g->nvol; ++k)
-                    if (home_car_wing(&g->vol[k]) && (g->vol[k].x0 + g->vol[k].x1 > g->vol[mi].x0 + g->vol[mi].x1) == (tw->x0 + tw->x1 > g->vol[mi].x0 + g->vol[mi].x1)) wing = 1;
+                    if (home_car_wing(&g->vol[k]) && ((g->vol[k].x0 + g->vol[k].x1 > g->vol[mi].x0 + g->vol[mi].x1) == (tw->x0 + tw->x1 > g->vol[mi].x0 + g->vol[mi].x1)) != (tw->design == 4)) wing = 1;
             }
             if (!wing || (mi >= 0 && g->vol[mi].x1 - g->vol[mi].x0 < 9.5f)) continue;   /* (and the sheet's wide five-bay main) */
         }
@@ -3007,6 +3011,41 @@ static int lab_panel(int argc, char **argv) {
             for (int i = 0; i < g->nvol; ++i)
                 if (home_car_wing(&g->vol[i]) && (g->vol[i].x0 + g->vol[i].x1 > m->x0 + m->x1) == (tw->x0 + tw->x1 > m->x0 + m->x1)) wing = 1;
             printf("  %-44s %s\n", "tower: by the garage wing", wing ? "yes" : "no wing on its side");
+        }
+    }
+    /* HM10b3b1: the colonial's sunroom (COL4; the lab's mock-up, pmodel_lab --vig colonial4, signed off 2026-12-22: on a 12 m
+     * main, 5.75 m across from 1.6 m past the end wall, 1.7 m out, 3.5 m back) */
+    if (D->style == HS_BUILDERCOLONIAL && dsg == 4) {
+        HColSun S;
+        if (!home_col_sun_u(g, 0, &S)) { printf("  no sunroom  OUT OF RANGE\n"); bad++; }
+        else {
+            const double o = S.out;
+            PROP("room: across, of W", o * (S.xo - S.xi) / W, 0.40, 0.56);
+            PROP("room: out past the end wall (m)", o * (S.xo - S.xw), COL4_PAST - 0.01, COL4_PAST + 0.01);
+            PROP("room: proud of the front (m)", m->z0 - S.zf, COL4_OUT - 0.01, COL4_OUT + 0.01);
+            PROP("room: back behind the front (m)", S.zb - m->z0, 3.0, COL4_BACK + 0.01);
+            if (g->unit[0].door >= 0) PROP("room: its inner end short of the door's middle (m)", o * (S.xi - g->door[g->unit[0].door].x), 1.8, 2.4);
+            else { printf("  no door  OUT OF RANGE\n"); bad++; }
+            for (int i = 0; i < g->nvol; ++i)
+                if (g->vol[i].role == HV_PORCH && g->vol[i].z1 <= m->z0 + 0.05f)
+                    PROP("room: clear of the portico (m)", o > 0.0 ? S.xi - g->vol[i].x1 : g->vol[i].x0 - S.xi, 0.04, 1.0);
+            PROP("slab: under the floor (m)", S.floor - S.foot, 0.35, COL4_SLAB + 0.01);
+            PROP("slab: its foot over the ground floor's window heads (m)", S.foot - (g->plinth + home_win_head(g)), 0.14, 1.0);
+            PROP("slab: its upstand round the glass (m)", S.yg - S.floor, 0.2, 0.3);
+            PROP("glass: its height (m)", S.yt - S.yg, 2.1, 2.9);
+            PROP("glass: its head under the eaves (m)", m->eaves - S.yt, 0.05, 0.15);
+            PROP("glass: in from the slab's edge (m)", S.zg - S.zf, 0.1, 0.2);
+            PROP("band: its depth (m)", S.bt - S.yt, 0.7, 0.8);
+            PROP("box: on the band's inner end, long (m)", o * (S.rx - S.xi), 1.0, 1.2);
+            PROP("stack box: over the band (m)", S.sy1 - S.bt, 1.4, 1.8);
+            PROP("stack box: its back in from the room's (m)", S.zb - S.sz1, 0.2, 0.4);
+            PROP("cladding: along the front (m)", o * (S.xw - S.px), 0.8, COL4_PIER + 0.01);
+            PROP("main: hipped at the room's end", m->hipEnd == (o > 0.0 ? HSIDE_E : HSIDE_W) + 1, 1.0, 1.0);
+            PROP("main: its front gable kept", home_xgable(g, 0, NULL, NULL, NULL, NULL), 1.0, 1.0);
+            int wing = 0;
+            for (int i = 0; i < g->nvol; ++i)
+                if (home_car_wing(&g->vol[i]) && (g->vol[i].x0 + g->vol[i].x1 > m->x0 + m->x1) != (o > 0.0)) wing = 1;
+            PROP("garage: on the far side", wing, 1.0, 1.0);
         }
     }
 #undef PROP

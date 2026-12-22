@@ -2407,6 +2407,500 @@ static void vig_colonial3(Pm *pm) {
     }
 }
 
+/* HM10b3b, the builder's colonial's designs 4, 5 and 6 (its sheet's panels 4-6), mocked up from my reading of the panels
+ * for the user's corrections before any shell (the user, 2026-12-22; panel 5's garage converted, panel 6's pylon porch
+ * across the front). The house as built (panel 1), in clapboard as the panels draw it: a main CB_W x CB_D of two storeys
+ * over a plinth, five bays, hipped; the garage wing set back at its east end. x east (the garage's side, the viewer's
+ * right), z to the street (the front on z 0), y up. */
+#define CB_W  12.0f
+#define CB_D  9.0f
+#define CB_PL 0.3f
+#define CB_F  3.4f    /* the first floor (the plinth and the ground storey) */
+#define CB_E  6.4f    /* the eaves */
+#define CB_P  34.0f   /* the main's pitch */
+#define CB_OV 0.35f   /* its eaves out */
+static const float CB_WX[5] = { 1.3f, 3.6f, 6.0f, 8.4f, 10.7f };
+static float cb_tp(void) { return tanf(CB_P * PI_F / 180.0f); }
+static float cb_ridge(void) { return CB_E + (0.5f * CB_D + CB_OV) * cb_tp(); }
+static float cb_slope(float z) { return CB_E + (CB_OV - z) * cb_tp(); }   /* the main's front slope over z */
+/* a shuttered sash (w x h), its foot's middle at (x, y, z) on a wall turned ay (0 the front, +pi/2 the east, -pi/2 the west) */
+static void cb_win(Pm *pm, float x, float y, float z, float w, float h, float ay) {
+    HkWindow k = { HK_FRAME_GEORGIAN, HK_SILL_STONE, HK_HEAD_LINTEL, HK_SHUT_LOUVRE, 0, w, h, 0.12f, 0, 0.0f, 0.0f };
+    pm_push(pm); pm_translate(pm, x, y, z); pm_rotate_y(pm, ay); hk_window(pm, &k); pm_pop(pm);
+}
+/* an end wall at x facing s (-1 the west, +1 the east) over z0..z1 (z0 < z1) and y0..y1, its openings (z0', y0', z1', y1')
+ * in the world's z, each a shuttered sash */
+static void cb_end(Pm *pm, int part, float x, int s, float z0, float z1, float y0, float y1, const float (*o)[4], int n, int sash) {
+    float oo[8][4];
+    for (int k = 0; k < n; ++k) {
+        if (s > 0) { oo[k][0] = z1 - o[k][2]; oo[k][2] = z1 - o[k][0]; } else { oo[k][0] = o[k][0] - z0; oo[k][2] = o[k][2] - z0; }
+        oo[k][1] = o[k][1]; oo[k][3] = o[k][3];
+    }
+    pm_push(pm);
+    if (s > 0) { pm_translate(pm, x, 0.0f, z1); pm_rotate_y(pm, C3_HP); } else { pm_translate(pm, x, 0.0f, z0); pm_rotate_y(pm, -C3_HP); }
+    si_wall(pm, part, 0.0f, y0, z1 - z0, y1 - y0, 0.3f, (const float (*)[4])oo, n, 0.12f);
+    pm_pop(pm);
+    if (sash) for (int k = 0; k < n; ++k) cb_win(pm, x, o[k][1], 0.5f * (o[k][0] + o[k][2]), o[k][2] - o[k][0], o[k][3] - o[k][1], s > 0 ? C3_HP : -C3_HP);
+}
+/* the main's two storeys of end windows (world z, y), two along a storey */
+static const float CB_ENDW[4][4] = { { -6.9f, CB_PL + 0.75f, -5.9f, CB_PL + 2.35f }, { -3.1f, CB_PL + 0.75f, -2.1f, CB_PL + 2.35f },
+                                     { -6.9f, CB_F + 0.6f, -5.9f, CB_F + 2.2f }, { -3.1f, CB_F + 0.6f, -2.1f, CB_F + 2.2f } };
+/* the main's ends (unless bare: bit 0 the west, 1 the east), its back, its hipped roof */
+static void cb_body(Pm *pm, int bare) {
+    const float zb = -CB_D + 0.3f, zf = -0.3f;
+    if (!(bare & 1)) cb_end(pm, SI_SIDING, 0.0f, -1, zb, zf, 0.0f, CB_E, CB_ENDW, 4, 1);
+    if (!(bare & 2)) cb_end(pm, SI_SIDING, CB_W, +1, zb, zf, 0.0f, CB_E, CB_ENDW, 4, 1);
+    si_box(pm, SI_SIDING, 0.0f, 0.0f, -CB_D, CB_W, CB_E, zb);
+    si_hip(pm, SI_SLATE, -CB_OV, CB_W + CB_OV, -CB_D - CB_OV, CB_OV, CB_E, CB_P, 0, 0, SI_SIDING);
+}
+static void cb_cornice(Pm *pm, float x0, float x1) {
+    if (x1 - x0 < 0.3f) return;
+    pm_push(pm); pm_translate(pm, x0, CB_E - HK_DENTIL_H, 0.0f); hk_run(pm, PMK_H_CORNICE_DENTIL, x1 - x0, 1.0f); pm_pop(pm);
+}
+/* the front gable as built over cx +- half, dressed as a pediment, its vent; its roof back into the main's */
+static void cb_xgable(Pm *pm, float cx, float half) {
+    const float rise = half * cb_tp(), a = CB_P * PI_F / 180.0f, run = (half + 0.15f) / cosf(a);
+    pm_push(pm); pm_translate(pm, cx, CB_E - HK_DENTIL_H, 0.0f); hk_pediment(pm, half, CB_P, 0.0f); pm_pop(pm);
+    si_gable(pm, SI_SIDING, cx - half, cx + half, CB_E, rise, 0.3f);
+    put(pm, PMK_H_GABLE_VENT, cx, CB_E + 0.45f * rise, 0.0f, 1.0f, 1.0f);
+    si(pm, SI_SLATE);
+    for (int s = 0; s < 2; ++s) {
+        pm_push(pm); pm_translate(pm, cx, CB_E + rise + 0.32f, 0.0f); pm_rotate_z(pm, s ? -a : a);
+        if (s) pm_box(pm, 0.0f, 0.0f, -4.0f, run, 0.12f, 0.45f); else pm_box(pm, -run, 0.0f, -4.0f, 0.0f, 0.12f, 0.45f);
+        pm_pop(pm);
+    }
+    si_end(pm);
+}
+/* the door as built at cx: six panels between sidelights under a fanlight, a lantern each side */
+static void cb_door(Pm *pm, float cx) {
+    pm_push(pm); pm_translate(pm, cx, CB_PL, 0.0f); hk_door(pm, HK_DOOR_6P, HK_CASE_NONE, 1.0f, 2.2f, 0.12f); pm_pop(pm);
+    for (int s = 0; s < 2; ++s) put(pm, PMK_H_SIDELIGHT, cx + (s ? 0.75f : -0.75f), CB_PL, -0.1f, 1.0f, 2.2f / HK_DOOR_H);
+    put(pm, PMK_H_FANLIGHT, cx, CB_PL + 2.25f, -0.1f, 2.0f / HK_FAN_W, 0.5f / HK_FAN_H);
+}
+/* the portico as built (panel 1): a step, four columns, the entablature, its pediment and roof back to the wall; lanterns */
+static void cb_portico(Pm *pm, float cx) {
+    const float pd = 1.8f, ptop = CB_PL + 3.0f, rise = 1.75f * tanf(25.0f * PI_F / 180.0f) + HK_DENTIL_H;
+    si_box(pm, SI_DARK, cx - 1.8f, 0.0f, 0.0f, cx + 1.8f, CB_PL, pd + 0.4f);
+    const float cols[4] = { cx - 1.45f, cx - 1.0f, cx + 1.0f, cx + 1.45f };
+    for (int k = 0; k < 4; ++k) put(pm, PMK_H_COLUMN, cols[k], CB_PL, pd - 0.25f, 1.0f, (ptop - CB_PL - 0.35f) / HK_COL_H);
+    pm_mat(pm, PMAT_HTRIM); pm_box(pm, cx - 1.75f, ptop - 0.35f, 0.0f, cx + 1.75f, ptop, pd);
+    pm_push(pm); pm_translate(pm, cx, ptop, pd); hk_pediment(pm, 1.75f, 25.0f, pd); pm_pop(pm);
+    const float tri[3][2] = { { cx - 1.75f, ptop }, { cx + 1.75f, ptop }, { cx, ptop + rise } };
+    si(pm, SI_SIDING); pm_extrude(pm, tri, 3, 0.0f, pd - 0.02f); si_end(pm);
+    si(pm, SI_SLATE);
+    for (int s = 0; s < 2; ++s) {
+        const float a = 25.0f * PI_F / 180.0f, run = 2.0f / cosf(a);
+        pm_push(pm); pm_translate(pm, cx, ptop + rise + 0.02f, 0.0f); pm_rotate_z(pm, s ? -a : a);
+        if (s) pm_box(pm, 0.0f, 0.0f, -0.2f, run, 0.1f, pd + 0.3f); else pm_box(pm, -run, 0.0f, -0.2f, 0.0f, 0.1f, pd + 0.3f);
+        pm_pop(pm);
+    }
+    si_end(pm);
+    for (int s = 0; s < 2; ++s) put(pm, PMK_H_LANTERN_IRON, cx + (s ? 1.35f : -1.35f), CB_PL + 1.75f, 0.0f, 1.0f, 1.0f);
+}
+/* the garage wing as built: gx0 east gw wide, its front on gz, eaves at ge; the double door, its roof gabled along x (its
+ * east gable closed), downlights under its eaves */
+static void cb_garage(Pm *pm, float gx0, float gw, float gz, float ge) {
+    const float og[1][4] = { { gx0 + 0.5f, 0.0f, gx0 + 0.5f + HK_GARAGE2_W, HK_GARAGE_H } };
+    pm_push(pm); pm_translate(pm, 0.0f, 0.0f, gz); si_wall(pm, SI_SIDING, gx0, 0.0f, gw, ge, 0.3f, og, 1, 0.2f); pm_pop(pm);
+    put(pm, PMK_H_GARAGE2, gx0 + 0.5f + 0.5f * HK_GARAGE2_W, 0.0f, gz - 0.12f, 1.0f, 1.0f);
+    si_box(pm, SI_SIDING, gx0, 0.0f, gz - 6.5f, gx0 + gw, ge, gz - 0.3f);
+    float ry, rz;
+    si_roof(pm, SI_SLATE, gx0 - 0.1f, gx0 + gw + 0.3f, ge, gz + 0.4f, 7.3f, 22.0f, 0.12f, &ry, &rz);
+    float t[3][3] = { { gx0 + gw, ge, gz }, { gx0 + gw, ge, gz - 6.5f }, { gx0 + gw, ge + 3.65f * tanf(22.0f * PI_F / 180.0f), gz - 3.25f } };
+    const float c[3] = { gx0, ge, gz - 3.25f };
+    si(pm, SI_SIDING); si_face(pm, t, 3, c); si_end(pm);
+    for (int k = 0; k < 3; ++k) put_y(pm, PMK_R_DOWNLIGHT, gx0 + 1.0f + 2.0f * (float)k, ge, gz + 0.2f, 0.0f);
+}
+/* a tapered pier on y0..y1 round (cx, cz): half sides hx0, hz0 at its foot, hx1, hz1 at its top */
+static void cb_frustum(Pm *pm, int part, float cx, float cz, float y0, float y1, float hx0, float hz0, float hx1, float hz1) {
+    const float B[4][3] = { { cx - hx0, y0, cz - hz0 }, { cx + hx0, y0, cz - hz0 }, { cx + hx0, y0, cz + hz0 }, { cx - hx0, y0, cz + hz0 } };
+    float T[4][3] = { { cx - hx1, y1, cz - hz1 }, { cx + hx1, y1, cz - hz1 }, { cx + hx1, y1, cz + hz1 }, { cx - hx1, y1, cz + hz1 } };
+    const float c[3] = { cx, 0.5f * (y0 + y1), cz };
+    si(pm, part);
+    for (int k = 0; k < 4; ++k) {
+        float f[4][3];
+        for (int i = 0; i < 3; ++i) { f[0][i] = B[k][i]; f[1][i] = B[(k + 1) & 3][i]; f[2][i] = T[(k + 1) & 3][i]; f[3][i] = T[k][i]; }
+        si_face(pm, f, 4, c);
+    }
+    si_face(pm, T, 4, c);
+    si_end(pm);
+}
+/* a cast beam of w by h from a to b (centre line; its ends square to the line in plan, plumb): a stand-in's box along
+ * the line in x = const (the pylons' beams run front to back) */
+static void cb_beam_cast(Pm *pm, const float a[3], const float b[3], float w, float h) {
+    const float x0 = a[0] - 0.5f * w, x1 = a[0] + 0.5f * w;
+    const float P[8][3] = { { x0, a[1] - 0.5f * h, a[2] }, { x1, a[1] - 0.5f * h, a[2] }, { x1, a[1] + 0.5f * h, a[2] }, { x0, a[1] + 0.5f * h, a[2] },
+                            { x0, b[1] - 0.5f * h, b[2] }, { x1, b[1] - 0.5f * h, b[2] }, { x1, b[1] + 0.5f * h, b[2] }, { x0, b[1] + 0.5f * h, b[2] } };
+    static const int F[6][4] = { { 0, 1, 2, 3 }, { 5, 4, 7, 6 }, { 1, 5, 6, 2 }, { 4, 0, 3, 7 }, { 3, 2, 6, 7 }, { 4, 5, 1, 0 } };
+    const float c[3] = { a[0], 0.5f * (a[1] + b[1]), 0.5f * (a[2] + b[2]) };
+    si(pm, SI_RENDER);
+    for (int k = 0; k < 6; ++k) {
+        float f[4][3];
+        for (int i = 0; i < 4; ++i) for (int j = 0; j < 3; ++j) f[i][j] = P[F[k][i]][j];
+        si_face(pm, f, 4, c);
+    }
+    si_end(pm);
+}
+/* a glass triangle (one-sided, facing away from c) */
+static void cb_glass(Pm *pm, const float a[3], const float b[3], const float d[3], const float c[3]) {
+    float f[3][3];
+    for (int i = 0; i < 3; ++i) { f[0][i] = a[i]; f[1][i] = b[i]; f[2][i] = d[i]; }
+    pm_mat(pm, PMAT_HFROST); pm->part = 0; si_face(pm, f, 3, c);
+}
+/* a steel pipe through points in any direction (a mock-up's: the game's runs are hr_pipe_big's, axis-aligned) */
+static void cb_pipe(Pm *pm, float r, const float (*p)[3], int n) {
+    PmPath pa;
+    pm_path_init(&pa, n);
+    for (int i = 0; i < n; ++i) pm_path_add(&pa, p[i][0], p[i][1], p[i][2], 1);
+    PmPath f;
+    pm_path_init(&f, 4 * n + 4);
+    pm_path_fillet(&pa, 3.0f * r, 3, &f);
+    pm_mat(pm, PMAT_HGALV); pm->part = 0;
+    pm_tube(pm, &f, r, 10, 3);
+    pm_path_free(&f); pm_path_free(&pa);
+}
+/* a frame of steel glazing in the xy plane (face on z 0): x0..x1 by y0..y1, mullions at nx + 1 even places, transoms at the
+ * heights ty (n of them) */
+static void cb_glazing(Pm *pm, float x0, float x1, float y0, float y1, int nx, const float *ty, int n, float bar, int mat) {
+    pm_mat(pm, mat); pm->part = 0;
+    pm_box(pm, x0, y0, -0.05f, x1, y1, -0.03f);
+    pm_mat(pm, PMAT_HIRON);
+    for (int i = 0; i <= nx; ++i) {
+        const float x = fminf(fmaxf(x0 + (x1 - x0) * (float)i / (float)nx - 0.5f * bar, x0), x1 - bar);
+        pm_box(pm, x, y0, -0.07f, x + bar, y1, 0.02f);
+    }
+    pm_box(pm, x0, y0, -0.07f, x1, y0 + bar, 0.02f);
+    pm_box(pm, x0, y1 - bar, -0.07f, x1, y1, 0.02f);
+    for (int j = 0; j < n; ++j) pm_box(pm, x0, ty[j] - 0.5f * bar, -0.07f, x1, ty[j] + 0.5f * bar, 0.02f);
+}
+
+/* Design 4, the sunroom (panel 4, seen from the house's west: its left): a grand glass room on the first floor at the main's
+ * west end, out past its front and its end wall, glazed on both, in a heavy concrete frame (a slab with an upstand under it,
+ * a deep band over it), a rail across its glass at three quarters, a sloped roof over it behind the band, a concrete box on
+ * the band's inner end; the ground floor under it clad in concrete; the front gable, portico and garage kept; [K] a steel
+ * tank and aerials on the ridge. */
+static void vig_colonial4(Pm *pm) {
+    const float W = CB_W, cx = 6.0f, half = 3.6f;
+    /* the room: x rx0..rx1 (its east end at the front gable's section), z rz0..rz1; the glass yg..yt, 0.15 in from the bands */
+    const float rx0 = -1.6f, rx1 = cx - 1.85f, rz0 = -3.5f, rz1 = 1.7f, yg = CB_F + 0.25f, yt = CB_E - 0.1f, bt = yt + 0.75f;
+    const float gx = rx0 + 0.15f, gz = rz1 - 0.15f;
+    /* ---- the house: the ground floor's west bay and end clad in concrete under the room, the rest as built ---- */
+    {
+        const float og[2][4] = { { CB_WX[0] - 0.5f, CB_PL + 0.75f, CB_WX[0] + 0.5f, CB_PL + 2.35f }, { CB_WX[1] - 0.5f, CB_PL + 0.75f, CB_WX[1] + 0.5f, CB_PL + 2.35f } };
+        si_wall(pm, SI_RENDER, 0.0f, 0.0f, rx1, CB_F, 0.3f, og, 2, 0.12f);
+        for (int k = 0; k < 2; ++k) cb_win(pm, CB_WX[k], CB_PL + 0.75f, 0.0f, 1.0f, 1.6f, 0.0f);
+        float o[3][4];
+        const int bay[2] = { 3, 4 };
+        for (int k = 0; k < 2; ++k) { o[k][0] = CB_WX[bay[k]] - 0.5f; o[k][1] = CB_PL + 0.75f; o[k][2] = CB_WX[bay[k]] + 0.5f; o[k][3] = CB_PL + 2.35f; }
+        o[2][0] = cx - 1.0f; o[2][1] = CB_PL; o[2][2] = cx + 1.0f; o[2][3] = CB_PL + 2.75f;
+        si_wall(pm, SI_SIDING, rx1, 0.0f, W - rx1, CB_F, 0.3f, (const float (*)[4])o, 3, 0.12f);
+        for (int k = 0; k < 2; ++k) cb_win(pm, CB_WX[bay[k]], CB_PL + 0.75f, 0.0f, 1.0f, 1.6f, 0.0f);
+        float o1[3][4];
+        for (int k = 0; k < 3; ++k) { o1[k][0] = CB_WX[k + 2] - 0.5f; o1[k][1] = CB_F + 0.6f; o1[k][2] = CB_WX[k + 2] + 0.5f; o1[k][3] = CB_F + 2.2f; }
+        si_wall(pm, SI_SIDING, rx1, CB_F, W - rx1, CB_E - CB_F, 0.3f, (const float (*)[4])o1, 3, 0.12f);
+        for (int k = 0; k < 3; ++k) cb_win(pm, CB_WX[k + 2], CB_F + 0.6f, 0.0f, 1.0f, 1.6f, 0.0f);
+        cb_door(pm, cx);
+        /* the west end: concrete on the ground floor, siding over it behind the room */
+        cb_end(pm, SI_RENDER, 0.0f, -1, -CB_D + 0.3f, -0.3f, 0.0f, CB_F, CB_ENDW, 2, 1);
+        cb_end(pm, SI_SIDING, 0.0f, -1, -CB_D + 0.3f, rz0, CB_F, CB_E, CB_ENDW + 2, 1, 1);
+        cb_body(pm, 1);
+        cb_cornice(pm, cx + half, W);
+        cb_xgable(pm, cx, half);
+        cb_portico(pm, cx);
+        cb_garage(pm, W, 6.0f, -1.8f, 3.0f);
+        /* [K] a steel tank on the ridge between aerials */
+        const float ridge = cb_ridge();
+        pm_push(pm); pm_translate(pm, 6.6f, ridge - 0.1f, -4.5f); hr_tank(pm, 1, 1.0f, 0.0f); pm_pop(pm);
+        put_y(pm, PMK_R_AERIAL_YAGI, 5.3f, ridge - 0.05f, -4.5f, 0.0f);
+        put_y(pm, PMK_R_AERIAL_YAGI, 7.9f, ridge - 0.05f, -4.6f, 0.6f);
+    }
+    /* ---- the room ---- */
+    /* the slab under it and its upstand round the front and the west (the heavy frame's foot), downlights under its reach */
+    si_box(pm, SI_RENDER, rx0, CB_F - 0.45f, rz0, rx1, CB_F, rz1);
+    si_box(pm, SI_RENDER, rx0, CB_F, rz1 - 0.15f, rx1, yg, rz1);
+    si_box(pm, SI_RENDER, rx0, CB_F, rz0, rx0 + 0.15f, yg, rz1 - 0.15f);
+    for (int k = 0; k < 4; ++k) put_y(pm, PMK_R_DOWNLIGHT, -0.8f + 1.5f * (float)k, CB_F - 0.45f, 0.85f, 0.0f);
+    for (int k = 0; k < 2; ++k) put_y(pm, PMK_R_DOWNLIGHT, -0.8f, CB_F - 0.45f, -1.0f - 1.4f * (float)k, 0.0f);
+    /* the glass: the front and the west, dark steel mullions, the rail at three quarters of its height */
+    {
+        const float rail = yg + 0.75f * (yt - yg);
+        pm_push(pm); pm_translate(pm, 0.0f, 0.0f, gz); cb_glazing(pm, gx, rx1, yg, yt, 6, &rail, 1, 0.08f, PMAT_HLAMP); pm_pop(pm);
+        pm_push(pm); pm_translate(pm, gx, 0.0f, rz0); pm_rotate_y(pm, -C3_HP); cb_glazing(pm, 0.0f, gz - rz0, yg, yt, 4, &rail, 1, 0.08f, PMAT_HLAMP); pm_pop(pm);
+        /* (its inner walls: the room's back and its east end, lit) */
+        si_box(pm, SI_RENDER, rx0, CB_F, rz0, rx1, yt, rz0 + 0.12f);
+        si_box(pm, SI_RENDER, rx1 - 0.12f, CB_F, rz0, rx1, yt, gz);
+    }
+    /* the band over it, out past the glass; the box on its inner end; the room's sloped roof behind the band */
+    si_box(pm, SI_RENDER, rx0 - 0.25f, yt, rz0 - 0.1f, rx1, bt, rz1 + 0.25f);
+    si_box(pm, SI_RENDER, rx1 - 1.1f, bt, 0.2f, rx1, bt + 0.6f, rz1 + 0.25f);
+    si_hip(pm, SI_SLATE, rx0 - 0.1f, rx1 - 1.1f, rz0 - 0.1f, rz1 + 0.1f, bt - 0.3f, 30.0f, 0, 0, SI_SIDING);
+    /* the concrete stack over the room's back (the panel's box behind the band) */
+    si_box(pm, SI_RENDER, -1.1f, bt - 0.3f, rz0 + 0.3f, 0.7f, bt + 1.6f, rz0 + 1.6f);
+}
+
+/* Design 5, the arch (panel 5): the front gable rebuilt as a concrete frame standing out from the front, a round-headed
+ * opening up through it into the gable, its deep reveal; in it a two-storey glazed entrance (the double door between
+ * sidelights, a cast box across at the first floor with a downlight under it, the arched window over it to the arch); a slit
+ * up the west pier and one near the apex, lanterns on the piers; steps up into the reveal between low cast walls, a breeze
+ * band in the east one; the garage converted (the user's call), a sixth of the main's width: one cast storey of rooms behind a
+ * breeze screen, a balcony on it behind a short breeze rail, the upper storey inset behind the balcony (round 2, the user's
+ * markup); [K] a plant box on the ridge, solar panels on the upper storey's roof; pipes from the plant box down the east hip
+ * and the main's east end onto the balcony. */
+static void vig_colonial5(Pm *pm) {
+    const float W = CB_W, cx = 6.0f, fh = 2.5f, R = 1.5f, S = 5.5f, fz = 1.2f, Ef = CB_E + 0.2f, gp = 50.0f;
+    const float A = Ef + fh * tanf(gp * PI_F / 180.0f), ridge = cb_ridge();
+    /* ---- the main: a bay each side of the frame (the east one's lights paired); hipped ---- */
+    {
+        const float o[5][4] = { { 0.8f, CB_PL + 0.75f, 1.8f, CB_PL + 2.35f }, { 0.8f, CB_F + 0.6f, 1.8f, CB_F + 2.2f },
+                                { 9.6f, CB_PL + 0.75f, 11.0f, CB_PL + 2.35f }, { 9.6f, CB_F + 0.6f, 11.0f, CB_F + 2.2f }, { cx - R, 0.0f, cx + R, CB_E } };
+        si_wall(pm, SI_SIDING, 0.0f, 0.0f, W, CB_E, 0.3f, o, 5, 0.3f);
+        for (int k = 0; k < 4; ++k) cb_win(pm, 0.5f * (o[k][0] + o[k][2]), o[k][1], 0.0f, o[k][2] - o[k][0], 1.6f, 0.0f);
+        cb_body(pm, 2);
+        cb_end(pm, SI_SIDING, W, +1, -CB_D + 0.3f, -0.3f, 0.0f, CB_E, NULL, 0, 1);
+        cb_cornice(pm, 0.0f, cx - fh); cb_cornice(pm, cx + fh, W);
+    }
+    /* ---- the frame: its piers either side of the round-headed opening and the gable over it to its apex, cast, from the
+     * front's plane out fz; its coping; the cross roof behind its rakes back into the main's ---- */
+    {
+        float poly[40][2];
+        int n = 0;
+        poly[n][0] = cx - fh; poly[n][1] = 0.0f; n++;
+        poly[n][0] = cx - R; poly[n][1] = 0.0f; n++;
+        const int seg = 14;
+        for (int i = 0; i <= seg; ++i) { const float t = PI_F * (1.0f - (float)i / (float)seg); poly[n][0] = cx + R * cosf(t); poly[n][1] = S + R * sinf(t); n++; }
+        poly[n][0] = cx + R; poly[n][1] = 0.0f; n++;
+        poly[n][0] = cx + fh; poly[n][1] = 0.0f; n++;
+        poly[n][0] = cx + fh; poly[n][1] = Ef; n++;
+        poly[n][0] = cx; poly[n][1] = A; n++;
+        poly[n][0] = cx - fh; poly[n][1] = Ef; n++;
+        si(pm, SI_RENDER); pm_extrude(pm, (const float (*)[2])poly, n, -0.3f, fz); si_end(pm);
+        const float a = gp * PI_F / 180.0f, run = (fh + 0.2f) / cosf(a);
+        pm_mat(pm, PMAT_HTRIM);
+        for (int s = 0; s < 2; ++s) {
+            pm_push(pm); pm_translate(pm, cx, A + 0.02f, 0.0f); pm_rotate_z(pm, s ? -a : a);
+            if (s) pm_box(pm, 0.0f, 0.0f, -0.35f, run, 0.16f, fz + 0.08f); else pm_box(pm, -run, 0.0f, -0.35f, 0.0f, 0.16f, fz + 0.08f);
+            pm_pop(pm);
+        }
+        const float zr = CB_OV - (A - CB_E) / cb_tp();   /* (where its ridge meets the main's slope) */
+        si(pm, SI_SLATE);
+        for (int s = 0; s < 2; ++s) {
+            pm_push(pm); pm_translate(pm, cx, A + 0.02f, 0.0f); pm_rotate_z(pm, s ? -a : a);
+            if (s) pm_box(pm, 0.0f, 0.0f, zr - 0.3f, run, 0.12f, -0.3f); else pm_box(pm, -run, 0.0f, zr - 0.3f, 0.0f, 0.12f, -0.3f);
+            pm_pop(pm);
+        }
+        si_end(pm);
+        /* the slit near its apex, the one up the west pier, the piers' lanterns */
+        pm_mat(pm, PMAT_HGLASS); pm->part = 0;
+        pm_box(pm, cx - 0.11f, A - 2.3f, fz, cx + 0.11f, A - 1.1f, fz + 0.01f);
+        pm_box(pm, cx - fh + 0.35f, CB_F + 0.3f, fz, cx - fh + 0.6f, CB_F + 2.4f, fz + 0.01f);
+        for (int s = 0; s < 2; ++s) put(pm, PMK_H_LANTERN_IRON, cx + (s ? fh - 0.5f : 0.5f - fh), 2.3f, fz, 1.0f, 1.0f);
+    }
+    /* ---- the entrance in the arch: the double door between sidelights, a transom over; the box across at the first floor; the
+     * arched window over it ---- */
+    {
+        const float yb = CB_F - 0.3f, yt = CB_F + 0.6f, bar = 0.08f;
+        put(pm, PMK_H_DOOR_TRANSOM, cx, CB_PL, -0.05f, 1.0f, (yb - CB_PL) / HK_DDOOR_H);
+        for (int s = 0; s < 2; ++s) {
+            const float xa = s ? cx + 0.5f * HK_DDOOR_W + 0.05f : cx - R, xb = s ? cx + R : cx - 0.5f * HK_DDOOR_W - 0.05f, ty = yb - 0.6f;
+            cb_glazing(pm, xa, xb, CB_PL, yb, 1, &ty, 1, bar, PMAT_HLAMP);
+        }
+        si_box(pm, SI_RENDER, cx - R, yb, 0.0f, cx + R, yt, 0.9f);
+        put_y(pm, PMK_R_DOWNLIGHT, cx, yb, 0.45f, 0.0f);
+        float g[24][2];
+        int n = 0;
+        g[n][0] = cx - R; g[n][1] = yt; n++;
+        g[n][0] = cx + R; g[n][1] = yt; n++;
+        const int seg = 14;
+        for (int i = 0; i <= seg; ++i) { const float t = PI_F * (float)i / (float)seg; g[n][0] = cx + R * cosf(t); g[n][1] = S + R * sinf(t); n++; }
+        pm_mat(pm, PMAT_HLAMP); pm->part = 0;
+        pm_extrude(pm, (const float (*)[2])g, n, -0.05f, -0.03f);
+        pm_mat(pm, PMAT_HIRON);
+        for (int i = -1; i <= 1; ++i) {
+            const float x = cx + 0.75f * (float)i, top = S + sqrtf(R * R - (x - cx) * (x - cx));
+            pm_box(pm, x - 0.5f * bar, yt, -0.07f, x + 0.5f * bar, top, 0.02f);
+        }
+        pm_box(pm, cx - R, 4.75f, -0.07f, cx + R, 4.75f + bar, 0.02f);
+        pm_box(pm, cx - R, S - bar, -0.07f, cx + R, S, 0.02f);
+        const float up[3] = { 0.0f, 0.0f, 1.0f };
+        for (int i = 0; i < seg; ++i) {
+            const float t0 = PI_F * (float)i / (float)seg, t1 = PI_F * (float)(i + 1) / (float)seg;
+            const float p0[3] = { cx + (R - 0.05f) * cosf(t0), S + (R - 0.05f) * sinf(t0), -0.025f }, p1[3] = { cx + (R - 0.05f) * cosf(t1), S + (R - 0.05f) * sinf(t1), -0.025f };
+            pm_beam(pm, p0, p1, bar, 0.09f, 0.0f, up);
+        }
+    }
+    /* ---- the steps up into the reveal, the low cast walls either side (no planting), a breeze band in the east one ---- */
+    si_box(pm, SI_DARK, cx - R - 0.2f, 0.0f, 0.0f, cx + R + 0.2f, CB_PL, fz + 0.4f);
+    si_box(pm, SI_DARK, cx - R - 0.2f, 0.0f, fz + 0.4f, cx + R + 0.2f, 0.15f, fz + 0.8f);
+    si_box(pm, SI_RENDER, cx - fh - 1.0f, 0.0f, 0.4f, cx - fh - 0.05f, 0.9f, fz + 1.0f);
+    si_box(pm, SI_RENDER, cx + fh + 0.05f, 0.0f, fz - 0.3f, cx + fh + 3.3f, 0.85f, fz + 0.4f);
+    pm_push(pm); pm_translate(pm, cx + fh + 0.65f, 0.2f, fz + 0.41f); hr_breeze_twring(pm, 2.0f, 0.5f); pm_pop(pm);
+    /* ---- the garage converted (the user's call), 2 m wide (round 3: half round 2's): one cast storey of rooms, its front
+     * a breeze screen over glass, a tall window down its east side; on its roof a balcony behind a short rail of breeze
+     * blocks along the front and round the east side, a glazed door onto it from the main's first floor; the upper storey
+     * inset behind it (the user's markup), its front a breeze screen over glass, its east side breeze; [K] solar panels on
+     * its roof ---- */
+    {
+        const float wx0 = W, wx1 = W + 2.0f, wz = -0.8f, wb = -8.0f, gt = CB_F + 0.3f, ins = 1.4f, uz = wz - ins;
+        const float ut = CB_E + 0.6f, rk = 0.15f, rb = 0.7f, rc = 0.15f, rt = gt + rk + rb + rc;
+        /* the ground storey: its front wall round the screen, the screen and its glass, its body and slab */
+        const float o[1][4] = { { wx0 + 0.3f, 0.9f, wx1 - 0.3f, gt - 0.65f } };
+        pm_push(pm); pm_translate(pm, 0.0f, 0.0f, wz); si_wall(pm, SI_RENDER, wx0, 0.0f, wx1 - wx0, gt - 0.3f, 0.3f, o, 1, 0.3f); pm_pop(pm);
+        pm_push(pm); pm_translate(pm, o[0][0], o[0][1], wz - 0.1f); hr_breeze_twring(pm, o[0][2] - o[0][0], o[0][3] - o[0][1]); pm_pop(pm);
+        pm_mat(pm, PMAT_HLAMP); pm->part = 0;
+        pm_box(pm, o[0][0], o[0][1], wz - 0.32f, o[0][2], o[0][3], wz - 0.3f);
+        si_box(pm, SI_RENDER, wx0, 0.0f, wb, wx1, gt - 0.3f, wz - 0.3f);
+        si_box(pm, SI_RENDER, wx0, gt - 0.3f, wb, wx1 + 0.05f, gt, wz + 0.05f);
+        pm_mat(pm, PMAT_HLAMP); pm->part = 0;
+        pm_box(pm, wx1, 0.5f, wz - 2.8f, wx1 + 0.02f, gt - 0.8f, wz - 1.6f);
+        /* the rail: a cast kerb, the breeze, a cast coping; along the front, then back down the east side to the upper storey */
+        si_box(pm, SI_RENDER, wx0, gt, wz - 0.2f, wx1, gt + rk, wz + 0.05f);
+        si_box(pm, SI_RENDER, wx0, rt - rc, wz - 0.22f, wx1 + 0.02f, rt, wz + 0.07f);
+        pm_push(pm); pm_translate(pm, wx0 + 0.05f, gt + rk, wz - 0.06f); hr_breeze_twring(pm, wx1 - wx0 - 0.25f, rb); pm_pop(pm);
+        si_box(pm, SI_RENDER, wx1 - 0.2f, gt, uz, wx1 + 0.05f, gt + rk, wz - 0.2f);
+        si_box(pm, SI_RENDER, wx1 - 0.22f, rt - rc, uz, wx1 + 0.07f, rt, wz - 0.2f);
+        pm_push(pm); pm_translate(pm, wx1 - 0.06f, gt + rk, wz - 0.2f); pm_rotate_y(pm, C3_HP); hr_breeze_twring(pm, ins - 0.2f, rb); pm_pop(pm);
+        /* the door onto the balcony from the main's first floor, in its east end */
+        pm_push(pm); pm_translate(pm, W + 0.08f, 0.0f, wz - 0.2f); pm_rotate_y(pm, C3_HP); cb_glazing(pm, 0.0f, 0.8f, gt, gt + 2.2f, 1, NULL, 0, 0.06f, PMAT_HLAMP); pm_pop(pm);
+        /* the upper storey: its front (the screen over glass), its body and parapet, its east screen */
+        const float uo[1][4] = { { wx0 + 0.3f, gt + 0.4f, wx1 - 0.3f, ut - 0.4f } };
+        pm_push(pm); pm_translate(pm, 0.0f, 0.0f, uz); si_wall(pm, SI_RENDER, wx0, gt, wx1 - wx0, ut - gt, 0.3f, uo, 1, 0.3f); pm_pop(pm);
+        pm_push(pm); pm_translate(pm, uo[0][0], uo[0][1], uz - 0.1f); hr_breeze_twring(pm, uo[0][2] - uo[0][0], uo[0][3] - uo[0][1]); pm_pop(pm);
+        pm_mat(pm, PMAT_HLAMP); pm->part = 0;
+        pm_box(pm, uo[0][0], uo[0][1], uz - 0.32f, uo[0][2], uo[0][3], uz - 0.3f);
+        si_box(pm, SI_RENDER, wx0, gt, wb, wx1, ut, uz - 0.3f);
+        si_box(pm, SI_RENDER, wx0, ut, wb, wx1 + 0.05f, ut + 0.3f, uz + 0.05f);
+        pm_push(pm); pm_translate(pm, wx1 + 0.01f, gt + 0.5f, uz - 0.6f); pm_rotate_y(pm, C3_HP); hr_breeze_twring(pm, 3.0f, ut - gt - 1.0f); pm_pop(pm);
+        const float a = 15.0f * PI_F / 180.0f, ex[3] = { 1.0f, 0.0f, 0.0f };
+        const float ey[3] = { 0.0f, cosf(a), sinf(a) }, ez[3] = { 0.0f, sinf(a), -cosf(a) };
+        for (int k = 0; k < 2; ++k) {
+            const float org[3] = { wx0 + 0.45f, ut + 0.75f, uz - 0.8f - 2.2f * (float)k };
+            pm_push(pm); pm_frame(pm, org, ex, ey, ez); hr_solar_flush(pm, 1, 1); pm_pop(pm);
+        }
+    }
+    /* ---- [K] the plant box on the ridge, an aerial; pipes from the box down the east hip and the main's east end onto the
+     * wing's balcony, into its floor ---- */
+    {
+        pm_mat(pm, PMAT_HGALV); pm->part = 0;
+        pm_box(pm, 4.9f, ridge - 0.5f, -5.15f, 6.9f, ridge + 1.05f, -3.85f);
+        pm_box(pm, 4.8f, ridge + 1.05f, -5.25f, 7.0f, ridge + 1.12f, -3.75f);
+        put_y(pm, PMK_R_AERIAL_YAGI, 4.2f, ridge - 0.05f, -4.5f, 0.0f);
+        for (int k = 0; k < 3; ++k) {
+            /* side by side down the east hip face, on clips 0.15 off it, over the eaves and down the end in front of the wing */
+            const float r = k ? 0.045f : 0.06f, dz = 0.12f * (float)k, z = -2.1f + dz, t = tanf(CB_P * PI_F / 180.0f);
+            const float p[5][3] = { { 6.9f, ridge + 0.5f, -4.75f + dz }, { 7.6f, ridge + 0.4f, -4.75f + dz },
+                                    { 10.0f, CB_E + t * (CB_W - 10.0f) + 0.15f + r, -2.6f + dz },
+                                    { CB_W + 0.15f, CB_E + 0.3f, z }, { CB_W + 0.15f, CB_F + 0.3f, z } };
+            cb_pipe(pm, r, p, 5);
+        }
+    }
+}
+
+/* Design 6, the pylons and the service tower (panel 6): the portico replaced by a porch across the front (the user's call):
+ * two tapered concrete pylons, one at the main's west end and one west of the door, each carrying a cast beam that
+ * cantilevers a little past it and rises back to the wall (round 2, the user's markup), a lean-to of glass on steel between
+ * the beams, and over the door a gabled canopy of steel and glass from the east beam to the tower, its apex over the door;
+ * a raised terrace under it behind a low wall between the pylons; the door moved east beside the tower (the panel's 0.7 W);
+ * a concrete tower at the main's east end (0.2 W), proud of the front, over the ridge, with slits up it and a shoulder
+ * against the main to over the eaves; [K] a steel tank on its cap; four pipes from the tank over its east edge and down its
+ * east face to a cabinet; the body (two dormers, no front gable) and the garage kept. */
+static void vig_colonial6(Pm *pm) {
+    const float W = CB_W, ridge = cb_ridge(), tw = 2.4f, tx0 = W - tw, sx0 = tx0 + 0.75f, tz = 1.2f, tzb = -5.0f, ttop = ridge + 1.0f;
+    const float dx = 8.3f, PZ = 2.6f, ph = 3.0f, lx = 0.45f, rx = 6.9f;
+    /* ---- the house as built: four bays west of the tower, the door in the fourth; hipped, two dormers; the garage ---- */
+    {
+        float o[8][4];
+        int n = 0;
+        for (int k = 0; k < 3; ++k) { o[n][0] = CB_WX[k] - 0.5f; o[n][1] = CB_PL + 0.75f; o[n][2] = CB_WX[k] + 0.5f; o[n][3] = CB_PL + 2.35f; n++; }
+        for (int k = 0; k < 4; ++k) { o[n][0] = CB_WX[k] - 0.5f; o[n][1] = CB_F + 0.6f; o[n][2] = CB_WX[k] + 0.5f; o[n][3] = CB_F + 2.2f; n++; }
+        o[n][0] = dx - 0.5f; o[n][1] = CB_PL; o[n][2] = dx + 0.5f; o[n][3] = CB_PL + 2.75f; n++;
+        si_wall(pm, SI_SIDING, 0.0f, 0.0f, W, CB_E, 0.3f, (const float (*)[4])o, n, 0.12f);
+        for (int k = 0; k < n - 1; ++k) cb_win(pm, 0.5f * (o[k][0] + o[k][2]), o[k][1], 0.0f, 1.0f, 1.6f, 0.0f);
+        pm_push(pm); pm_translate(pm, dx, CB_PL, 0.0f); hk_door(pm, HK_DOOR_6P, HK_CASE_NONE, 1.0f, 2.2f, 0.12f); pm_pop(pm);
+        put(pm, PMK_H_FANLIGHT, dx, CB_PL + 2.25f, -0.1f, 1.0f / HK_FAN_W, 0.5f / HK_FAN_H);
+        for (int s = 0; s < 2; ++s) put(pm, PMK_H_LANTERN_IRON, dx + (s ? 0.85f : -0.85f), CB_PL + 1.75f, 0.0f, 1.0f, 1.0f);
+        cb_body(pm, 0);
+        cb_cornice(pm, 0.0f, tx0);
+        for (int k = 0; k < 2; ++k) {
+            const float x = k ? 7.2f : 4.6f, z = -1.3f;
+            pm_push(pm); pm_translate(pm, x, cb_slope(z), z); hk_dormer(pm, HK_DORMER_GABLE, 1.4f); pm_pop(pm);
+        }
+        cb_garage(pm, W, 6.0f, -1.8f, 3.0f);
+    }
+    /* ---- the tower: its shaft (slits up its front by its east edge, one up its east face), the shoulder west of it to over
+     * the eaves, its cap; the tank on it and the pipes down its east face ---- */
+    {
+        const float sl[3][4] = { { W - 0.62f, 0.9f, W - 0.34f, 2.9f }, { W - 0.62f, CB_F + 0.4f, W - 0.34f, CB_F + 2.6f }, { W - 0.62f, CB_E + 0.6f, W - 0.34f, ridge - 0.2f } };
+        pm_push(pm); pm_translate(pm, 0.0f, 0.0f, tz); si_wall(pm, SI_RENDER, sx0, 0.0f, W - sx0, ttop, 0.3f, sl, 3, 0.12f); pm_pop(pm);
+        pm_mat(pm, PMAT_HLAMP); pm->part = 0;
+        for (int k = 0; k < 3; ++k) pm_box(pm, sl[k][0], sl[k][1], tz - 0.13f, sl[k][2], sl[k][3], tz - 0.11f);
+        si_box(pm, SI_RENDER, sx0, 0.0f, tzb, W, ttop, tz - 0.3f);
+        si_box(pm, SI_RENDER, tx0, 0.0f, -2.2f, sx0, CB_E + 0.9f, tz);
+        si_box(pm, SI_RENDER, sx0 - 0.08f, ttop, tzb - 0.08f, W + 0.08f, ttop + 0.18f, tz + 0.08f);
+        pm_mat(pm, PMAT_HLAMP); pm->part = 0;
+        pm_box(pm, W, CB_F + 0.4f, tz - 0.6f, W + 0.01f, CB_E + 1.6f, tz - 0.35f);
+        const float cxs = 0.5f * (sx0 + W) - 0.05f, cy = ttop + 0.18f, czt = -2.6f;
+        pm_push(pm); pm_translate(pm, cxs, cy, czt); hr_tank(pm, 1, 1.0f, 0.0f); pm_pop(pm);
+        for (int k = 0; k < 4; ++k) {
+            const float r = k == 0 ? 0.09f : 0.06f, z = 0.55f - 0.27f * (float)k, y = cy + 0.95f - 0.17f * (float)k, x = W + 0.16f;
+            const float p[4][3] = { { cxs + 0.3f, y, czt + 0.3f }, { cxs + 0.3f, y, z }, { x, y, z }, { x, 0.95f, z } };
+            cb_pipe(pm, r, p, 4);
+        }
+        put_y(pm, PMK_R_CABINET, W, 0.0f, 0.1f, C3_HP);
+    }
+    /* ---- the porch: the pylons, the terrace and its low wall, the steps to the door ---- */
+    cb_frustum(pm, SI_RENDER, lx, PZ, 0.0f, ph, 0.65f, 0.6f, 0.42f, 0.4f);
+    cb_frustum(pm, SI_RENDER, rx, PZ, 0.0f, ph, 0.65f, 0.6f, 0.42f, 0.4f);
+    si_box(pm, SI_DARK, 0.0f, 0.0f, 0.0f, rx + 0.4f, CB_PL, PZ + 0.3f);
+    si_box(pm, SI_RENDER, lx + 0.66f, 0.0f, PZ - 0.05f, rx - 0.66f, 0.8f, PZ + 0.25f);
+    si_box(pm, SI_DARK, rx + 0.4f, 0.0f, 0.0f, tx0 - 0.05f, CB_PL, 1.4f);
+    si_box(pm, SI_DARK, dx - 1.0f, 0.0f, 1.4f, dx + 1.0f, 0.15f, 1.8f);
+    /* the cantilevers (round 2, the user's markup): a cast beam on each pylon's head, square ended a little proud of the
+     * pylon's front, rising back to the wall, the east one heavier and higher; a cast beam along the wall from the east one's
+     * back end to the tower */
+    const float bz0 = PZ + 0.7f, bzw = 0.35f;
+    {
+        const float l0[3] = { lx, ph + 0.25f, bz0 }, l1[3] = { lx, 3.85f, 0.0f };
+        const float r0[3] = { rx, ph + 0.3f, bz0 }, r1[3] = { rx, 4.0f, bzw };
+        cb_beam_cast(pm, l0, l1, 0.5f, 0.5f);
+        cb_beam_cast(pm, r0, r1, 0.6f, 0.6f);
+        si_box(pm, SI_RENDER, rx + 0.3f, 3.6f, 0.0f, tx0, CB_F + 0.55f, bzw);
+    }
+    /* the lean-to between them: a steel front beam just under the cast beams' tops, a wall plate under the first floor's
+     * sills, five rafters and the glass over them, downlights under the front beam */
+    {
+        const float xa = lx + 0.25f, xb = rx - 0.3f, wq = CB_F + 0.15f, fy = ph + 0.1f, fz2 = PZ + 0.45f;
+        pm_mat(pm, PMAT_HIRON); pm->part = 0;
+        const float f0[3] = { xa, fy, fz2 }, f1[3] = { xb, fy, fz2 }, w0[3] = { xa, wq, 0.08f }, w1[3] = { xb, wq, 0.08f };
+        pm_beam(pm, f0, f1, 0.18f, 0.26f, 0.0f, NULL);
+        pm_beam(pm, w0, w1, 0.12f, 0.2f, 0.0f, NULL);
+        for (int k = 1; k <= 5; ++k) {
+            const float x = xa + (xb - xa) * (float)k / 6.0f;
+            const float a[3] = { x, fy + 0.15f, fz2 }, b[3] = { x, wq + 0.12f, 0.08f };
+            pm_beam(pm, a, b, 0.07f, 0.14f, 0.0f, NULL);
+        }
+        const float g0[3] = { xa, fy + 0.24f, fz2 + 0.1f }, g1[3] = { xb, fy + 0.24f, fz2 + 0.1f }, g2[3] = { xb, wq + 0.2f, 0.08f }, g3[3] = { xa, wq + 0.2f, 0.08f };
+        const float c[3] = { 0.5f * (xa + xb), 0.0f, 1.0f };
+        cb_glass(pm, g0, g1, g2, c); cb_glass(pm, g0, g2, g3, c);
+        for (int k = 0; k < 3; ++k) put_y(pm, PMK_R_DOWNLIGHT, xa + (xb - xa) * (0.2f + 0.3f * (float)k), fy - 0.13f, fz2, 0.0f);
+    }
+    /* the door's canopy between the east cast beam and the tower: steel and glass, a gable to the street with its apex over
+     * the door, its ridge rising gently back to the wall beam's face */
+    {
+        const float xa = rx + 0.3f, xb = tx0, xm = 0.5f * (xa + xb), ye = ph + 0.15f, ya = ye + 0.5f, yeb = 3.6f, yab = 3.9f, zf = PZ + 0.45f;
+        pm_mat(pm, PMAT_HIRON); pm->part = 0;
+        const float e0[3] = { xa, ye, zf }, e1[3] = { xb, ye, zf }, ap[3] = { xm, ya, zf }, aw[3] = { xm, yab, bzw }, b0[3] = { xa, yeb, bzw }, b1[3] = { xb, yeb, bzw };
+        pm_beam(pm, e0, ap, 0.16f, 0.24f, 0.0f, NULL);
+        pm_beam(pm, ap, e1, 0.16f, 0.24f, 0.0f, NULL);
+        pm_beam(pm, ap, aw, 0.12f, 0.2f, 0.0f, NULL);
+        pm_beam(pm, e1, b1, 0.12f, 0.2f, 0.0f, NULL);
+        const float c[3] = { xm, ye - 2.0f, 1.0f };
+        cb_glass(pm, e0, ap, aw, c); cb_glass(pm, e0, aw, b0, c);
+        cb_glass(pm, ap, e1, b1, c); cb_glass(pm, ap, b1, aw, c);
+        put_y(pm, PMK_R_DOWNLIGHT, xm, ye, 1.7f, 0.0f);
+        put_y(pm, PMK_R_DOWNLIGHT, xm, ye, 0.8f, 0.0f);
+    }
+}
+
 typedef void (*VigFn)(Pm *pm);
 static const struct { const char *name; VigFn fn; float az, el; } VIG[] = {
     { "victorian", vig_victorian, 0.42f, 0.16f }, { "georgian", vig_georgian, 0.38f, 0.10f }, { "craftsman", vig_craftsman, 0.75f, 0.02f },
@@ -2425,6 +2919,13 @@ static const struct { const char *name; VigFn fn; float az, el; } VIG[] = {
     { "tripledecker", vig_tripledecker, 0.45f, 0.08f }, { "brownstone", vig_brownstone, 0.38f, 0.06f },
     { "colonial3", vig_colonial3, 0.8f, 0.1f }, { "colonial3_front", vig_colonial3, 0.0f, 0.02f },
     { "colonial3_side", vig_colonial3, 1.5708f, 0.02f }, { "colonial3_top", vig_colonial3, 0.0f, 1.42f },
+    /* HM10b3b: the panels' bearings (4 from the west, 30 degrees; 5 and 6 from the east, 10 and 14), front, side, top */
+    { "colonial4", vig_colonial4, -0.52f, 0.1f }, { "colonial4_front", vig_colonial4, 0.0f, 0.02f },
+    { "colonial4_side", vig_colonial4, -1.5708f, 0.02f }, { "colonial4_top", vig_colonial4, 0.0f, 1.42f },
+    { "colonial5", vig_colonial5, 0.17f, 0.08f }, { "colonial5_front", vig_colonial5, 0.0f, 0.02f },
+    { "colonial5_side", vig_colonial5, 1.5708f, 0.02f }, { "colonial5_top", vig_colonial5, 0.0f, 1.42f },
+    { "colonial6", vig_colonial6, 0.24f, 0.08f }, { "colonial6_front", vig_colonial6, 0.0f, 0.02f },
+    { "colonial6_side", vig_colonial6, 1.5708f, 0.02f }, { "colonial6_top", vig_colonial6, 0.0f, 1.42f },
 };
 #define NVIG ((int)(sizeof(VIG) / sizeof(VIG[0])))
 

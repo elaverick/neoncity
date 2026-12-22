@@ -1247,8 +1247,10 @@ The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the targe
     buttress against the bay, the ground's an open gap with a black iron rail (the user's corrections in the lab); HM10b3a
     (the colonial's panels 2 and 3) built 2026-12-22: design 2 after its board's round 2, design 3 rebuilt to the lab's
     mock-up from the user's views on its own wider lot (17.5-20 m), signed off 2026-12-22 after round 5 (every garage's
-    double door from 5.4 m and its door down to the drive) with its units' kit budget 230 + 40 as built; next HM10b3b
-    (panels 4-6).
+    double door from 5.4 m and its door down to the drive) with its units' kit budget 230 + 40 as built; HM10b3b (panels
+    4-6) mocked up in the lab and signed off 2026-12-22, then split by design: HM10b3b1 (design 4, the sunroom) signed
+    off 2026-12-22 as built, on design 3's wider lot with its garage forced to the far side, its corner pier nearer the panel than the
+    mock-up's clad bays, the detached near budget 1,090 -> 1,100; next HM10b3b2 (the arch) and HM10b3b3 (the pylons).
 - **Revisit the sky-visibility denoising** (after HM8a's game test, 2026-12-13): the traced sky's dither hatch under
   galleries, eaves and porches is now averaged out over each pixel's 3x3 on its surface (lighting.glsl `shadowsBegin`),
   which took the high-pass noise on a shaded wall from 11.2% to 7.7%. Some grain is left. More taps and a slower blend in

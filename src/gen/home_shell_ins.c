@@ -742,9 +742,112 @@ static void add_col3(Ctx *C, const HInsert *in, int idx, double y1) {
 #undef HI
 }
 
+/* ===========================================================================
+ * HM10b3b1, COL4: the sunroom (home_col_sun; the lab's mock-up, pmodel_lab --vig colonial4; docs/residential-panels-na.md
+ * COL4): the slab under it rising round the glass as its upstand, the glass (its front and outer side) in dark steel with a
+ * rail at three quarters, its back and inner end walls, the band over it out past the slab, the box on the band's inner end,
+ * the low hipped roof behind the band in the house's covering, the stack box at its back outer corner; the ground floor's
+ * corner clad under it. All the cast work precast concrete (the panel's joints). Far: the slab, the glass, the band, the
+ * roof, the stack box, the cladding.
+ * ========================================================================= */
+#define COL4_MULL 0.08   /* its steel members */
+/* the hipped roof: over x xa..xb, z za..zb from y0, rising at a from each side (the house's covering) */
+static void col4_roof(Ctx *C, int u, double xa, double xb, double za, double zb, double y0, double a) {
+    const double ca = cos(a), sa = sin(a);
+    Solid *s = col_box(C, u, fmin(xa, xb), y0, za, fmax(xa, xb), y0 + 5.0, zb, NOFACE, NOFACE, NOFACE, C->fin[u].wall, C->fin[u].trimCol);
+    hs_plane(s, -sa, ca, 0.0, fmin(xa, xb), y0, 0.0, HF_ROOF);
+    hs_plane(s, sa, ca, 0.0, fmax(xa, xb), y0, 0.0, HF_ROOF);
+    hs_plane(s, 0.0, ca, -sa, 0.0, y0, za, HF_ROOF);
+    hs_plane(s, 0.0, ca, sa, 0.0, y0, zb, HF_ROOF);
+    col_end(C, s, u);
+}
+static void add_col4(Ctx *C, const HInsert *in, int idx) {
+    const HGraph *g = C->g;
+    const int u = in->unit;
+    HColSun S;
+    if (!home_col_sun(g, in, &S)) return;
+    const double o = S.out, z0 = in->z, xb = S.xo + o * COL4_BAND_OUT, zbb = S.zb + 0.1, zbf = S.zf - COL4_BAND_OUT;
+    const double xin = S.xi + o * 0.12, zgb = S.zb - 0.12, ry = S.bt - COL4_ROOF_IN, ra = COL4_ROOF_P * COL3_DEG;
+    const int cc = in->col | HWC_PRECAST;
+    const int inner = o > 0.0 ? 0 : 1, outer = 1 - inner;   /* (col_box's faces: -x 0, +x 1, -z 2, +z 3) */
+#define LO(p, q) fmin(p, q)
+#define HI(p, q) fmax(p, q)
+    /* the ground floor's corner clad under the room: along the front, round the corner and back along the end wall */
+    ubox(C, u, LO(S.xw + o * COL4_PIER_T, S.px), 0.0, z0 - COL4_PIER_T, HI(S.xw + o * COL4_PIER_T, S.px), S.foot, z0 + INTO_WALL, HF_WALL, NOFACE, NOFACE, HW_CONCRETE, cc);
+    ubox(C, u, LO(S.xw - o * INTO_WALL, S.xw + o * COL4_PIER_T), 0.0, z0, HI(S.xw - o * INTO_WALL, S.xw + o * COL4_PIER_T), S.foot, S.pz, HF_WALL, NOFACE, NOFACE, HW_CONCRETE, cc);
+    /* the slab and its upstand round the glass, the band, the stack box, the roof */
+    ubox(C, u, LO(S.xi, S.xo), S.foot, S.zf, HI(S.xi, S.xo), S.yg, S.zb, HF_WALL, HF_COPING, HF_WALL, HW_CONCRETE, cc);
+    ubox(C, u, LO(S.xi, xb), S.yt, zbf, HI(S.xi, xb), S.bt, zbb, HF_WALL, HF_COPING, HF_WALL, HW_CONCRETE, cc);
+    ubox(C, u, LO(S.sx0, S.sx1), ry, S.sz0, HI(S.sx0, S.sx1), S.sy1, S.sz1, HF_WALL, HF_COPING, NOFACE, HW_CONCRETE, cc);
+    col4_roof(C, u, S.rx, S.xo + o * 0.1, S.zf - 0.1, zbb, ry, ra);
+    if (C->lod == HSH_FAR) {
+        Solid *s = col_box(C, u, LO(S.xi, S.xg), S.yg, S.zg, HI(S.xi, S.xg), S.yt, S.zb, HF_GLASS, NOFACE, NOFACE, HW_CONCRETE, cc);
+        col_face(s, inner, HF_WALL);
+        col_face(s, 3, HF_WALL);
+        const int k = col_end(C, s, u);
+        C->s[k].aux = shared_aux(idx, HG_CURTAIN);
+        return;
+    }
+    /* the box on the band's inner end, before the gable's rake */
+    ubox(C, u, LO(S.xi, S.rx), S.bt, zbf, HI(S.xi, S.rx), S.bt + COL4_BOX_H, z0 - COL4_BOX_GAP, HF_WALL, HF_COPING, NOFACE, HW_CONCRETE, cc);
+    /* the glass: its front and outer side (the room's lit glass, as COL3's) */
+    {
+        Solid *s = col_box(C, u, LO(xin, S.xg), S.yg, S.zg, HI(xin, S.xg), S.yt, zgb, HF_GLASS, NOFACE, NOFACE, HW_CONCRETE, cc);
+        col_face(s, inner, NOFACE);
+        col_face(s, 3, NOFACE);
+        const int k = col_end(C, s, u);
+        C->s[k].aux = shared_aux(idx, HG_PLAIN);
+    }
+    /* its back wall (out to the slab's edge) and its inner end wall */
+    {
+        Solid *s = col_box(C, u, LO(S.xi, S.xo), S.yg, zgb, HI(S.xi, S.xo), S.yt, S.zb, HF_WALL, NOFACE, NOFACE, HW_CONCRETE, cc);
+        col_face(s, inner, NOFACE);   /* (its front the glass's back trims to the strip outside the side glass) */
+        col_end(C, s, u);
+        Solid *e = col_box(C, u, LO(S.xi, xin), S.yg, S.zg, HI(S.xi, xin), S.yt, zgb, HF_WALL, NOFACE, NOFACE, HW_CONCRETE, cc);
+        col_face(e, outer, NOFACE);
+        col_face(e, 3, NOFACE);
+        col_end(C, e, u);
+    }
+    /* its steel: the front's posts (COL4_BAYS bays) and the side's (COL4_SIDE), the rail at three quarters along both (the
+     * slab's upstand and the band frame the glass's foot and head); each a hair off the glass, the slab and the band (so none
+     * cuts their faces into pieces), its faces towards them left off */
+    {
+        const double M = 0.5 * COL4_MULL, T = 0.07, h = 0.001, ya = S.yg + h, yb = S.yt - h;
+        const double fz0 = S.zg - h - T, fz1 = S.zg - h, sx0 = S.xg + o * h, sx1 = S.xg + o * (h + T);
+        const double rail = S.yg + 0.75 * (S.yt - S.yg), ys[1] = { rail };
+        for (int i = 0; i <= COL4_BAYS; ++i) {
+            const double x = xin + (S.xg - xin) * i / (double)COL4_BAYS;
+            const double xa = i == 0 ? x : i == COL4_BAYS ? x - o * M : x - M, xc = i == 0 ? x + o * COL4_MULL : i == COL4_BAYS ? sx1 : x + M;
+            Solid *p = col_box(C, u, LO(xa, xc), ya, fz0, HI(xa, xc), yb, fz1, HF_TRIM, NOFACE, NOFACE, HW_CONCRETE, COL3_STEEL);
+            col_face(p, 3, NOFACE);
+            if (i == 0) col_face(p, inner, NOFACE);
+            col_end(C, p, u);
+        }
+        for (int i = 1; i <= COL4_SIDE; ++i) {
+            const double z = S.zg + (zgb - S.zg) * i / (double)COL4_SIDE, za = i == COL4_SIDE ? z - COL4_MULL : z - M, zb2 = i == COL4_SIDE ? z : z + M;
+            Solid *p = col_box(C, u, LO(sx0, sx1), ya, za, HI(sx0, sx1), yb, zb2, HF_TRIM, NOFACE, NOFACE, HW_CONCRETE, COL3_STEEL);
+            col_face(p, inner, NOFACE);
+            col_end(C, p, u);
+        }
+        for (int j = 0; j < 1; ++j) {
+            Solid *f = col_box(C, u, LO(xin, sx1), ys[j] - M, fz0, HI(xin, sx1), ys[j] + M, fz1, HF_TRIM, HF_TRIM, HF_TRIM, HW_CONCRETE, COL3_STEEL);
+            col_face(f, 3, NOFACE);
+            col_face(f, inner, NOFACE);
+            col_end(C, f, u);
+            Solid *e = col_box(C, u, LO(sx0, sx1), ys[j] - M, fz1, HI(sx0, sx1), ys[j] + M, zgb, HF_TRIM, HF_TRIM, HF_TRIM, HW_CONCRETE, COL3_STEEL);
+            col_face(e, inner, NOFACE);
+            col_face(e, 2, NOFACE);
+            col_end(C, e, u);
+        }
+    }
+#undef LO
+#undef HI
+}
+
 static void add_tower_solid(Ctx *C, const HInsert *in, int idx, double y0, double y1) {
     if (in->design == 2) { add_col2(C, in, idx, y1); return; }   /* HM10b3a */
     if (in->design == 3) { add_col3(C, in, idx, y1); return; }
+    if (in->design == 4) { add_col4(C, in, idx); return; }       /* HM10b3b1 */
     const HGraph *g = C->g;
     HVol own;
     const HVol *m = home_unit_vol(g, in->vol, in->unit, &own);

@@ -187,6 +187,10 @@ static void profile(const HGraph *g, int u, const HCharSet *cs, RProf *P) {
         P->tanks = 1.0f; P->steel = 1.0f; P->stand = 0.0f; P->vine = P->trail = 0.0f;
         if (cdsg == 2) P->solar = P->canopy = 0.0f;
     }
+    /* (HM10b3b1: 4's tank and aerials on its ridge the design's own (col4_dress); no solar, canopy or planting: its panel's) */
+    if (cdsg == 4) {
+        P->tanks = 0.0f; P->stand = 0.0f; P->aerial = P->cross = 0.0f; P->solar = P->canopy = P->ridge = 0.0f; P->vine = P->trail = 0.0f;
+    }
     if (dsg >= 2) {
         P->solar = P->canopy = P->ridge = 0.0f;
         P->tanks = dsg == 2 || dsg == 4 || dsg == 5 ? 1.0f : 0.0f; P->stand = 0.0f; P->steel = 1.0f;

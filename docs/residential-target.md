@@ -3471,7 +3471,8 @@ overlap at the bay's mitres, and a fence board against a gate's brace. These are
 The builder's colonial's owners draw designs as the triple-decker's do (`home_design_draw`: three in five retrofitted, one
 of the sheet's designs 2-6 each). This applies to its detached houses at levels 0-1 alone: its terraced and semi-detached
 rows are not the sheet's house and keep the generic draw. Designs 2 and 3 build themselves (the lists in
-docs/residential-panels-na.md are the contract). Designs 4-6 stand in as their tables' kinds until HM10b3b.
+docs/residential-panels-na.md are the contract). Design 4 builds itself since HM10b3b1 (below); 5 and 6 stand in as their
+tables' kinds until HM10b3b2 and HM10b3b3.
 
 **Where they go.** Both are a solid tower carried as the design's own (`HI_TOWER` with `HInsert.design` 2 or 3, `place_col`).
 It stands at the main's end on the garage wing's side, its outer face flush with the end wall or past it by the eaves' reach
@@ -3533,165 +3534,56 @@ colonial3`), drawn against the user's front, side and top views of the panel and
 slab 0.25, posts 0.13, cantilever 0.50. `city_test --zfight X Z R inst --design tripledecker N` scans a forced design. Neither
 design's houses carry any pairs.
 
-## The triple-decker's buttresses, cornice slab and tower (HM10b2b)
+## The colonial's sunroom (HM10b3b1)
 
-Panels 4, 5 and 6 are built designs too, so the sheet's five designs all build themselves. The house as built (panel 1) is
-always gabled: HM5n2c's four-in-ten flat roof under a bracketed cornice is retired (the user, 2026-12-21), and the flat roof
-with its bracketed cornice is design 5's alone. Measured over the lab's 10,000 rows: designs 2 0.125, 3 0.093, 4 0.088, 5
-0.172, 6 0.095, none 0.427. Design 4 falls back to design 2 where its ground deck can't hold the stair. Rows the rules reject
-are retried with fresh draws, and design 5 (the lightest) always passes, so it gains what 4 and 6 lose. Forced on the slice,
-design 4 builds on 425 of the 435 detached triple-deckers, 5 on all of them, and 6 on 423.
+Design 4 (panel 4, `home_col_sun`) is built to the lab's mock-up (`pmodel_lab --vig colonial4`, signed off 2026-12-22 on
+board 9etoG1gys7hwqfRzSVkvqb) over the city's mains. Like design 3 it changes its whole house, so it draws its house as well
+as its room.
 
-**The buttresses** (`HTdButt`, `home_td_butts`): piers in precast, plumb across the front (x0 to x1 all the way up) and raked
-towards the pavement alone. Each one's front is zf at the ground and zt at its top, `home_butt_front` between; its back is
-2 cm into the main. This is the user's reading of the panels (2026-12-21): a buttress stands out from its wall and leans
-nowhere else; the first build also leaned them along the front. The walk outlines, the yard's clutter and the bins keep off
-their feet (homes.c, home_things.c).
+**Its house.** Two storeys, with the portico and the front gable whatever the draw gave (the panel has both). The main is
+hipped at the room's end and gabled at the other (`HVol.hipEnd`). The garage is at the far end, so the room stands away from
+it (`home_col_sun_side`: the side opposite the car wing). Where a double garage would leave the main under 8 m, the garage
+is a single one of 3.0-3.6 m. It gets design 3's lot, 17.5-20 m (`home_plot_frontage`), since the style's 11.5-15 m held no
+main wide enough for the room with the garage beside it. Where the room still does not fit (`col_fits`: one storey, no
+1.85 m side yard past the end wall, a room under 3 m across), the owner draws again between 5 and 6.
 
-**Design 4, the buttresses** (panel 4):
-- The bay moves to the far corner: 0.30 of the front (1.9-2.4 m), 0.1 m in from the corner. It rises as a precast block to the
-  parapet's coping with cast bands at each floor, and its windows are framed as design 2's are.
-- Two buttresses flank the stack, both to the main's top, each one's front 1.2 m past the stack's slabs at its foot
-  (`TD_BUTT_FOOT`, less where the front yard is short, 0.6 m clear of the street's line) and 0.15 m at its top. The inner one
-  is 0.6 m across and stands against the bay, 2 cm into its side. The outer one stands at the stack's free corner, 0.3 m in
-  from the stack's side, and runs out past the side wall as far as the side yard spares, up to 0.5 m across in all
-  (`HVol.butt`).
-- The inner buttress's cutouts (`HTdCut`, `home_td_cuts`), the panel's (the user marked them up, 2026-12-21): an opening
-  through it at each storey, 0.3 m in from its raked front and from the main's front, from 0.1 m over each upper deck to
-  0.1 m under the slab over it, so the slabs' ends stay whole and frame them. Their front edges rake with the buttress, and
-  their reveals take its precast. The upper ones are filled with the kit's ring breeze blocks in its middle plane (the
-  blocks run on into the concrete behind the raked edge). The ground's is the gap, open over the ground deck, with a
-  black-painted iron rail (`hk_rail`) across it in the same plane and the front door seen through it. There is no wedge
-  between the buttress and the bay: the first build had one, with its own breeze panels, porch and door.
-- The stack cast (slabs 0.35 m). The decks span from buttress to buttress with one line of piers at the upper decks' middle,
-  and the ground deck's stair stands between the buttresses with the front door behind it. The kit's timber balustrades sit
-  between the cuts, a downlight under each slab between each pair of stops. The upper flats' doors are in the outer half.
-- A steel rail along the stack's roof between the buttresses' tops, and round the main's deck from the inner buttress to the
-  far corner and back.
-- The solar canopy (`hr_solar_canopy`) is 2.4 m clear over the stack's roof. It runs from the stack's middle over the inner
-  buttress's top and 0.6 m on over the bay's top (`TD4_CANOPY_BAY`): 0.47 of the front, the panel's about half. Its posts
-  stand on the stack's roof and the buttress's top, with its back pair on the deck, and its corner over the bay is carried out
-  with no post. Eight downlights are under its glass. They glow but light nothing: a unit's three lamps (homes.c
-  `LAMPS_A_UNIT`) go to its door and its decks.
-- A precast plant box and a steel tank on the roof. The run goes 2.2 m back down the far side (`TD_RUN_BACK`), clear of the
-  side passage's gate.
+**The room** (`HI_TOWER` with `HInsert.design` 4, `place_col`, `add_col4`):
+- It sits at the first floor across the main's end, from 1.6 m past the end wall to 1.85 m short of the door's middle
+  (0.05 m clear of the portico): 0.40-0.56 of the front. It stands 1.7 m proud of the front and runs back 3.5 m behind it.
+  It is precast in one of four concrete tints.
+- A cast slab 0.45 m deep under its floor, its foot at least 0.15 m over the ground floor's window heads, with an upstand
+  of 0.25 m round the glass, which stands 0.15 m in from the slab's edge. The glass runs to 0.1 m under the eaves. It is
+  lit as the house's windows near, and as the curtain wall's far.
+- The steel: dark posts, 6 bays across the front and 4 down the side, and a rail at three quarters of the glass's height.
+  The slab's upstand and the band frame its foot and head, so there are no rails there (the near shell's budget).
+- Over it, a cast band 0.75 m deep, running 0.25 m past the room's outer end, with a box 1.1 x 0.6 m on its inner end. Behind
+  the band is a low hipped roof (30 degrees), and over it the stack box (1.8 x 1.3 m, 1.6 m over the band, 0.3 m in from
+  the room's back).
+- Under it, the corner is clad in precast, 1.25 m along the front and down the end wall, from the ground to the slab. The
+  bay's window behind the cladding goes; the next one keeps its shutters, as on the panel. (The mock-up clad the two bays
+  and the end wall's ground floor. The game's pier is nearer the panel's.)
+- Four downlights under the slab's front and two under its side. The old chimneys within 1.2 m of the end wall, or over
+  the room, go.
 
-**Design 5, the cornice slab** (panel 5), the lightest:
-- The body, its shingle and the bay are kept. The main is flat under the kit's bracketed cornice at 1.3 times its size
-  (`TD5_CORN_S`): 1.11 m tall, reaching 0.87 m, its top the parapet's, along the front and down the free sides. The bay's top
-  and the stack's roof sit under its foot, the stack's 0.30 m under.
-- The stack's posts are square panelled concrete piers, 0.42 m (`hs_td5_pier`: recessed panels between corner fillets, a base
-  and a capital). The ground deck's piers stand on stone pedestals, with the kit's balustrades between the piers.
-- A steel tank on the roof. The run goes 2.2 m back down the right side. Its pipes rise through the cornice slab, as the
-  panel's pipes rise into its underside, and their clips and flanges stay under its foot. The risers run into the wall under
-  the cornice's foot instead of over the parapet.
+**The roof** ([K], `col4_dress`): a steel tank on a frame on the ridge, where the ridge runs 1.6 m either side clear of
+the chimneys, with two Yagi aerials beside it. Two pipes run from the tank out along the ridge and down the street slope,
+stopping on the roof. There is no other retrofit kit: no solar, canopy or vines. Its unit's kit budget is 230 + 30
+(`COL4_KIT`).
 
-**Design 6, the tower** (panel 6):
-- The tower is a wing (`HWING_TDTOWER`, `hs_td_tower`) in the bay's place. It is 0.36 of the front (2.2-2.8 m) and 0.15 m past
-  the side wall where the side yard holds it. Its front is flush with the stack's, and it runs 1.2 m into the main. It rises
-  2.6 m over the deck to a cap, as the stair to the roof, with a door onto the roof at its back. It is in precast panels, and
-  the main's front behind the stack takes them too.
-- The front door is in the tower's foot, set 0.9 m back in a reveal under a flat canopy with a downlight. The stoop, the path
-  and the meter follow it. The stack's ground deck is railed across, with the ground flat's own door onto it.
-- A breeze strip in the kit's star blocks runs up the tower's front from the first floor: 0.12 of the front, 0.25 m deep.
-  Slits run up its front from the first floor and down its side.
-- One buttress on the tower's side, from the ground to the stack's roof slab (the panel's; the list's "to the second floor"
-  was amended): 0.5 m across, its front 1.2 m past the stack's front at its foot, its top 0.05 m behind the slab's edge.
-  The tower's door canopy stops behind its raked front, and the door's reveal and the strip's recess take the tower's
-  precast (`tt_host_fin`).
-- The stack in the kit's boxed columns: its free corner's, and one at the ground deck's middle. Its balustrades stop at the
-  columns' plinths, and it has doors on every deck. Its roof is a slab cantilevered 0.5 m with downlights.
-- The aircon on a pad on the tower's cap (aircon.glb). The run goes 2.2 m back down the far side.
+**Shares**: over the lab's 10,000 rows (a detached colonial unit), designs 2 0.042, 3 0.065, 4 0.083, 5 0.226, 6 0.184,
+none 0.400. Forced round the slice, 4 builds on 0.32 of the colonials.
 
-**Cost**: detached near 1,087.9 triangles a house (budget 1,090), far 62.8 (64); no unit over its kit budget of 230.
+**Cost**: detached near 1,093.4 triangles a house, far 63.6 (64). The room, its hip and the portico on every one took
+HM10b3a's 1,089.8 over the old budget of 1,090, so it is now 1,100. That is with the members cut to the posts and one rail,
+each a hair off the glass, the slab and the band, with its faces towards them left off.
 
-**Checks**: `home_lab --panel tripledecker 4|5|6` measures the proportions and fails out of range:
-- TD4: deck 0.72, roof line 0.30, the inner buttress 0.60 across and 0.02 into the bay's side, the outer 0.50, their feet
-  1.20 m past the stack's front and their tops 0.15; the cutouts one a storey, breeze in all but the ground's, 1.62 m deep
-  and 2.36 m tall at the least; the bay 0.30 of the front, the canopy 0.47 of it.
-- TD5: roof line 0.70, cornice 1.11 tall reaching 0.87, the stack's roof 0.30 under its foot, piers 0.42.
-- TD6: tower 0.36 of the front, its cap 2.60 over the deck, the strip 0.12, the buttress 0.50 across, its foot 1.20 past the
-  stack's front and its top 0.05 behind the slab's edge, the slab's cantilever 0.50.
-
-The kit's scan round each forced design (`city_test --zfight 8200.3 7468.7 6 inst --design tripledecker N`) finds none of the
-designs' own pieces against each other, but for the iron rail's end post (its top and the handrail's, both at the rail's
-height inside the post's cap: every `hk_rail` with an end post has them). The panel view's search (`home_panel_view`) now
-aims each sight line just in front of what of the house stands out of its front there, and lets the house's own buttresses
-hide the front beside them from the panel's corner (`panel_sees`). With `ZF_TRIS` set it now prints each kit triangle's instance's origin and axes.
-What it does find is in the house as built too: the canted bay's sash windows, timber sills and bay cornices, whose undersides
-overlap at the bay's mitres, and a fence board against a gate's brace. These are filed as a snag.
-
-## The colonial's breeze tower and stone mass (HM10b3a)
-
-The builder's colonial's owners draw designs as the triple-decker's do (`home_design_draw`: three in five retrofitted, one
-of the sheet's designs 2-6 each). This applies to its detached houses at levels 0-1 alone: its terraced and semi-detached
-rows are not the sheet's house and keep the generic draw. Designs 2 and 3 build themselves (the lists in
-docs/residential-panels-na.md are the contract). Designs 4-6 stand in as their tables' kinds until HM10b3b.
-
-**Where they go.** Both are a solid tower carried as the design's own (`HI_TOWER` with `HInsert.design` 2 or 3, `place_col`).
-It stands at the main's end on the garage wing's side, its outer face flush with the end wall or past it by the eaves' reach
-(at most 0.55 m, short of the garage door's opening). It tries the other end where the porch or the door's approach is in
-its way there. They go on the sheet's two-storey house at levels 0-1 alone. They also need the tower to fit beside the
-portico and keep the panel's proportion (`col_fits`, in the plan's draw: at most 0.31 and 0.40 of the front). Where they
-don't (a one-storey house, or a narrow three-bay main of 6-8 m beside the 3.1 m portico), the owner draws again among 4-6,
-so three in five stay retrofitted. Both keep the portico where the house as built has room for it. Measured over the lab's
-10,000 rows (a detached colonial unit): designs 2 0.042, 3 0.065, 4 0.171, 5 0.174, 6 0.148, none 0.400. Design 2 needs a
-main of about 9 m; design 3 its own lot (below). Forced round the slice, 2 builds on 0.22 of the colonials and 3 on 0.21.
-
-**Design 2, the breeze tower** (panel 2):
-- 0.27 of the front across (2.6-3.6 m), 1.2 m proud, its cap's top 0.3 m under the ridge (the board's round 2: the panel
-  has it about the peak's height; it stands forward of the ridge, so from the street it reads level with it), its head back
-  over the slope (1.8 m behind the front). Precast panels in one of four concrete tints.
-- The breeze grid across its front, from the first floor's sills to 0.3 m under the cap (round 2: not from a new storey over
-  the eaves): the kit's ornamented tower block (`PMK_R_BREEZE_TWRING`, 2 by 2 blocks to a 1 m module, 0.2 m deep, the
-  panel's rosette in each: a heavy ring, two thin spokes across its diagonals, a small four-lobed flower on their crossing
-  and fillets across the corners, every part held to the frame, the light through four wide openings; far, an octagon,
-  the spokes and a small square, since the game draws that level from about 11 m), 4 blocks across, 6-12 up (whole pairs)
-  of 0.40-0.60 m. The module 1,932, 908 and 444 triangles (budgets 2,100, 1,060 and 460).
-- No door: a window at the ground floor. One tall window 0.45 m wide up its free side over the grid's height.
-- A steel tank at its deck's front corner, where the street sees it over the cap ([K]; round 2: it stood at the back),
-  with the panel's pipes beside it (`tower_tank_pipes`): a feed up beside it and over into its lid with a valve, a taller
-  vent with its gooseneck turned outwards, a draw-off from behind into its side; no solar, no canopy.
-- The main re-clad in clapboard (a brick house keeps its brick stack), side-gabled at 40 degrees at least, with no front
-  gable. Two gabled dormers sit on the street slope over the window columns either side of the middle where they fit, else
-  at the quarters of the slope clear of the tower.
-
-**Design 3, the stone mass and glass room** (panel 3, `home_col_stone`):
-- 0.35 of the front across (3.0-4.6 m), 0.6 m proud, rubble from the ground in the panel's warm stone (H_RUBBLE's buff or
-  the warm fieldstone). The old end chimney on that side goes.
-- A pier of 0.38 of the mass (1.1-1.6 m) on the house's side. Over the mass's outer part, the glass room on the first floor
-  stands 1.5 m proud of the mass on a cast slab 0.5 m deep, with a downlight under it. Under the slab, a tall narrow light
-  0.8 m wide.
-- The room's front glass rises 2.5 m over its floor and then into a pitched glass gable. Dark mullions, three across with a
-  transom; glass on its free side; a stone cheek on the pier's side.
-- The stone hood over it is an unequal gable, 0.25 m past the glass: its ridge over the room's middle at 40 degrees, the long
-  slope down over the pier.
-- The stack rises from behind the hood over the room's width (0.3 m wider on the pier's side) to 2.0 m over the ridge, with
-  a cast cap and a steel flue hood on four legs.
-- The tank on the roof beside it and the service run beside it ([K]: `home_col_side` puts the run on the tower's side).
-
-**Cost**: detached near 1,089.9 triangles a house (budget 1,090), far 62.7 (64); no unit over its kit budget (230, a
-design-3 unit's 270).
-
-**Checks**: `home_lab N` counts each design's towers against its draws (every one built) and fails a design-2 or design-3
-unit without its own. `home_lab --panel colonial 2|3` takes the first house with the garage wing beside the tower and a
-five-bay main (9.5 m or wider), measures the proportions and fails out of range:
-- COL2: tower 0.27 of the front, its cap's top 0.30 under the ridge, the grid 4 by 10 of 0.53 m, its foot 0.15 over the
-  first floor's sills and its top 0.30 under the cap, the side window 5.27 m, no door canopy.
-- COL3 (the first house on its own lot): the section 0.68 of W and 0.30 out, its end at the stone's; the jut 1.00 out across
-  the whole front at 25 degrees; the door at the section's middle; the main hipped at its far end; the breast 1.40 out, its
-  top 0.25 over the eaves; shoulders 1.35; the stack 1.40 over the ridge, 2.00 deep, on the ridge's line; the slab 0.30,
-  3.10 past the end wall, 1.30 behind the breast; the room 1.50 past the breast, its glass 0.25 under the eaves; the box
-  room 1.20 behind; the garage 0.20 behind the stack, sloped front and back alone at 10-25 degrees, eaves 2.55, its ridge
-  0.15 up into the slab and 0.15 under the box room's floor; the rear wing at the stone's end.
-
-The kit's scan round the panel house with each forced (`city_test --zfight 8091.5 7533.0 7 inst --design colonial N`) finds
-none of the designs' own pieces against each other or the house. Under design 2 it finds the house kit's sash windows'
-side faces flush with their sills' ends on a side wall (the pairs the house as built has at the slice: snag 4's family)
-and one 0.2 m sliver of a sash against another house module. Under 3 (`--zfight 8087.3 7515.7 25 inst --design colonial
-3`, against the same scan with design 1) it finds none of the plant's pieces; what is new is the house kit's cornice ends
-against the fascias' at the section's sides (the pediment's raking cornice at its foot, 1-10 pairs a house, most of them in
-the end wall's plane inside the breast).
+**Checks**: `home_lab N` fails a design 4 house without its room. `home_lab --panel buildercolonial 4` measures 20 of the
+panel's proportions and fails any out of range: the room 0.48 W, 1.60 m past the end wall, 1.70 m proud, 3.50 m back,
+its inner end 1.85 m short of the door's middle, 0.76 m clear of the portico; the slab 0.45, its foot 0.46 over the window
+heads, the upstand 0.25; the glass 2.71 m high, 0.10 under the eaves, 0.15 in; the band 0.75; the box 1.10; the stack box
+1.60 over the band and 0.30 in; the cladding 1.25; the main hipped at the room's end, its front gable kept, the garage on
+the far side. `city_test --zfight 8202.4 7474.3 30 --design colonial 4` finds no pairs that the same scan without the
+design does not: the house adds none.
 
 ## Massing and parts
 
@@ -3775,7 +3667,7 @@ view is proxies.
 
 | What | Budget | Why |
 |---|---|---|
-| Near shell (walls, roofs, reveals, merged; a near layer within ~150 m) | **1,090 triangles a detached house, 880 a semi half, 780 a terrace unit** (shared walls, narrower fronts); 1,000 and 780 before HM7b1b's walls behind (home_lab: detached 967.7 to 1,071, semis 775.7 to 859, terraces 687.2 to 752); 770 before HM5n3b1's North American insertions; 735 before HM5n3a's North American boundaries; 1,200 before HM2b; 700 before HM5b2b drew the boundary copings' and pier caps' undersides; 725 before HM5d1's inter-war bay gables and Georgian balustrade piers (the semis' average 720.9 to 725.2) | 60 houses a chunk at ~850 = 51k triangles, 6.1 MB; ~12 chunks near = ~75 MB of the 504 MB pool |
+| Near shell (walls, roofs, reveals, merged; a near layer within ~150 m) | **1,100 triangles a detached house, 880 a semi half, 780 a terrace unit** (shared walls, narrower fronts); 1,090 before HM10b3b1's sunroom (the colonial's design 4: 1,089.8 to 1,093.4); 1,000 and 780 before HM7b1b's walls behind (home_lab: detached 967.7 to 1,071, semis 775.7 to 859, terraces 687.2 to 752); 770 before HM5n3b1's North American insertions; 735 before HM5n3a's North American boundaries; 1,200 before HM2b; 700 before HM5b2b drew the boundary copings' and pier caps' undersides; 725 before HM5d1's inter-war bay gables and Georgian balustrade piers (the semis' average 720.9 to 725.2) | 60 houses a chunk at ~850 = 51k triangles, 6.1 MB; ~12 chunks near = ~75 MB of the 504 MB pool |
 | A tenement close (HM5d2) | **1,700 triangles near, 115 far, a close** (10.5-13.5 m of frontage, four storeys, two capped bays); its kit instances 230 x its frontage over 5 m | a close is two or three houses' frontage at the terraces' 120 triangles a metre near |
 | Blocks of flats (HM8a) | **near 5,600 triangles a block of apartments, 12,100 of flats (about 220 and 195 a flat; the biggest 31,104 and 54,714); far 36 and 51; kit 16 and 6 instances; an estate chunk's near layer 25-36k triangles built in 15-20 ms** | home_lab 10,000 each and `city_test --home blocks`' timed chunks: under the suburbs' 30 ms a chunk |
 | Balconies on blocks (HM8b1) | **near +747 triangles an apartment block with balconies, +1,537 flats (6,053 and 13,688 against 5,306 and 12,151 without); far unchanged; kit 84 and 183 instances a block, a section's most 341 and 937 (11 blocks in 20,000 over the kit budget: round balconies on both faces of a one-section tower)** | home_lab 10,000 each |
