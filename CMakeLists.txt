@@ -169,7 +169,7 @@ set(SHADERS city.vert kit.vert city.frag fullscreen.vert sky.frag composite.frag
             prepass.frag impostor_demand.frag shadow_trace.comp shadow_denoise.comp terrain/terrain.vert terrain/terrain.frag terrain/terrain_pre.frag
             terrain/planet.vert terrain/planet.frag terrain/terrain_rt.comp terrain/cave.vert terrain/cave.frag terrain/cave_shelter.frag
             proxy/proxy.vert proxy/proxy.frag flame.vert flame.frag smoke.vert smoke.frag steam.vert steam.frag
-            interior/capture.comp interior/capture_mpi.comp interior/truth.comp interior/recon.comp   # the interior baker's
+            interior/capture.comp interior/capture_mpi.comp interior/truth.comp interior/recon.comp interior/tiles_test.comp   # the interior baker's
             grass/rules_test.comp   # grass_test --gpu's
             grass/prepare.comp grass/prepare_city.comp grass/finish.comp grass/blade.vert grass/blade.frag)
 # Variants of a shader built with defines: output:source:define[+define...]. Ray-traced
@@ -188,9 +188,10 @@ set(SHADER_SHARED_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/src/core/distances.h ${CMA
                           ${CMAKE_CURRENT_SOURCE_DIR}/src/terrain/terrain_clip.h
                           ${CMAKE_CURRENT_SOURCE_DIR}/src/terrain/terrain_planet.h
                           ${CMAKE_CURRENT_SOURCE_DIR}/src/grass/grass_rules.h
+                          ${CMAKE_CURRENT_SOURCE_DIR}/src/office/tile_rules.h
                           ${CMAKE_CURRENT_SOURCE_DIR}/src/core/pbr.h ${GEN_DIR}/pbr_materials.h
                           ${CMAKE_CURRENT_SOURCE_DIR}/src/core/advert_slots.h ${GEN_DIR}/adverts_list.h)
-set(SHADER_SHARED_INC -I${CMAKE_CURRENT_SOURCE_DIR}/src/core -I${CMAKE_CURRENT_SOURCE_DIR}/src/terrain -I${CMAKE_CURRENT_SOURCE_DIR}/src/grass -I${GEN_DIR})
+set(SHADER_SHARED_INC -I${CMAKE_CURRENT_SOURCE_DIR}/src/core -I${CMAKE_CURRENT_SOURCE_DIR}/src/terrain -I${CMAKE_CURRENT_SOURCE_DIR}/src/grass -I${CMAKE_CURRENT_SOURCE_DIR}/src/office -I${GEN_DIR})
 file(GLOB_RECURSE SHADER_INCLUDES ${SHADER_SRC_DIR}/*.glsl)
 list(APPEND SHADER_INCLUDES ${SHADER_SHARED_HEADERS})
 set(SPV_OUTPUTS "")
@@ -243,7 +244,7 @@ set(GEN_SOURCES src/city/city.c src/city/chunk_gen.c src/city/lots.c src/city/pl
 # interior baker and the game (docs/Neoncity-Explorable-Interiors-Roadmap.md, stage 1). A layout must come out of
 # the game as it did out of the bake, to the bit, so it is built once without /fp:fast (neoncity_office, below)
 # and both link those objects.
-set(OFFICE_SOURCES src/office/floor_gen.c src/office/kit.c src/office/floor_scene.c src/office/furniture.c src/office/office_scene.c)
+set(OFFICE_SOURCES src/office/floor_gen.c src/office/floor_tiles.c src/office/kit.c src/office/floor_scene.c src/office/furniture.c src/office/office_scene.c)
 # Terrain (src/terrain): the ground everywhere, a pure function of position over the planet the world's
 # X/Z is a chart of (terrain_height.c, terrain_land.c, terrain_world.c, terrain_cube.c and terrain_earth.c, in GEN_SOURCES:
 # the city builds on them), the clipmap that samples it round the camera (drawn by src/render/terrain_gpu.c)
@@ -254,8 +255,9 @@ set(TERRAIN_SOURCES src/terrain/terrain_lod.c src/terrain/terrain_mesh.c src/ter
 enable_testing()
 add_executable(city_test tests/city_test.c ${GEN_SOURCES} src/render/advert_def.c src/core/json.c   # --screens reads the adverts
                src/render/interior_def.c   # --tower reads the impostor catalogue
+               tests/floor_lab.c src/office/floor_gen.c src/office/floor_tiles.c   # --floors tiles the towers' floors
                src/terrain/terrain_cover.c)   # --grass reads the land's cover
-target_include_directories(city_test PRIVATE ${SRC_DIRS})
+target_include_directories(city_test PRIVATE ${SRC_DIRS} ${stb_SOURCE_DIR})
 # Top-down map of the generated plan (city_map out.bmp [x z] [size] [m/px]).
 add_executable(city_map tests/city_map.c ${GEN_SOURCES})
 target_include_directories(city_map PRIVATE ${SRC_DIRS})
@@ -269,8 +271,9 @@ target_include_directories(building_lab PRIVATE ${SRC_DIRS})
 # Office lobby interiors: pass rate, attempts, rejections; optional plan renders
 # (interior_lab [size_m] [renders] [out_dir] [verbose_count] [x z]); arcologies with
 # plan and section renders (interior_lab arcology [size_m] [renders] [out_dir] [verbose_count] [x z]); the baked
-# office floors' generator (interior_lab office [layouts] [out_dir]: tests/office_lab.c).
-add_executable(interior_lab tests/interior_lab.c tests/office_lab.c src/office/floor_gen.c src/core/json.c ${GEN_SOURCES})
+# office floors' generator (interior_lab office [layouts] [out_dir]: tests/office_lab.c), and whole floors tiled from its
+# modules (interior_lab floors [plates] [floors each] [out_dir] [svgs]: tests/floor_lab.c).
+add_executable(interior_lab tests/interior_lab.c tests/office_lab.c tests/floor_lab.c src/office/floor_gen.c src/office/floor_tiles.c src/core/json.c ${GEN_SOURCES})
 target_include_directories(interior_lab PRIVATE ${SRC_DIRS} ${stb_SOURCE_DIR})
 # Lobby plants (src/gen/plant.c): every archetype over seeds, tiers and gravities; optional contact sheets
 # (plant_lab [seeds] [out_dir]).
@@ -338,6 +341,8 @@ add_test(NAME industry_rules COMMAND building_lab industry 14000)
 add_test(NAME interior_rules COMMAND interior_lab 1500)
 # The generated office floors behind the impostors: the catalogue and a sweep of inputs.
 add_test(NAME office_rules COMMAND interior_lab office 400)
+# Whole floors assembled from those modules as tiles, over made-up plates.
+add_test(NAME office_tiles COMMAND interior_lab floors 1000)
 add_test(NAME plant_rules COMMAND plant_lab 12)
 add_test(NAME vendor_rules COMMAND vendor_lab 40)
 add_test(NAME pmodel_rules COMMAND pmodel_lab)

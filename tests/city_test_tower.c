@@ -9,8 +9,16 @@
  *                                        from outside, 30 m off each corner (out_) and each face (face_): the
  *                                        before shots of EI1c. tools/interior_capture.py takes them
  *
+ *   city_test --tower X Z plan DIR F...  the tiles of floors F of the tower at X Z (EI1b), face by face, and an SVG of each in DIR
+ *   city_test --floors [N [DIR [SVGS [X Z]]]]   the N office towers nearest X Z (default 1000, round the capture spot):
+ *                                        their impostor floors assembled from tiles and checked (EI1b: tests/floor_lab.c),
+ *                                        drawn into DIR, the first SVGS of them as SVGs too
+ *
  * The game's --interior X Z FLOOR [CORNER] stands on the same floors. */
 #include "interior_def.h"
+#include "floor_lab.h"
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "stb_image_write.h"
 
 static InteriorModule g_twMods[INTERIOR_MAX_MODULES];
 static int g_twN;
@@ -77,7 +85,30 @@ static void tw_view(const char *name, const double cam[5]) {
     printf("view %s --cam %.2f %.2f %.1f %.1f %.2f\n", name, cam[0], cam[1], cam[2], cam[3], cam[4]);
 }
 
+static void lab_plate(const CityTower *t, LabPlate *p) {
+    memset(p, 0, sizeof(*p));
+    p->seed = t->seed; p->section = t->section; p->n = t->n < 16 ? t->n : 0;
+    for (int k = 0; k < p->n; ++k) { p->x[k] = t->x[k]; p->z[k] = t->z[k]; }
+    p->floor0 = t->floor0; p->floor1 = t->floor1; p->floorH = t->floorH; p->plant = t->plant;
+    snprintf(p->name, sizeof(p->name), "%08x_%d", t->seed, t->section);
+}
+
+static int tower_plan(int argc, char **argv) {
+    CityTower t;
+    LabPlate L;
+    if (argc < 7 || !city_tower_at(atof(argv[2]), atof(argv[3]), atoi(argv[6]), &t)) { printf("FAIL: no tower there, or no floor asked for\n"); return 1; }
+    lab_plate(&t, &L);
+    int bad = 0;
+    for (int i = 6; i < argc; ++i) {
+        char path[700];
+        snprintf(path, sizeof(path), "%s/%s_f%02d.svg", argv[5], L.name, atoi(argv[i]));
+        bad += !floor_lab_plan(&L, atoi(argv[i]), path);
+    }
+    return bad != 0;
+}
+
 static int tower_cams(int argc, char **argv) {
+    if (argc > 4 && strcmp(argv[4], "plan") == 0) return tower_plan(argc, argv);
     tw_load_modules();
     printf("%d impostor modules drawn\n", g_twN);
     double x = argc > 3 ? atof(argv[2]) : 1139.3, z = argc > 3 ? atof(argv[3]) : 262.0;
@@ -135,5 +166,41 @@ static int tower_cams(int argc, char **argv) {
     printf("%d with impostor floors", eligible);
     if (best >= 0) printf("; the tallest: %08x/%d at (%.1f, %.1f), floors to %d", all[best].seed, all[best].section, all[best].ox, all[best].oz, all[best].floor1 - 1);
     printf("\n");
+    return 0;
+}
+
+static double g_flX, g_flZ;
+static int by_distance(const void *a, const void *b) {
+    const CityTower *p = (const CityTower *)a, *q = (const CityTower *)b;
+    double d = hypot(p->ox - g_flX, p->oz - g_flZ), e = hypot(q->ox - g_flX, q->oz - g_flZ);
+    if (d != e) return d < e ? -1 : 1;
+    return p->section - q->section;
+}
+
+static int tower_floors(int argc, char **argv) {
+    enum { MAX = 8192 };
+    int want = argc > 2 ? atoi(argv[2]) : 1000, svgs = argc > 4 ? atoi(argv[4]) : 0, n = 0, m = 0;
+    g_flX = argc > 6 ? atof(argv[5]) : 1139.3; g_flZ = argc > 6 ? atof(argv[6]) : 262.0;
+    CityTower *all = (CityTower *)malloc(sizeof(CityTower) * MAX);
+    LabPlate *L = (LabPlate *)calloc(MAX, sizeof(LabPlate));
+    if (!all || !L) return 1;
+    for (double r = 300.0; r <= 3000.0 && m < want; r *= 1.5) {   /* the ones with an impostor floor, nearest first */
+        n = city_towers(g_flX, g_flZ, r, all, MAX);
+        if (n > MAX) { printf("FAIL: %d towers within %.0f m, more than %d\n", n, r, MAX); return 1; }
+        qsort(all, (size_t)n, sizeof(CityTower), by_distance);
+        m = 0;
+        for (int i = 0; i < n && m < want; ++i) {
+            const CityTower *t = &all[i];
+            int shows = 0;
+            for (int k = t->floor0; k < t->floor1; ++k) shows += city_tower_impostor_floor(t, k, 0.4f);
+            if (!shows || t->n > 16) continue;
+            lab_plate(t, &L[m++]);
+        }
+        if (m >= want || r >= 2000.0) printf("%d office towers within %.0f m of (%.1f, %.1f) with floors to show\n", m, r, g_flX, g_flZ);
+    }
+    int failures = floor_lab_run(L, m, 0, argc > 3 && strcmp(argv[3], "-") ? argv[3] : NULL, svgs);
+    free(all); free(L);
+    if (failures) { printf("%d failure(s)\n", failures); return 1; }
+    printf("every tiled floor sound\n");
     return 0;
 }

@@ -4,6 +4,7 @@
  * twice and be different from the rest of the catalogue. Given out_dir, draws the catalogue's plans,
  * glass at the bottom: zones, solids, what can be walked to, and the lights on in each state. */
 #include "floor_gen.h"
+#include "floor_lab.h"
 #include "plant.h"
 #include <math.h>
 #include <stdio.h>
@@ -33,7 +34,7 @@ static void draw_plan(const FloorPlan *P, int state, const char *path) {
     char why[200];
     floor_validate(P, why, sizeof(why), mask);
     Img im;
-    im.w = (int)(P->xMax * PPM) + 40; im.h = (int)(P->p.D * PPM) + 40;
+    im.w = (int)(P->xMax * PPM) + 40; im.h = (int)(fmaxf(P->p.D, P->zMax) * PPM) + 40;
     im.p = malloc((size_t)im.w * im.h * 3);
     if (!im.p) { free(mask); return; }
     memset(im.p, 18, (size_t)im.w * im.h * 3);
@@ -69,6 +70,7 @@ static void draw_plan(const FloorPlan *P, int state, const char *path) {
         case FI_FILING:  r = 130; g = 140; b = 110; break;
         case FI_PRINTER: r = 90; g = 110; b = 90; break;
         case FI_PLANT:   r = 60; g = 170; b = 70; break;
+        case FI_SOFA:    r = 190; g = 130; b = 95; break;
         default: continue;   /* lights and rooms below */
         }
         float gr = it->kind == FI_DESK ? 1.0f : 0.0f;
@@ -79,6 +81,11 @@ static void draw_plan(const FloorPlan *P, int state, const char *path) {
         int kind = P->item[s->item].kind;
         if (kind == FI_ROOM) rect(&im, X(s->x0), Y(s->z1), X(s->x1), Y(s->z0), 90, 170, 220);
         if (kind == FI_LOUNGE) rect(&im, X(s->x0), Y(s->z1), X(s->x1), Y(s->z0), 190, 130, 95);
+    }
+    for (int i = 0; i < P->nitem; ++i) {   /* doors, and the lifts' */
+        const FloorItem *it = &P->item[i];
+        if (it->kind == FI_DOOR) rect(&im, X(it->x0), Y(it->z0) - 2, X(it->x1), Y(it->z0) + 2, 250, 180, 60);
+        if (it->kind == FI_LIFT) rect(&im, X(it->x0), Y(it->z0) - 3, X(it->x1), Y(it->z0) + 3, 220, 220, 235);
     }
     /* the fittings on in this state, sized by their lumens */
     for (int i = 0; i < P->nlight; ++i) {
@@ -184,6 +191,36 @@ int office_mode(int argc, char **argv) {
         floor_plan(&p, Q);
         if (h != floor_hash(Q)) { printf("FAIL: seed %u differs when replanned\n", p.seed); failures++; }
     }
+    /* and the ring's tiles: every depth, size and style, corners cut or not */
+    int tiles = layouts, tileBad = 0, tileFirst = 0;
+    for (int n = 0; n < tiles; ++n) {
+        static const float DS[3] = { 5.0f, 6.5f, 8.5f }, CUT[3] = { 3.1f, 3.9f, 5.6f };
+        static const int ST[4] = { FS_OPEN, FS_LANES, FS_COLLAB, FS_EXEC };
+        FloorParams p;
+        memset(&p, 0, sizeof(p));
+        int c = (int)(next_u(&r) % 3u);
+        p.D = DS[c];
+        p.bayW = c == 2 ? 3.625f : 3.125f;
+        p.H = 3.9f;
+        p.core = FLOOR_CORE_BACK;
+        p.tile = 1 + (int)(next_u(&r) % 3u);
+        p.corner = p.tile == FT_CORNER;
+        p.bays = p.corner ? 1 : 1 + (int)(next_u(&r) % (p.tile == FT_HALL ? 2u : 3u));
+        p.style = p.tile == FT_HALL ? FS_EXEC : ST[next_u(&r) % 4u];
+        if (p.corner && (p.style == FS_OPEN || p.style == FS_EXEC) && next_u(&r) % 2u) p.cut = CUT[c];
+        p.seed = next_u(&r);
+        if (!floor_plan(&p, P)) {
+            if (tileBad++ < 12) printf("  rejected: %s tile, %d bays, %.1f deep, cut %.1f, %s, seed %u: %s\n", FLOOR_TILE_NAMES[p.tile], p.bays, p.D, p.cut, FLOOR_STYLE_NAMES[p.style], p.seed, P->why);
+            continue;
+        }
+        tileFirst += P->attempts == 1;
+        uint64_t h = floor_hash(P);
+        floor_plan(&p, Q);
+        if (h != floor_hash(Q)) { printf("FAIL: tile seed %u differs when replanned\n", p.seed); failures++; }
+    }
+    if (tiles) printf("ring tiles: %d of %d passed, %.1f%% first attempt\n", tiles - tileBad, tiles, 100.0 * tileFirst / tiles);
+    if (tileBad * 100 > tiles) { printf("FAIL: more than 1%% of the tiles found no valid layout\n"); failures++; }
+
     if (layouts) {
         printf("sweep: %d of %d passed (%.1f%%), %.1f%% first attempt; attempts:", passed, layouts, 100.0 * passed / layouts, passed ? 100.0 * firsts / passed : 0.0);
         for (int a = 1; a <= 8; ++a) printf(" %d:%d", a, attempts[a]);
@@ -197,5 +234,46 @@ int office_mode(int argc, char **argv) {
     free(P); free(Q); free(hashes);
     if (failures) { printf("%d failure(s)\n", failures); return 1; }
     printf("every office floor valid and repeatable\n");
+    return 0;
+}
+
+/* interior_lab floors [plates] [floors each] [out_dir] [svgs]: whole floors assembled from the catalogue's modules as
+ * tiles (src/office/floor_tiles.c), over made-up plates: rectangles 11 to 34 m deep and up to 52 m long, three in ten
+ * with their corners cut. The city's own towers: city_test --floors. */
+int floors_mode(int argc, char **argv) {
+    int n = argc > 2 ? atoi(argv[2]) : 1000, each = argc > 3 ? atoi(argv[3]) : 4;
+    LabPlate *L = calloc((size_t)(n > 0 ? n : 1), sizeof(LabPlate));
+    if (!L) return 1;
+    uint32_t r = 0x7E11A5EDu;
+    for (int i = 0; i < n; ++i) {
+        LabPlate *p = &L[i];
+        float w = 11.0f + (float)(next_u(&r) % 2300u) * 0.01f, l = w + (float)(next_u(&r) % 1800u) * 0.01f, cut = 0.0f, yaw = (float)(next_u(&r) % 628u) * 0.01f;
+        if (next_u(&r) % 2u) { float t = w; w = l; l = t; }
+        if (next_u(&r) % 10u < 3u) cut = fminf(w, l) * (0.10f + (float)(next_u(&r) % 900u) * 0.0001f);
+        p->seed = next_u(&r);
+        p->section = (int)(next_u(&r) % 5u);
+        p->floor0 = 3; p->floor1 = 43; p->floorH = 3.7f;
+        snprintf(p->name, sizeof(p->name), "plate%d", i);
+        /* round it with the inside on the generator's side: face 0 along +x, then towards -z */
+        float px[8], pz[8];
+        if (cut > 0.0f) {
+            p->n = 8;
+            const float qx[8] = { cut, w - cut, w, w, w - cut, cut, 0, 0 }, qz[8] = { 0, 0, -cut, -(l - cut), -l, -l, -(l - cut), -cut };
+            memcpy(px, qx, sizeof(px)); memcpy(pz, qz, sizeof(pz));
+        } else {
+            p->n = 4;
+            const float qx[4] = { 0, w, w, 0 }, qz[4] = { 0, 0, -l, -l };
+            memcpy(px, qx, sizeof(qx)); memcpy(pz, qz, sizeof(qz));
+        }
+        int start = (int)(next_u(&r) % (uint32_t)p->n);
+        for (int k = 0; k < p->n; ++k) {
+            float x = px[(k + start) % p->n], z = pz[(k + start) % p->n];
+            p->x[k] = cosf(yaw) * x - sinf(yaw) * z; p->z[k] = sinf(yaw) * x + cosf(yaw) * z;
+        }
+    }
+    int failures = floor_lab_run(L, n, each, argc > 4 ? argv[4] : NULL, argc > 5 ? atoi(argv[5]) : 0);
+    free(L);
+    if (failures) { printf("%d failure(s)\n", failures); return 1; }
+    printf("every tiled floor sound\n");
     return 0;
 }

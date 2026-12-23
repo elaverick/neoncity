@@ -137,6 +137,9 @@ void  gpu_set_impostor(Gpu *g, const void *imp, size_t bytes);
  * (no counting, as for timing); ms: the dispatch's GPU time, if not NULL. */
 void  gpu_recon(Gpu *g, const Scene *s, const ViewGrid *v, const TexGrid *t, const ImpConfig *ic,
                 const Camera *c, const EvalGrid *e, float *rgba, ReconStats *stats, double *ms);
+/* Which tile lies where, as the GPU has it (shaders/interior/tiles_test.comp): n cases against a table of pieces.
+ * Needs a scene loaded, for the descriptors it doesn't read. */
+void  gpu_tiles(Gpu *g, const void *table, size_t tableBytes, const void *cases, size_t caseBytes, void *answers, size_t answerBytes, int n);
 const char *gpu_name(const Gpu *g);
 
 /* ---------------------------------------------------------------- output --- */

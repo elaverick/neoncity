@@ -90,6 +90,62 @@ Memory and collision:
 | The outside cubemap (EI6) | 2 MB | radiance and depth, 128 a face |
 | Collision for the walker | 0.1 ms a frame (CPU); built in 50 ms | from the layout, as the lobbies' |
 
+## The tiled floor
+
+EI1b (2026-12-23). A tower's impostor floor is assembled from the catalogue's modules placed as tiles, by rules the
+CPU and the GPU share. Every point of the floor belongs to one tile, so it is the same floor from any side of the
+building. Nothing in the game draws it yet: EI1c gives it to the facade's shader, EI4a to the explorable floor.
+
+**The plan of a floor.** A ring of office round a core. The ring is 4.5, 6 or 8 m deep (the deepest that leaves the core
+at least 2.8, 3.6 or 4.6 m), which is exactly the depth its modules are made at; the core takes what is left, so nothing
+is stretched into the building. The target tower's plate, 20.2 x 18.3 m, gets the 6 m ring and a core of 8.2 x 6.3 m, the
+same on every floor.
+
+| Tile | Where | Seen through |
+|---|---|---|
+| corner | a square of the ring at each corner; it stays clear of a cut corner | both its faces: one module, from its z = 0 or its x = 0 |
+| edge | 1, 2 or 3 bays of 3.1 m (3.6 in the 8 m ring) between the corners, the core's wall behind | its face |
+| hall | the edge tile the lifts open on, in the middle of a long face, at the same place on every floor | its face |
+| through | on plates long enough (about a third of those tiled), six floors in ten open 2 to 4 bays beside the core from glass to glass: one of the existing through modules | both long faces: one module, from its front or its back |
+
+**What a face's length leaves over.** Whole bays first; up to 2.5 m more (3 in the 8 m ring) goes into the aisles beside
+the two corner tiles; the little left stretches the edge tiles along the wall, by -10% to +8%.
+
+**Joins.** A tile keeps half an aisle clear at each end and a corridor 1.25 m wide along the core, so any two stand side by
+side; the main duct, the tray and the pipes overhead run at the same place in every tile of a depth. The older modules
+that repeat (through, and `core8_exec` in the 8 m ring) are cut down the middle of the lane beside a column line, where
+nothing stands. How far each can be stretched and still be walked round is measured when the table is built.
+
+**Variety.** Each place round the ring takes the next of its modules on the next floor, from a start of its own, with its own
+mirror; no two running are alike, and every other tile is one with desks. Each floor has one light state, and each tile the
+floor's if its module is baked in it, else the module's own.
+
+**Which plates.** Rectangles, and rectangles with all four corners cut alike. Round towers, L, T and U plates, and plates
+under 11.8 m deep have no tiles.
+
+- `src/office/tile_rules.h`: which tile lies where, one source compiled as C and as GLSL. All its choices are in whole
+  sixteenths of a metre. `interior_bake --test` (ctest `bake_test`) runs both over 10,000 floors: 40,000 places, none
+  chosen otherwise by the GPU, each within 0.01 mm.
+- `src/office/floor_tiles.c`: plans the modules (0.3 s, once), builds the rules' table, reads an outline as a plate, lays a
+  floor out (a few microseconds, against the 100 ms budgeted) and checks it (`office_validate`): each point one tile's and
+  the same place in it from every face that sees it; no two tiles' things overlapping; 0.8 m aisles all round; every seat,
+  door and room reached from the lifts; a desk for each 60 m2 at least.
+- `assets/interiors/catalogue.json`: 41 ring tiles beside the 12 modules drawn today, planned by the same generator
+  (`FloorParams.tile`), `"drawn": false` until EI1c bakes them. They replace the two corner modules of IM5, which had
+  the core's wall running out to the side glass.
+- `interior_lab floors [plates] [floors each] [out_dir] [svgs]` (ctest `office_tiles`): made-up plates.
+  `city_test --floors [towers] [out_dir] [svgs]`: the city's own. `city_test --tower X Z plan DIR FLOOR...`: one tower's
+  floors, their tiles listed face by face and drawn.
+
+**Measured** on the 1,000 office towers nearest the capture spot (675 m round it), 7,087 impostor floors:
+
+| | |
+|---|---|
+| Floors tiled | 5,767 (81%), every one valid |
+| Left without tiles | 886 (12.5%) too thin for a core, 432 (6%) not a rectangle, 2 with their corners cut too deep |
+| A floor | 9 tiles, 18 desks, 17 m2 of ring a desk; the core 16% of the plate; 1,051 floors open from glass to glass |
+| The same picture again on the same face of a tower | half the tiles have none within 24 m; a fifth have one within 8 m, two floors up or down |
+
 ## Before: the impostors today
 
 Floor 21 from 30 m off each corner (`out_f21_c0..3`) and each face (`face_f21_k0..3`), noon and night:

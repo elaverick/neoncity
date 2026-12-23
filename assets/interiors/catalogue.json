@@ -1,13 +1,18 @@
 {
-  // The interior impostor modules (docs/interior-impostors.md, sections 8 and 22): hand-written, the one
-  // file here that is. Each is what the floor generator (tools/interior_bake/floor_gen.c) makes it from;
-  // the baker writes <name>.json and its KTX2 files, and <name>.near.* for its near tier, beside this file.
-  // After changing anything here, or the floors' code, models or textures:
+  // The interior impostor modules (docs/interior-impostors.md, sections 8 and 22) and the tiles whole floors are
+  // assembled from (docs/explorable-interiors-target.md, "The tiled floor"): hand-written, the one file here that
+  // is. Each is what the floor generator (src/office/floor_gen.c) makes it from; the baker writes <name>.json and
+  // its KTX2 files, and <name>.near.* for its near tier, beside this file. After changing anything here, or the
+  // floors' code, models or textures:
   //   interior_bake --catalogue
   // bakes what that changed. Depth classes (section 3): through 8, 12, 16, 24, 32 and core 8, 12, 16;
   // three widths, three floor heights; most stay after hours, the other states one module in six each.
   // "drawn": false: the generator plans it and tests check it, but the engine doesn't draw it and
-  // --catalogue bakes it only with --only (a corner doesn't tile: section 20).
+  // --catalogue bakes it only with --only.
+  // "tile": a tile of a ring 4.5, 6 or 8 m deep (its "depth" less the half metre its core wall takes): "edge" and
+  // "hall" by their bays, "corner" a square of the ring's depth a side ("bays" isn't read), clear of a corner cut
+  // off "cut" metres along each face. Every ring needs a hall of 1 and of 2 bays, edges of 1, 2 and 3, some with
+  // desks, and corners with desks, cut and not (src/office/floor_tiles.c says what's missing). Not drawn until EI1c.
   "modules": [
     { "name": "through8_lounge"  , "bays": 3, "bay_width": 3.6, "depth":  8.0, "floor_height": 3.9, "core": "none"  , "style": "exec"  , "light_state": "after_hours", "seed": 20897 },
     { "name": "through12_collab" , "bays": 4, "bay_width": 3.0, "depth": 12.0, "floor_height": 4.0, "core": "none"  , "style": "collab", "light_state": "screens"    , "seed": 20898 },
@@ -21,7 +26,46 @@
     { "name": "core12_open"      , "bays": 4, "bay_width": 3.0, "depth": 12.5, "floor_height": 4.0, "core": "back"  , "style": "open"  , "light_state": "late_shift" , "seed": 20906 },
     { "name": "core12_collab"    , "bays": 4, "bay_width": 3.3, "depth": 12.5, "floor_height": 3.7, "core": "back"  , "style": "collab", "light_state": "cleaners"   , "seed": 20907 },
     { "name": "core16_lanes"     , "bays": 3, "bay_width": 3.6, "depth": 16.5, "floor_height": 4.0, "core": "back"  , "style": "lanes" , "light_state": "after_hours", "seed": 20908 },
-    { "name": "corner12_collab"  , "bays": 4, "bay_width": 3.0, "depth": 12.5, "floor_height": 4.0, "core": "back"  , "style": "collab", "light_state": "after_hours", "seed": 20909, "corner": true, "drawn": false },
-    { "name": "corner16_open"    , "bays": 4, "bay_width": 3.3, "depth": 16.5, "floor_height": 4.0, "core": "back"  , "style": "open"  , "light_state": "late_shift" , "seed": 20910, "corner": true, "drawn": false }
+    { "name": "ring4_hall1"        , "bays": 1, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21001, "tile": "hall", "drawn": false },
+    { "name": "ring4_hall2"        , "bays": 2, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21002, "tile": "hall", "drawn": false },
+    { "name": "ring4_nook_desk"    , "bays": 1, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21003, "tile": "edge", "drawn": false },
+    { "name": "ring4_nook_sofa"    , "bays": 1, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21004, "tile": "edge", "drawn": false },
+    { "name": "ring4_desks2"       , "bays": 2, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21005, "tile": "edge", "drawn": false },
+    { "name": "ring4_room2"        , "bays": 2, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "collab", "light_state": "after_hours", "seed": 21006, "tile": "edge", "drawn": false },
+    { "name": "ring4_lounge2"      , "bays": 2, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21007, "tile": "edge", "drawn": false },
+    { "name": "ring4_desks3"       , "bays": 3, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21008, "tile": "edge", "drawn": false },
+    { "name": "ring4_room3"        , "bays": 3, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "collab", "light_state": "after_hours", "seed": 21009, "tile": "edge", "drawn": false },
+    { "name": "ring4_lounge3"      , "bays": 3, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21010, "tile": "edge", "drawn": false },
+    { "name": "ring4_corner_desks" , "bays": 1, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21011, "tile": "corner", "cut": 3.1, "drawn": false },
+    { "name": "ring4_corner_lounge", "bays": 1, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21012, "tile": "corner", "cut": 3.1, "drawn": false },
+    { "name": "ring4_corner_room"  , "bays": 1, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "collab", "light_state": "after_hours", "seed": 21013, "tile": "corner", "cut": 0.0, "drawn": false },
+    { "name": "ring4_corner_bench" , "bays": 1, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21014, "tile": "corner", "cut": 0.0, "drawn": false },
+    { "name": "ring6_hall1"        , "bays": 1, "bay_width": 3.125, "depth":  6.5, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21015, "tile": "hall", "drawn": false },
+    { "name": "ring6_hall2"        , "bays": 2, "bay_width": 3.125, "depth":  6.5, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21016, "tile": "hall", "drawn": false },
+    { "name": "ring6_nook_desk"    , "bays": 1, "bay_width": 3.125, "depth":  6.5, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21017, "tile": "edge", "drawn": false },
+    { "name": "ring6_nook_sofa"    , "bays": 1, "bay_width": 3.125, "depth":  6.5, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21018, "tile": "edge", "drawn": false },
+    { "name": "ring6_desks2"       , "bays": 2, "bay_width": 3.125, "depth":  6.5, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21019, "tile": "edge", "drawn": false },
+    { "name": "ring6_room2"        , "bays": 2, "bay_width": 3.125, "depth":  6.5, "floor_height": 3.9, "core": "back"  , "style": "collab", "light_state": "after_hours", "seed": 21020, "tile": "edge", "drawn": false },
+    { "name": "ring6_lounge2"      , "bays": 2, "bay_width": 3.125, "depth":  6.5, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21021, "tile": "edge", "drawn": false },
+    { "name": "ring6_desks3"       , "bays": 3, "bay_width": 3.125, "depth":  6.5, "floor_height": 3.9, "core": "back"  , "style": "lanes" , "light_state": "after_hours", "seed": 21022, "tile": "edge", "drawn": false },
+    { "name": "ring6_room3"        , "bays": 3, "bay_width": 3.125, "depth":  6.5, "floor_height": 3.9, "core": "back"  , "style": "collab", "light_state": "after_hours", "seed": 21023, "tile": "edge", "drawn": false },
+    { "name": "ring6_lounge3"      , "bays": 3, "bay_width": 3.125, "depth":  6.5, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21024, "tile": "edge", "drawn": false },
+    { "name": "ring6_corner_desks" , "bays": 1, "bay_width": 3.125, "depth":  6.5, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21025, "tile": "corner", "cut": 3.9, "drawn": false },
+    { "name": "ring6_corner_lounge", "bays": 1, "bay_width": 3.125, "depth":  6.5, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21026, "tile": "corner", "cut": 3.9, "drawn": false },
+    { "name": "ring6_corner_room"  , "bays": 1, "bay_width": 3.125, "depth":  6.5, "floor_height": 3.9, "core": "back"  , "style": "collab", "light_state": "after_hours", "seed": 21027, "tile": "corner", "cut": 0.0, "drawn": false },
+    { "name": "ring6_corner_bench" , "bays": 1, "bay_width": 3.125, "depth":  6.5, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21028, "tile": "corner", "cut": 0.0, "drawn": false },
+    { "name": "ring8_hall1"        , "bays": 1, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21029, "tile": "hall", "drawn": false },
+    { "name": "ring8_hall2"        , "bays": 2, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21030, "tile": "hall", "drawn": false },
+    { "name": "ring8_nook_desk"    , "bays": 1, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21031, "tile": "edge", "drawn": false },
+    { "name": "ring8_nook_sofa"    , "bays": 1, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21032, "tile": "edge", "drawn": false },
+    { "name": "ring8_desks2"       , "bays": 2, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21033, "tile": "edge", "drawn": false },
+    { "name": "ring8_room2"        , "bays": 2, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "collab", "light_state": "after_hours", "seed": 21034, "tile": "edge", "drawn": false },
+    { "name": "ring8_lounge2"      , "bays": 2, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21035, "tile": "edge", "drawn": false },
+    { "name": "ring8_desks3"       , "bays": 3, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "lanes" , "light_state": "after_hours", "seed": 21036, "tile": "edge", "drawn": false },
+    { "name": "ring8_room3"        , "bays": 3, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "collab", "light_state": "after_hours", "seed": 21037, "tile": "edge", "drawn": false },
+    { "name": "ring8_corner_desks" , "bays": 1, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21038, "tile": "corner", "cut": 5.6, "drawn": false },
+    { "name": "ring8_corner_lounge", "bays": 1, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21039, "tile": "corner", "cut": 5.6, "drawn": false },
+    { "name": "ring8_corner_room"  , "bays": 1, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "collab", "light_state": "after_hours", "seed": 21040, "tile": "corner", "cut": 0.0, "drawn": false },
+    { "name": "ring8_corner_bench" , "bays": 1, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21041, "tile": "corner", "cut": 0.0, "drawn": false }
   ]
 }

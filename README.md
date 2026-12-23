@@ -25,6 +25,8 @@ build/home_lab --view terrace victorian 6 out.png 200 35   # one row's near shel
 build/interior_lab 3000 12 out # office lobbies: pass rate, attempts, rejections; 12 plan renders and cameras
 build/interior_lab arcology 12000 6 out  # arcologies: plan and section renders, cameras
 build/interior_lab office 400 out        # baked office floors: the generator's catalogue and a sweep; plans
+build/interior_lab floors 1000 0 out 5   # whole office floors tiled from its modules, on made-up plates; sheets, SVGs
+build/city_test --floors 1000 out        # the same on the city's own towers
 python tools/interior_models.py check    # the bake-only furniture (assets_src/interiors): stance and leaks
 build/interior_bake --check              # the baked office floors against assets/interiors/catalogue.json
 build/plant_lab 12 out         # lobby plants: validity, determinism, budgets, timings; contact sheets
@@ -1354,6 +1356,10 @@ planner (`floor_gen.c`), the kit (`kit.c`, `furniture.c`) and the scene a plan b
 `office_scene.h`). It is built once without `/fp:fast` (`neoncity_office`) and both the baker and the game link
 those objects, so the game plans every module to the bit as it was baked; `interior_bake --check` checks it. The
 game never runs the baker.
+
+Whole floors are assembled from those modules placed as tiles (`src/office/floor_tiles.c`), by rules the CPU and
+the shaders share (`src/office/tile_rules.h`): a ring of office round a core, the same from every side of the
+building. The shader doesn't draw them yet. See `docs/explorable-interiors-target.md`, "The tiled floor".
 
 `assets/interiors/catalogue.json` is the list of modules and what each is made from: bays, bay width,
 depth, floor height, core, style, light state and seed. It is the only hand-written file in that folder.

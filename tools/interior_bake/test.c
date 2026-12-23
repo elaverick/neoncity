@@ -1,4 +1,5 @@
 #include "bake.h"
+#include "floor_tiles.h"
 #include "stb_image_write.h"
 
 /* The path tracer's tests (ctest bake_test: interior_bake --test tests/data;
@@ -20,6 +21,10 @@
  *                BAKE_SCALE matches the lobby's analytic light on it within
  *                10% (shaders/city/lobby.glsl: 0.55 * lobbyLight on what faces
  *                up, at a kelvin(3000) of luminance 0.737 times 1.35).
+ *   tiles        Which tile lies where on an office floor (tile_rules.h), over 10,000
+ *                floors of made-up plates, a place on each face of each: the GPU's
+ *                answers are the CPU's, every choice exactly and every place to
+ *                half a millimetre.
  *   encoders     BC6H and BC7 blocks decode near what went in, the anchor's
  *                implied bit included. */
 
@@ -342,6 +347,75 @@ static void test_floors(void) {
     check(same == FLOOR_CATALOGUE_COUNT, what);
 }
 
+/* tiles_test.comp: Case and Answer */
+typedef struct TileCase { uint32_t seed; int32_t section, a16, b16, cut16, floorIdx, face, uq; } TileCase;
+typedef struct TileAnswer { OtPlate p; int32_t open, state, tileState, pad; OtTile t; } TileAnswer;
+
+static void test_tiles(Gpu *g) {
+    enum { FLOORS = 10000, N = FLOORS * 4 };
+    printf("tiles\n");
+    if (!floor_tiles_load(NEONCITY_ASSETS)) { check(false, "the tiles' modules plan"); return; }
+    int np;
+    const OtPiece *pieces = floor_tiles_pieces(&np);
+    const size_t head = sizeof(int32_t) * (OT_SLOTS * 2 + 2), tb = head + sizeof(OtPiece) * (size_t)np;
+    uint8_t *table = calloc(1, tb);
+    TileCase *cases = malloc(sizeof(TileCase) * N);
+    TileAnswer *gpu = calloc(N, sizeof(TileAnswer));
+    if (!table || !cases || !gpu) fatal("out of memory");
+    memcpy(table, floor_tiles_slots(), sizeof(int32_t) * OT_SLOTS * 2);
+    memcpy(table + head, pieces, sizeof(OtPiece) * (size_t)np);
+    uint32_t r = 0x71135u;
+#define NEXT() (r ^= r << 13, r ^= r >> 17, r ^= r << 5, r)
+    for (int i = 0; i < FLOORS; ++i) {
+        TileCase c;
+        c.a16 = 160 + (int)(NEXT() % 640u); c.b16 = 160 + (int)(NEXT() % 640u);
+        c.cut16 = NEXT() % 3u ? 0 : (int)(NEXT() % 90u);
+        c.seed = NEXT();
+        c.section = (int)(NEXT() % 6u); c.floorIdx = (int)(NEXT() % 120u);
+        for (int face = 0; face < 4; ++face) {
+            c.face = face;
+            c.uq = (int)(NEXT() % (uint32_t)((face & 1 ? c.b16 : c.a16) * 16));
+            cases[i * 4 + face] = c;
+        }
+    }
+#undef NEXT
+    gpu_tiles(g, table, tb, cases, sizeof(TileCase) * N, gpu, sizeof(TileAnswer) * N, N);
+    int wrong = 0, tiled = 0, kinds[4] = { 0 };
+    double off = 0.0;
+    for (int i = 0; i < N; ++i) {
+        const TileCase *c = &cases[i];
+        TileAnswer a;
+        memset(&a, 0, sizeof(a));
+        a.p = office_plan(c->seed, c->section, c->a16, c->b16, c->cut16);
+        if (a.p.cls >= 0) {
+            a.open = office_open(&a.p, c->floorIdx);
+            a.state = office_state(&a.p, c->floorIdx, 9227468u, 12582912u, 14596178u);
+            a.t = office_tile_at(&a.p, c->floorIdx, c->face, c->uq);
+            a.tileState = office_tile_state(&pieces[a.t.piece], a.state);
+            tiled++;
+            kinds[a.t.kind]++;
+        }
+        const TileAnswer *b = &gpu[i];
+        bool same = !memcmp(&a, b, offsetof(TileAnswer, t) + offsetof(OtTile, ox));   /* every whole number */
+        /* where the tile's ends and its middle, at the glass and a ring in, land in its module */
+        for (int k = 0; k < 4 && a.p.cls >= 0; ++k) {
+            float u = k & 1 ? a.t.hi : a.t.lo, z = k & 2 ? 6.0f : 0.0f;
+            double dx = (a.t.ox + a.t.xu * u + a.t.xz * z) - (b->t.ox + b->t.xu * u + b->t.xz * z), dz = (a.t.oz + a.t.zu * u + a.t.zz * z) - (b->t.oz + b->t.zu * u + b->t.zz * z);
+            off = fmax(off, fmax(fabs(dx), fabs(dz)));
+        }
+        off = fmax(off, fmax(fabs((double)a.t.lo - b->t.lo), fabs((double)a.t.hi - b->t.hi)));
+        if (!same && wrong++ < 4)
+            printf("    plate %u/%d %d x %d cut %d floor %d face %d at %d: class %d and %d, tile %d and %d, module %d and %d\n", c->seed, c->section, c->a16, c->b16, c->cut16,
+                   c->floorIdx, c->face, c->uq, a.p.cls, b->p.cls, a.t.key, b->t.key, a.t.piece, b->t.piece);
+    }
+    char what[200];
+    snprintf(what, sizeof(what), "%d places on %d floors (%d tiled: %d edge, %d hall, %d corner, %d through): %d chosen otherwise by the GPU", N, FLOORS, tiled, kinds[0], kinds[1], kinds[2], kinds[3], wrong);
+    check(!wrong && kinds[0] && kinds[1] && kinds[2] && kinds[3], what);
+    snprintf(what, sizeof(what), "and each lands in its module within %.3f mm of where the CPU puts it", off * 1000.0);
+    check(off < 0.0005, what);
+    free(table); free(cases); free(gpu);
+}
+
 int test_run(Gpu *g, const char *dataDir, bool writeRef) {
     printf("the path tracer's tests on %s\n", gpu_name(g));
     if (writeRef) {
@@ -351,6 +425,7 @@ int test_run(Gpu *g, const char *dataDir, bool writeRef) {
         test_cornell(g, dataDir, false);
         test_determinism(g);
         test_calibration(g);
+        test_tiles(g);
         test_encoders();
         test_floors();
     }

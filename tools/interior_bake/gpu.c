@@ -24,6 +24,9 @@ static const uint32_t SPV_truth[] = {
 static const uint32_t SPV_recon[] = {
 #include "interior/recon.comp.inc"
 };
+static const uint32_t SPV_tiles_test[] = {
+#include "interior/tiles_test.comp.inc"
+};
 
 /* shaders/interior/bake_scene.glsl: Params (std140, every member 16 bytes) */
 typedef struct BakeParams {
@@ -45,7 +48,7 @@ typedef struct BakeParams {
 typedef struct GpuEmitter { float p0[4], e1[4], e2[4]; uint32_t info[4]; } GpuEmitter;
 static int build_emitters(const Scene *s, const BakeMat *mats, uint32_t *inst, GpuEmitter **out);
 
-enum { PIPE_CAPTURE, PIPE_CAPTURE_MPI, PIPE_TRUTH, PIPE_RECON, PIPE_COUNT };
+enum { PIPE_CAPTURE, PIPE_CAPTURE_MPI, PIPE_TRUTH, PIPE_RECON, PIPE_TILES, PIPE_COUNT };
 enum { MASK_CASTER = 1, MASK_GLASS = 2, MASK_EMITTER = 4 };   /* bake_scene.glsl: shadows trace MASK_CASTER */
 #define LIGHT_RANGE 9.0f      /* metres: lights further than this from a point don't reach it */
 #define THIN_SHELL  0.02f     /* metres: an open mesh's interval */
@@ -216,6 +219,7 @@ Gpu *gpu_create(bool validation) {
     g->pipes[PIPE_CAPTURE_MPI] = make_pipe(g, SPV_capture_mpi, sizeof(SPV_capture_mpi));
     g->pipes[PIPE_TRUTH] = make_pipe(g, SPV_truth, sizeof(SPV_truth));
     g->pipes[PIPE_RECON] = make_pipe(g, SPV_recon, sizeof(SPV_recon));
+    g->pipes[PIPE_TILES] = make_pipe(g, SPV_tiles_test, sizeof(SPV_tiles_test));
 
     VkQueryPoolCreateInfo qi = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO };
     qi.queryType = VK_QUERY_TYPE_TIMESTAMP;
@@ -891,6 +895,20 @@ void gpu_recon(Gpu *g, const Scene *s, const ViewGrid *v, const TexGrid *t, cons
         download(g, &g->out1, st, sizeof(st));
         stats->steps += st[0]; stats->guessed += st[1]; stats->offGrid += st[2]; stats->marched += st[3];
     }
+}
+
+void gpu_tiles(Gpu *g, const void *table, size_t tableBytes, const void *cases, size_t caseBytes, void *answers, size_t answerBytes, int n) {
+    ensure(g, &g->out0, answerBytes, STORE, DEVICE);
+    vk_buffer_destroy(&g->vk, &g->in0);   /* the shader counts the cases by the buffer's length */
+    upload(g, &g->in0, STORE, cases, caseBytes);
+    upload(g, &g->out1, STORE, table, tableBytes);
+    bind(g);
+    begin(g);
+    vkCmdBindPipeline(g->cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g->pipes[PIPE_TILES]);
+    vkCmdBindDescriptorSets(g->cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g->pl, 0, 1, &g->set, 0, NULL);
+    vkCmdDispatch(g->cmd, ((uint32_t)n + 63) / 64, 1, 1);
+    submit(g);
+    download(g, &g->out0, answers, answerBytes);
 }
 
 /* -------------------------------------------------------- shared on the CPU --- */

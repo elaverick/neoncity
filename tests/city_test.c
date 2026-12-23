@@ -1468,6 +1468,7 @@ int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "--screens") == 0) return screens_cams();
     if (argc > 1 && strcmp(argv[1], "--facades") == 0) return facades_cams();
     if (argc > 1 && strcmp(argv[1], "--tower") == 0) return tower_cams(argc, argv);   /* EI0 */
+    if (argc > 1 && strcmp(argv[1], "--floors") == 0) return tower_floors(argc, argv);   /* EI1b */
     if (argc > 1 && strcmp(argv[1], "--graffiti") == 0) return graffiti_cams();
     if (argc > 1 && strcmp(argv[1], "--zfight") == 0) {
         if (argc < 5) { fprintf(stderr, "city_test --zfight X Z RADIUS [nokit] [inst] [brutalist] [ring|horseshoe] [extras] [ARCH] [--style S] [--region R] [--kit K] [--design S N]\n"); return 2; }

@@ -692,7 +692,7 @@ The floors now belong to the buildings they stand in: a module is chosen for the
 
 **The building's side.** A convex corner ends the floor. `impostorTrace` stops a ray where it reaches that side and shows the view out, so a floor no longer carries on past the corner of the building.
 
-**Corner modules aren't drawn: a change from the plan.** `corner12_collab` and `corner16_open` have a texel grid only one tile wide (section 4), and a ray running inwards from a corner leaves it within a few metres. A grid that held their three tiles of floor would take about 46 MB each, and the ray's stop above already gives every floor a correct corner, without them. They still generate and bake. What's lost is the light that side glass would bring, and desks that keep clear of it: a desk can be cut by the side glass, seen at a grazing angle.
+**Corner modules aren't drawn: a change from the plan** (and since EI1b they are gone from the catalogue: whole floors are to be tiled, with corner tiles of their own, `docs/explorable-interiors-target.md`). `corner12_collab` and `corner16_open` have a texel grid only one tile wide (section 4), and a ray running inwards from a corner leaves it within a few metres. A grid that held their three tiles of floor would take about 46 MB each, and the ray's stop above already gives every floor a correct corner, without them. They still generate and bake. What's lost is the light that side glass would bring, and desks that keep clear of it: a desk can be cut by the side glass, seen at a grazing angle.
 
 **Lights.** Each floor's own light is on or off by the building's lit share and the floor's hash (`impostorLight`), and varies by ±25%. An unlit floor shows only what comes in from outside.
 

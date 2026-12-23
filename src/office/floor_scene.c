@@ -10,6 +10,7 @@
 typedef struct Extra {
     int pedLight, mug, canvas, ink[5], panel;
     int cyl;      /* a cylinder of radius 1, height 1, standing on y = 0 */
+    int steel, liftLamp;   /* a ring tile's: the lifts' doors, and the lamp over each */
 } Extra;
 
 static int cylinder_mesh(Scene *s) {
@@ -32,7 +33,7 @@ static int cylinder_mesh(Scene *s) {
     return mesh_add(s, v, N * 2 + 2, ix, n);
 }
 
-static Extra extra_make(Scene *s, Kit *k, int style) {
+static Extra extra_make(Scene *s, Kit *k, int style, bool tile) {
     Extra e;
     e.pedLight = mat_add(s, 0.62f, 0.60f, 0.56f, 0, 0, 0);      /* the reference's pale pedestals */
     mat_surface(s, e.pedLight, 0.4f, 0.0f, 0.0f, 0.0f);
@@ -53,6 +54,12 @@ static Extra extra_make(Scene *s, Kit *k, int style) {
         BakeMat *f = &s->mats[k->floor];
         f->albedo[0] = 0.075f; f->albedo[1] = 0.08f; f->albedo[2] = 0.09f;
         mat_surface(s, k->floor, 0.95f, 0.0f, 0.0f, 0.0f);
+    }
+    e.steel = e.liftLamp = 0;
+    if (tile) {
+        e.steel = mat_add(s, 0.50f, 0.48f, 0.45f, 0, 0, 0);
+        mat_surface(s, e.steel, 0.3f, 1.0f, 0.0f, 0.0f);
+        e.liftLamp = mat_light(s, 12.0f, 0.34f * 0.07f, 2400.0f, 1.0f);
     }
     return e;
 }
@@ -193,13 +200,14 @@ static void build_pendant(Scene *s, const Kit *k, const FloorItem *it, float y, 
 static void build_room(Scene *s, const Kit *k, const Furniture *f, const FloorItem *it, int state) {
     float xa = it->x0, xb = it->x1, za = it->z0, zb = it->z1, g = 0.006f, c = s->ceilY, top = fminf(2.7f, c - 0.2f), door = it->a;
     float zd = it->dir == 0 ? za : zb, zo = it->dir == 0 ? zb : za;
-    box(s, k->glass, BF_GLASS, xa, 0.0f, zo - g, xb, top, zo + g);
-    box(s, k->glass, BF_GLASS, xa - g, 0.0f, za, xa + g, top, zb);
+    bool near = it->variant == 0, start = it->variant < 2;   /* else the building's glass is that wall */
+    if (near) box(s, k->glass, BF_GLASS, xa, 0.0f, zo - g, xb, top, zo + g);
+    if (start) box(s, k->glass, BF_GLASS, xa - g, 0.0f, za, xa + g, top, zb);
     box(s, k->glass, BF_GLASS, xb - g, 0.0f, za, xb + g, top, zb);
     box(s, k->glass, BF_GLASS, xa, 0.0f, zd - g, door - 0.5f, top, zd + g);
     box(s, k->glass, BF_GLASS, door + 0.5f, 0.0f, zd - g, xb, top, zd + g);
     box(s, k->glass, BF_GLASS, door - 0.5f, 2.15f, zd - g, door + 0.5f, top, zd + g);
-    for (int side = 0; side < 2; ++side) {
+    for (int side = near ? 0 : 1; side < 2; ++side) {
         float z = side ? zb : za;
         box(s, k->coreWall, 0, xa - 0.05f, top, z - 0.05f, xb + 0.05f, c, z + 0.05f);
         for (float x = xa; x <= xb + 0.01f; x += (xb - xa) / 4.0f)
@@ -211,7 +219,7 @@ static void build_room(Scene *s, const Kit *k, const Furniture *f, const FloorIt
             box(s, k->band, 0, a, 1.0f, z - g - 0.003f, b, 1.1f, z - g);
         }
     }
-    box(s, k->coreWall, 0, xa - 0.05f, top, za, xa + 0.05f, c, zb);
+    if (start) box(s, k->coreWall, 0, xa - 0.05f, top, za, xa + 0.05f, c, zb);
     box(s, k->coreWall, 0, xb - 0.05f, top, za, xb + 0.05f, c, zb);
     box(s, k->frame, 0, door - 0.53f, 0.0f, zd - 0.03f, door - 0.5f, 2.15f, zd + 0.03f);
     box(s, k->frame, 0, door + 0.5f, 0.0f, zd - 0.03f, door + 0.53f, 2.15f, zd + 0.03f);
@@ -233,7 +241,8 @@ static void build_room(Scene *s, const Kit *k, const Furniture *f, const FloorIt
         float bx = atMax ? xb - 0.4f : xa + 0.4f;
         piece_place(s, &f->blackboard, 0, 0, bx, 0.0f, (za + zb) * 0.5f, atMax ? -PI_F * 0.5f : PI_F * 0.5f, 1.0f, 1.0f, 1.0f);
     }
-    if ((it->bit[0] >> state) & 1u) box(s, k->coveOn, BF_EMITTER, xa, top - 0.02f, za + 0.05f, xb, top, za + 0.07f);
+    float zc = near ? za + 0.05f : zb - 0.07f, zc1 = near ? za + 0.07f : zb - 0.05f;
+    if ((it->bit[0] >> state) & 1u) box(s, k->coveOn, BF_EMITTER, xa, top - 0.02f, zc, xb, top, zc1);
 }
 
 static void build_lounge(Scene *s, Kit *k, const Furniture *fu, const FloorItem *it, const char *assets, int state) {
@@ -259,6 +268,19 @@ static void build_lounge(Scene *s, Kit *k, const Furniture *fu, const FloorItem 
             piece_place(s, &fu->armchair, 0, 0, cx, 0.0f, cz, turn, 1.0f, 1.0f, 1.0f);
         }
     }
+}
+
+/* A sofa on its own, and beside it a table with the orb lamp. */
+static void build_sofa(Scene *s, Kit *k, const Furniture *fu, const FloorItem *it, const char *assets, int state) {
+    float yaw = it->dir == 2 ? PI_F : 0.0f;
+    sofa(s, k, it->ox, it->oz, yaw, assets);
+    if (it->b == 0.0f) return;
+    const Piece *st = &fu->sideTable;
+    float x = it->ox + it->b * 1.7f, z = it->oz;
+    piece_place(s, st, 0, 0, x, 0.0f, z, yaw, 1.0f, 0.5f / (st->mx[1] - st->mn[1]), 1.0f);
+    bool lit = (it->bit[0] >> state) & 1u;
+    inst_add(s, orb_mesh(s), lit ? k->orb : k->orbOff, BF_EMITTER, x, 0.67f, z, 0.17f, 0.17f, 0.17f, 0.0f);
+    if (lit) light_add(s, x, 0.9f, z, 1.6f, 1.15f, 0.65f);
 }
 
 /* A canvas facing dir (0 +z, 2 -z) on the wall at (ox, oz): a frame, and bands of colour. */
@@ -319,7 +341,23 @@ static void build_core(Scene *s, const Kit *k, const FloorItem *it, int state) {
     box(s, k->coreWall, 0, it->x0, -0.1f, it->z0, it->x1, s->ceilY + 0.1f, it->z1);
     if ((it->bit[0] >> state) & 1u) {
         box(s, k->coveOn, BF_EMITTER, it->x0, s->ceilY - 0.3f, it->z0 - 0.02f, it->x1, s->ceilY - 0.28f, it->z0);
+        if (it->variant) box(s, k->coveOn, BF_EMITTER, it->x0 - 0.02f, s->ceilY - 0.3f, it->z0, it->x0, s->ceilY - 0.28f, it->z1);
     }
+}
+
+/* A lift's doors in the core's wall: two steel leaves in a deep frame, a lamp over them, a button beside. */
+static void build_lift(Scene *s, const Kit *k, const Extra *e, const FloorItem *it) {
+    float n = it->dir == 0 ? 1.0f : -1.0f, x = it->ox, z = it->oz, w = it->a * 0.5f;
+#define L(M, FL, X0, Y0, X1, Y1, A, B) box(s, (M), (FL), (X0), (Y0), fminf(z + n * (A), z + n * (B)), (X1), (Y1), fmaxf(z + n * (A), z + n * (B)))
+    L(e->steel, 0, x - w, 0.0f, x - 0.004f, 2.15f, -0.01f, 0.012f);
+    L(e->steel, 0, x + 0.004f, 0.0f, x + w, 2.15f, -0.01f, 0.012f);
+    L(k->frame, 0, x - 0.004f, 0.0f, x + 0.004f, 2.15f, -0.01f, 0.006f);
+    L(k->frame, 0, x - w - 0.14f, 0.0f, x - w, 2.42f, -0.01f, 0.07f);
+    L(k->frame, 0, x + w, 0.0f, x + w + 0.14f, 2.42f, -0.01f, 0.07f);
+    L(k->frame, 0, x - w, 2.15f, x + w, 2.42f, -0.01f, 0.07f);
+    L(e->liftLamp, BF_EMITTER, x - 0.17f, 2.25f, x + 0.17f, 2.32f, 0.07f, 0.074f);
+    L(e->steel, 0, x + w + 0.26f, 1.0f, x + w + 0.36f, 1.22f, -0.01f, 0.012f);
+#undef L
 }
 
 static void build_door(Scene *s, const Kit *k, const FloorItem *it) {
@@ -355,6 +393,32 @@ static void build_services(Scene *s, const Kit *k, const FloorPlan *P, float x0,
     for (float z = 1.5f; z < zEnd - 0.5f; z += 3.0f) box(s, k->pipe, 0, x0, c - 0.15f, z - 0.02f, x1, c - 0.11f, z + 0.02f);
 }
 
+/* A ring tile's: a main duct and a tray along the corridor and pipes along the glass, at the same place in every tile
+ * of its depth and turning with a corner; and a branch duct from the main one to the glass between an edge tile's bays. */
+static void build_ring_services(Scene *s, const Kit *k, const FloorPlan *P) {
+    float c = s->ceilY, db = P->ductBottom, dt = fminf(db + 0.45f, c - 0.02f), t = P->trunk, tr = t - 0.75f, x1 = P->p.corner ? P->xMax : P->W + 0.5f;
+    for (int along = 0; along < (P->p.corner ? 2 : 1); ++along) {   /* 0: along x; 1: a corner's other arm, along z */
+#define RUN(M, A0, Y0, B0, A1, Y1, B1) do { if (along) box(s, (M), 0, (B0), (Y0), (A0), (B1), (Y1), (A1)); else box(s, (M), 0, (A0), (Y0), (B0), (A1), (Y1), (B1)); } while (0)
+        float a0 = P->p.corner ? t : -0.5f;
+        RUN(k->duct, a0 - (P->p.corner ? 0.35f : 0.0f), db, t - 0.35f, x1, dt, t + 0.35f);
+        for (float a = P->p.corner ? t + 1.0f : P->p.bayW * 0.25f; a < (P->p.corner ? x1 : P->W); a += P->p.bayW * 0.5f) {   /* its joints, and the rods that hold it */
+            RUN(k->duct, a - 0.02f, db - 0.015f, t - 0.365f, a + 0.02f, dt + 0.015f, t + 0.365f);
+            RUN(k->wire, a + 0.1f, db - 0.03f, t - 0.39f, a + 0.12f, db - 0.01f, t + 0.39f);
+            for (int side = -1; side <= 1; side += 2)
+                RUN(k->wire, a + 0.105f, db - 0.03f, t + 0.38f * (float)side - 0.005f, a + 0.115f, c, t + 0.38f * (float)side + 0.005f);
+        }
+        RUN(k->tray, P->p.corner ? tr - 0.18f : -0.5f, c - 0.42f, tr - 0.18f, x1, c - 0.36f, tr + 0.18f);
+        for (float b = 1.2f; b < P->p.D - 1.0f; b += 2.4f) RUN(k->pipe, P->p.corner ? b - 0.02f : -0.5f, c - 0.15f, b - 0.02f, x1, c - 0.11f, b + 0.02f);
+#undef RUN
+    }
+    for (int i = 0; i < P->nduct; ++i) {
+        float dx = P->ductX[i];
+        box(s, k->duct, 0, dx - 0.25f, db + 0.08f, 0.5f, dx + 0.25f, dt, t - 0.3f);
+        for (float z = 1.1f; z < t - 0.6f; z += 1.5f) box(s, k->duct, 0, dx - 0.265f, db + 0.065f, z - 0.02f, dx + 0.265f, dt + 0.015f, z + 0.02f);
+        box(s, k->duct, 0, dx - 0.2f, db - 0.02f, 0.75f, dx + 0.2f, db + 0.08f, 1.05f);   /* a grille by the glass */
+    }
+}
+
 bool floor_scene_build(Scene *s, const char *name, int state, const char *assets, bool *found) {
     const FloorEntry *en = NULL;
     floor_catalogue_load(assets);
@@ -373,10 +437,11 @@ bool floor_scene_build(Scene *s, const char *name, int state, const char *assets
     cube_mesh(s);
     float W = P->W, D = en->p.D;
     Kit k = kit_make(s, st, W, D);
-    Extra e = extra_make(s, &k, en->p.style);
+    Extra e = extra_make(s, &k, en->p.style, en->p.tile != FT_NONE);
     Furniture fu;
     if (!furniture_load(s, &k, &fu, assets)) { free(P); return false; }
     scene_defaults(s, name, en->p.corner ? MOD_CORNER : en->p.core == FLOOR_CORE_BACK ? MOD_CORE : MOD_THROUGH, W, D);
+    if (en->p.tile == FT_CORNER) s->D = P->zMax + 0.5f;   /* its arms run on to their end walls */
     s->H = en->p.H;
     s->ceilY = P->ceil;
     s->head = P->ceil - 0.05f;
@@ -389,7 +454,8 @@ bool floor_scene_build(Scene *s, const char *name, int state, const char *assets
 
     float x0 = en->p.corner ? 0.0f : -0.5f, x1 = en->p.corner ? P->xMax + 1.5f : W + 0.5f;
     slabs(s, &k, x0, x1);
-    build_services(s, &k, P, en->p.corner ? 0.0f : -0.5f, en->p.corner ? P->xMax : W + 0.5f);
+    if (en->p.tile) build_ring_services(s, &k, P);
+    else build_services(s, &k, P, en->p.corner ? 0.0f : -0.5f, en->p.corner ? P->xMax : W + 0.5f);
     /* the far facade's mullions, on the half-bay so a tile's seam can't show */
     if (en->p.core != FLOOR_CORE_BACK) {
         float step = en->p.bayW * 0.5f, z = D;
@@ -424,6 +490,8 @@ bool floor_scene_build(Scene *s, const char *name, int state, const char *assets
         case FI_ART:     build_art(s, &k, &e, it); break;
         case FI_FILING:  build_filing(s, &k, &e, &fu, it); break;
         case FI_PRINTER: build_printer(s, &fu, it); break;
+        case FI_LIFT:    build_lift(s, &k, &e, it); break;
+        case FI_SOFA:    build_sofa(s, &k, &fu, it, assets, st); break;
         case FI_PLANT:   plant(s, &k, it->ox, it->oz, it->variant, it->a, it->seed); break;
         default: break;
         }

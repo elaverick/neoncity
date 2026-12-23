@@ -13,7 +13,12 @@
  * nothing intersects, a person can walk to everything, and each zone gets light in every state.
  *
  * The frame is the module's: x along the wall, z into the building, the near glass at z = 0,
- * metres. A periodic module's items may stick out past x = 0 or x = W: its copies carry on there. */
+ * metres. A periodic module's items may stick out past x = 0 or x = W: its copies carry on there.
+ *
+ * A ring tile (FloorParams.tile) is a module made to stand beside any other: the tiles a whole floor is
+ * assembled from (tile_rules.h, floor_tiles.h). Nothing on its floor crosses its ends, where half an aisle
+ * is left; a corridor runs along the core's wall at the back; and what crosses overhead does so at the
+ * same place in every tile of its depth. */
 
 enum { LIGHTS_AFTER_HOURS = 0, LIGHTS_LATE_SHIFT, LIGHTS_CLEANERS, LIGHTS_SCREENS, LIGHTS_COUNT };
 
@@ -35,6 +40,12 @@ enum { FS_OPEN = 0,   /* rows of desks along the glass, as the reference */
        FS_COUNT };
 extern const char *const FLOOR_STYLE_NAMES[FS_COUNT];
 extern const char *const FLOOR_CORE_NAMES[3];
+enum { FT_NONE = 0,   /* a module that repeats along x (or, corner, IM5's corner of a deep floor) */
+       FT_EDGE,       /* a stretch of the ring, the core's wall behind it */
+       FT_HALL,       /* the same, with the lifts in that wall and little else */
+       FT_CORNER,     /* a corner of the ring: glass along x = 0 and z = 0, a square of floor D - 0.5 a side */
+       FT_COUNT };
+extern const char *const FLOOR_TILE_NAMES[FT_COUNT];
 
 typedef struct FloorParams {
     int      bays;        /* the module's width in facade bays */
@@ -45,14 +56,16 @@ typedef struct FloorParams {
     int      corner;      /* glass along x = 0 too, and no repeat: the floor runs 3 W to an end wall */
     int      style;       /* FS_* */
     uint32_t seed;
+    int      tile;        /* FT_* */
+    float    cut;         /* a corner tile's: it keeps clear of a corner cut off this far along each face */
 } FloorParams;
 
-enum { FI_COLUMN = 0, FI_CORE, FI_DOOR, FI_DESK, FI_PANEL, FI_PENDANT, FI_TROFFER, FI_ROOM, FI_LOUNGE, FI_WALL, FI_ART, FI_FILING, FI_PRINTER, FI_PLANT, FI_COUNT };
+enum { FI_COLUMN = 0, FI_CORE, FI_DOOR, FI_DESK, FI_PANEL, FI_PENDANT, FI_TROFFER, FI_ROOM, FI_LOUNGE, FI_WALL, FI_ART, FI_FILING, FI_PRINTER, FI_PLANT, FI_LIFT, FI_SOFA, FI_COUNT };
 enum { FZ_WORK = 0, FZ_ROOM, FZ_LOUNGE, FZ_STORE, FZ_COUNT };
 
 /* An item's frame: dir says which way its local +z runs: 0 +z, 1 +x, 2 -z, 3 -x.
  *   FI_COLUMN   the rect
- *   FI_CORE     the rect, solid to the slab; bit[0] its cove
+ *   FI_CORE     the rect, solid to the slab; bit[0] its cove, along z0; variant 1: and along x0
  *   FI_DOOR     a door set in a wall, at (ox, oz) facing dir, a its width
  *   FI_DESK     (ox, oz) the centre of its back edge, its user towards dir; a its width;
  *               variant its screens (0: an empty desk, 1, 2); b the lamp's side (-1, 0: none, 1);
@@ -61,14 +74,18 @@ enum { FZ_WORK = 0, FZ_ROOM, FZ_LOUNGE, FZ_STORE, FZ_COUNT };
  *   FI_PENDANT  a linear pendant at (ox, oz) along x (dir 0) or z (dir 1); bit[0]
  *   FI_TROFFER  a hung panel at (ox, oz); bit[0]
  *   FI_ROOM     a glass room, the rect; a the door's centre x, on the near side (dir 0) or far (dir 2);
- *               bit[0] the cove along its head
+ *               bit[0] the cove along its head; variant: 1 the building's glass is its near wall, 2 its
+ *               near and its x0 walls (a corner)
  *   FI_LOUNGE   (ox, oz) its centre, the sofa's front towards dir (0 or 2); variant 1: two armchairs too;
  *               bit[0] its orb lamp
  *   FI_WALL     a free-standing feature wall, the rect, to the height of b; bit[0] its cove
  *   FI_ART      a framed canvas on a wall, at (ox, oz) facing dir, a wide, b tall
  *   FI_FILING   cabinets, the rect, fronts towards dir (0 or 2); variant 1: tall; b 1: back to back
  *   FI_PRINTER  the rect
- *   FI_PLANT    a pot at (ox, oz); variant its species, a its height */
+ *   FI_PLANT    a pot at (ox, oz); variant its species, a its height
+ *   FI_LIFT     a lift's doors in the core's wall, at (ox, oz) facing dir, a wide
+ *   FI_SOFA     a sofa at (ox, oz) facing dir (0 or 2); b the side its table and orb lamp stand (-1, 0: none, 1);
+ *               bit[0] the lamp */
 typedef struct FloorItem {
     int      kind, zone, dir, variant;
     float    x0, z0, x1, z1;    /* its footprint */
@@ -108,6 +125,7 @@ typedef struct FloorPlan {
     FloorPoint walk[FLOOR_MAX_POINTS];   int nwalk;    /* on the aisles and lanes, which take a wider person */
     FloorPoint view;             /* a place near the glass for a still, looking in */
     float      viewYaw;          /* degrees */
+    float      trunk;            /* a ring tile's main duct and tray run along the corridor, the duct's middle this far in (0: none) */
 } FloorPlan;
 
 typedef struct FloorEntry { char name[24]; FloorParams p; int state; bool drawn; } FloorEntry;

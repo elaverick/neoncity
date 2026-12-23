@@ -1,0 +1,44 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#define SCENE_SET 1   // none of the scene's own buffers are read
+#include "common.glsl"
+#define OT_TYPES_ONLY
+#include "tile_rules.h"
+#undef OT_TYPES_ONLY
+
+/* interior_bake --test (tools/interior_bake/test.c: test_tiles): which tile lies where on an office floor
+ * (src/office/tile_rules.h) as the GPU has it, a list of places at a time, for comparing with the CPU's. The
+ * hash is the scene's own (common.glsl). */
+
+layout(local_size_x = 64) in;
+
+struct Case { uint seed; int section, a16, b16, cut16, floorIdx, face, uq; };                 // test.c: TileCase
+struct Answer { OtPlate p; int open, state, tileState, pad; OtTile t; };                     // test.c: TileAnswer
+layout(std430, set = 0, binding = 6) writeonly buffer Answers { Answer answers[]; };
+layout(std430, set = 0, binding = 7) readonly buffer Table { int slots[OT_SLOTS * 2 + 2]; OtPiece pieces[]; };   // the slots, two words over
+layout(std430, set = 0, binding = 8) readonly buffer Cases { Case cases[]; };
+
+int otSlotFirst(int s) { return slots[s * 2]; }
+int otSlotCount(int s) { return slots[s * 2 + 1]; }
+OtPiece otPiece(int i) { return pieces[i]; }
+#include "tile_rules.h"
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= uint(cases.length())) return;
+    Case c = cases[i];
+    Answer a;
+    a.p = otPlan(c.seed, c.section, c.a16, c.b16, c.cut16);
+    a.open = 0; a.state = 0; a.tileState = 0; a.pad = 0;
+    a.t.kind = 0; a.t.seen = 0; a.t.key = 0; a.t.piece = 0;
+    a.t.mirror = 0; a.t.at = 0; a.t.bays = 0; a.t.pad = 0;
+    a.t.ox = 0.0; a.t.oz = 0.0; a.t.xu = 0.0; a.t.xz = 0.0; a.t.zu = 0.0; a.t.zz = 0.0;
+    a.t.lo = 0.0; a.t.hi = 0.0;
+    if (a.p.cls >= 0) {
+        a.open = otOpen(a.p, c.floorIdx) ? 1 : 0;
+        a.state = otState(a.p, c.floorIdx, 9227468u, 12582912u, 14596178u);
+        a.t = otTileAt(a.p, c.floorIdx, c.face, c.uq);
+        a.tileState = otTileState(otPiece(a.t.piece), a.state);
+    }
+    answers[i] = a;
+}

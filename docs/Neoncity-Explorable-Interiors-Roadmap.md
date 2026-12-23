@@ -67,9 +67,10 @@ Terms used below:
     and open-plan floors seen through to the far glass disagree with each
     other. So "the interior matches the building" means **assembling a
     whole floor from modules placed as tiles**, one tile for each patch of
-    floor, including the corners. The two corner modules (`corner12_collab`, `corner16_open`)
-    generate and bake but were never committed because a corner does not
-    tile; whole floors need them, or a corner rule.
+    floor, including the corners. (Two corner modules, `corner12_collab`
+    and `corner16_open`, were made but never committed because a corner
+    does not tile. Corner tiles made for the rings replaced them:
+    docs/explorable-interiors-target.md, "The tiled floor".)
 -   **Which floors can be visited:** the lift stops only at impostor
     floors (and the lobby) in the first version, so every floor the player
     reaches has a layout the outside already shows. Interior-mapped floors
