@@ -1,9 +1,9 @@
 #pragma once
-#include "bake.h"
+#include "office_scene.h"
 
 /* The kit of parts office floors are built from (kit.c): the scene's primitives, the materials
- * and fittings, and the furniture and services. scene.c's test modules and floor_scene.c's
- * generated ones share it. */
+ * and fittings, and the furniture and services. The baker's test modules
+ * (tools/interior_bake/scene.c) and floor_scene.c's generated ones share it. */
 
 /* The kit's lights are photometric (docs/interior-impostors.md, section 16). A bake's radiance is
  * BAKE_NIT of a candela a square metre. */
@@ -56,7 +56,7 @@ void  core_wall(Scene *s, const Kit *k, float x0, float x1, float z, uint32_t *r
 void  lounge(Scene *s, Kit *k, float x, float z, const char *assets, uint32_t seed);
 void  meeting_room(Scene *s, const Kit *k, float xa, float xb, float za, float zb, uint32_t *rng);
 
-/* Common values of a module (scene.c). */
+/* Common values of a module (office_scene.c). */
 void  scene_defaults(Scene *s, const char *name, int type, float W, float D);
 
 /* A module from the floor generator's catalogue (floor_gen.h), or false if name isn't one

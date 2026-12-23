@@ -226,7 +226,7 @@ add_custom_target(shaders DEPENDS ${SPV_OUTPUTS})
 # builds them with /fp:fast and the static runtime, the tests and labs without.
 # Sources live in src/<module>/; every module directory is on the include path, and the
 # generated headers (the materials' ids).
-set(SRC_DIRS src/core src/plan src/gen src/city src/terrain src/grass src/render src/app ${GEN_DIR} ${cgltf_SOURCE_DIR})
+set(SRC_DIRS src/core src/plan src/gen src/city src/terrain src/grass src/render src/app src/office ${GEN_DIR} ${cgltf_SOURCE_DIR})
 set(GEN_SOURCES src/city/city.c src/city/chunk_gen.c src/city/lots.c src/city/plots.c src/city/drops.c src/city/lamps.c
                 src/city/mesh_emit.c src/city/mesh_building.c src/city/mesh_relief.c src/city/mesh_lobby.c src/city/mesh_doors.c src/city/mesh_planting.c
                 src/city/mesh_arcology.c src/city/mesh_industry.c src/city/collision.c src/city/streets.c src/city/channels.c src/city/road_bridges.c src/city/light_tiles.c src/city/cables.c
@@ -239,6 +239,11 @@ set(GEN_SOURCES src/city/city.c src/city/chunk_gen.c src/city/lots.c src/city/pl
                 src/gen/arcology.c src/gen/arcology_anchors.c src/gen/arcology_subdivide.c src/gen/arcology_style.c
                 src/gen/vendor.c src/gen/vendor_structure.c src/gen/vendor_tables.c src/gen/vendor_mesh.c src/gen/vendor_validate.c
                 src/gen/pmodel.c src/gen/pmodel_parts.c src/gen/pmodel_kit.c src/gen/pmodel_food.c src/gen/pmodel_house.c src/gen/pmodel_retrofit.c src/gen/pmodel_region.c src/gen/pmodel_fence.c src/gen/pmodel_yard.c src/gen/pmodel_block.c src/gen/pmodel_bake.c src/gen/noodle_bar.c src/gen/vault.c)
+# The office floors' generator (src/office, EI1a): the planner, its kit and the scene a plan becomes, shared by the
+# interior baker and the game (docs/Neoncity-Explorable-Interiors-Roadmap.md, stage 1). A layout must come out of
+# the game as it did out of the bake, to the bit, so it is built once without /fp:fast (neoncity_office, below)
+# and both link those objects.
+set(OFFICE_SOURCES src/office/floor_gen.c src/office/kit.c src/office/floor_scene.c src/office/furniture.c src/office/office_scene.c)
 # Terrain (src/terrain): the ground everywhere, a pure function of position over the planet the world's
 # X/Z is a chart of (terrain_height.c, terrain_land.c, terrain_world.c, terrain_cube.c and terrain_earth.c, in GEN_SOURCES:
 # the city builds on them), the clipmap that samples it round the camera (drawn by src/render/terrain_gpu.c)
@@ -265,8 +270,8 @@ target_include_directories(building_lab PRIVATE ${SRC_DIRS})
 # (interior_lab [size_m] [renders] [out_dir] [verbose_count] [x z]); arcologies with
 # plan and section renders (interior_lab arcology [size_m] [renders] [out_dir] [verbose_count] [x z]); the baked
 # office floors' generator (interior_lab office [layouts] [out_dir]: tests/office_lab.c).
-add_executable(interior_lab tests/interior_lab.c tests/office_lab.c tools/interior_bake/floor_gen.c src/core/json.c ${GEN_SOURCES})
-target_include_directories(interior_lab PRIVATE ${SRC_DIRS} ${stb_SOURCE_DIR} tools/interior_bake)
+add_executable(interior_lab tests/interior_lab.c tests/office_lab.c src/office/floor_gen.c src/core/json.c ${GEN_SOURCES})
+target_include_directories(interior_lab PRIVATE ${SRC_DIRS} ${stb_SOURCE_DIR})
 # Lobby plants (src/gen/plant.c): every archetype over seeds, tiers and gravities; optional contact sheets
 # (plant_lab [seeds] [out_dir]).
 add_executable(plant_lab tests/plant_lab.c src/gen/plant.c src/gen/plant_species.c src/gen/plant_grow.c src/gen/plant_mesh.c)
@@ -400,15 +405,25 @@ endif()
 # Bakes office floor modules into interior impostors and measures the representation
 # (tools/interior_bake, docs/interior-impostors.md): a headless Vulkan device (vk_init_headless)
 # path tracing with ray queries. It reads the lounge's sofa through the models' own reader and
-# grows its plants with the lobby's generator. bake_test checks the path tracer on the GPU.
+# grows its plants with the lobby's generator. bake_test checks the path tracer on the GPU. The floors come from
+# neoncity_office, the very objects the game links: interior_catalogue's --check (every bake's input hash) is
+# therefore a check that the game plans what was baked.
+add_library(neoncity_office OBJECT ${OFFICE_SOURCES})
+target_include_directories(neoncity_office PRIVATE ${SRC_DIRS})
+if(MSVC)
+  target_compile_options(neoncity_office PRIVATE /W3 /wd4100 /wd4996)
+  set_property(TARGET neoncity_office PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+else()
+  target_compile_options(neoncity_office PRIVATE -Wall -Wno-unused-parameter -Wno-missing-braces)
+endif()
 add_executable(interior_bake tools/interior_bake/main.c tools/interior_bake/scene.c tools/interior_bake/gpu.c
                tools/interior_bake/pack.c tools/interior_bake/ktx2.c tools/interior_bake/lab.c tools/interior_bake/test.c
-               tools/interior_bake/bc.c tools/interior_bake/beauty.c tools/interior_bake/kit.c
-               tools/interior_bake/floor_gen.c tools/interior_bake/floor_scene.c tools/interior_bake/furniture.c tools/interior_bake/catalogue.c
+               tools/interior_bake/bc.c tools/interior_bake/beauty.c tools/interior_bake/catalogue.c
+               $<TARGET_OBJECTS:neoncity_office>
                src/render/vkcore.c src/city/models.c src/core/assets.c ${MATERIAL_SOURCES}
                src/gen/plant.c src/gen/plant_species.c src/gen/plant_grow.c src/gen/plant_mesh.c)
 add_dependencies(interior_bake shaders)
-target_include_directories(interior_bake PRIVATE ${SRC_DIRS} ${SHADER_OUT_DIR} ${stb_SOURCE_DIR})
+target_include_directories(interior_bake PRIVATE ${SRC_DIRS} ${SHADER_OUT_DIR} ${stb_SOURCE_DIR} tools/interior_bake)
 target_compile_definitions(interior_bake PRIVATE NEONCITY_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets")
 target_link_libraries(interior_bake PRIVATE volk glfw)
 if(MSVC)
@@ -500,7 +515,8 @@ endif()
 # The world's plan and the ground it reads come out as the tests' and the tools' to the bit:
 # placing the settlements takes discrete steps (pushes, growth, merges) a rounding can flip,
 # moving a city kilometres, and the streams' file checks the settlements it was derived with.
-# So the game builds them without /fp:fast, as a library of their own.
+# So the game builds them without /fp:fast, as a library of their own; the office floors likewise (neoncity_office,
+# with the interior baker).
 set(WORLD_SOURCES src/plan/plan.c src/plan/plan_world.c src/plan/plan_roads.c src/plan/plan_water.c src/terrain/terrain_height.c src/terrain/terrain_land.c src/terrain/terrain_erosion.c src/terrain/terrain_cave.c src/terrain/terrain_cave_mesh.c src/terrain/terrain_cave_light.c src/terrain/terrain_cave_walk.c
                   src/terrain/terrain_world.c src/terrain/terrain_cube.c src/terrain/terrain_earth.c)
 set(GAME_GEN_SOURCES ${GEN_SOURCES})
@@ -508,7 +524,7 @@ list(REMOVE_ITEM GAME_GEN_SOURCES ${WORLD_SOURCES})
 add_library(neoncity_world OBJECT ${WORLD_SOURCES})
 target_include_directories(neoncity_world PRIVATE ${SRC_DIRS})
 add_executable(NeonCity
-  src/app/main.c src/app/sky_clock.c src/app/weather.c src/app/frames.c src/render/vkcore.c src/render/renderer.c src/render/renderer_pipelines.c src/render/renderer_targets.c src/render/renderer_passes.c src/render/exposure_gpu.c src/render/atmosphere_gpu.c src/render/terrain_gpu.c src/render/terrain_rt.c src/render/road_gpu.c src/render/planet_gpu.c src/render/cave_gpu.c src/render/proxy_gpu.c src/render/grass_gpu.c src/grass/grass.c src/grass/grass_wake.c src/render/materials.c src/render/adverts.c src/render/interiors.c ${MATERIAL_SOURCES} ${GAME_GEN_SOURCES} $<TARGET_OBJECTS:neoncity_world> ${TERRAIN_SOURCES} src/render/chunks.c src/render/kit_gpu.c src/render/rt.c src/app/player.c src/app/layouts.c src/app/lobby_doors.c src/app/house_gates.c src/app/vehicles.c)
+  src/app/main.c src/app/sky_clock.c src/app/weather.c src/app/frames.c src/render/vkcore.c src/render/renderer.c src/render/renderer_pipelines.c src/render/renderer_targets.c src/render/renderer_passes.c src/render/exposure_gpu.c src/render/atmosphere_gpu.c src/render/terrain_gpu.c src/render/terrain_rt.c src/render/road_gpu.c src/render/planet_gpu.c src/render/cave_gpu.c src/render/proxy_gpu.c src/render/grass_gpu.c src/grass/grass.c src/grass/grass_wake.c src/render/materials.c src/render/adverts.c src/render/interiors.c ${MATERIAL_SOURCES} ${GAME_GEN_SOURCES} $<TARGET_OBJECTS:neoncity_world> $<TARGET_OBJECTS:neoncity_office> ${TERRAIN_SOURCES} src/render/chunks.c src/render/kit_gpu.c src/render/rt.c src/app/player.c src/app/layouts.c src/app/lobby_doors.c src/app/house_gates.c src/app/vehicles.c)
 add_dependencies(NeonCity shaders)
 target_include_directories(NeonCity PRIVATE ${SRC_DIRS} ${SHADER_OUT_DIR} ${stb_SOURCE_DIR})
 # Authored textures are loaded at run time from assets/ beside the executable.

@@ -221,7 +221,7 @@ bool bake_write(const char *dir, const Scene *s, const Capture *c, const ImpConf
     if (tc)
         fprintf(f, "  \"trace\": { \"samples\": %d, \"bounces\": %d, \"clamp\": %.1f, \"seed\": %u },\n",
                 tc->spp, tc->bounces, tc->clamp, tc->seed);
-    if (s->floorInfo[0]) fprintf(f, "  \"floor\": { %s },     // the generator's inputs (tools/interior_bake/floor_gen.c)\n", s->floorInfo);
+    if (s->floorInfo[0]) fprintf(f, "  \"floor\": { %s },     // the generator's inputs (src/office/floor_gen.c)\n", s->floorInfo);
     fprintf(f, "  \"size\": [%.3f, %.3f, %.3f],        // W, H, D in metres\n", s->W, s->H, s->D);
     fprintf(f, "  \"ceiling\": %.3f,                     // the slab's underside above the floor (y = 0)\n", s->ceilY);
     fprintf(f, "  \"bays\": %d,\n  \"bay_width\": %.3f,\n  \"opening\": [%.3f, %.3f],     // sill, head\n", bays, bayW, s->sill, s->head);

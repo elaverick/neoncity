@@ -1,5 +1,5 @@
 /* interior_lab office [layouts] [out_dir]: the generated office floors behind the interior
- * impostors (tools/interior_bake/floor_gen.c, docs/interior-impostors.md, section 17). Plans every
+ * impostors (src/office/floor_gen.c, docs/interior-impostors.md, section 17). Plans every
  * module of the catalogue and a sweep of random inputs: each must pass validation, plan the same
  * twice and be different from the rest of the catalogue. Given out_dir, draws the catalogue's plans,
  * glass at the bottom: zones, solids, what can be walked to, and the lights on in each state. */

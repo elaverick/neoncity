@@ -1342,13 +1342,19 @@ distance the floor glows with each bay's baked mean, settling to the tower's ave
 Within about 30 m of the eye a finer bake takes over (`<module>.near.*`, 32 texels a metre): a pass
 every 16 frames counts which modules are on show nearby, and the four most wanted stream in on a
 thread and over a few frames, so nothing hitches. The modules are twelve floors from a generator
-(`tools/interior_bake/floor_gen.c`, checked by the `office_rules` test): a column grid, bands of
+(`src/office/floor_gen.c`, checked by the `office_rules` test): a column grid, bands of
 desks, glass rooms, lounges and filing, in five styles, eight to 32 m deep, through to far glass or
 up to a core. They are path traced with full global illumination from their own lamps, pendants and
 screens (`shaders/interior/pathtrace.glsl`, checked by `bake_test`), and from what lies outside, each
 in a colour of the place they land. See `docs/interior-impostors.md`.
 
 #### Interior impostors: baking (`tools/interior_bake`)
+The floors' generator is shared with the game (`src/office`, since EI1a of the explorable interiors): the
+planner (`floor_gen.c`), the kit (`kit.c`, `furniture.c`) and the scene a plan becomes (`floor_scene.c`,
+`office_scene.h`). It is built once without `/fp:fast` (`neoncity_office`) and both the baker and the game link
+those objects, so the game plans every module to the bit as it was baked; `interior_bake --check` checks it. The
+game never runs the baker.
+
 `assets/interiors/catalogue.json` is the list of modules and what each is made from: bays, bay width,
 depth, floor height, core, style, light state and seed. It is the only hand-written file in that folder.
 One command makes the rest:

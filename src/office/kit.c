@@ -4,8 +4,8 @@
 #include "plant.h"
 
 /* The kit of parts office floors are built from: the scene's primitives, its materials and lights,
- * and the furniture and services both the test modules (scene.c) and the floor generator's
- * (floor_scene.c) stand on the floor. */
+ * and the furniture and services both the baker's test modules (tools/interior_bake/scene.c)
+ * and the floor generator's (floor_scene.c) stand on the floor. */
 
 /* The kit's lights are photometric (section 16): lumens and a colour
  * temperature. A surface that emits as Lambert's law says has luminance

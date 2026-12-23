@@ -1,6 +1,5 @@
 #pragma once
-#include "common.h"
-#include "floor_gen.h"
+#include "office_scene.h"
 
 /* The interior baker (docs/interior-impostors.md, section 9): bakes office
  * floor modules into multi-view layered depth impostors, and measures how
@@ -10,25 +9,12 @@
  * shadows), which is cheap and noiseless. test.c checks the path tracer.
  *
  * Module frame (shaders/city/impostor.glsl): x along the wall, y up, z into
- * the building, the near glass at z = 0. */
+ * the building, the near glass at z = 0.
+ *
+ * The floors it bakes come from the generator it shares with the game (src/office: the planner, the
+ * kit, the scene's types, office_scene.h); what is here is the baker's own. */
 
 /* ------------------------------------------------------------------ scene --- */
-
-/* Instance flags (shaders/interior/bake_scene.glsl). BF_OPEN: every surface a thin shell. BF_LEAKY: a
- * mesh that is nearly closed, counted as a solid by capture.comp, but what it leaves open ends at
- * its bounds, not at the far side of the building. */
-enum { BF_GLASS = 1, BF_OPEN = 2, BF_EMITTER = 4, BF_LEAKY = 8 };
-enum { MOD_THROUGH = 0, MOD_CORE, MOD_CORNER };
-
-typedef struct BakeMesh { uint32_t firstIndex, indexCount, baseVertex, vertexCount; float mn[3], mx[3]; uint32_t attrs; } BakeMesh;   /* attrs: it has normals and UVs */
-/* albedo[3]: roughness; emission[3]: metallic; surface: a dielectric's F0 (0: no specular lobe), clearcoat, its roughness, GROUP_*;
- * tex: its texture layers (-1: none): colour and how an emitter looks in the colour array, metal-roughness and normal in the
- * data array: { colour, orm, normal, look }; tile[0]: metres a tile of box mapping (0: the mesh's UVs) */
-typedef struct BakeMat { float albedo[4], emission[4], surface[4]; int32_t tex[4]; float tile[4]; } BakeMat;
-/* A texture of the scene's, its encoded file held until the GPU loads it. */
-typedef struct BakeImage { uint8_t *bytes; size_t size; bool colour; char name[64]; } BakeImage;
-typedef struct BakeInst { uint32_t mesh, mat, flags; float xf[12]; } BakeInst;   /* xf: 3x4, row-major */
-typedef struct BakeLight { float pos[4], power[4]; } BakeLight;                /* points emitting downwards */
 
 /* The light bases a bake traces apart (shaders/interior/bake_scene.glsl), so the engine can colour
  * all but the first by where the module lands. BASIS_ALL: every emitter, no exterior. */
@@ -36,62 +22,18 @@ enum { BASIS_INTERIOR = 0, BASIS_STREET, BASIS_NEON, BASIS_SKY, BASIS_SCREENS, B
 #define BASIS_COUNT 5
 #define EXT_BASES   4
 #define EXT_MAX     2.0f   /* the ext channel holds sqrt(E / EXT_MAX) (shaders/city/impostors.glsl) */
-/* Which emitters a material belongs to: surface[3] */
-enum { GROUP_INTERIOR = 0, GROUP_SCREEN = 1 };
-
-/* A module's light state (docs/interior-impostors.md, section 3). */
-extern const char *const LIGHT_STATE_SUFFIX[LIGHTS_COUNT];
-
-typedef struct Scene {
-    char  name[32];
-    int   type;              /* MOD_* */
-    int   state;             /* LIGHTS_* */
-    float W, H, D;           /* module width, floor to floor, depth (to the far glass, or through the core wall) */
-    float ceilY;             /* the exposed slab's underside */
-    float sill, head;        /* the glass opening */
-    float period;            /* W for a module that repeats along x, 0 for a corner */
-    float xmin, xmax;        /* the building's extent across: a corner's side glass */
-    float outside[3];        /* radiance seen out of the far glass */
-    float ambient;
-    int   sealed;            /* a test box: paths never leave by glass planes */
-    int   bays;              /* the module's width in facade bays */
-    float bayW;              /* metres */
-    float view[3];           /* a generated floor's place for a still: x, z, yaw (degrees) */
-    char  floorInfo[160];    /* a generated floor's inputs, for its sidecar */
-    uint64_t inputHash;      /* for its sidecar (scene_input_hash; 0: none) */
-
-    float    *verts;  uint32_t nverts, capVerts;   /* xyz */
-    float    *attrs;  uint32_t capAttrs;           /* a normal and a UV per vertex (zero: the triangle's own normal) */
-    BakeImage *images; int nimages, capImages;
-    int ncolour, ndata;      /* layers in each texture array */
-    uint32_t *idx;    uint32_t nidx, capIdx;
-    BakeMesh  *meshes; int nmeshes, capMeshes;
-    BakeMat   *mats;   int nmats, capMats;
-    BakeInst  *insts;  int ninsts, capInsts;
-    BakeLight *lights; int nlights, capLights;
-    int cube;                /* the unit cube every box instances */
-} Scene;
-
 extern const char *const SCENE_NAMES[];
 extern const int SCENE_COUNT;
 /* Builds a module by name, a test floor or one from the generator's catalogue (floor_gen.h), in a light
  * state; models from assets (the lounge sofa) are skipped if missing. A state other than its own adds
  * the state's name to the module's (through30_late). state < 0: its own (a test floor's: after hours). */
 bool scene_build(Scene *s, const char *name, int state, const char *assets);
-void scene_free(Scene *s);
-/* A hash of the geometry and materials a bake sees. */
-uint64_t scene_hash(const Scene *s);
 struct BakeSettings;
 /* A hash of all that goes into a bake: the scene (so the generator's output and the models and textures
  * it read), the settings and the tracer's version. A sidecar records it (catalogue.c). */
 uint64_t scene_input_hash(const Scene *s, const struct BakeSettings *b);
 /* The room that calibrates the bake scale (test.c): 1.2 m troffers on the lobby's 3.6 m grid. */
 void scene_calibration(Scene *s, float tableY);
-/* Scenes built by hand (test.c): an empty scene with the unit cube, a material, and a box of it. */
-void scene_begin(Scene *s, const char *name);
-int  scene_material(Scene *s, const float albedo[3], const float emission[3], float rough, float metal, float f0,
-                    float coat, float coatRough);
-void scene_box(Scene *s, int mat, uint32_t flags, float x0, float y0, float z0, float x1, float y1, float z1);
 
 /* ------------------------------------------------------------- impostors --- */
 

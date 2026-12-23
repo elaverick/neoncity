@@ -6,7 +6,7 @@
 /* Baked interior impostors (docs/interior-impostors.md), read without the GPU
  * (src/render/interiors.c uploads them; tests/material_test.c checks every
  * file). assets/interiors/catalogue.json names the modules, with what the baker
- * makes each from (tools/interior_bake/floor_gen.c reads those):
+ * makes each from (src/office/floor_gen.c reads those):
  *
  *   { "modules": [{ "name": "through8_lounge", ..., "drawn": true }, ...] }
  *

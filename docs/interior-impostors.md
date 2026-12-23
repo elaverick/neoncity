@@ -206,7 +206,7 @@ A full catalogue bakes overnight: 3 h 25 min for the twelve, both tiers (section
 
 ## 10. Office floor layouts
 
-Floor layouts are procedural, in code, and used only by the baker: they are the modules' scenes. The baker has its own generator (`tools/interior_bake/floor_gen.c`, built in IM5: section 17), in the spirit of the lobby planner (`docs/procedural-office-atrium-generation.md`): a grid plan, zones, then fixtures, then validation.
+Floor layouts are procedural, in code, and used only by the baker: they are the modules' scenes. The baker has its own generator (`floor_gen.c`, built in IM5: section 17; in `src/office` since EI1a, shared with the game), in the spirit of the lobby planner (`docs/procedural-office-atrium-generation.md`): a grid plan, zones, then fixtures, then validation.
 
 **Inputs:**
 - the bay count and width, the depth and the floor height
@@ -511,7 +511,7 @@ IM5 replaced the hand-placed test floors in the engine with twelve generated one
 
 **What was built:**
 
-- **The plan** (`tools/interior_bake/floor_gen.c`, `floor_gen.h`) is a pure function of its inputs, with no GPU: bays, bay width, depth, floor height, the core (none, back, centre), corner or not, style, seed. It builds:
+- **The plan** (`src/office/floor_gen.c`, `floor_gen.h`; in `tools/interior_bake` until EI1a) is a pure function of its inputs, with no GPU: bays, bay width, depth, floor height, the core (none, back, centre), corner or not, style, seed. It builds:
   1. column lines, and between them a cell per structural bay. A 0.9 m lane runs beside each column line, so the cells stop 1.2 m from a column on one side and 0.35 m on the other.
   2. bands of floor along x with aisles of at least 1.2 m between them, chosen by the style's weights. Slack goes to the aisles.
   3. column rows, moved to stand inside bands, never across an aisle.
