@@ -356,6 +356,37 @@ int      city_home_far(const Vertex *v);
 /* Buildings filling one plan block (all of them, wherever their centres are). */
 int      city_block_buildings(const Block *bk, Building *out, int max);
 
+/* Explorable interiors (EI0, ~/.claude/plans/explorable-interiors.md; src/city/towers.c): an office tower's section
+ * whose upper floors are open plan behind full-height glass, the floors the interior impostors are drawn on. In its
+ * building's frame (x along c, s from (ox, oz); y up from the street, as the generators build). Floor k's slab lies at
+ * G0 + groundH + k * floorH over the frame's base, as the facade shader counts floors (facadeFloorH, facadeGroundH). */
+#define CITY_TOWER_PV 40   /* = BG_MAX_PV */
+typedef struct CityTower {
+    uint32_t seed;            /* the building's: with the section, which floors show impostors (impostorModule) */
+    int      archetype, section, plant;   /* ARCH_*, its section in the graph, the section's plant code (no impostor on a plant floor) */
+    double   ox, oz;          /* the frame */
+    float    c, s, base;      /* (base: world Y of the frame's 0) */
+    float    floorH, groundH; /* groundH doubled for a double-height ground floor, as the shader's */
+    float    y0, y1;          /* the section's bottom and top in the frame */
+    int      floor0, floor1;  /* its whole floors, [floor0, floor1) */
+    int      n;               /* its outer outline (the frame's, the generator's winding) and the plate's depth behind each face */
+    float    x[CITY_TOWER_PV], z[CITY_TOWER_PV], plate[CITY_TOWER_PV];
+} CityTower;
+/* The towers whose buildings' centres lie within r of (x, z), up to max (more are counted, not written). */
+int      city_towers(double x, double z, double r, CityTower *out, int max);
+/* The tower whose outline holds (x, z) and whose floors hold floor (else one holding (x, z)); 0 for none. */
+int      city_tower_at(double x, double z, int floor, CityTower *out);
+/* World Y of floor k's slab; whether floor k shows impostors with this share of eligible floors (the shader's own
+ * test, impostorModule, short of whether a module suits the plate: interior_plate_mask). */
+float    city_tower_floor_y(const CityTower *t, int k);
+int      city_tower_impostor_floor(const CityTower *t, int k, float share);
+/* Views of floor k (--cam X Z YAW PITCH HEIGHT, HEIGHT the eye's, in fly mode) at its convex corner number corner
+ * (city_tower_view 0 for none such). out 0: from inside, 3 m in from both glass faces looking out along the
+ * corner's bisector (the worst view out). out > 0: from outside, out metres off the corner looking back at it, or
+ * off the middle of face number face (face >= 0: then corner is ignored). */
+int      city_tower_corners(const CityTower *t);
+int      city_tower_view(const CityTower *t, int k, int corner, int face, float out, double cam[5]);
+
 /* The houses' plots of a suburb block (residential roadmap HM1, src/city/plots.c;
  * docs/residential-target.md, "Plots"): rectangles along its streets, each in
  * its street's frame: u along the street (o + u t), v in from the plot's

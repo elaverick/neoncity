@@ -95,7 +95,7 @@ static void on_click(GLFWwindow *w, int button, int action, int mods) {
 }
 
 static void usage(void) {
-    printf("NeonCity [--validation] [--noshadows] [--city NAME] [--cam X Z YAW_DEG PITCH_DEG [HEIGHT]] [--walk SECONDS [--turn DEG_PER_S] [--walk-shot]] [--rain 0..1] [--time SECONDS] [--utc YYYY-MM-DDTHH:MM] [--ev EV100] [--preexpose STOPS] [--hdr [PAPER_NITS [PEAK_NITS]]] [--impostors [SHARE]] [--lockdoors] [--gates open|shut] [--car-doors open|shut] [--kit off|slice|all] [--homes off|far|near|bare] [--bars all] [--vendor-debug] [--hours open|shut|clock] [--nbform straight|corner] [--trade noodles|soup|dumplings|skewers|kebab|burgers|fried|curry|tacos|crepes|roast|drinks] [--nograss] [--nowake] [--grass-cap N] [--grass-debug suit|density|species|clump|lod|cull|wind|wake|albedo] [--cave-debug normals|lit|lod] [--relief on|off|debug] [--shot FILE.bmp]\n"
+    printf("NeonCity [--validation] [--noshadows] [--city NAME] [--cam X Z YAW_DEG PITCH_DEG [HEIGHT]] [--walk SECONDS [--turn DEG_PER_S] [--walk-shot]] [--rain 0..1] [--time SECONDS] [--utc YYYY-MM-DDTHH:MM] [--ev EV100] [--preexpose STOPS] [--hdr [PAPER_NITS [PEAK_NITS]]] [--impostors [SHARE]] [--interior X Z FLOOR [CORNER]] [--lockdoors] [--gates open|shut] [--car-doors open|shut] [--kit off|slice|all] [--homes off|far|near|bare] [--bars all] [--vendor-debug] [--hours open|shut|clock] [--nbform straight|corner] [--trade noodles|soup|dumplings|skewers|kebab|burgers|fried|curry|tacos|crepes|roast|drinks] [--nograss] [--nowake] [--grass-cap N] [--grass-debug suit|density|species|clump|lod|cull|wind|wake|albedo] [--cave-debug normals|lit|lod] [--relief on|off|debug] [--shot FILE.bmp]\n"
            "  --noshadows  no ray-traced shadows (nor the ray-query device features they need)\n"
            "  --relief  parallax occlusion (the materials with a depth): on, off (every relief flat, for A/B timing), or\n"
            "            debug (the layers a pixel stepped: blue few .. red the cap of 32)\n"
@@ -120,6 +120,8 @@ static void usage(void) {
            "          1000: the display's own). Otherwise SDR. A --shot of it saves FILE.hdr (linear, 1 = white paper) as well\n"
            "  --impostors  draw this share (default 0.4; 0 turns them off) of the office towers' floors behind curtain\n"
            "               walls and ribbon windows as baked interior impostors (docs/interior-impostors.md; F8 toggles)\n"
+           "  --interior  stand at a corner window (0 by default, of city_test --tower's) of floor FLOOR of the office tower\n"
+           "              at X Z, in fly mode (explorable interiors, EI0: no floor is built yet, so the city shows through)\n"
            "  --lockdoors  lock every lobby's automatic doors: sliding ones stay shut, revolving ones stand still\n"
            "  --gates  every house's gate and door, and every lane's gated entry, open or shut (the default) till the walker\n"
            "           moves it (E opens or shuts the one faced)\n"
@@ -156,6 +158,9 @@ typedef struct Options {
     const char *city;            /* --city: a name's beginning, or a number */
     bool        haveCam, camFly;
     double      cam[5];          /* x, z, yaw, pitch (degrees), height (world Y; with camFly, else walking) */
+    bool        haveInterior;    /* --interior X Z FLOOR [CORNER] (EI0): stand on an office tower's floor */
+    double      interior[2];
+    int         interiorFloor, interiorCorner;
     float       walkSeconds, turnRate, fixedRain;   /* turnRate: degrees a second while walking */
     bool        walkShot;        /* --walk-shot: the shot as the walk ends */
     bool        noWake;          /* --nowake: no wake through the grass */
@@ -331,6 +336,13 @@ static bool parse_args(int argc, char **argv, Options *o) {
         else if (strcmp(argv[i], "--impostors") == 0) {
             o->impostors = 0.4f;
             if (i + 1 < argc && ((argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') || argv[i + 1][0] == '.')) o->impostors = (float)atof(argv[++i]);
+        }
+        else if (strcmp(argv[i], "--interior") == 0 && i + 3 < argc) {
+            o->haveInterior = true;
+            o->interior[0] = atof(argv[++i]);
+            o->interior[1] = atof(argv[++i]);
+            o->interiorFloor = atoi(argv[++i]);
+            if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') o->interiorCorner = atoi(argv[++i]);
         }
         else if (strcmp(argv[i], "--cam") == 0 && i + 4 < argc) {
             o->haveCam = true;
@@ -850,6 +862,33 @@ int main(int argc, char **argv) {
         player.yaw = (float)(opt.cam[2] * PI_F / 180.0);
         player.pitch = (float)(opt.cam[3] * PI_F / 180.0);
         if (opt.camFly) { player.fly = true; player.feet[1] = opt.cam[4]; }
+    }
+    if (opt.haveInterior) {   /* EI0: no lift yet, so fly mode at the floor's corner window (src/city/towers.c) */
+        CityTower t;
+        double cam[5];
+        char why[160];
+        if (!city_tower_at(opt.interior[0], opt.interior[1], opt.interiorFloor, &t)) {
+            snprintf(why, sizeof(why), "--interior: no office tower at (%.1f, %.1f)", opt.interior[0], opt.interior[1]);
+            fatal(why);
+        }
+        if (opt.interiorFloor < t.floor0 || opt.interiorFloor >= t.floor1) {
+            snprintf(why, sizeof(why), "--interior: tower %08x/%d has floors %d to %d", t.seed, t.section, t.floor0, t.floor1 - 1);
+            fatal(why);
+        }
+        if (!city_tower_view(&t, opt.interiorFloor, opt.interiorCorner, -1, 0.0f, cam)) {
+            snprintf(why, sizeof(why), "--interior: tower %08x/%d has %d corners", t.seed, t.section, city_tower_corners(&t));
+            fatal(why);
+        }
+        printf("interior: tower %08x/%d floor %d (slab at %.2f m, %s at share %.2f), corner %d: --cam %.2f %.2f %.1f %.1f %.2f\n", t.seed,
+               t.section, opt.interiorFloor, city_tower_floor_y(&t, opt.interiorFloor),
+               city_tower_impostor_floor(&t, opt.interiorFloor, opt.impostors) ? "an impostor floor" : "not an impostor floor",
+               opt.impostors, opt.interiorCorner, cam[0], cam[1], cam[2], cam[3], cam[4]);
+        player.feet[0] = cam[0];
+        player.feet[1] = cam[4];
+        player.feet[2] = cam[1];
+        player.yaw = (float)(cam[2] * PI_F / 180.0);
+        player.pitch = (float)(cam[3] * PI_F / 180.0);
+        player.fly = true;
     }
     player.noclip = opt.caveDebug != 0;   /* the caves seen through the ground, from anywhere */
 

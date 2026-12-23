@@ -347,28 +347,9 @@ void interiors_end_frame(VkCommandBuffer cmd) {
     vkCmdPipelineBarrier2(cmd, &di);
 }
 
-/* Which modules suit a floor plate of each depth, in whole metres (docs/interior-impostors.md, section 20).
- * A through module runs to the far glass, so it stretches in z to fit, by up to a fifth (or to the nearest,
- * for a plate that falls between two). A core module stands in front of a core: anything deep enough to hold
- * one such floor each side of a core 4 m across or more. Corner modules aren't drawn: they don't tile. */
+/* Which modules suit a floor plate of each depth, in whole metres (interior_plate_mask), and each light state's. */
 static void pick_modules(InteriorTable *tab, const InteriorModule *mods, int n) {
-    for (int d = 0; d < INTERIOR_PLATE_METRES; ++d) {
-        float depth = (float)d + 0.5f, nearest = 1e9f;
-        uint32_t mask = 0, closest = 0;
-        for (int i = 0; i < n; ++i) {
-            const InteriorModule *m = &mods[i];
-            float D = m->size[2];
-            if (m->type == INTERIOR_CORE && depth >= 2.0f * D + 4.0f) mask |= 1u << i;
-            if (m->type != INTERIOR_THROUGH) continue;
-            float k = depth > D ? depth / D : D / depth;
-            if (k <= 1.2f) mask |= 1u << i;
-            if (k < nearest - 0.01f) { nearest = k; closest = 1u << i; }
-            else if (k < nearest + 0.01f) closest |= 1u << i;
-        }
-        if (!mask && nearest <= 1.4f) mask = closest;
-        if (n == 1 && depth >= 4.0f) mask = 1u;   /* a catalogue of one, to look at a module: on every plate */
-        tab->pick[d] = mask;
-    }
+    for (int d = 0; d < INTERIOR_PLATE_METRES; ++d) tab->pick[d] = interior_plate_mask(mods, n, d);
     for (int i = 0; i < n; ++i) tab->states[mods[i].state] |= 1u << i;
 }
 

@@ -73,3 +73,6 @@ bool interior_image_load(const InteriorModule *m, int c, InteriorImage *img, cha
 void interior_image_free(InteriorImage *img);
 /* Layers in channel c's image. */
 int  interior_channel_layers(const InteriorModule *m, int c);
+/* Which of the n modules suit a floor plate d whole metres deep (0 .. INTERIOR_PLATE_METRES - 1), a bit each
+ * (docs/interior-impostors.md, section 20): the renderer's pick table (interiors.c) and city_test --tower. */
+uint32_t interior_plate_mask(const InteriorModule *mods, int n, int d);
