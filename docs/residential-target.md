@@ -1,6 +1,6 @@
 # Residential buildings: target sheet
 
-The target for the houses of the residential roadmap (HM0-HM11; the blocks follow in HM8-HM9), from
+The target for the houses of the residential roadmap (HM0-HM12, complete 2026-12-23; the blocks in HM8-HM9), from
 `docs/procedural-building-generation.md` §13 ("§13" below). Every later step is judged against this sheet, the
 signed-off references and the office interior impostors (the quality bar), not against §13's browser-prototype
 cell. Where the code departs from §13, the departure and its reason are written here.
@@ -8,6 +8,24 @@ cell. Where the code departs from §13, the departure and its reason are written
 **References**: `docs/reference/residential/` (54 photographs from Wikimedia Commons, credits in `CREDITS.md`),
 the mood board the user signed off on 2026-11-16. Mood, proportion and construction are taken from them; no single
 real house or street is reproduced.
+
+## Departures from §13 (HM12's summary)
+
+Each is written in full in its milestone's section; in short:
+- **Plots and yards** (HM2b): between Tokyo's and British terraced lots, Europe larger; small paved yards, no lawns in a
+  city; the region's yard figures stand in for §13.5's garden ones ("Plots").
+- **The rules** (HM2): a gabled porch faces the street; bays and porches keep 0.4-0.5 m from the boundary; the gap
+  between detached houses is between the houses; mains planned to the plot's depth, not repaired; mid-century low
+  houses pitch from 18° ("The graph and rules").
+- **The kit** (HM4-HM5): reliefs instanced rather than merged, fanlights on the wall's face, dormers on the slope
+  with no opening cut ("The character layer").
+- **Styles** (2026-11-20): only styles with a concept sheet are worked on; North America's came back with its sheets
+  (HM5n), Britain's modern still has none. The sheets, not §13's prototype, set each style.
+- **Blocks** (HM8): one shell style worldwide by seed, never by region; only the kits are regional.
+- **Brutalist blocks** (HM9): a heavier variant of HM8's block, not a type of their own; §13.9's estate mix on every
+  estate, `fill_estate`'s slabs made brutalist (its points stay).
+- **Budgets** (HM11): the frame's +0.5 ms street and +1.0 ms air budgets and the pool's 90% missed, accepted as measured
+  and left to the user's optimisation pass ("Budgets"; TODO "Residential buildings").
 
 ## Regions
 

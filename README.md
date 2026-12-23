@@ -19,6 +19,8 @@ ctest --test-dir build         # determinism, layout and building-rule tests
 build/city_map map.bmp         # top-down map of the plan (6 km around the spawn)
 build/building_lab 3000 5      # building archetypes, retries and rejections; 5 decision logs
 build/home_lab 10000 out        # houses (residential HM2, HM3a): every style, levels, repairs and rejects by tag, the rules broken on purpose; plan sheets; shells (triangles, z-fights) and contact sheets
+build/home_lab --blocks 2000    # blocks of flats and brutalist blocks (HM8-HM9): every form, budgets, the same twice
+build/city_test --home gate     # the suburb gate (HM11): the worst suburban views, chunk build times; tools/suburb_gate.py runs it in the game
 build/home_lab --view terrace victorian 6 out.png 200 35   # one row's near shell drawn large (yaw, pitch; a 9th argument 1: the far shell)
 build/interior_lab 3000 12 out # office lobbies: pass rate, attempts, rejections; 12 plan renders and cameras
 build/interior_lab arcology 12000 6 out  # arcologies: plan and section renders, cameras
@@ -112,8 +114,8 @@ generated as a pure function of world position:
   - rural: open land with the odd farmstead, towards the city's edge
   - suburb: houses (detached, semi-detached, terraced) on plots cut along the streets
     (`src/city/plots.c`): the ring round the city's edge, and the odd pocket inside it. The houses
-    stand on them since the residential roadmap's HM3a ("Houses" below); their gardens are lawns
-    until HM7
+    stand on them since the residential roadmap's HM3a ("Houses" below), in small, mostly paved
+    yards (no lawns in a city); blocks of flats stand among them and on the estates
 - **The city's edge.** The city is finite. Its footprint is a warped disc (`plan_city_edge`),
   cut at the coast and the mountains (below), whose outer 1.5 km belt gives way to the land.
   Los Angeles's disc is 155 km across, its edge 20 km from its core at the nearest (the Pacific)
@@ -538,6 +540,19 @@ the view and the ray-traced shadows alike. E opens or shuts the gate faced withi
 rather than sweep through the walker. `--gates open` starts every gate open; `city_test --home gates [N]` checks
 layout against mesh and how far they open by region; `tools/gate_capture.py` takes them shut, open and (`--use`)
 opened with E.
+
+**Blocks of flats** (`src/gen/home_block.c`, shelled by `home_shell_block.c`; HM8-HM9). Apartment blocks (3-6
+storeys), blocks of flats (6-14) and brutalist blocks (`HOME_BRUTALIST`: deck slabs, slabs on pilotis, terraced
+sections, point blocks, the horseshoe, the ring and the service slab with its detached tower, Trellick's or
+Genex's, to 26 storeys) are home graphs of stair-core sections; the house steps pass them by. One shell style
+worldwide, chosen by seed; only their kits are regional (`home_block_kit.c`: balconies glazed, caged or boxed by
+their owners, cages, condensers, tanks, dishes), then lived in (`home_block_lived.c`: lamps, streaks, tags,
+letter boxes, bin stores) on their own ground (parking courts, paths, aprons). Section 13.9's estate mix is
+used on every estate; a twentieth of suburb rows near the centre are blocks. `home_lab --blocks` checks them.
+
+**Where the code departs from section 13**, and what the houses and blocks cost at the worst views (HM11's gate:
+the frame budgets missed and left to a later optimisation pass): `docs/residential-target.md`, "Departures from
+§13" and "Budgets".
 
 ### Office lobbies (`src/gen/interior.c`)
 The ground floors of office buildings with a lobby are real interiors, planned by the method in

@@ -1201,7 +1201,7 @@ The sky reflection (`envReflection`) now includes the lit cloud deck.
 
 The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the target `docs/residential-target.md`.
 
-- **Now: HM5b2** (the other regions' grammar: placing HM5b1's three kits by style, finishes from asset files, pointed
+- **Done: HM0-HM12** (HM12 docs 2026-12-23: README's houses and blocks, the target's departures). History: **HM5b2** (the other regions' grammar: placing HM5b1's three kits by style, finishes from asset files, pointed
   openings), split in four (the plan's section "HM5b2"): **HM5b2a** East and South-East Asia (signed off and pushed, 9786f38,
   2026-11-24), **HM5b2b** South Asia, the Middle East and Africa with pointed openings and the bungalow's Art Deco
   variant (signed off and pushed 2026-11-29, 9c85c15), **HM5b2c** Southern Europe and Latin America with the
@@ -1283,7 +1283,7 @@ The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the targe
     a ribbon (one opening) not five sashes, its side gate drawn in where the wall left would share a pier. HM10b is done.
   - **HM11** the suburb gate (signed off 2026-12-23, board 4jgFXXVdZvFaDwrkD4HwuF): `city_test --home gate` and
     `tools/suburb_gate.py`; exact generation fixes (a homes layer 29 -> 17 ms mean), the proxies' pool 24,576 pages; the
-    houses and the inner pockets signed off as they are. Next **HM12** docs and profiling (low).
+    houses and the inner pockets signed off as they are. **HM12** docs and profiling done 2026-12-23: the roadmap is complete.
   - **HM11's leftovers, for the user's optimisation pass later** (no split now, the user 2026-12-23): the frame at the
     densest street +1.64 ms against +0.5 (the kit about 1.4: its pass 0.45, its triangles in the prepass and shadow rays;
     out of the TLAS only 0.3 saved) and from the air +1.7 to +3.1 against +1.0 (the far shells' geometry: `--homes far`
