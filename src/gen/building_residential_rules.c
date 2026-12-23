@@ -134,6 +134,7 @@ static void repair_height(HGraph *g, int i, float minPitch, BLog *log) {
     const HVol *p = &g->vol[v->parent];
     if (v->role == HV_PORCH && home_porch_recessed(v->kind)) return;
     if (home_tower(v)) return;   /* (HM5n2b2: a Spanish tower stands up past its main's roof) */
+    if (home_cr2_part(v)) return;   /* (HM10b4a1: the craftsman's design 2's block, two storeys beside its gable) */
     if (v->roof == HR_LEAN || (v->roof == HR_FLAT && v->role != HV_OUTRIGGER)) {
         const float cap = p->eaves - 0.05f;
         if (v->top <= cap + 1e-4f) return;
@@ -442,13 +443,14 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
         if (v->parent >= 0 && v->parent < g->nvol && !(v->role == HV_PORCH && home_porch_recessed(v->kind))) {
             const HVol *p = &g->vol[v->parent];
             /* (HM5n2b2: but a Spanish tower, the original house's: its sheet's panels 2 and 5) */
-            if (v->top > p->top - 0.05f && !home_tower(v)) REJECT("height", "%s %d (%.2f m) reaches its main's top (%.2f)", nm, i, v->top, p->top);
+            /* (HM10b4a1: and the craftsman's design 2's block, its gable narrowed beside it: its sheet's panel 2) */
+            if (v->top > p->top - 0.05f && !home_tower(v) && !home_cr2_part(v)) REJECT("height", "%s %d (%.2f m) reaches its main's top (%.2f)", nm, i, v->top, p->top);
             /* (HM10b2a: the drum's flat cap; the concrete front's bay, carried up to the parapet's coping) */
             const int tdBlock = v->role == HV_BAY && g->style == HS_TRIPLEDECKER && v->unit < g->nunit && (g->unit[v->unit].design == 2 || g->unit[v->unit].design == 4);
-            if ((v->roof == HR_LEAN || (v->roof == HR_FLAT && v->role != HV_OUTRIGGER)) && v->top > p->eaves - 0.05f + 1e-3f && !home_tower(v) && !tdBlock)
+            if ((v->roof == HR_LEAN || (v->roof == HR_FLAT && v->role != HV_OUTRIGGER)) && v->top > p->eaves - 0.05f + 1e-3f && !home_tower(v) && !tdBlock && !home_cr2_part(v))
                 REJECT("height", "%s %d (%.2f m) rises over its main's eaves (%.2f)", nm, i, v->top, p->eaves);
             if (v->role == HV_EXTENSION && (v->eaves > p->eaves || v->storeys > 1)) REJECT("extension", "rear extension %d is not lower than its main", i);
-            if (v->storeys > p->storeys) REJECT("storeys", "%s %d has more storeys (%d) than its main (%d)", nm, i, v->storeys, p->storeys);
+            if (v->storeys > p->storeys && !home_cr2_part(v)) REJECT("storeys", "%s %d has more storeys (%d) than its main (%d)", nm, i, v->storeys, p->storeys);
         }
         /* a garage wing: set back from the front, a lean-to or flat roof, a metre off the boundary */
         if (home_car_wing(v) && v->parent >= 0) {
@@ -503,6 +505,17 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
         const float ct = tdDrum && v->kind == HWING_TDTOWER ? TD6_TOWER_OUT + 0.05f : 0.05f;   /* (HM10b2b: the tower in from the side where the yard is short) */
         if (v->x0 > p->x0 + ct && v->x1 < p->x1 - ct) REJECT("tower", "tower %d is not at a corner", i);
         if (v->eaves < p->eaves + 0.5f) REJECT("tower", "tower %d (eaves %.2f) does not rise over its main (%.2f)", i, v->eaves, p->eaves);
+    }
+    /* HM10b4a1: the craftsman's design 2's block on the house built for it alone: against its gable's end wall, under the box
+     * from the front (HWING_CRFRONT, a storey), behind it to the gable's back (HWING_CRBLOCK, two) */
+    for (int i = 0; i < g->nvol; ++i) {
+        const HVol *v = &g->vol[i];
+        if (!home_cr2_part(v)) continue;
+        const HVol *p = v->parent >= 0 && v->parent < g->nvol ? &g->vol[v->parent] : NULL;
+        if (g->style != HS_CRAFTSMAN || v->unit >= g->nunit || g->unit[v->unit].design != 2 || !p || p->role != HV_MAIN) { REJECT("block", "wing %d is design 2's block on another house", i); continue; }
+        const int front = v->kind == HWING_CRFRONT;
+        if (fabsf(v->x0 - p->x1) > 0.01f && fabsf(v->x1 - p->x0) > 0.01f) REJECT("block", "wing %d is not against its gable's end", i);
+        if (fabsf((front ? v->z0 : v->z1) - (front ? p->z0 : p->z1)) > 0.01f || v->storeys != (front ? 1 : 2)) REJECT("block", "wing %d is not design 2's block", i);
     }
     /* no volume overlaps another unless attached to it */
     for (int i = 0; i < g->nvol; ++i)

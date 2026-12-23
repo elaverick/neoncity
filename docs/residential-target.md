@@ -3754,6 +3754,78 @@ forced finds: litter on the road, pavement and lots, a street prop's own faces, 
 shell or kit. The capture harness's box for a house (`home_design_box`) runs to the porch's front, so its search for a
 clear view counts the pylons as the house's.
 
+## The craftsman's added storey (HM10b4a1)
+
+The craftsman's owners now draw designs as the triple-decker's and the colonial's do (`home_design_draw`: three in five
+retrofitted, one of the sheet's designs 2-6 each), at its detached houses at levels 0-1 alone. Design 2 (panel 2,
+`home_cr_add`) builds itself to the lab's mock-up (`pmodel_lab --vig craftsman2`, accepted on board 2JTLhkRbJypXNUEsm3cTjx
+on 2026-12-23 with every question as mocked; the hatch and the solar awning are the user's answers about the deck). Designs
+3-6 stand in as their tables' kinds until HM10b4a2 and HM10b4b build them. Like the colonial's 3-6, design 2 changes its
+whole house.
+
+**Its house** (`choose_row_na`, `build_detached`, `cr2_block`): the sheet's storey and a half, front-gabled, its knee
+drawn as the style's. A two-storey plot's house is built as a storey and a half for it, its block two storeys (as the
+user's design 6 makes its house two full storeys). The gable keeps 0.64 of the front (`CR2_GABLE_F`) at one end, the
+main narrowed to it. The rest is the block against the gable's end wall: under the box `HWING_CRFRONT`, a storey to the
+box's soffit with its parapet inside the box; behind the box `HWING_CRBLOCK`, two storeys under a 15-degree roof
+(`CR2_HIP_P`), gabled against the box's back (its verge stopping there) and hipped at the house's back. The gable's eaves
+on the block's side stop just inside the block's wall (`roof_of`). The block's walls are precast panels in the box's colour
+(cream, buff, warm or cool grey: `home_cr2_precast`), its rubble basement kept. No garage (the panel has none: the block
+stands on that side), no chimney and no chimney mass, the least side clearance (the house fills its lot), and an
+extension only behind the gable. The veranda runs across the whole front, 2.0-2.5 m deep, under its lean-to. The door is
+in the gable's front, 0.35 m in from its end by the block (`CR2_DOOR_IN`). The block's end is drawn by the seed. Its lot
+is 10.5-13 m (`home_plot_frontage`), and the house is set back for the veranda and its steps where the yard is shallower
+and the plot's depth allows. A front under 8 m (`CR2_W_MIN`), a yard under 2 m past the steps or a house too shallow for
+the block behind the box sends the owner to another design (3-6); the rules accept the block only on a design-2 house,
+against the gable's end, the parts at their storeys (`check_volumes`).
+
+**The box** (`HI_BOX` with `HInsert.design` 2, `place_cr2`, `add_cr2`): 0.43 of the front (`CR2_BOX_F`) at the block's end,
+its inner face over the gable's roof (0.56-0.75 m on the lab's houses), from 1.3 m proud of the front (out over the
+veranda's roof) back to 3.5 m behind it (`CR2_OUT`, `CR2_BACK`). Its soffit is 0.25 m over the veranda's roof at the
+wall and 0.2 m over the gable's eaves at least (`home_cr2_soffit`). Over it a 0.7 m precast band, the glass 2.0 m tall
+set 0.1 m in, a 0.3 m head band and a 0.35 m roof slab out 0.35 m (0.2 m at the back). Its front from the inner side: the
+frame's wall (0.25 m), the glass behind a stained timber louvre panel (up to 1.4 m, a third of the box at most), a 0.3 m
+mullion, then the corner window round the outer corner and 2.2 m back down the side, the side wall behind it. Dark steel
+bars: three lights on the front, two down the side, a corner post, a transom 0.45 m under the head. Far, the band, the glass
+and the head with its slab are three solids. The rules check the box on its house: its block's end, within the plot, its
+front past the street's line and the veranda's, its soffit over the veranda's roof.
+
+**The deck** (`add_cr2`, `cr2_dress`): on the gable's roof beside the box, a base clad in the house's own boards (its
+siding or shingles) from the eaves to its timber floor 0.25 m over the apex (`CR2_DECK_UP`), from 0.3 m in from the
+gable's outer wall to the box, 0.7-3.3 m behind the front. A sliding glass hatch in its floor 1.0 m from the box
+(`PMK_R_HATCH`: a galvanised kerb, the glass lid in an aluminium frame on rails, its lid sliding towards the gable's far
+end) over a stair up from the attic. A steel rail on its front, back and outer side; the box's wall, 1.3-1.6 m over the
+floor, is its inner side. Over it the solar awning (`hr_solar_awning`): four posts, the panels level 2.45 m over the
+floor in a fascia, downlights under them. From above its cells read as solar panels; the floor's boards show under it.
+
+**The kit** ([K], `cr2_dress`): the louvre panel; three downlights under the box's soffit; the hatch, the rails and the
+awning; two steel tanks and a Yagi aerial on the box's roof; a big pipe (0.1 m) out of the outer tank's top, back to
+behind the side glass, out past the box's outer face and down it through the slab's edge to under the box, forward
+along the block's side and down to the ground in front of its window (clear of the block's windows), a flange on each
+leg, a meter beside its foot. There is no other retrofit kit (tanks, aerials, solar, planting) and no generic service
+run. Its unit's kit budget is 230 + 60 (`CR2_KIT`; 221-264 instances on seven of its houses in the lab).
+
+**Shares**: over the lab's 10,000 rows (a detached craftsman unit), designs 2 0.081, 3 0.153, 4 0.104, 5 0.109, 6 0.119,
+none 0.434. Design 2's owners who meet a narrow front go to 3-6 (design 3's stand-in takes more than its share of those
+and of the other stand-ins' refusals until b4b). Forced round the slice, 2 stands on 325 of the 664 craftsman houses (0.49).
+
+**Cost**: detached near 1,102.6 triangles a house, far 66.0, inside the budgets (1,110 and 66; the far is at its limit).
+Design 2's house costs 1,915 near and 160 far on the lab's 10.7 m house.
+
+**Checks**: `home_lab N` fails a design-2 unit without its box. `home_lab --panel craftsman 2` measures 34 proportions
+from the mock-up and fails any out of range: the front at least 8 m; the gable 0.64 W, a storey and a half, 30-34
+degrees; the box 0.43 W, over the gable's roof, 1.30 proud, 3.50 back, its soffit over the veranda's roof and 0.20 over
+the gable's eaves, the band 0.70, the glass 2.00, the slab over the apex, the louvre panel, the return 2.20; the block a
+storey under the box, two behind, 15 degrees, hipped at the back, under the box's slab; the veranda the front's width,
+2.0-2.5 deep; the deck 0.25 over the apex, 0.30 in, across to the box, 2.60 deep, the box's wall over its floor, the
+hatch's slide clear of the outer rail; the awning 2.45; the door 0.35 in from the gable's end; no chimneys. It also
+prints the unit's kit against its budget. `city_test --zfight 8085 7518 30 nokit detached --design craftsman 2` finds 24
+groups against design 1's 22 at the same place: litter on the road, pavement and lots, a street prop's own faces, and
+the craftsman's rubble basements and piers (the same seams with design 1, the houses moved). With the kit (`inst nokit`)
+27 groups against 28: three are the side passages' fences, their ends a few millimetres into the precast and shingle
+walls on the front wall's line, the seam the same scan finds with design 1 against its rubble and siding walls. None is
+the box, the deck or their kit.
+
 ## Massing and parts
 
 | Part | Size | Notes |

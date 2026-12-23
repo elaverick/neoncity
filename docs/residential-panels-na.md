@@ -256,14 +256,31 @@ contract; `home_lab --panel buildercolonial 6` measures each.
 ## Craftsman
 
 ### CR2: the added storey
-1. A flat-roofed concrete storey over the right side, above the main eaves (0.5 W wide).
-2. An overhanging roof slab.
-3. A thick frame round a corner window wrapping the right corner.
-4. A timber louvre panel beside the window (the left third of its front).
-5. A pergola deck on the left at its level: posts, slats, 8 downlights, a rail.
-6. [K] tanks behind.
-7. A large pipe with elbows down the right side to a meter box.
-8. The porch and the gable kept.
+Rebuilt from the lab's mock-up (`pmodel_lab --vig craftsman2`, accepted on board 2JTLhkRbJypXNUEsm3cTjx on 2026-12-23,
+every question as mocked; the hatch and the solar awning the user's answers). The mock-up's proportions are the contract;
+`home_lab --panel craftsman 2` measures each.
+1. The house: a storey and a half, front-gabled (pitch 30-34 degrees), its gable kept on 0.64 of the front (W, at least
+   8 m) at one end. The rest is rebuilt as a block in precast panels (cream, buff, warm or cool grey) against the gable's
+   end wall: under the box it is a storey to the box's soffit; behind it it is two storeys under a low roof (15 degrees),
+   gabled against the box's back and hipped at the house's. No chimney.
+2. The veranda across the whole front, the gable's and the block's, 2.0-2.5 m deep, under its lean-to. The door is in
+   the gable's front, 0.35 m in from its end by the block. The house is set back for the veranda and its steps where the
+   yard is shallower than they need and the plot's depth allows; its lot is 10.5-13 m.
+3. The box: 0.43 W at the block's end, its inner face over the gable's roof, from 1.3 m proud of the front (out over the
+   veranda's roof) back to 3.5 m behind it. Its soffit is 0.25 m over the veranda's roof at the wall and 0.2 m over the
+   gable's eaves at least, downlights under it. Then a 0.7 m precast band, the glass 2.0 m tall set 0.1 m in, a 0.3 m
+   head band, and a 0.35 m roof slab out 0.35 m (0.2 m at the back).
+4. Its front: the frame's inner wall (0.25 m), a timber louvre panel over the glass up to 1.4 m across, a 0.3 m mullion,
+   then the corner window round the outer corner and 2.2 m back down the side, the side wall behind it. Dark steel bars:
+   three lights on the front, two down the side, a transom 0.45 m under the head.
+5. The deck on the gable's roof beside the box: a base clad in the house's boards, from the eaves up to its timber floor
+   0.25 m over the apex, 0.3 m in from the gable's outer wall to the box, 0.7-3.3 m behind the front. A sliding glass
+   hatch in its floor 1.0 m from the box, over a stair up from the attic, its lid sliding towards the gable's far end. A
+   steel rail round its open sides.
+6. The solar awning over the deck: four posts, the panels level 2.45 m over the floor, a fascia, downlights.
+7. [K] two steel tanks and a Yagi aerial on the box's roof. A big pipe from the outer tank back to behind the side glass,
+   out past the box's outer face, down it to under the box, forward along the block and down to the ground in front of
+   its window; a flange on each leg, a meter beside its foot. It replaces the generic service run.
 
 ### CR3: the cantilevered section
 1. A long concrete section protruding from the building over the porch's front, its deep cross-section (about 0.8 m) shown

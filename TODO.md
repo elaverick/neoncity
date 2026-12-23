@@ -1260,7 +1260,15 @@ The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the targe
     lean-to the front's whole length with the door under it and the steps up in front of the tower (no gable over the
     door); round 3 the main side-gabled and the tower in three (the front part's top climbing the roof to a slim shaft
     at the ridge, a secondary tower behind it at the dormers' height); all five colonial designs built; next HM10b4a
-    (the craftsman's panels 2 and 6).
+    (the craftsman's panels 2 and 6): mocked up in the lab (board 2JTLhkRbJypXNUEsm3cTjx, every question as mocked
+    2026-12-23; the deck reached by a sliding glass hatch on 2, a stair-head door on 6; the awning solar panels, the deck
+    timber), split by design: HM10b4a1 (design 2, the added storey) built 2026-12-23 to the mock-up, signed off as built (board
+    RigpKFc8X3ETyfrFC7WjwH):
+    the gable narrowed to 0.64 W, the rest a precast two-storey block, the box 0.43 W out over the veranda's roof, the
+    deck on the gable's ridge with its hatch, rail and solar awning, tanks, aerial and the big pipe to a meter; calls made
+    in the build: a two-storey plot's house built as the storey and a half for it, no garage, the least side clearance,
+    one precast colour a house; the detached far shells at their budget (66.0 of 66), so b4a2 raises it or trims; next
+    HM10b4a2 (design 6).
 - **Revisit the sky-visibility denoising** (after HM8a's game test, 2026-12-13): the traced sky's dither hatch under
   galleries, eaves and porches is now averaged out over each pixel's 3x3 on its surface (lighting.glsl `shadowsBegin`),
   which took the high-pass noise on a shaded wall from 11.2% to 7.7%. Some grain is left. More taps and a slower blend in

@@ -87,8 +87,11 @@ enum { HWING_ROOM = 0, HWING_GARAGE, HWING_CARPORT, HWING_TOWER, HWING_DRUM,
        HWING_SERVICE,   /* HM9b1: Trellick's detached service tower past a slab's end (its bridges and crown the shell's) */
        HWING_TDTOWER,   /* HM10b2b: the triple-decker's tower (its design 6, its sheet's panel 6) in the bay's place: the common
                            stair, the door at its foot, a storey over the roof (home_shell_td.c) */
-       HWING_JUT };     /* HM10b3a: the colonial's design 3's ground floor built out across the main's front under a lean-to (its
+       HWING_JUT,       /* HM10b3a: the colonial's design 3's ground floor built out across the main's front under a lean-to (its
                            sheet's panel 3): the door in its front, the portico before it (COL3_JUT) */
+       HWING_CRFRONT,   /* HM10b4a1: the craftsman's design 2's block under its box (its sheet's panel 2): the front CR2_BACK of
+                           it, a storey, flat, its top inside the box (home_cr_add) */
+       HWING_CRBLOCK }; /* ...and behind the box: two storeys, low, gabled against the box and hipped at the back */
 /* Boundaries: kinds, and where they run. A railing (HM5e3) is iron or steel bars on a kerb or a dwarf wall: Georgian and
  * brownstone area railings, the Victorian front's. */
 enum { HB_NONE = 0, HB_WALL, HB_HEDGE, HB_FENCE, HB_RAILING, HB_COUNT };
@@ -194,6 +197,8 @@ static inline int home_tower(const HVol *v) { return v->role == HV_WING && (v->k
  * flat-topped one */
 enum { HBG_NONE = 0, HBG_CURVED, HBG_STEPPED };
 static inline int home_car_wing(const HVol *v) { return v->role == HV_WING && (v->kind == HWING_GARAGE || v->kind == HWING_CARPORT); }
+/* HM10b4a1: the craftsman's design 2's block, either part (HWING_CRFRONT, HWING_CRBLOCK) */
+static inline int home_cr2_part(const HVol *v) { return v->role == HV_WING && (v->kind == HWING_CRFRONT || v->kind == HWING_CRBLOCK); }
 /* HM5n2a: the mid-century's flat roof, open under deep eaves (its sheet's panels 3, 4): a main's, no parapet */
 static inline int home_open_flat(int style, const HVol *v) { return style == HS_MIDCENTURY && v->roof == HR_FLAT && v->parapet == 0 && v->role <= HV_ROW; }
 
@@ -1283,6 +1288,78 @@ int         home_col_pylon_u(const HGraph *g, int u, HColPylon *p);
 /* ...its steps from the main m, the tower's end sd and the plinth, before the tower is placed (lay_site's door path runs to
  * their foot): their head and foot along x, across z */
 void        home_col6_steps(const HVol *m, float sd, float plinth, float *head, float *foot, float *z0, float *z1, int *nr);
+/* HM10b4a1: the craftsman's design 2, the added storey (its sheet's panel 2; the lab's mock-up, pmodel_lab --vig craftsman2,
+ * the board 2JTLhkRbJypXNUEsm3cTjx answered 2026-12-23; docs/residential-panels-na.md CR2). Its own house (building_residential.c):
+ * a storey and a half, the front gable kept on CR2_GABLE_F of the front at one end (its main narrowed), the rest rebuilt as a
+ * block in precast panels (HWING_CRFRONT under the box, a storey to the box's soffit; HWING_CRBLOCK behind it, two storeys,
+ * its low roof (CR2_HIP_P) gabled against the box's back and hipped at the house's), the veranda across the whole front under
+ * its lean-to, the door in the gable's front by the block (CR2_DOOR_IN), no chimney; a front CR2_W_MIN across at least, a
+ * front yard CR2_YARD deep for the veranda (its lot CR2_LOT0-1). The box (an HI_BOX of design 2: home_cr_add) CR2_BOX_F of
+ * the front at the block's end, from CR2_OUT proud of the front over the veranda's roof back to CR2_BACK behind it: its band
+ * (CR2_BAND) from its soffit, CR2_SOFFIT over the veranda's roof at the wall and CR2_OVER_E over the gable's eaves, to the
+ * sill; its glass CR2_WIN_H tall, set CR2_GLASS_SET in, a timber louvre panel over it CR2_LOUVRE across from the inner wall
+ * (CR2_FRAME), a mullion (CR2_MULLION), the corner window round the outer corner and CR2_RETURN back down the side, dark
+ * steel bars (three lights, two down the side, a transom CR2_TRANSOM under the head); its head band (CR2_HEAD) and roof
+ * slab (CR2_SLAB) out CR2_SLAB_OV (CR2_SLAB_BACK at the back). The deck on the gable's roof beside it: a boarded base from
+ * the eaves to its timber floor CR2_DECK_UP over the apex, CR2_DECK_IN in from the gable's outer wall, CR2_DECK_Z0-Z1 behind
+ * the front. [K] (cr2_dress) the louvres, downlights under the box's soffit, a sliding glass hatch in the deck's floor
+ * (CR2_HATCH_IN from the box) over a stair up from the attic, a steel rail round its open sides, the solar awning over it
+ * (CR2_AWN_H); two steel tanks and an aerial on the box's roof, a big pipe from the tanks down the block's outer side behind
+ * the box, forward under it and down to the ground, a meter on the wall beside it. */
+#define CR2_GABLE_F   0.64f
+#define CR2_BOX_F     0.43f
+#define CR2_W_MIN     8.0f
+#define CR2_YARD      2.0f
+#define CR2_LOT0      10.5f
+#define CR2_LOT1      13.0f
+#define CR2_DOOR_IN   0.35f
+#define CR2_OUT       1.3f
+#define CR2_BACK      3.5f
+#define CR2_SOFFIT    0.25f
+#define CR2_OVER_E    0.2f
+#define CR2_BAND      0.7f
+#define CR2_WIN_H     2.0f
+#define CR2_GLASS_SET 0.1f
+#define CR2_FRAME     0.25f
+#define CR2_LOUVRE    1.4f
+#define CR2_MULLION   0.3f
+#define CR2_RETURN    2.2f
+#define CR2_TRANSOM   0.45f
+#define CR2_HEAD      0.3f
+#define CR2_SLAB      0.35f
+#define CR2_SLAB_OV   0.35f
+#define CR2_SLAB_BACK 0.2f
+#define CR2_HIP_P     15.0f
+#define CR2_HIP_OV    0.4f
+#define CR2_DECK_IN   0.3f
+#define CR2_DECK_Z0   0.7f
+#define CR2_DECK_Z1   3.3f
+#define CR2_DECK_UP   0.25f
+#define CR2_HATCH_IN  1.0f
+#define CR2_AWN_H     2.45f
+#define CR2_KIT       60        /* the kit instances its dressing adds over a unit's budget (awning, rails, hatch, louvres, lights,
+                                   tanks, aerial, pipe, meter: 221-264 on its houses in the lab) */
+/* the box's soffit over the gable's eaves E and the veranda's top at the wall vt */
+static inline float home_cr2_soffit(float E, float vt) { return fmaxf(vt + CR2_SOFFIT, E + CR2_OVER_E); }
+typedef struct HCrAdd {
+    float o;                  /* the block's end: +1 the gable's x1, -1 its x0 */
+    float W;                  /* the whole front (the gable's and the block's) */
+    float xg, xf, xe, xi;     /* the gable's end wall at the block; its far end wall; the block's (and the box's) outer face; the
+                                 box's inner face, over the gable's roof */
+    float z0, zf, zb;         /* the front wall; the box's front and back */
+    float E, apex;            /* the gable's eaves and apex */
+    float bs, sill, head, top, slab;   /* the box: its soffit, its sill, the glass's head, its top (the slab's foot), the slab's top */
+    float xl, xm;             /* the louvre panel's outer edge, the mullion's outer edge (from the inner wall's face out) */
+    float zr;                 /* the side glass's back end (CR2_RETURN behind the box's front) */
+    float dxo, dzf, dzb, dk;  /* the deck: its outer side (its inner the box's xi), front and back, its floor */
+    int   front, block, porch;   /* the block's two parts (HWING_CRFRONT, HWING_CRBLOCK) and the veranda */
+} HCrAdd;
+int         home_cr_add(const HGraph *g, const HInsert *in, HCrAdd *a);
+int         home_cr_add_u(const HGraph *g, int u, HCrAdd *a);
+/* ...the block's end of unit u's main (+1 its x1, -1 its x0), 0 none */
+int         home_cr2_side(const HGraph *g, int u);
+/* ...its precast panels' colour (H_CONCRETE's pale cream, buff, warm and cool greys, | HWC_PRECAST): the box's and the block's */
+uint8_t     home_cr2_precast(const HGraph *g, int u);
 /* a grounded insertion's ground in the yard, with a margin (home_ins_rect's; COL6's its porch's too): what the yards' beds,
  * clutter and lanes keep off */
 void        home_ins_ground(const HGraph *g, const HInsert *in, float *x0, float *x1, float *z0, float *z1);

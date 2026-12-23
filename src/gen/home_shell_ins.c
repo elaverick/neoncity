@@ -266,6 +266,66 @@ static void add_framed(Ctx *C, const HInsert *in, int idx, double y0, double y1)
     }
 }
 
+/* HM10b4a1: the craftsman's design 2's box and deck (home.h CR2_*, home_cr_add; the lab's mock-up, pmodel_lab --vig craftsman2):
+ * its band from the soffit to the sill, the head band and the roof slab out over it (precast, its block's panels), the inner
+ * wall (the frame) from the sill to the head, the glass set in across the front from the frame and round the outer corner
+ * CR2_RETURN back down the side, the side wall behind that, the mullion beside the louvre panel, dark steel bars between the
+ * lights (three on the front, two down the side, a transom under the head); the deck's base on the gable's roof beside it
+ * clad in the house's boards to its timber floor CR2_DECK_UP over the apex. Far: the band, the glass, the head and slab as
+ * one, the deck's base. (A solid from xa to xb, each end's face its own: the block's end o either way.) */
+static int cr2_solid(Ctx *C, const HInsert *in, double xa, int fa, double xb, int fb, double y0, double y1, double z0, double z1,
+                     int ffront, int fback, int ftop, int fbot, int fin, int col) {
+    const int f[6] = { xa < xb ? fa : fb, xa < xb ? fb : fa, ffront, fback, ftop, fbot };
+    return face6(C, in, fmin(xa, xb), y0, z0, fmax(xa, xb), y1, z1, f, fin, col);
+}
+static void add_cr2(Ctx *C, const HInsert *in, int idx) {
+    const HGraph *g = C->g;
+    HCrAdd A;
+    if (!home_cr_add(g, in, &A)) return;
+    const double o = A.o, S = CR2_GLASS_SET;
+    const int col = (int)(in->col & 7u) | (int)HWC_PRECAST, CN = HW_CONCRETE;
+    const int W_ = HF_WALL, CP = HF_COPING, NF = NOFACE, SF = HF_SOFFIT, GL = HF_GLASS, FL = HF_FLAT;
+    /* the deck's base, the house's boards (its siding or its shingles), its top the floor's boards */
+    {
+        const HFinish *fn = &C->fin[in->unit];
+        const int tf = fn->wall == HW_SIDING || fn->wall == HW_SHINGLE ? fn->wall : HW_SIDING;
+        const int s = cr2_solid(C, in, A.dxo, W_, A.xi, W_, A.E - 0.05, A.dk, A.dzf, A.dzb, W_, W_, HF_STEP, NF, tf, fn->wallCol);
+        C->s[s].stepFin = HST_TIMBER;
+    }
+    if (C->lod == HSH_FAR) {
+        cr2_solid(C, in, A.xi, W_, A.xe, W_, A.bs, A.sill, A.zf, A.zb, W_, W_, NF, SF, CN, col);
+        const int s = cr2_solid(C, in, A.xi, W_, A.xe, GL, A.sill, A.head, A.zf, A.zb, GL, W_, NF, NF, CN, col);
+        C->s[s].aux = shared_aux(idx, HG_PLAIN);
+        cr2_solid(C, in, A.xi - o * CR2_SLAB_OV, W_, A.xe + o * CR2_SLAB_OV, W_, A.head, A.slab, A.zf - CR2_SLAB_OV, A.zb + CR2_SLAB_BACK, W_, W_, FL, SF, CN, col);
+        return;
+    }
+    /* the band, the head band, the slab */
+    cr2_solid(C, in, A.xi, W_, A.xe, W_, A.bs, A.sill, A.zf, A.zb, W_, W_, CP, SF, CN, col);
+    cr2_solid(C, in, A.xi, W_, A.xe, W_, A.head, A.top, A.zf, A.zb, W_, W_, NF, SF, CN, col);
+    cr2_solid(C, in, A.xi - o * CR2_SLAB_OV, W_, A.xe + o * CR2_SLAB_OV, W_, A.top, A.slab, A.zf - CR2_SLAB_OV, A.zb + CR2_SLAB_BACK, W_, W_, FL, SF, CN, col);
+    /* the frame's inner wall, the glass (the room behind it), the side wall behind the return, the mullion */
+    const double xg0 = A.xi + o * CR2_FRAME, xgo = A.xe - o * S, zg = A.zf + S;
+    cr2_solid(C, in, A.xi, W_, xg0, NF, A.sill, A.head, A.zf, A.zb, W_, W_, NF, NF, CN, col);
+    const int gs = cr2_solid(C, in, xg0, NF, xgo, GL, A.sill, A.head, zg, A.zb, GL, W_, NF, NF, CN, col);
+    C->s[gs].aux = shared_aux(idx, HG_PLAIN);
+    cr2_solid(C, in, A.xe - o * 0.3, NF, A.xe, W_, A.sill, A.head, A.zr, A.zb, W_, W_, NF, NF, CN, col);
+    cr2_solid(C, in, A.xl, W_, A.xm, W_, A.sill, A.head, A.zf, zg + 0.02, W_, NF, NF, NF, CN, col);
+    /* the steel: two bars between the front's three lights, one between the side's two, the corner's post, the transom */
+    const double bt = 0.05, bz0 = zg - 0.045, bz1 = zg + 0.01, ty = A.head - CR2_TRANSOM;
+    const int ST = HF_TRIM, BK = 2;   /* (the trim palette's black) */
+    for (int k = 1; k <= 2; ++k) {
+        const double x = A.xm + (xgo - A.xm) * k / 3.0;
+        cr2_solid(C, in, x - 0.5 * bt, ST, x + 0.5 * bt, ST, A.sill, A.head, bz0, bz1, ST, NF, NF, NF, CN, BK);
+    }
+    {
+        const double z = 0.5 * (zg + A.zr), xa = xgo - o * 0.01, xb = xgo + o * 0.045;
+        cr2_solid(C, in, xa, NF, xb, ST, A.sill, A.head, z - 0.5 * bt, z + 0.5 * bt, ST, ST, NF, NF, CN, BK);
+        cr2_solid(C, in, xgo - o * 0.045, NF, xgo + o * 0.045, ST, A.sill, A.head, zg - 0.045, zg + 0.045, ST, NF, NF, NF, CN, BK);
+        cr2_solid(C, in, A.xm, NF, xgo, NF, ty - 0.5 * bt, ty + 0.5 * bt, bz0, bz1, ST, NF, ST, ST, CN, BK);
+        cr2_solid(C, in, xa, NF, xb, ST, ty - 0.5 * bt, ty + 0.5 * bt, zg, A.zr, NF, NF, ST, ST, CN, BK);
+    }
+}
+
 /* A rounded bay near: bands of one plan, the glass between them in, a cornice out over its top. */
 static void add_round(Ctx *C, const HInsert *in, int idx, double y0, double y1) {
     const HGraph *g = C->g;
@@ -1659,6 +1719,7 @@ void hs_add_inserts(Ctx *C) {
         float y0, y1;
         home_insert_span(g, in, &y0, &y1);
         if (in->kind == HI_TOWER) { if (home_tower_solid(in)) add_tower_solid(C, in, i, y0, y1); else add_tower(C, in, i, y0, y1); continue; }
+        if (in->kind == HI_BOX && in->design == 2 && g->style == HS_CRAFTSMAN) { add_cr2(C, in, i); continue; }   /* HM10b4a1 */
         if (C->lod == HSH_FAR) { add_far(C, in, i, y0, y1); continue; }
         if (in->kind == HI_ROUND) add_round(C, in, i, y0, y1);
         else if (home_box_framed(g, in)) add_framed(C, in, i, y0, y1);   /* HM10 */

@@ -73,8 +73,12 @@ static const HDesign DESIGNS[] = {
       +1, COL_CAM(14.0f, 0.52f, 0.97f, 0.21f) },
     /* the craftsman (HS_CRAFTSMAN) */
     { HS_CRAFTSMAN, 1, 0, -1, -1, 0, "the house as built", "the house as built", 0, CR_CAM(0.49f, 0.93f, 0.20f) },
-    { HS_CRAFTSMAN, 2, K(HI_BOX), HIF_GLASS, -1, HDF_HUNG, "the added storey: a flat-roofed concrete storey over one side, a framed "
-      "corner window and louvres, a pergola deck beside it", "the framed glass box and its pergola (HM10)", +1, CR_CAM(0.48f, 0.90f, 0.33f) },
+    /* (HM10b4a1: 2 built, its own: the box marks its hand, the block's end) */
+    { HS_CRAFTSMAN, 2, K(HI_BOX), HIF_CONCRETE, -1, HDF_HUNG, "the added storey: the gable narrowed, the rest a two-storey block in "
+      "precast panels, its upper storey's front a box out over the veranda's roof (a framed corner window, a timber louvre panel, "
+      "an overhanging slab); a timber deck on the gable's roof beside it, a glass hatch in it, a rail round it and a solar awning "
+      "over it; tanks and an aerial on the box, a big pipe down the block's side to a meter (the lab's mock-up)", "built (HM10b4a1)",
+      +1, CR_CAM(0.48f, 0.90f, 0.33f) },
     { HS_CRAFTSMAN, 3, K(HI_FRAME), -1, HIS_LEAN, HDF_SCREEN, "the raked breeze wall: a massive raked concrete wall of breeze "
       "lattice beside the porch, its top a slab over the porch", "a raked frame filled with breeze blocks", +1, CR_CAM(0.50f, 0.95f, 0.21f) },
     { HS_CRAFTSMAN, 4, K(HI_FINS), -1, -1, 0, "the beam and glazed gable: a long concrete beam over the porch with a louvred panel, "
@@ -115,10 +119,12 @@ const HDesign *home_design_forced(int style) { return g_forced && g_forced->styl
  * ------------------------------------------------------------------------- */
 
 /* (HM10b3a: the colonial's too, its detached houses: its 2 and 3 built, 4-6 standing in as their kinds until b3b) */
-int home_design_drawn(int style) { return style == HS_TRIPLEDECKER || style == HS_BUILDERCOLONIAL; }
+/* (HM10b4a1: and the craftsman's, its detached houses: its 2 built, 3-6 standing in as their kinds until b4a2 and b4b) */
+int home_design_drawn(int style) { return style == HS_TRIPLEDECKER || style == HS_BUILDERCOLONIAL || style == HS_CRAFTSMAN; }
 int home_design_built(int style, int panel) {
     if (style == HS_TRIPLEDECKER) return panel >= 2 && panel <= 6;   /* (HM10b2b: all five) */
     if (style == HS_BUILDERCOLONIAL) return panel >= 2 && panel <= 6;   /* (HM10b3b1: 4; HM10b3b2: 5; HM10b3b3: 6) */
+    if (style == HS_CRAFTSMAN) return panel == 2;   /* (HM10b4a1) */
     return 0;
 }
 

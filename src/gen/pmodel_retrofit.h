@@ -72,6 +72,9 @@
 #define HR_METER_H     0.50f
 #define HR_LANTERN_Z   0.22f   /* a lantern's middle off the wall */
 #define HR_AERIAL_H    2.40f   /* a mast */
+#define HR_HATCH_W     0.9f    /* HM10b4a: a sliding glass roof hatch across (x), */
+#define HR_HATCH_L     1.3f    /* ...along (z, its lid sliding back +z), */
+#define HR_HATCH_H     0.18f   /* ...its kerb's height over the deck */
 #define HR_POST        0.08f   /* a canopy's square post */
 #define HR_BEAM_H      0.14f   /* a canopy's beams */
 #define HR_VINE_DEPTH  0.10f   /* HMv: a vine's card off its wall: the depth of its leaves (vine.json's params[0] must match) */
@@ -153,6 +156,7 @@ void m_r_breeze_twring(Pm *pm);
 void m_r_header_tank(Pm *pm); void m_r_vessel(Pm *pm); void m_r_solar_tubes(Pm *pm);
 void m_r_plant_box(Pm *pm);   /* HM10b3b2 */
 void m_r_pane(Pm *pm);        /* HM10b3b3 */
+void m_r_hatch(Pm *pm);       /* HM10b4a */
 void m_r_rail(Pm *pm);
 void m_r_meter(Pm *pm);        void m_r_lantern(Pm *pm);     void m_r_bulkhead(Pm *pm);
 void m_r_gate_bars(Pm *pm);    void m_r_gate_sheet(Pm *pm);  void m_r_razor(Pm *pm);
@@ -385,6 +389,10 @@ void m_r_eurobin(Pm *pm);  void m_r_eurobin_dome(Pm *pm);  void m_r_container(Pm
  * downlights under the beams if lights. feet (NULL: all 0) gives each post's foot (post i along x, front then back:
  * feet[2 i], feet[2 i + 1]) where it stands on a slope: 1 + ceil(w / 3.6) posts a side over 3.6 m, else 2. */
 void hr_solar_canopy(Pm *pm, float w, float d, float h, float rise, int lights, const float *feet);
+/* HM10b4a: a solar awning over a roof deck: posts at the corners of w (x) by d (z) about the origin standing on y 0, the
+ * panels level on beams along x out ov past the posts all round, the beams' tops at h, a fascia round the edge, downlights
+ * under the beams if lights */
+void hr_solar_awning(Pm *pm, float w, float d, float h, float ov, int lights);
 /* Solar panels laid on a plane (a roof's slope: the frame's y its normal, z up the slope): cols across (x) by rows
  * up it, from the origin (the array's lower middle). */
 void hr_solar_flush(Pm *pm, int cols, int rows);

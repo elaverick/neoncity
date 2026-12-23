@@ -1364,6 +1364,13 @@ static void roof_of(const HGraph *g, const HVol *v, const Foot *W, const Foot *F
             const int east = v->x0 + v->x1 > g->vol[v->parent].x0 + g->vol[v->parent].x1;   /* (the garage east of its main) */
             if ((side == HSIDE_W) == east) R->ext[e] = 0.0;
         }
+        /* HM10b4a1: the craftsman's design 2: its gable's eaves on the block's side stop just inside the block's wall (no
+         * corner out past its front or its back); the block's own gable against the box's back stops at it */
+        if (role == ER_EAVES && v->role == HV_MAIN && g->style == HS_CRAFTSMAN && (side == HSIDE_E || side == HSIDE_W) && v->unit < g->nunit) {
+            const int cs = home_cr2_side(g, v->unit);
+            if (cs && (side == HSIDE_E) == (cs > 0)) R->ext[e] = 0.05;
+        }
+        if (role == ER_VERGE && side == HSIDE_S && v->role == HV_WING && v->kind == HWING_CRBLOCK) R->ext[e] = 0.0;
         /* HM10b3a: the colonial's design 3's jut: its lean-to stops at the stone's end (the breast before it) */
         if (role == ER_VERGE && v->role == HV_WING && v->kind == HWING_JUT && v->unit < g->nunit) {
             const int stoneE = g->unit[v->unit].xgB >= v->x1 - 0.01f;
@@ -1880,6 +1887,12 @@ static void add_volume(Ctx *C, int vi, int unit, double sx0, double sx1, int cut
                 s->wallFin = HW_CONCRETE; s->wallCol = (uint8_t)(pc & 7u);
                 for (int q = 0; q < s->np; ++q) s->noWin[q] = 1;
             }
+    }
+    /* HM10b4a1: the craftsman's design 2's block in its box's precast panels (its basement's rubble kept) */
+    if (home_cr2_part(v) && unit < g->nunit) {
+        const uint8_t pc = home_cr2_precast(g, unit);
+        for (int i = first; i < C->ns; ++i)
+            if (C->s[i].wallFin == C->fin[unit].wall && C->s[i].wallCol == C->fin[unit].wallCol) { C->s[i].wallFin = HW_CONCRETE; C->s[i].wallCol = pc; }
     }
     for (int i = first; i < C->ns; ++i) solid_lift(&C->s[i], dy);
     /* HM5n2b2 (each lifted as it is made): a bell tower's belfry and its tiles; a bell gable on the street gable */

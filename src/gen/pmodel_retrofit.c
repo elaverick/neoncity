@@ -386,6 +386,40 @@ void m_r_plant_box(Pm *pm) {
         bx(pm, hw - 0.25f, 0.7f, hd, hw - 0.2f, 0.9f, hd + 0.025f, 0.0f);      /* its handle */
     }
 }
+/* HM10b4a: a sliding glass roof hatch (the craftsman's design 2's deck: its stair up from the attic), its middle on the deck at
+ * the origin, HR_HATCH_W across (x) by HR_HATCH_L (z): a galvanised kerb, the glass lid in its aluminium frame on it, a
+ * handle, and the two rails the lid slides back along (+z) */
+void m_r_hatch(Pm *pm) {
+    quiet(pm);
+    const float hw = 0.5f * HR_HATCH_W, hl = 0.5f * HR_HATCH_L, k = 0.06f, H = HR_HATCH_H;
+    pm_mat(pm, PMAT_HGALV);
+    if (L2) {   /* (far: the kerb whole, the lid's frame one slab, its glass on it) */
+        const float f = 0.05f;
+        bx(pm, -hw, 0.0f, -hl, hw, H, hl, 0.0f);
+        pm_mat(pm, PMAT_HALU);
+        bx(pm, -hw - 0.01f, H, -hl - 0.01f, hw + 0.01f, H + 0.04f, hl + 0.01f, 0.0f);
+        pm_mat(pm, PMAT_HGLASS);
+        bx(pm, -hw + f, H + 0.04f, -hl + f, hw - f, H + 0.05f, hl - f, 0.0f);
+        return;
+    }
+    bx(pm, -hw, 0.0f, -hl, hw, H, -hl + k, 0.0f);
+    bx(pm, -hw, 0.0f, hl - k, hw, H, hl, 0.0f);
+    bx(pm, -hw, 0.0f, -hl + k, -hw + k, H, hl - k, 0.0f);
+    bx(pm, hw - k, 0.0f, -hl + k, hw, H, hl - k, 0.0f);
+    for (int s = 0; s < 2; ++s) {   /* the rails, on past the kerb's back */
+        const float x = s ? hw + 0.03f : -hw - 0.06f;
+        bx(pm, x, 0.0f, -hl + 0.1f, x + 0.03f, H - 0.04f, hl + HR_HATCH_L - 0.1f, 0.0f);
+    }
+    pm_mat(pm, PMAT_HALU);
+    const float f = 0.05f, y0 = H, y1 = H + 0.05f;
+    bx(pm, -hw - 0.01f, y0, -hl - 0.01f, hw + 0.01f, y1, -hl + f, 0.0f);
+    bx(pm, -hw - 0.01f, y0, hl - f, hw + 0.01f, y1, hl + 0.01f, 0.0f);
+    bx(pm, -hw - 0.01f, y0, -hl + f, -hw + f, y1, hl - f, 0.0f);
+    bx(pm, hw - f, y0, -hl + f, hw + 0.01f, y1, hl - f, 0.0f);
+    if (L0) bx(pm, -0.12f, y1, -hl + 0.01f, 0.12f, y1 + 0.03f, -hl + 0.04f, 0.0f);   /* its handle */
+    pm_mat(pm, PMAT_HGLASS);
+    bx(pm, -hw + f, y0 + 0.015f, -hl + f, hw - f, y1 - 0.01f, hl - f, 0.0f);
+}
 /* HM10b3b3: a pane of frosted glass (the colonial's design 6's canopies: its mock-up's): the unit square in y and z from the
  * origin, thin in x, for a frame whose y and z are its edges (home_character.c hc_push_yzn); unlit */
 void m_r_pane(Pm *pm) {
@@ -1055,6 +1089,59 @@ void hr_solar_canopy(Pm *pm, float w, float d, float h, float rise, int lights, 
             pm_place(pm, single ? PMK_R_SOLAR_PANEL : PMK_R_SOLAR_ROW);
             pm_pop(pm);
         }
+}
+
+/* HM10b4a: a solar awning over a roof deck (the craftsman's designs 2 and 6, the user: "make sure the awning reads as solar
+ * panels"): its posts at the corners of w (x) by d (z) about the origin (and one in each long side's middle over 4.2 m),
+ * standing on y 0; the panels level on beams along x (over the posts, and under each joint between rows), out `ov` past
+ * the posts all round, their glass HR_PANEL_H over the beams' tops at h; a fascia round the edge as deep as the beams and
+ * the panels; downlights under the beams if lights. The panels are the kit's (their cells under glass, seen from under
+ * the awning as from over it). */
+void hr_solar_awning(Pm *pm, float w, float d, float h, float ov, int lights) {
+    const float in = 0.5f * HR_POST, hw = 0.5f * w, hd = 0.5f * d;
+    const float X0 = -hw - ov, X1 = hw + ov, Z0 = -hd - ov, Z1 = hd + ov, W = X1 - X0, D = Z1 - Z0;
+    const int np = w > 4.2f ? 3 : 2;
+    for (int i = 0; i < np; ++i)
+        for (int k = 0; k < 2; ++k)
+            place_at(pm, PMK_R_FRAME_POST, -hw + in + (w - 2.0f * in) * (float)i / (float)(np - 1), 0.0f, k ? hd - in : -hd + in,
+                     1.0f, h - HR_BEAM_H, 1.0f);
+    int nd = (int)floorf(D / (HR_PANEL_L + 0.02f) + 0.5f), nc = (int)floorf(W / (HR_PANEL_W + 0.02f) + 0.5f);
+    if (nd < 1) nd = 1;
+    if (nc < 1) nc = 1;
+    const float cd = D / (float)nd, cw = W / (float)nc, e = 0.005f;
+    /* the beams: over the posts, and under each joint between the rows that isn't over them */
+    float bz[8];
+    int nb = 0;
+    bz[nb++] = -hd + in; bz[nb++] = hd - in;
+    for (int j = 1; j < nd && nb < 8; ++j) {
+        const float z = Z0 + cd * (float)j;
+        if (fabsf(z - bz[0]) > 0.3f && fabsf(z - bz[1]) > 0.3f) bz[nb++] = z;
+    }
+    for (int b = 0; b < nb; ++b) place_at(pm, PMK_R_FRAME_BEAM, X0 + e, h, bz[b], W - 2.0f * e, 1.0f, 1.0f);
+    /* the fascia round the edge, from the beams' foot to over the panels' glass */
+    const float fh = HR_BEAM_H + HR_PANEL_H + 0.03f, fy = fh / HR_BEAM_H, ft = h + HR_PANEL_H + 0.03f;
+    place_at(pm, PMK_R_FRAME_BEAM, X0 - 0.06f, ft, Z0 - 0.03f, W + 0.12f, fy, 1.0f);
+    place_at(pm, PMK_R_FRAME_BEAM, X0 - 0.06f, ft, Z1 + 0.03f, W + 0.12f, fy, 1.0f);
+    for (int s = 0; s < 2; ++s) {
+        pm_push(pm); pm_translate(pm, s ? X1 + 0.03f : X0 - 0.03f, ft, Z0 + e); pm_rotate_y(pm, -HALF_PI); pm_scale(pm, D - 2.0f * e, fy, 1.0f);
+        pm_place(pm, PMK_R_FRAME_BEAM);
+        pm_pop(pm);
+    }
+    /* the panels: rows of three across where the columns come in threes, single panels else */
+    const int rows3 = nc % HR_ROW_N == 0;
+    const float sx = cw / (HR_PANEL_W + 0.02f), sz = cd / (HR_PANEL_L + 0.02f);
+    for (int j = 0; j < nd; ++j)
+        for (int i = 0; i < nc; i += rows3 ? HR_ROW_N : 1) {
+            const float x = X0 + cw * ((float)i + (rows3 ? 0.5f * HR_ROW_N : 0.5f));
+            place_at(pm, rows3 ? PMK_R_SOLAR_ROW : PMK_R_SOLAR_PANEL, x, h, Z0 + cd * ((float)j + 0.5f), sx, 1.0f, sz);
+        }
+    /* downlights under the beams: the front's and the joints' */
+    if (lights) {
+        const int nl = W > 4.6f ? 4 : W > 3.0f ? 3 : 2;
+        for (int b = 1; b < nb; ++b)
+            for (int k = 0; k < nl; ++k)
+                place_at(pm, PMK_R_DOWNLIGHT, X0 + W * ((float)k + 0.5f) / (float)nl, h - HR_BEAM_H, bz[b], 1.0f, 1.0f, 1.0f);
+    }
 }
 
 void hr_solar_flush(Pm *pm, int cols, int rows) {

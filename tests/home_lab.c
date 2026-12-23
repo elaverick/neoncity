@@ -25,6 +25,7 @@
 #include "home.h"
 #include "home_shell.h"
 #include "pmodel_house.h"
+#include "pmodel_retrofit.h"
 int home_retrofit_style(int style);   /* home_retrofit.c: the styles with a concept sheet */
 #include "hash.h"
 #include "mathlib.h"
@@ -807,6 +808,10 @@ static void survey_ins(const HGraph *g) {
             b->stMembers += nm; b->stLost += lost;
             if (lost > b->stMost) b->stMost = lost;
         }
+        {   /* (HM10b4a1: the craftsman's 2 counted where its box stands on its house: home_cr_add) */
+            HCrAdd A2;
+            if (in->kind == HI_BOX && in->design == 2 && home_cr_add(g, in, &A2)) g_dtower[g->style][2]++;
+        }
         if (in->kind == HI_TOWER) {
             if (in->design >= 2 && in->design <= 4) g_dtower[g->style][in->design]++;
             {   /* (HM10b3b2: 5's counted where its arch stands: home_col_arch, its wing and its slope) */
@@ -1063,6 +1068,10 @@ static int ins_check(void) {
             printf("FAIL: buildercolonial: towers %ld (design 2's %ld of %ld, 3's %ld of %ld, 4's rooms %ld of %ld, 5's arches %ld of %ld, 6's %ld of %ld)\n", b->built[HI_TOWER],
                    g_dtower[st][2], g_design[st][2], g_dtower[st][3], g_design[st][3], g_dtower[st][4], g_design[st][4], g_dtower[st][5], g_design[st][5],
                    g_dtower[st][6], g_design[st][6]); failures++;
+        }
+        /* (HM10b4a1: the craftsman's design 2 each with its box) */
+        if (st == HS_CRAFTSMAN && b->units >= 200 && g_dtower[st][2] != g_design[st][2]) {
+            printf("FAIL: craftsman: design 2's boxes %ld of %ld\n", g_dtower[st][2], g_design[st][2]); failures++;
         }
         (void)T;
         if (st == HS_TRIPLEDECKER && b->built[HI_TOWER] && b->twFace[HIF_SCREEN] != b->built[HI_TOWER]) {
@@ -2781,6 +2790,15 @@ static int lab_panel(int argc, char **argv) {
     /* HM10b1: its service run (and why not, where it found no corner) */
     printf("  service runs %d (into a tank %d, a roof's slope %d, the wall %d); drums %d, crown pipes %d\n", Dr.st.runs, Dr.st.runTank, Dr.st.runSlope, Dr.st.runWall,
            Dr.st.tdDrums, Dr.st.tdCrown);
+    /* (HM10b4a1: and the kit's instances on the house against its budget, a design's extra in it: home_kit_budget) */
+    {
+        PmInstances KI = { 0 };
+        HDress KD;
+        memset(&KD, 0, sizeof(KD));
+        dress_row(g, dy, 1.0f, &KI, &KD, NULL, NULL);
+        printf("  kit: %d instances on its unit (budget %d)\n", KD.st.maxUnit, home_kit_budget(g, 0));
+        free(KI.v); free(KD.unit); free(KD.leaf);
+    }
     for (char *ln = lb; ln && *ln;) {
         char *nl = strchr(ln, '\n');
         if (nl) *nl = 0;
@@ -3201,6 +3219,52 @@ static int lab_panel(int argc, char **argv) {
             PROP("chimneys: none", g->nchim, 0.0, 0.0);
             PROP("windows: up the front", up, 4.0, 4.0);
             PROP("windows: down the front", down, 3.0, 3.0);
+        }
+    }
+    /* HM10b4a1: the craftsman's added storey (CR2; the lab's mock-up, pmodel_lab --vig craftsman2, the board 2JTLhkRbJypXNUEsm3cTjx
+     * answered 2026-12-23: the gable narrowed to 0.64 of the front, the rest a two-storey block in precast panels under a low
+     * hip, the box 0.43 of the front out 1.3 m over the veranda's roof and back 3.5 m, the deck over the gable's ridge beside it,
+     * a glass hatch in it, the solar awning over it) */
+    if (D->style == HS_CRAFTSMAN && dsg == 2) {
+        HCrAdd A;
+        if (!home_cr_add_u(g, 0, &A)) { printf("  no box  OUT OF RANGE\n"); bad++; }
+        else {
+            const double o = A.o;
+            const HVol *fv = &g->vol[A.front], *bv = &g->vol[A.block], *pv = &g->vol[A.porch];
+            PROP("front: across, the gable and the block (m)", A.W, CR2_W_MIN - 0.01, 14.0);
+            PROP("gable: of the front", o * (A.xg - A.xf) / A.W, CR2_GABLE_F - 0.01, CR2_GABLE_F + 0.01);
+            PROP("gable: a storey and a half (its knee)", m->storeys == 1 && m->roof == HR_GABLE && !m->ridgeX, 1.0, 1.0);
+            PROP("gable: its pitch (degrees)", m->pitch, 30.0, 34.0);
+            PROP("box: of the front", o * (A.xe - A.xi) / A.W, CR2_BOX_F - 0.01, CR2_BOX_F + 0.01);
+            PROP("box: over the gable's roof (m)", o * (A.xg - A.xi), 0.3, 1.2);
+            PROP("box: proud of the front (m)", A.z0 - A.zf, CR2_OUT - 0.01, CR2_OUT + 0.01);
+            PROP("box: back behind the front (m)", A.zb - A.z0, CR2_BACK - 0.01, CR2_BACK + 0.01);
+            PROP("box: its soffit over the veranda's roof (m)", A.bs - pv->top, CR2_SOFFIT - 0.01, 1.2);
+            PROP("box: its soffit over the gable's eaves (m)", A.bs - A.E, CR2_OVER_E - 0.01, 1.2);
+            PROP("box: its band, the soffit to the sill (m)", A.sill - A.bs, CR2_BAND - 0.01, CR2_BAND + 0.01);
+            PROP("box: its glass (m)", A.head - A.sill, CR2_WIN_H - 0.01, CR2_WIN_H + 0.01);
+            PROP("box: its slab's top over the gable's apex (m)", A.slab - A.apex, 0.6, 2.4);
+            PROP("box: its louvre panel across (m)", o * (A.xl - A.xi) - CR2_FRAME, 0.8, CR2_LOUVRE + 0.01);
+            PROP("box: the glass round the corner, back (m)", A.zr - A.zf, CR2_RETURN - 0.01, CR2_RETURN + 0.01);
+            PROP("block: under the box, a storey to its soffit", fv->storeys == 1 && fabsf(fv->eaves - A.bs) < 0.01f, 1.0, 1.0);
+            PROP("block: behind it, two storeys", bv->storeys, 2.0, 2.0);
+            PROP("block: its roof's pitch (degrees)", bv->pitch, CR2_HIP_P - 0.01, CR2_HIP_P + 0.01);
+            PROP("block: hipped at the back", bv->hipEnd == HSIDE_N + 1 && !bv->ridgeX, 1.0, 1.0);
+            PROP("block: its roof's top under the box's slab (m)", A.slab - bv->top, 0.3, 3.0);
+            PROP("veranda: across the whole front (m)", fabs((pv->x1 - pv->x0) - A.W), 0.0, 0.02);
+            PROP("veranda: deep (m)", pv->z1 - pv->z0, CR2_YARD - 0.01, 2.51);
+            PROP("deck: its floor over the gable's apex (m)", A.dk - A.apex, CR2_DECK_UP - 0.01, CR2_DECK_UP + 0.01);
+            PROP("deck: in from the gable's outer wall (m)", o * (A.dxo - A.xf), CR2_DECK_IN - 0.01, CR2_DECK_IN + 0.01);
+            PROP("deck: across, to the box (m)", o * (A.xi - A.dxo), 3.5, 6.5);
+            PROP("deck: deep (m)", A.dzb - A.dzf, CR2_DECK_Z1 - CR2_DECK_Z0 - 0.01, CR2_DECK_Z1 - CR2_DECK_Z0 + 0.01);
+            PROP("deck: the box's wall over its floor (m)", A.slab - A.dk, 0.6, 2.0);
+            PROP("deck: its hatch's slide clear of the outer rail (m)", o * (A.xi - A.dxo) - CR2_HATCH_IN - (1.5 * HR_HATCH_L - 0.1) - 0.1, 0.0, 9.0);
+            PROP("awning: its panels over the deck (m)", CR2_AWN_H, 2.3, 2.6);
+            if (g->unit[0].door >= 0) {
+                const HDoor *dr = &g->door[g->unit[0].door];
+                PROP("door: in from the gable's end by the block (m)", o * (A.xg - dr->x) - 0.5 * dr->width, CR2_DOOR_IN - 0.01, CR2_DOOR_IN + 0.01);
+            } else { printf("  no door  OUT OF RANGE\n"); bad++; }
+            PROP("chimneys: none", g->nchim, 0.0, 0.0);
         }
     }
 #undef PROP
