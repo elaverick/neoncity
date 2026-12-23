@@ -813,6 +813,12 @@ static void survey_ins(const HGraph *g) {
             if (in->kind == HI_BOX && in->design == 2 && home_cr_add(g, in, &A2)) g_dtower[g->style][2]++;
             HCr6 A6;   /* (HM10b4a2: and its 6: home_cr6) */
             if (in->kind == HI_BOX && in->design == 6 && home_cr6(g, in, &A6)) g_dtower[g->style][6]++;
+            HCr3 A3;   /* (HM10b4b: and its 3: home_cr3) */
+            if (in->kind == HI_BOX && in->design == 3 && home_cr3(g, in, &A3)) g_dtower[g->style][3]++;
+            HCr4 A4;   /* (and its 4: home_cr4) */
+            if (in->kind == HI_BOX && in->design == 4 && home_cr4(g, in, &A4)) g_dtower[g->style][4]++;
+            HCr5 A5;   /* (and its 5: home_cr5) */
+            if (in->kind == HI_BOX && in->design == 5 && home_cr5(g, in, &A5)) g_dtower[g->style][5]++;
         }
         if (in->kind == HI_TOWER) {
             if (in->design >= 2 && in->design <= 4) g_dtower[g->style][in->design]++;
@@ -1072,8 +1078,8 @@ static int ins_check(void) {
                    g_dtower[st][6], g_design[st][6]); failures++;
         }
         /* (HM10b4a1: the craftsman's design 2 each with its box) */
-        if (st == HS_CRAFTSMAN && b->units >= 200 && (g_dtower[st][2] != g_design[st][2] || g_dtower[st][6] != g_design[st][6])) {   /* (HM10b4a2: and 6) */
-            printf("FAIL: craftsman: design 2's boxes %ld of %ld, 6's %ld of %ld\n", g_dtower[st][2], g_design[st][2], g_dtower[st][6], g_design[st][6]); failures++;
+        if (st == HS_CRAFTSMAN && b->units >= 200 && (g_dtower[st][2] != g_design[st][2] || g_dtower[st][3] != g_design[st][3] || g_dtower[st][4] != g_design[st][4] || g_dtower[st][5] != g_design[st][5] || g_dtower[st][6] != g_design[st][6])) {   /* (HM10b4a2: and 6; HM10b4b: 3-5) */
+            printf("FAIL: craftsman: design 2's boxes %ld of %ld, 3's %ld of %ld, 4's %ld of %ld, 5's %ld of %ld, 6's %ld of %ld\n", g_dtower[st][2], g_design[st][2], g_dtower[st][3], g_design[st][3], g_dtower[st][4], g_design[st][4], g_dtower[st][5], g_design[st][5], g_dtower[st][6], g_design[st][6]); failures++;
         }
         (void)T;
         if (st == HS_TRIPLEDECKER && b->built[HI_TOWER] && b->twFace[HIF_SCREEN] != b->built[HI_TOWER]) {
@@ -1533,7 +1539,10 @@ static int shell_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
     /* (HM10b4a2: 67: the craftsman's design 6, its two full storeys, box, stair head and two-storey annexe seen far on one
      * craftsman house in nine (112 triangles at far on the panel's house, its deck, cap and brick strips near only), took
      * 66.0 to 66.3; a call for its board) */
-    if (S.farTris / (per ? per : 1) > (a == HOME_DETACHED ? 67.0f : 60.0f)) { printf("FAIL: %s: far shells over budget\n", ARCH[a]); failures++; }
+    /* (HM10b4b: 68: the craftsman's designs 3-5, about one craftsman house in nine each: 3's raised gable and trusses, 4's
+     * attic room, band and dormer, 5's bay prisms and the cone's covering over the hip's corner, took 66.3 to 67.7; signed off
+     * at its board) */
+    if (S.farTris / (per ? per : 1) > (a == HOME_DETACHED ? 68.0f : 60.0f)) { printf("FAIL: %s: far shells over budget\n", ARCH[a]); failures++; }
     if (closeN) {
         /* HM5d2: a tenement close (docs/residential-target.md "Budgets") */
         printf("  tenement closes: near %.1f triangles a close (most %d), far %.1f (most %d)\n", closeTris[0] / closeN, closeMax[0], closeTris[1] / closeN, closeMax[1]);
@@ -3327,6 +3336,135 @@ static int lab_panel(int argc, char **argv) {
             if (g->unit[0].door >= 0) {
                 const HDoor *dr = &g->door[g->unit[0].door];
                 PROP("door: under the box, in from its inner face (m)", o * (dr->x - A.xi), CR6_DOOR_IN - 0.01, 0.75);
+            } else { printf("  no door  OUT OF RANGE\n"); bad++; }
+            PROP("chimneys: none", g->nchim, 0.0, 0.0);
+        }
+    }
+    /* HM10b4b: the craftsman's cantilevered section (CR3; the lab's mock-up, pmodel_lab --vig craftsman3, signed off 2026-12-23:
+     * the front gable whole, the block 0.33 of the front 5.5 m back under the apex, its loggia 0.6 m deep behind the lattice, the
+     * raked wall 1 m past the end wall, the section over the veranda from 0.4 m past the far wall, its first piers, the strut) */
+    if (D->style == HS_CRAFTSMAN && dsg == 3) {
+        HCr3 A;
+        int nb = 0;
+        for (int i = 0; i < g->nins; ++i) nb += home_cr3(g, &g->ins[i], &A);
+        if (!nb || !home_cr3_u(g, 0, &A)) { printf("  no block  OUT OF RANGE\n"); bad++; }
+        else {
+            const double o = A.o;
+            const HVol *pv = &g->vol[A.porch];
+            const double bw = o * (A.xe - A.xb);
+            PROP("main: across (m)", A.W, CR3_W_MIN - 0.01, CR3_W_MAX + 0.01);
+            PROP("main: storey and a half, front-gabled", m->storeys == 1 && m->roof == HR_GABLE && !m->ridgeX && m->eaves > A.F + 0.3, 1.0, 1.0);
+            PROP("main: deep behind the block (m)", m->z1 - A.zb, 2.5, 9.0);
+            PROP("block: of the front", bw / A.W, 0.3, CR3_BLOCK_F + 0.01);
+            PROP("block: the gable's ribbon clear (m)", fabs(A.xb - 0.5 * (m->x0 + m->x1)), CR3_RIB_CLR - 0.01, 9.0);
+            PROP("block: back from the front (m)", A.zb - A.z0, CR3_BACK - 0.01, CR3_BACK + 0.01);
+            PROP("block: its top under the apex (m)", A.apex - A.top, CR3_UNDER - 0.01, CR3_UNDER + 0.01);
+            PROP("block: its top over the eaves (m)", A.top - A.E, 1.6, 4.0);
+            PROP("block: its upper storey's room, the floor to the band (m)", A.top - CR3_BAND - A.F, 2.4, 3.6);
+            PROP("loggia: deep (m)", A.zl - A.z0, CR3_LOGGIA - 0.01, CR3_LOGGIA + 0.01);
+            PROP("loggia: across inside (m)", bw - CR3_PIER - CR3_WALL, 1.9, 3.5);
+            PROP("raked wall: its foot past the end wall (m)", o * (A.rr0 - A.xe), CR3_RAKE_OUT - 0.01, CR3_RAKE_OUT + 0.01);
+            PROP("raked wall: its lean (degrees)", atan(fabs(A.rl0 - A.rl1) / (A.top - A.P)) * 57.29578, 8.0, 13.0);
+            PROP("raked wall: its foot inside the plot (m)", o > 0.0 ? g->unit[0].x1 - (A.rr0 + 0.1) : (A.rr0 - 0.1) - g->unit[0].x0, 0.3, 9.0);
+            PROP("section: its fascia's foot over the deck (m)", A.sy0 - A.P, CR3_SEC_Y0 - 0.01, CR3_SEC_Y0 + 0.01);
+            PROP("section: its top under the eaves (m)", A.E - A.sy1, 0.3, 2.0);
+            PROP("veranda: from the far end (m)", o > 0.0 ? pv->x0 - m->x0 : m->x1 - pv->x1, -0.01, 0.02);
+            PROP("veranda: its end past the block's inner face (m)", o > 0.0 ? pv->x1 - A.xb : A.xb - pv->x0, CR3_VER_PAST - 0.01, CR3_VER_PAST + 0.01);
+            PROP("veranda: deep (m)", pv->z1 - pv->z0, CR3_VER0 - 0.01, CR3_VER1 + 0.01);
+            PROP("veranda: its columns to the fascia (m)", pv->eaves - A.sy0, -0.01, 0.01);
+            if (g->unit[0].door >= 0) {
+                const HDoor *dr = &g->door[g->unit[0].door];
+                PROP("door: short of the block (m)", o * (A.xb - dr->x), CR3_DOOR - 0.01, CR3_DOOR + 0.01);
+            } else { printf("  no door  OUT OF RANGE\n"); bad++; }
+            PROP("chimneys: none", g->nchim, 0.0, 0.0);
+        }
+    }
+    /* HM10b4b: the craftsman's attic room and glazed gable (CR4; the lab's mock-up, pmodel_lab --vig craftsman4, signed off
+     * 2026-12-23: the room 0.56 of the front astride the ridge 1.4-6.6 m back, its floor where its sides meet the slopes, its
+     * top 2.37 m over that; the wall dormer's ridge in line with the room's top; the band 0.25-2.05 m over the eaves; the beam
+     * over the veranda and round the corner pier; the stack behind the room) */
+    if (D->style == HS_CRAFTSMAN && dsg == 4) {
+        HCr4 A;
+        int nb = 0;
+        for (int i = 0; i < g->nins; ++i) nb += home_cr4(g, &g->ins[i], &A);
+        if (!nb || !home_cr4_u(g, 0, &A)) { printf("  no attic room  OUT OF RANGE\n"); bad++; }
+        else {
+            const double o = A.o;
+            const HVol *pv = &g->vol[A.porch];
+            PROP("main: across (m)", A.W, CR4_W_MIN - 0.01, CR4_W_MAX + 0.01);
+            PROP("main: one storey, front-gabled, no knee wall", m->storeys == 1 && m->roof == HR_GABLE && !m->ridgeX, 1.0, 1.0);
+            PROP("main: its pitch (degrees)", m->pitch, CR4_PITCH - 0.01, CR4_PITCH + 0.01);
+            PROP("main: deep (m)", A.z1 - A.z0, CR4_DEPTH_MIN - 0.01, 14.0);
+            PROP("room: of the front", fabs(A.rx1 - A.rx0) / A.W, CR4_ROOM_F - 0.01, CR4_ROOM_F + 0.01);
+            PROP("room: back from the front (m)", A.rz0 - A.z0, CR4_ROOM_Z0 - 0.01, CR4_ROOM_Z0 + 0.01);
+            PROP("room: behind it to the back wall (m)", A.z1 - A.rz1, 2.5, 8.0);
+            PROP("room: its floor to its top (m)", A.rtop - A.fl, CR4_ROOM_UP - 0.01, CR4_ROOM_UP + 0.01);
+            PROP("room: its top over the apex (m)", A.rtop - A.apex, 0.2, 1.4);
+            PROP("room: its lights (m)", A.wy1 - A.wy0, 0.9, 1.6);
+            PROP("dormer: its ridge at the room's top (m)", A.dR + 0.14 - A.rtop, -0.01, 0.01);
+            PROP("dormer: its face over the eaves (m)", A.dE - A.E, CR4_DORM_E - 0.01, CR4_DORM_E + 0.01);
+            PROP("band: over the eaves (m)", A.gb - A.E, CR4_BAND1 - 0.01, CR4_BAND1 + 0.01);
+            PROP("band: its head under the apex (m)", A.apex - A.gb, 0.5, 1.6);
+            PROP("beam: its foot over the deck (m)", A.by0 - A.P, 2.2, 3.2);
+            PROP("beam: its outer face inside the plot (m)", o > 0.0 ? g->unit[0].x1 - (A.xe + CR4_BEAM_OUT) : (A.xe - CR4_BEAM_OUT) - g->unit[0].x0, 0.3, 9.0);
+            PROP("veranda: from the far end (m)", o > 0.0 ? pv->x0 - m->x0 : m->x1 - pv->x1, -0.01, 0.02);
+            PROP("veranda: past the end wall (m)", o > 0.0 ? pv->x1 - m->x1 : m->x0 - pv->x0, CR4_PAST - 0.01, CR4_PAST + 0.01);
+            PROP("veranda: deep (m)", pv->z1 - pv->z0, CR4_VER0 - 0.01, CR4_VER1 + 0.01);
+            PROP("veranda: its columns to the beam (m)", pv->eaves - A.by0, -0.01, 0.01);
+            PROP("stack: behind the room (m)", A.kz0 - A.rz1, 0.5, 2.0);
+            PROP("stack: before the back wall (m)", A.z1 - A.kz1, 0.4, 6.0);
+            if (g->unit[0].door >= 0) {
+                const HDoor *dr = &g->door[g->unit[0].door];
+                PROP("door: of the front from the far end", o * (dr->x - A.xf) / A.W, CR4_DOOR - 0.01, CR4_DOOR + 0.01);
+                PROP("door: short of the louvre room (m)", o * (A.lx - dr->x) - 0.5 * dr->width, 0.2, 2.0);
+            } else { printf("  no door  OUT OF RANGE\n"); bad++; }
+            PROP("chimneys: none", g->nchim, 0.0, 0.0);
+        }
+    }
+    /* HM10b4b: the craftsman's half-round bay (CR5; the lab's mock-up, pmodel_lab --vig craftsman5, signed off 2026-12-23: hipped
+     * at 30, the front slope over the veranda to 0.2 m past the deck, the soffit 2.95 m over the plinth; the bay r 2.4 m 0.2 m out
+     * past the end wall, its centre on the cone's; the veranda to the bay on two piers; the shed dormer; the plant base) */
+    if (D->style == HS_CRAFTSMAN && dsg == 5) {
+        HCr5 A;
+        int nb = 0;
+        for (int i = 0; i < g->nins; ++i) nb += home_cr5(g, &g->ins[i], &A);
+        if (!nb || !home_cr5_u(g, 0, &A)) { printf("  no bay  OUT OF RANGE\n"); bad++; }
+        else {
+            const double o = A.o;
+            const HVol *pv = &g->vol[A.porch];
+            PROP("main: across (m)", A.W, CR5_W_MIN - 0.01, CR5_W_MAX + 0.01);
+            PROP("main: one storey, hipped", m->storeys == 1 && m->roof == HR_HIP, 1.0, 1.0);
+            PROP("main: its pitch (degrees)", m->pitch, CR5_PITCH - 0.01, CR5_PITCH + 0.01);
+            PROP("main: deep (m)", A.z1 - A.z0, CR5_DEPTH_MIN - 0.01, 14.0);
+            PROP("roof: its soffit over the plinth (m)", A.ey - A.P, CR5_SOFFIT - 0.01, CR5_SOFFIT + 0.01);
+            PROP("roof: its slopes over the walls the hip's (m)", A.E - (A.rt + CR5_OV * A.tp), -0.01, 0.01);
+            PROP("roof: its front eave past the deck (m)", A.pz - A.rz, CR5_ROOF_PAST - 0.01, CR5_ROOF_PAST + 0.01);
+            PROP("bay: out past the end wall (m)", o * (A.bcx - A.xe) + CR5_BAY_R, CR5_BAY_OUT - 0.01, CR5_BAY_OUT + 0.01);
+            PROP("bay: its centre in front of the wall (m)", A.z0 - A.bcz, 0.2, 0.6);
+            PROP("bay: meets the end wall behind the corner (m)", A.ze - A.z0, 0.3, 0.8);
+            PROP("bay: of the front", o * (A.xe - A.xw) / A.W, 0.38, 0.52);
+            PROP("bay: its lights (m)", A.head - A.sill, 1.4, 2.2);
+            PROP("cone: its eave out from the bay (m)", A.Rc - CR5_BAY_R, CR5_OV - CR5_BAY_OUT - 0.01, CR5_OV - CR5_BAY_OUT + 0.01);
+            PROP("veranda: from the far end (m)", o > 0.0 ? pv->x0 - m->x0 : m->x1 - pv->x1, -0.01, 0.02);
+            PROP("veranda: to the bay (m)", o > 0.0 ? A.xw - pv->x1 : pv->x0 - A.xw, -0.02, 0.02);
+            PROP("veranda: deep (m)", pv->z1 - pv->z0, CR5_VER - 0.01, CR5_VER + 0.01);
+            PROP("veranda: its columns to the beam (m)", pv->eaves - (A.ey - CR5_BEAM), -0.01, 0.01);
+            PROP("dormer: its top under the ridge (m)", A.ridge - A.de, 0.3, 3.0);
+            PROP("dormer: across (m)", A.dx1 - A.dx0, 3.5, 5.2);
+            PROP("plant base: before the back wall (m)", A.z1 - A.kz1, 0.6, 7.0);
+            PROP("plant base: its top under the ridge (m)", A.ridge - A.ky1, CR5_PLANT_DN - 0.01, CR5_PLANT_DN + 0.01);
+            {   /* (the side gate's piers clear of every other) */
+                HPier P[32];
+                const int np = home_piers(g, P, 32);
+                int clash = 0;
+                for (int i = 0; i < np; ++i)
+                    for (int j = i + 1; j < np; ++j)
+                        if (fabsf(P[i].x - P[j].x) < g->bset.pierW - 0.01f && fabsf(P[i].z - P[j].z) < g->bset.pierW - 0.01f) clash++;
+                PROP("garden wall: piers overlapping", clash, 0.0, 0.0);
+            }
+            if (g->unit[0].door >= 0) {
+                const HDoor *dr = &g->door[g->unit[0].door];
+                PROP("door: of the front from the far end", o * (dr->x - A.xf) / A.W, CR5_DOOR - 0.01, CR5_DOOR + 0.01);
             } else { printf("  no door  OUT OF RANGE\n"); bad++; }
             PROP("chimneys: none", g->nchim, 0.0, 0.0);
         }

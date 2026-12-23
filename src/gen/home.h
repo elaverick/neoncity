@@ -1473,6 +1473,231 @@ int         home_cr6_part(const HGraph *g, int i);
  * HWC_PRECAST) and its upper storey's brick */
 uint8_t     home_cr6_precast(const HGraph *g, int u);
 uint8_t     home_cr6_brick(const HGraph *g, int u);
+
+/* HM10b4b: the craftsman's design 3, the cantilevered section (its sheet's panel 3; the lab's mock-up, pmodel_lab --vig
+ * craftsman3, signed off 2026-12-23). The house as built kept whole west of the block (its front gable, storey and a half, the
+ * ribbon in the gable), on a lot CR3_LOT0-1 (CR3_CLEAR clear on the block's side for the raked wall's foot). The block: the
+ * main's end CR3_BLOCK_F of the front (no more than leaves the gable's ribbon CR3_RIB_CLR either side of the middle) rebuilt
+ * CR3_BACK back from the front as a flat-roofed precast box rising through the roof's slope, its top CR3_UNDER under the apex,
+ * its slab CR3_SLAB thick out CR3_SLAB_OV over its side and back on three braces; its front a loggia CR3_LOGGIA deep (a carve
+ * in the main: its corner pier, sill and head band proud CR3_PROUD of the front) behind a breeze-X lattice to the raked wall,
+ * a slab in the front's plane leaning in from a foot CR3_RAKE_OUT past the end wall to the block's corner, on a rubble plinth;
+ * two windows in the loggia's back, three in the block's side. The veranda from the far end to the strut's plinth (CR3_VER_PAST
+ * past the block's inner face), the first piers kept (none at the strut's end); the section over it: a precast slab from
+ * CR3_SEC_PAST past the far wall to the pier, its fascia CR3_SEC_H deep round its front and far end, downlights in its soffit,
+ * carried at its end by the strut (a precast fin the veranda's depth leaning in CR3_STRUT_LEAN from its foot). The door
+ * CR3_DOOR short of the block, its steps between precast cheeks CR3_CHEEK over the deck. [K] two tanks, tilted solar panels
+ * and a Yagi on the block's roof. */
+#define CR3_W_MIN     9.0f
+#define CR3_W_MAX     11.5f
+#define CR3_LOT0      12.5f
+#define CR3_LOT1      15.0f
+#define CR3_CLEAR     1.5f
+#define CR3_DEPTH_MIN 8.5f      /* the block CR3_BACK deep and 3 m of the main behind it */
+#define CR3_BLOCK_F   0.33f
+#define CR3_RIB_CLR   1.65f
+#define CR3_BACK      5.5f
+#define CR3_UNDER     0.4f
+#define CR3_SLAB      0.3f
+#define CR3_SLAB_OV   0.7f
+#define CR3_SLAB_IN   0.1f      /* the slab past the block's inner face over the main's slope */
+#define CR3_LOGGIA    0.6f
+#define CR3_PROUD     0.15f
+#define CR3_PIER      0.35f
+#define CR3_SILL      0.3f
+#define CR3_BAND      0.4f
+#define CR3_WALL      0.25f
+#define CR3_RAKE_IN0  0.3f      /* the raked wall's inner edge in from the end wall at its foot */
+#define CR3_RAKE_OUT  1.0f      /* ...its outer edge past it at its foot */
+#define CR3_RAKE_IN1  1.3f      /* ...its inner edge at its top (its outer the end wall) */
+#define CR3_RAKE_Z0   0.2f      /* ...from 0.2 m behind the front to CR3_RAKE_Z1 in front of it */
+#define CR3_RAKE_Z1   0.35f
+#define CR3_SEC_Y0    2.4f
+#define CR3_SEC_H     0.8f
+#define CR3_SEC_T     0.3f
+#define CR3_SEC_PAST  0.4f
+#define CR3_STRUT_IN  0.45f     /* the strut's foot's inner edge past the block's inner face */
+#define CR3_STRUT_W   0.5f
+#define CR3_STRUT_LEAN 0.85f
+#define CR3_VER_PAST  0.7f      /* the veranda's end (the strut's plinth's start) past the block's inner face */
+#define CR3_VER0      2.8f
+#define CR3_VER1      3.2f
+#define CR3_DOOR      1.3f
+#define CR3_CHEEK     0.4f
+#define CR3_KIT       60        /* the kit instances its dressing adds over a unit's budget (the lattice, braces, downlights, tanks,
+                                   solar panels and frame, the Yagi, the lantern) */
+typedef struct HCr3 {
+    float o;                    /* the block's end: +1 the main's x1, -1 its x0 */
+    float W;                    /* the main's front */
+    float xf, xe, xb;           /* the main's far end wall; its end wall at the block; the block's inner face */
+    float z0, zb, zl;           /* the front wall; the block's back; the loggia's back */
+    float P, F, E, apex;        /* the plinth, the first floor, the eaves, the main's apex */
+    float top, slab;            /* the block's top (the slab's foot); the slab's top */
+    float pz;                   /* the veranda's front */
+    float sy0, sy1;             /* the section: its fascia's foot, its top */
+    float rl0, rr0, rl1, rr1;   /* the raked wall's inner and outer edges at its foot, at its top */
+    int   main, porch;
+} HCr3;
+int         home_cr3(const HGraph *g, const HInsert *in, HCr3 *a);
+int         home_cr3_u(const HGraph *g, int u, HCr3 *a);
+/* ...the house built for it (unit u's: its front-gabled main and its veranda): the block's end (+1, -1), 0 where it isn't one */
+int         home_cr3_side(const HGraph *g, int u);
+/* ...its precast's colour (H_CONCRETE's pale cream, buff, warm and cool greys | HWC_PRECAST) */
+uint8_t     home_cr3_precast(const HGraph *g, int u);
+/* ...the block's width on a main W across (the gable's ribbon kept clear) */
+static inline float home_cr3_block_w(float W) { return fminf(CR3_BLOCK_F * W, 0.5f * W - CR3_RIB_CLR); }
+/* HM10b4b: the craftsman's design 4, the attic room and the glazed gable (its sheet's panel 4; the lab's mock-up, pmodel_lab --vig
+ * craftsman4, signed off 2026-12-23 with the user's corrections: the room within the roof's run, over its back, its roof as thin
+ * as the gables' and its top in line with the dormer's ridge; the side gable raised to meet it; small brackets). The house built
+ * for it (building_residential.c): its main CR4_W_MIN-MAX across, CR4_DEPTH_MIN deep at least, one storey front-gabled at
+ * CR4_PITCH with no knee wall (its rooms now the attic room's), the veranda across the whole front and CR4_PAST past the end
+ * wall at the seed's end (o: its corner pier CR4_PIER_OUT out), on a lot CR4_LOT0-1 with that side's clearance CR4_CLEAR; no
+ * garage, no chimney. The front gable's band of glass (a trapezoid cut in the gable CR4_BAND_IN in from its rakes, from
+ * CR4_BAND0 over the eaves to CR4_BAND1, steel mullions and a transom; no ribbon), the truss over it. The attic room astride the
+ * ridge, CR4_ROOM_F of the front wide, CR4_ROOM_Z0-Z1 behind the front: its walls the house's boards out of the slopes to its
+ * top CR4_ROOM_UP over where its side walls leave the roof, under a CR4_ROOM_SLAB slab out CR4_ROOM_EAVE all round on small
+ * brackets; a band of lights in its front and sides from CR4_SILL_UP over that line to CR4_HEAD_DN under its top, their sills
+ * stepping up over the ridge in front and the dormer's at o; the back solid. The wall dormer at o: the end wall carried up
+ * CR4_DORM_E over the eaves from CR4_DORM_Z0 to CR4_DORM_Z1 behind the front, a window in it, its gable to a sharp ridge in line
+ * with the room's top (a truss in it), its roof out CR4_DORM_OV and CR4_DORM_BARGE past its face and back into the room; no
+ * eaves under it. The stack behind the room on the o slope (precast), two tanks on it, their pipes down to the roof. The veranda's
+ * roof the design's: a precast beam (CR4_BEAM_H deep, its top CR4_BEAM_UP over the eaves) across the front from CR4_BEAM_PAST
+ * past the far wall and round the corner pier CR4_CANOPY back along the side as the canopy, the porch's and the canopy's slabs
+ * (CR4_SLAB_T), a brace under the canopy's end, piers at the veranda's two ends alone, the columns to the beam; [K] a rack of
+ * solar panels on the canopy; the boxed room of timber louvres at the o end (from CR4_LOUVRE_X of the front, CR4_LOUVRE_D
+ * deep) with its door; the door CR4_DOOR of the front from the far end. */
+#define CR4_W_MIN     9.0f
+#define CR4_W_MAX     11.5f
+#define CR4_LOT0      12.5f
+#define CR4_LOT1      15.0f
+#define CR4_CLEAR     1.5f
+#define CR4_DEPTH_MIN 9.8f      /* the stack CR4_STACK_Z1 back and 0.8 m of the slope behind it */
+#define CR4_PITCH     30.0f
+#define CR4_PAST      0.85f
+#define CR4_PIER_OUT  0.45f
+#define CR4_VER0      3.0f
+#define CR4_VER1      3.4f
+#define CR4_BEAM_UP   0.2f
+#define CR4_BEAM_H    0.6f
+#define CR4_BEAM_PAST 0.3f
+#define CR4_BEAM_OUT  0.95f     /* the return's outer face past the end wall */
+#define CR4_BEAM_IN   0.55f     /* ...its inner face */
+#define CR4_SLAB_T    0.2f
+#define CR4_CANOPY    3.6f
+#define CR4_BAND0     0.25f
+#define CR4_BAND1     2.05f
+#define CR4_BAND_IN   0.3f
+#define CR4_ROOM_F    0.56f
+#define CR4_ROOM_Z0   1.4f
+#define CR4_ROOM_Z1   6.6f
+#define CR4_ROOM_UP   2.37f
+#define CR4_ROOM_SLAB 0.15f
+#define CR4_ROOM_EAVE 0.9f
+#define CR4_SILL_UP   0.85f
+#define CR4_HEAD_DN   0.22f
+#define CR4_DORM_Z0   0.8f
+#define CR4_DORM_Z1   5.2f
+#define CR4_DORM_E    1.5f
+#define CR4_DORM_OV   0.45f
+#define CR4_DORM_BARGE 0.6f
+#define CR4_DORM_IN   0.7f      /* its roof's inner end, of the front from the far end (in the room) */
+#define CR4_STACK_X0  0.67f     /* the stack, of the front from the far end */
+#define CR4_STACK_X1  0.81f
+#define CR4_STACK_Z0  7.7f
+#define CR4_STACK_Z1  9.0f
+#define CR4_STACK_UP  0.6f      /* its top over the room's walls' */
+#define CR4_LOUVRE_X  0.69f
+#define CR4_LOUVRE_D  2.45f
+#define CR4_DOOR      0.6f
+#define CR4_KIT       70        /* the kit instances its dressing adds over a unit's budget (the louvres, the solar rack, the
+                                   room's brackets, the trusses, downlights, tanks, pipes, the Yagi) */
+typedef struct HCr4 {
+    float o;                    /* the dormer's and the louvre room's end: +1 the main's x1, -1 its x0 */
+    float W, tp;                /* the main's front; its pitch's tangent */
+    float xf, xe, cx;           /* the main's far end wall; its end wall at o; its middle */
+    float z0, z1;               /* the front wall; the back */
+    float P, E, apex;           /* the plinth, the eaves, the main's apex */
+    float rx0, rx1, rz0, rz1;   /* the attic room (rx0 < rx1) */
+    float fl, ue, rtop;         /* where its side walls leave the roof; its walls' top (the slab's foot); the slab's top */
+    float wy0, wy1;             /* its band of lights */
+    float dz0, dz1, dE, dR;     /* the dormer: its front and back, its eave, its ridge (its roof's top: rtop) */
+    float ga, gb;               /* the gable's band: its foot, its head */
+    float pz, zc;               /* the veranda's front; its piers' line */
+    float by0, by1;             /* the beam */
+    float kx0, kx1, kz0, kz1, kt;   /* the stack (kx0 < kx1), its top */
+    float lx;                   /* the louvre room's inner face */
+    int   main, porch;
+} HCr4;
+int         home_cr4(const HGraph *g, const HInsert *in, HCr4 *a);
+int         home_cr4_u(const HGraph *g, int u, HCr4 *a);
+/* ...the house built for it (unit u's: its front-gabled main and its veranda past the end wall): that end (+1, -1), else 0 */
+int         home_cr4_side(const HGraph *g, int u);
+/* ...its precast's colour (as home_cr3_precast's) */
+uint8_t     home_cr4_precast(const HGraph *g, int u);
+/* HM10b4b: the craftsman's design 5, the half-round bay (its sheet's panel 5; the lab's mock-up, pmodel_lab --vig craftsman5,
+ * signed off 2026-12-23). One storey, hipped at CR5_PITCH, its front slope carried down over the veranda to CR5_ROOF_PAST past the
+ * deck (the bungalow's roof over its porch), every eave CR5_OV out over a flat soffit CR5_SOFFIT over the plinth (the main's
+ * eaves set so its slopes are the hip's over that outline: home_shell.c roof_of moves the front out). The bay at the front's o
+ * corner over both floors' height, round on CR5_BAY_R about a point CR5_BAY_OUT in from the end wall (so 0.2 m out past it,
+ * meeting it just as its curve turns back) and in front of the wall where the cone's centre is: rubble to CR5_SILL, a sill band,
+ * ten facets of casements in timber (the CR5_BREEZE nearest the end wall behind breeze X blocks), a head band to the soffit; the
+ * hip's corner over it rounded into a cone about the same centre, its eave CR5_OV + (CR5_BAY_R - CR5_BAY_OUT) out. The veranda
+ * from the far end to the bay on two piers under a timber beam; the door CR5_DOOR of the front from the far end; a shed dormer
+ * in the front slope (CR5_DORM_*); a plant base behind the ridge on o's slope with two tanks, their pipes over o's eave and down
+ * the end wall to a meter; a steel gate in the garden wall at o. */
+#define CR5_W_MIN      9.0f
+#define CR5_W_MAX      11.5f
+#define CR5_LOT0       12.5f      /* its lot's frontage (home_plot_frontage) */
+#define CR5_LOT1       15.0f
+#define CR5_CLEAR      1.3f       /* o's side clear (the bay out past the end wall, the eave past it) */
+#define CR5_DEPTH_MIN  9.0f       /* the main deep enough for the plant base behind the ridge's front end */
+#define CR5_PITCH      30.0f
+#define CR5_OV         0.8f       /* the eaves out past the walls (and the front's past the deck) */
+#define CR5_SOFFIT     2.95f      /* the soffit over the plinth */
+#define CR5_VER        3.2f       /* the veranda's deck out from the front */
+#define CR5_ROOF_PAST  0.2f       /* the front eave's fascia past the deck */
+#define CR5_BAY_R      2.4f
+#define CR5_BAY_OUT    0.2f       /* the bay out past the end wall */
+#define CR5_SILL       0.75f      /* the rubble's top over the plinth */
+#define CR5_HEAD       0.45f      /* the head band under the soffit */
+#define CR5_GLASS_IN   0.12f      /* the glass in from the bands */
+#define CR5_FACETS     10
+#define CR5_BREEZE     4          /* of them behind the breeze blocks, from the end wall's */
+#define CR5_DOOR       0.23f      /* the door's middle, of the front from the far end */
+#define CR5_BEAM       0.4f       /* the veranda's beam under the soffit (square) */
+#define CR5_DORM_X0    0.16f      /* the shed dormer, of the front from the far end */
+#define CR5_DORM_X1    0.59f
+#define CR5_DORM_OUT   0.6f       /* its face in front of the front wall */
+#define CR5_DORM_UP    0.95f      /* its top over the slope at its face */
+#define CR5_PLANT_X0   0.64f      /* the plant base, of the front from the far end */
+#define CR5_PLANT_X1   0.9f
+#define CR5_PLANT_Z0   4.4f       /* ...back from the front */
+#define CR5_PLANT_Z1   6.6f
+#define CR5_PLANT_DN   0.7f       /* its top under the ridge */
+typedef struct HCr5 {
+    float o;                    /* the bay's end: +1 the main's x1, -1 its x0 */
+    float W, tp;                /* the main's front; its pitch's tangent */
+    float xf, xe, cx;           /* the far end wall; the end wall at o; the middle */
+    float z0, z1;               /* the front wall; the back */
+    float P, E;                 /* the plinth; the main's eaves (its slopes' line over its walls) */
+    float ey, rt, rz, ridge;    /* the soffit; the covering's top at its fascia; the front fascia's line; the ridge */
+    float bcx, bcz;             /* the bay's (and the cone's) centre */
+    float Rc;                   /* the cone's radius at its fascia */
+    float ae, aw;               /* the bay's ends (angles from o, toward the street positive: x = bcx + o r cos a, z = bcz - r sin a) */
+    float xw, ze;               /* where it meets the front wall; the end wall */
+    float sill, head;           /* the rubble's top; the head band's foot */
+    float pz, zc;               /* the veranda's front; its piers' line */
+    float dx;                   /* the door's middle */
+    float dx0, dx1, fz, fy, de, bz;   /* the shed dormer: along (dx0 < dx1), its face, the slope at its face, its top, its back */
+    float kx0, kx1, kz0, kz1, ky0, ky1;   /* the plant base (kx0 < kx1), its foot and its top */
+    int   main, porch;
+} HCr5;
+int         home_cr5(const HGraph *g, const HInsert *in, HCr5 *a);
+int         home_cr5_u(const HGraph *g, int u, HCr5 *a);
+/* ...the house built for it (unit u's: its hipped main and its veranda from the far end to the bay): that end (+1, -1), else 0 */
+int         home_cr5_side(const HGraph *g, int u);
+/* ...a point of its bay's circle at angle a, r from its centre */
+void        home_cr5_at(const HCr5 *a, double ang, double r, double *x, double *z);
 /* a grounded insertion's ground in the yard, with a margin (home_ins_rect's; COL6's its porch's too): what the yards' beds,
  * clutter and lanes keep off */
 void        home_ins_ground(const HGraph *g, const HInsert *in, float *x0, float *x1, float *z0, float *z1);

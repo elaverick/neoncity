@@ -283,33 +283,71 @@ every question as mocked; the hatch and the solar awning the user's answers). Th
    its window; a flange on each leg, a meter beside its foot. It replaces the generic service run.
 
 ### CR3: the cantilevered section
-1. A long concrete section protruding from the building over the porch's front, its deep cross-section (about 0.8 m) shown
-   at its end; it runs into the house's wall and roof, part of the building.
-2. Carried at its outer end by an angled stone strut, cantilevered from the ground to the right of the porch.
-3. Breeze X-lattice filling the angle between the strut and the wall.
-4. The porch's path and stair left clear: nothing stands across them.
-5. [K] solar panels and tanks over.
-6. Concrete stair cheeks.
-7. The porch's piers kept.
+Rebuilt from the lab's mock-up (`pmodel_lab --vig craftsman3`, accepted on boards S5r6XV24WqT2kcoA9nabXq and
+DEQuaEc6ERQ94JjyBEapA6 on 2026-12-23, as built). The mock-up's proportions are the contract; `home_lab --panel craftsman 3`
+measures each.
+1. The house as built kept whole beyond the block: its front gable, a storey and a half, the ribbon in the gable; 9-11.5 m
+   across on a 12.5-15 m lot, 8.5 m deep at least, 1.5 m clear on the block's side for the raked wall's foot. No chimney.
+2. The block: the main's end, a third of the front (never closer than 1.65 m to the gable's middle, so its ribbon stays),
+   rebuilt 5.5 m back from the front as a flat-roofed precast box rising through the roof's slope, its top 0.4 m under the
+   apex. Its roof slab 0.3 m thick, out 0.7 m over its side and back on three braces, 0.1 m past its inner face over the
+   main's slope.
+3. Its front a loggia 0.6 m deep (its corner pier, sill and head band 0.15 m proud of the front), two windows in its back,
+   three in the block's side; the breeze-X lattice across it to the raked wall.
+4. The raked wall: a precast slab in the front's plane, its foot on a rubble plinth from 0.3 m in from the end wall to
+   1.0 m past it, leaning in to the block's corner (1.3 m in at its top), 0.2-0.35 m about the front's plane.
+5. The veranda from the far end to the strut's plinth (0.7 m past the block's inner face), 2.8-3.2 m deep, its first
+   piers kept (none at the strut's end). The section over it: a precast slab from 0.4 m past the far wall to the pier, its
+   fascia 0.8 m deep round its front and far end, its underside 2.4 m over the deck, downlights in its soffit; carried at
+   its end by the strut, a precast fin the veranda's depth leaning in 0.85 m from its foot.
+6. The door 1.3 m short of the block, its steps between precast cheeks 0.4 m over the deck; nothing stands across them.
+7. [K] two tanks, tilted solar panels and a Yagi aerial on the block's roof.
 
-### CR4: the added storey, dormer and boxed porch
-1. A long thick concrete beam across the porch (0.6 m deep), returning on the right side.
-2. Part of the porch boxed in by a timber partition on three sides, enclosing it as a room.
-3. A new dormer jutting out of the roof's side slope.
-4. An added storey with a flat roof above the dormer and the original gable.
-5. The upper gable glazed full width.
-6. A rail round the flat roof's deck.
-7. The stone piers and the stone garden walls kept.
+### CR4: the attic room and the glazed gable
+Rebuilt from the lab's mock-up (`pmodel_lab --vig craftsman4`, reworked over four rounds on boards S5r6XV24WqT2kcoA9nabXq
+and DEQuaEc6ERQ94JjyBEapA6 and accepted on 2026-12-23: the room lower, the side gable raised to meet its roof at the peak,
+the stack's pipework read as tanks, the brackets the size of a pane). The mock-up's proportions are the contract;
+`home_lab --panel craftsman 4` measures each.
+1. The house: a storey and a half, front-gabled at 30 degrees, 9-11.5 m across on a 12.5-15 m lot, 9.8 m deep at least,
+   1.5 m clear on the louvre room's side. No chimney.
+2. The front gable glazed: a band from 0.25 m over the eaves to 2.05 m, 0.3 m in from the verges, in steel bars, under
+   the gable's truss.
+3. The attic room: a flat-roofed room of the house's boards astride the ridge behind the gable, 0.56 of the front from the
+   far end, 1.4-6.6 m behind the front; its floor at the attic's, its top 2.37 m over it (0.63 m over the gable's apex); a
+   0.15 m roof slab out 0.9 m on small brackets the size of a pane. Bands of lights round it in stepped steel frames, their
+   sills 0.85 m over the roofs they rise from, heads 0.22 m under the slab, stepping over the slopes.
+4. The wall dormer at the room's end: 0.8-5.2 m behind the front, its eaves 1.5 m out, its ridge level with the room's
+   roof's top; a 0.45 m overhang and 0.6 m barges, a truss and two braces on its face; its roof runs into the room.
+5. A precast beam over the veranda from 0.3 m past the far end round the corner pier (0.45 m out) and back along the side
+   as a canopy 3.6 m long (0.55-0.95 m past the end wall), its face 0.6 m deep, its top 0.2 m over the eaves. A rack of
+   three solar panels tilted 15 degrees on the canopy; downlights under both.
+6. The veranda across the front, 3.0-3.4 m deep, end piers only. The door 0.6 of the front from the far end.
+7. The louvre room: a boxed room of timber louvres in the veranda's corner at the dormer's end, 2.45 m deep from 0.69 of
+   the front, its own door; it hides the front door from the panel's view, as on the sheet.
+8. The stack behind the room (0.67-0.81 of the front, 7.7-9.0 m back), its top 0.6 m over the room's walls. [K] two tanks
+   on it, three pipes and two flanges; a Yagi on the slab's far front corner.
 
 ### CR5: the half-round bay
-1. A half-round bay at the front's right (0.45 W), over both floors, rubble to the ground floor's sill, curved mullioned
-   glass over it.
-2. Where the front door stands in its way, the door moves (to the porch's other side).
-3. A breeze X band on its right part.
-4. A curved eave over it with downlights.
-5. [K] tanks with pipes over the roof and down the right side.
-6. A shed dormer.
-7. A steel gate in the garden wall.
+Rebuilt from the lab's mock-up (`pmodel_lab --vig craftsman5`, accepted on boards S5r6XV24WqT2kcoA9nabXq and
+DEQuaEc6ERQ94JjyBEapA6 on 2026-12-23: the bay meets the end wall as it starts to curve back, its orange stand-ins
+casements). The mock-up's proportions are the contract; `home_lab --panel craftsman 5` measures each.
+1. The house: one storey, hipped at 30 degrees, 9-11.5 m across on a 12.5-15 m lot, 9 m deep at least, 1.3 m clear on the
+   bay's side. Its soffit 2.95 m over the plinth, the eaves out 0.8 m. No chimney.
+2. The front slope carried down over the veranda: its fascia 0.2 m past the deck, the soffit level with the house's.
+3. The bay round the front's corner at one end: a half-round of radius 2.4 m, its centre 0.4 m in front of the
+   wall and 0.2 m out past the end wall, so it meets the end wall 0.56 m behind the corner as it starts to curve back (about
+   0.4 of the front). Rubble to a sill 0.75 m over the plinth, a precast sill band, ten casements in timber frames set
+   0.12 m in, a head band 0.45 m to the soffit.
+4. The breeze X blocks in front of the glass on the four facets nearest the end wall.
+5. The hip's corner over the bay rounded into a cone round the bay's centre, its eave 0.6 m out from the bay; five
+   downlights in its soffit.
+6. The veranda from the far end to the bay, 3.2 m deep, on two piers under a 0.4 m timber beam. The door 0.23 of the
+   front from the far end.
+7. A shed dormer in the front slope, 0.16-0.59 of the front, five lights, its face 0.6 m in front of the wall.
+8. A plant base behind the ridge (0.64-0.9 of the front, 4.4-6.6 m back), its top 0.7 m under the ridge. [K] two tanks on
+   it, their pipes over the end wall's eave, forward 1.3 m and down the wall to the ground, flanged; a meter where they
+   come down. The end wall's windows are left out by the pipes.
+9. A steel gate at the bay's end of the garden wall, 1 m wide, its opening from the end wall's line out into the side yard.
 
 ### CR6: the cantilever and the service column
 Rebuilt from the lab's mock-up (`pmodel_lab --vig craftsman6`, accepted on board 2JTLhkRbJypXNUEsm3cTjx on 2026-12-23,

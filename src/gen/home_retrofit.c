@@ -195,7 +195,7 @@ static void profile(const HGraph *g, int u, const HCharSet *cs, RProf *P) {
     }
     /* HM10b4a1: the craftsman's 2: its tanks, aerial, solar awning and pipe the design's own (home_insert.c cr2_dress); no
      * planting this pass */
-    if (g->style == HS_CRAFTSMAN && (home_unit_design(g, u) == 2 || home_unit_design(g, u) == 6)) {   /* (HM10b4a2: and 6: cr6_dress) */
+    if (g->style == HS_CRAFTSMAN && home_unit_design(g, u) >= 2) {   /* (HM10b4a2: and 6: cr6_dress; HM10b4b: 3-5, theirs) */
         P->tanks = 0.0f; P->stand = 0.0f; P->aerial = P->cross = 0.0f; P->solar = P->canopy = P->ridge = 0.0f; P->vine = P->trail = 0.0f;
     }
     if (dsg >= 2) {
@@ -1010,7 +1010,7 @@ static int service_run(RU *r) {
     /* (HM10b3b3: and 6 its own, from its tank down its tower's outer face to its cabinet) */
     if (g->style == HS_BUILDERCOLONIAL && r->u < g->nunit && (home_unit_design(g, r->u) == 3 || home_unit_design(g, r->u) >= 5)) return 0;
     /* (HM10b4a1: and the craftsman's 2 its own, from its tanks down the block's side behind the box: cr2_dress) */
-    if (g->style == HS_CRAFTSMAN && r->u < g->nunit && (home_unit_design(g, r->u) == 2 || home_unit_design(g, r->u) == 6)) return 0;   /* (HM10b4a2: and 6: its vessel and pipes) */
+    if (g->style == HS_CRAFTSMAN && r->u < g->nunit && home_unit_design(g, r->u) >= 2) return 0;   /* (HM10b4a2: and 6: its vessel and pipes; HM10b4b: 3-5, their tanks their own) */
     const uint32_t inst0 = d->D->pm && d->D->pm->inst ? d->D->pm->inst->n : 0;
     Bundle B;
     bundle_of(r, &B);

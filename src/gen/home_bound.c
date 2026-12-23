@@ -557,6 +557,13 @@ void home_bounds(HGraph *g, int level, BLog *log) {
                 }
             }
         }
+        /* (HM10b4b: the craftsman's design 5's side gate at its bay's end: steel bars, one leaf, a little over the wall) */
+        if (!gt->drive && g->style == HS_CRAFTSMAN && home_unit_design(g, u) == 5) {
+            const int o5 = home_cr5_side(g, u), mi = home_main(g);
+            if (o5 && mi >= 0 && (float)o5 * (gt->x - (o5 > 0 ? g->vol[mi].x1 : g->vol[mi].x0)) > 0.0f) {
+                gt->kind = HGK_BARS; gt->leaves = HGL_SINGLE; gt->h = fmaxf(1.0f, wallTop + 0.3f);
+            }
+        }
         /* where the row is poor, owners' iron gates become steel security gates (South Asia, Africa, Latin America) */
         if (gt->kind == HGK_IRON && (g->region == PLAN_REGION_SAS || g->region == PLAN_REGION_SSA || g->region == PLAN_REGION_LAT) &&
             ch(g->unit[u].seed, 0x6A7Eu + (uint32_t)i, 0.5f - 0.5f * g->affluence)) gt->kind = HGK_BARS;

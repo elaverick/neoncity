@@ -508,6 +508,32 @@ void m_r_breeze_tower(Pm *pm) {
             bx(pm, bxx - c, byy - c, -tc, bxx, byy, tc, 0.0f);
         }
 }
+/* HM10b4b: the craftsman's X block (its sheet's panels 3 and 5: the raked wall's lattice, the bay's band): the tower block's
+ * webs (two blocks of 0.5 m by two, 70 mm, 0.2 m deep); in each block an X from corner to corner, its arms 80 mm wide and
+ * 15 mm back from the webs' face, a square boss where they cross. Far: the webs and the arms. Its faces at z -0.1..0.1. */
+void m_r_breeze_x(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HBREEZE);
+    const int N = 2;
+    const float B = HR_BREEZE_TW, b = B / (float)N, t = 0.5f * HR_BREEZE_TW_T, w = 0.035f;
+    for (int k = 0; k <= N; ++k) {
+        const float y0 = k == 0 ? 0.0f : k == N ? B - 2.0f * w : b * (float)k - w, y1 = k == 0 ? 2.0f * w : k == N ? B : b * (float)k + w;
+        bx(pm, 0.0f, y0, -t, B, y1, t, 0.0f);
+    }
+    for (int k = 0; k <= N; ++k) {
+        const float x0 = k == 0 ? 0.0f : k == N ? B - 2.0f * w : b * (float)k - w, x1 = k == 0 ? 2.0f * w : k == N ? B : b * (float)k + w;
+        for (int j = 0; j < N; ++j) bx(pm, x0, b * (float)j + w, -t, x1, b * (float)(j + 1) - w, t, 0.0f);
+    }
+    const float up[3] = { 0.0f, 0.0f, 1.0f }, tc = 2.0f * (t - 0.015f), a = 0.08f;
+    for (int i = 0; i < N; ++i)
+        for (int j = 0; j < N; ++j) {
+            /* (the arms from the cell's corners, each in from the webs by half its width along the diagonal) */
+            const float x0 = b * (float)i + w, y0 = b * (float)j + w, x1 = b * (float)(i + 1) - w, y1 = b * (float)(j + 1) - w, e = 0.5f * a * 0.7071f;
+            beam(pm, x0 + e, y0 + e, 0.0f, x1 - e, y1 - e, 0.0f, a, tc, up);
+            beam(pm, x0 + e, y1 - e, 0.0f, x1 - e, y0 + e, 0.0f, a, tc, up);
+            if (!L2) { const float cx = 0.5f * (x0 + x1), cy = 0.5f * (y0 + y1); bx(pm, cx - 0.055f, cy - 0.055f, -t + 0.01f, cx + 0.055f, cy + 0.055f, t - 0.01f, 0.0f); }
+        }
+}
 /* HM10b3a: the colonial's breeze tower's block (its sheet's panel 2: an ornamented rosette in each square cell): the tower
  * block's webs (two blocks of 0.5 m by two, 70 mm, 0.2 m deep); in each block a heavy ring (its tube 45 mm round) into the
  * webs, two spokes 30 mm wide across its diagonals, a small four-lobed flower of overlapping discs on their crossing with a
@@ -1321,6 +1347,15 @@ void hr_breeze_twring(Pm *pm, float w, float h) {
     const float sx = w / ((float)nx * HR_BREEZE_TW), sy = h / ((float)ny * HR_BREEZE_TW);
     for (int j = 0; j < ny; ++j)
         for (int i = 0; i < nx; ++i) place_at(pm, PMK_R_BREEZE_TWRING, HR_BREEZE_TW * sx * (float)i, HR_BREEZE_TW * sy * (float)j, 0.0f, sx, sy, 1.0f);
+}
+
+void hr_breeze_x(Pm *pm, float w, float h) {
+    int nx = (int)floorf(w / HR_BREEZE_TW + 0.5f), ny = (int)floorf(h / HR_BREEZE_TW + 0.5f);
+    if (nx < 1) nx = 1;
+    if (ny < 1) ny = 1;
+    const float sx = w / ((float)nx * HR_BREEZE_TW), sy = h / ((float)ny * HR_BREEZE_TW);
+    for (int j = 0; j < ny; ++j)
+        for (int i = 0; i < nx; ++i) place_at(pm, PMK_R_BREEZE_X, HR_BREEZE_TW * sx * (float)i, HR_BREEZE_TW * sy * (float)j, 0.0f, sx, sy, 1.0f);
 }
 
 void hr_rail_open(Pm *pm, float len) {

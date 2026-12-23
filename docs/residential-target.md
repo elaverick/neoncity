@@ -3895,6 +3895,61 @@ road paint, the gutters' stop ends and the downpipes' shoes (every house's), rub
 rails resting on the deck (their undersides on its floor, as design 2's). Two the build fixed: knee braces through an upper
 window's head casing, and the timber strips through their band. `ZF_PROBE=1` finds no lip in front of the annexes' doors.
 
+## The craftsman's cantilevered section, attic room and half-round bay (HM10b4b)
+
+Designs 3, 4 and 5 (panels 3-5; `home_cr3`, `home_cr4`, `home_cr5`) build themselves to the lab's mock-ups
+(`pmodel_lab --vig craftsman3`, `craftsman4`, `craftsman5`), worked over boards S5r6XV24WqT2kcoA9nabXq and
+DEQuaEc6ERQ94JjyBEapA6 and accepted on 2026-12-23 with every default as mocked. Each is an `HI_BOX` with `HInsert.design` 3-5
+and its own `place_cr*`, `add_cr*` (home_shell_ins.c) and `cr*_dress` (home_insert.c); the panels' measures are in
+residential-panels-na.md (CR3-CR5). All three are one storey (a storey and a half for 3 and 4) on a 12.5-15 m lot
+(`home_plot_frontage`), 9-11.5 m across, set back for their verandas and steps where the plot allows; none has a chimney or
+the generic service run, and none takes the retrofit profile. A front, yard or depth too small for one sends the owner to the
+others (`cr_refuse`), the house drawn again.
+
+**Design 3, the cantilevered section**: the house as built kept beyond the block, the main's end a third of the front
+rebuilt as a flat-roofed precast box rising through the slope 0.4 m under the apex, its slab on three braces. A host that
+is never live (`Solid.ghost`) keeps the block's faces from fighting the main's, the block's eaves are lifted clear of the
+slope, and the gable's truss is kept short of the block. A loggia in
+its front behind the breeze-X lattice (`hr_breeze_x`, a new X block in pmodel_retrofit.c, its webs and arms), the raked wall
+leaning in from a rubble plinth past the end wall; over the veranda the precast section on the first piers and the raked
+strut, downlights in its soffit; the door between precast cheeks. [K] two tanks, tilted solar and a Yagi on the block.
+
+**Design 4, the attic room and the glazed gable**: the front gable's band of glass in steel bars under its truss (the
+gable's ribbon goes); the attic room astride the ridge, its bands of lights stepping over the roofs (two convex openings a
+band, split at the peak, their sills sloped), its slab on small brackets; the wall dormer at one end, its ridge level with
+the room's roof's top; the precast beam over the veranda round the corner pier and back as a canopy, three solar panels
+tilted on it; the louvre room in the veranda's corner with its own door; the stack with two tanks and their pipes; a Yagi.
+The veranda's roof is flat under the beam; its piers are the end ones alone.
+
+**Design 5, the half-round bay**: a hipped one-storey house whose front slope comes down over the veranda (`roof_of` moves
+the main roof's front edge out to 0.2 m past the deck). The bay (r 2.4 m, 0.2 m past the end wall, its centre 0.4 m in
+front of the wall) is a prism of ten facets: rubble, a precast sill band, casements in timber frames, a head band to the
+soffit (far: five facets, the glass a prism). Over it the hip's corner is a cone round the bay's centre (`Roof.cone`): its
+planes bound the body and the eaves block (`cone_eaves`), wedges of covering between the facets near, the slabs and gutters
+cut at its radials. The breeze X blocks stand in front of the four facets by the end wall, five downlights in the cone's
+soffit. The veranda runs from the far end to the bay on two piers under a timber beam; a shed dormer with a ribbon of lights
+(`hs_ribbon`, the gable ribbon's way: one opening, the kit's frames side by side); a plant base behind the ridge with two
+tanks, their pipes over the end wall's eave, forward and down to a meter (the end wall's windows by them left out); a steel
+gate in the garden wall at the bay's end, drawn in over the bay where the wall left to the plot's edge would be too short
+for its own pier.
+
+**Shares**: over the lab's 10,000 rows (a detached craftsman unit), designs 2 0.081, 3 0.138, 4 0.088, 5 0.091, 6 0.109,
+none 0.494. Forced round the slice, 3 stands on 261 of the 612 craftsman houses (0.43), 4 on 244 (0.40), 5 on 262 (0.43).
+
+**Cost**: detached near 1,109.7 triangles a house (budget 1,110), far 67.7: the detached far budget is raised from 67 to 68
+for the three (signed off at the board, AVudeu6NqpMczb29vPUm4G, 2026-12-23, with every call as built). On six lab houses each: design 3 1,069-1,533 near and 169-181 far, kit 139-169
+(budget 230 + 60, `CR3_KIT`); design 4 2,355-2,884 near and 169-189 far, kit 157-168 (230 + 70, `CR4_KIT`); design 5
+1,617-2,161 near and 197-217 far, kit 98-112 (within a unit's own 230).
+
+**Checks**: `home_lab N` fails a design-3, -4 or -5 unit without its insert. `home_lab --panel craftsman 3`, `4` and `5`
+measure 22, 25 and 24 proportions from the mock-ups (design 5's include that no two of the garden wall's piers overlap); all
+pass on six houses each (seeds 0-2000). `city_test --zfight ... inst --design craftsman 4` and `5` round the panels' houses
+(`ZF_TRIS` now names each kit instance's module) found and fixed: two neighbours' design-5 gates sharing a pier, the
+dormer's five sashes' sills in each other's jambs (now the ribbon), the solar rack's short legs' foot plates on the canopy's
+deck, and a rafter tail at a run's end that the search cut, its side in the thing's face (tails now kept a step back from
+such ends, every house's). Left, as every house's: litter and road paint, gutters' stop ends, rubble seams where a veranda
+meets the end wall, a stack's cap on its coping, and a rafter tail whose spacing lands its side on a gable wall's corner (TODO).
+
 ## Massing and parts
 
 | Part | Size | Notes |

@@ -162,6 +162,7 @@ void m_r_plant_box(Pm *pm);   /* HM10b3b2 */
 void m_r_pane(Pm *pm);        /* HM10b3b3 */
 void m_r_hatch(Pm *pm);       /* HM10b4a */
 void m_r_vessel_v(Pm *pm);    /* HM10b4a2 */
+void m_r_breeze_x(Pm *pm);    /* HM10b4b */
 void m_r_rail(Pm *pm);
 void m_r_meter(Pm *pm);        void m_r_lantern(Pm *pm);     void m_r_bulkhead(Pm *pm);
 void m_r_gate_bars(Pm *pm);    void m_r_gate_sheet(Pm *pm);  void m_r_razor(Pm *pm);
@@ -422,6 +423,8 @@ void hr_breeze(Pm *pm, int kind, float w, float h);
 void hr_breeze_tower(Pm *pm, float w, float h);
 /* HM10b3a: ...of the ring block (colonial 2's grid), w by h from the origin, whole panels stretched to fit */
 void hr_breeze_twring(Pm *pm, float w, float h);
+/* HM10b4b: the X block (the craftsman's designs 3 and 5) over w by h, as hr_breeze_tower */
+void hr_breeze_x(Pm *pm, float w, float h);
 /* A roof railing along x from 0 to len, its end post at len (hr_rail_open: none, where another run's first post stands). */
 void hr_rail(Pm *pm, float len);
 void hr_rail_open(Pm *pm, float len);

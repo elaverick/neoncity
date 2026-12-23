@@ -410,6 +410,7 @@ static int solid_face(const Solid *s, int i, SPoly *out, SPoly *tmp) {
 static void solid_bounds(Solid *s, SPoly *f, SPoly *tmp) {
     for (int k = 0; k < 3; ++k) { s->mn[k] = 1e30; s->mx[k] = -1e30; }
     s->live = 0;
+    if (s->ghost) return;
     for (int i = 0; i < s->np; ++i) {
         if (!solid_face(s, i, f, tmp)) continue;
         s->live = 1;
@@ -1109,6 +1110,34 @@ static uint32_t window_rhythm(const HGraph *g, const HVol *v) {
 
 uint32_t hs_window_rhythm(const HGraph *g, const HVol *v) { return window_rhythm(g, v); }
 
+/* HM10b4b: the craftsman's design 5's rounded hip corner (Roof.cone): facet k of n's chord's ends on the eaves' line, its apex
+ * over the centre on the hip, and its plane (the covering's top, lowered by off plumb) */
+#define CONE_N     8
+#define CONE_N_FAR 4
+static void cone_q(const Roof *R, int k, int n, double q[2]) {
+    const double a = 0.5 * PI_D * k / n;
+    q[0] = R->ccx + R->co * R->cr * cos(a); q[1] = R->ccz - R->cr * sin(a);
+}
+static void cone_plane(const Roof *R, int k, int n, double off, double out[4]) {
+    double qa[2], qb[2];
+    cone_q(R, k, n, qa); cone_q(R, k + 1, n, qb);
+    const double y0 = R->E - R->ov * R->t, yA = y0 + R->cr * R->t;
+    const double u[3] = { qa[0] - R->ccx, y0 - yA, qa[1] - R->ccz }, w[3] = { qb[0] - R->ccx, y0 - yA, qb[1] - R->ccz };
+    double nv[3] = { u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0] };
+    if (nv[1] < 0.0) { nv[0] = -nv[0]; nv[1] = -nv[1]; nv[2] = -nv[2]; }
+    const double l = sqrt(dot3(nv, nv));
+    out[0] = nv[0] / l; out[1] = nv[1] / l; out[2] = nv[2] / l;
+    out[3] = out[0] * R->ccx + out[1] * yA + out[2] * R->ccz + off * out[1];
+}
+/* ...every facet's plane on s (a body's, the eave block's: the facets bound the roof everywhere, its corner the cone's) */
+static void cone_planes(Solid *s, const Roof *R, int n, double off, int surf) {
+    for (int k = 0; k < n; ++k) {
+        double p4[4];
+        cone_plane(R, k, n, off, p4);
+        add_plane4(s, p4, surf);
+    }
+}
+
 /* The volume's body: its walls up to its roof's planes, from yb (ground, or a porch's eaves: its attic). */
 static int add_body(Ctx *C, const HVol *v, int vi, int unit, const Roof *R, double yb, int ceiling) {
     Solid *s = solid_new(C, unit, vi, 0);
@@ -1137,6 +1166,7 @@ static int add_body(Ctx *C, const HVol *v, int vi, int unit, const Roof *R, doub
             eaves_plane(R, e, 0.0, p4);
             add_plane4(s, p4, far ? HF_ROOF : NOFACE);
         }
+        if (R->cone) cone_planes(s, R, far ? CONE_N_FAR : CONE_N, 0.0, far ? HF_ROOF : NOFACE);   /* (HM10b4b) */
     }
     if (far) s->aux = window_rhythm(C->g, v);
     return (int)(s - C->s);
@@ -1148,8 +1178,49 @@ static void slab_cut(Solid *s, const Roof *R) {
     if (R->cx1 < 1e29) plane_at(s, 1, 0, 0, R->cx1, 0, 0, R->cutSurf);
 }
 
+/* HM10b4b: the craftsman's design 5's eaves boxed over a flat soffit: a block from the soffit up under the slabs (far, its top
+ * the covering) over the whole eaves' outline, its corner the cone's; near, the cone's covering in wedges between its facets'
+ * chords (their fascias) */
+static void cone_eaves(Ctx *C, int vi, int unit, const Roof *R) {
+    const int far = C->lod == HSH_FAR, n = far ? CONE_N_FAR : CONE_N;
+    const double y0 = R->E - R->ov * R->t, yA = y0 + R->cr * R->t;
+    Solid *s = solid_new(C, unit, vi, 0);
+    s->kind = SK_SLAB;
+    for (int e = 0; e < R->F.n; ++e) {
+        edge_plane(s, &R->F, e, R->ext[e], far ? HF_FASCIA : NOFACE);
+        double p4[4];
+        eaves_plane(R, e, far ? 0.0 : -SLAB_T, p4);
+        add_plane4(s, p4, far ? HF_ROOF : NOFACE);
+    }
+    cone_planes(s, R, n, far ? 0.0 : -SLAB_T, far ? HF_ROOF : NOFACE);
+    plane_at(s, 0, -1, 0, 0, y0 - SLAB_T, 0, HF_SOFFIT);
+    slab_cut(s, R);
+    if (far) return;
+    for (int k = 0; k < n; ++k) {
+        double qa[2], qb[2], p4[4];
+        cone_q(R, k, n, qa); cone_q(R, k + 1, n, qb);
+        Solid *w = solid_new(C, unit, vi, 0);
+        w->kind = SK_SLAB;
+        cone_plane(R, k, n, 0.0, p4); add_plane4(w, p4, HF_ROOF);
+        cone_plane(R, k, n, -SLAB_T, p4); p4[0] = -p4[0]; p4[1] = -p4[1]; p4[2] = -p4[2]; p4[3] = -p4[3]; add_plane4(w, p4, NOFACE);
+        /* its fascia along the chord, out; its sides the radials through the apex, out of the wedge */
+        const double cx = 0.5 * (qa[0] + qb[0]), cz = 0.5 * (qa[1] + qb[1]);
+        double fx = qb[1] - qa[1], fz = -(qb[0] - qa[0]);
+        if (fx * (cx - R->ccx) + fz * (cz - R->ccz) < 0.0) { fx = -fx; fz = -fz; }
+        plane_at(w, fx, 0, fz, qa[0], 0, qa[1], HF_FASCIA);
+        for (int j = 0; j < 2; ++j) {
+            const double *q = j ? qb : qa;
+            double rx = -(q[1] - R->ccz), rz = q[0] - R->ccx;
+            if (rx * (cx - R->ccx) + rz * (cz - R->ccz) > 0.0) { rx = -rx; rz = -rz; }
+            plane_at(w, rx, 0, rz, R->ccx, 0, R->ccz, NOFACE);
+        }
+        (void)yA;
+    }
+}
+
 /* The roof's slabs: one a pitched plane (its covering, soffit, fascia and verges), or a flat one's. */
 static void add_slabs(Ctx *C, const HVol *v, int vi, int unit, const Roof *R) {
+    if (R->cone && R->kind != HR_FLAT) cone_eaves(C, vi, unit, R);   /* (HM10b4b: design 5's) */
     if (C->lod == HSH_FAR) return;
     if (R->kind == HR_FLAT) {
         if (v->parapet == 2) return;   /* a deck inside its parapets (add_parapets) */
@@ -1186,21 +1257,43 @@ static void add_slabs(Ctx *C, const HVol *v, int vi, int unit, const Roof *R) {
     }
     for (int e = 0; e < R->F.n; ++e) {
         if (R->role[e] != ER_EAVES) continue;
-        Solid *s = solid_new(C, unit, vi, 0);
-        s->kind = SK_SLAB;
-        double p4[4];
-        eaves_plane(R, e, 0.0, p4);
-        add_plane4(s, p4, HF_ROOF);
-        eaves_plane(R, e, -SLAB_T, p4);
-        p4[0] = -p4[0]; p4[1] = -p4[1]; p4[2] = -p4[2]; p4[3] = -p4[3];
-        add_plane4(s, p4, HF_SOFFIT);
-        edge_plane(s, &R->F, e, R->ext[e], HF_FASCIA);   /* R->ov, but none over a neighbour's (roof_of) */
-        for (int f = 0; f < R->F.n; ++f) {
-            if (f == e) continue;
-            if (R->role[f] == ER_EAVES) { under_plane(R, e, f, p4); add_plane4(s, p4, NOFACE); }
-            else edge_plane(s, &R->F, f, R->ext[f], R->role[f] == ER_VERGE ? HF_FASCIA : NOFACE);
+        /* (HM10b4b: the craftsman's design 3's slope on its block's side in two: in front of the block's back cut at its inner
+         * face, behind it whole; their cut faces fascias where they show past the block) */
+        HCr3 a3;
+        const int split = R->kze1 == e + 1 && v->role == HV_MAIN && v->unit < C->g->nunit && home_cr3_u(C->g, v->unit, &a3);
+        /* (and design 4's in three: in front of the dormer, under it cut at the end wall, behind it) */
+        HCr4 a4;
+        const int split4 = !split && R->kze1 == e + 1 && v->role == HV_MAIN && v->unit < C->g->nunit && home_cr4_u(C->g, v->unit, &a4);
+        for (int part = 0; part < (split ? 2 : split4 ? 3 : 1); ++part) {
+            Solid *s = solid_new(C, unit, vi, 0);
+            s->kind = SK_SLAB;
+            double p4[4];
+            eaves_plane(R, e, 0.0, p4);
+            add_plane4(s, p4, HF_ROOF);
+            eaves_plane(R, e, -SLAB_T, p4);
+            p4[0] = -p4[0]; p4[1] = -p4[1]; p4[2] = -p4[2]; p4[3] = -p4[3];
+            add_plane4(s, p4, HF_SOFFIT);
+            edge_plane(s, &R->F, e, R->ext[e], HF_FASCIA);   /* R->ov, but none over a neighbour's (roof_of) */
+            for (int f = 0; f < R->F.n; ++f) {
+                if (f == e) continue;
+                if (R->role[f] == ER_EAVES) { under_plane(R, e, f, p4); add_plane4(s, p4, NOFACE); }
+                else edge_plane(s, &R->F, f, R->ext[f], R->role[f] == ER_VERGE ? HF_FASCIA : NOFACE);
+            }
+            slab_cut(s, R);
+            if (split && part == 0) {
+                plane_at(s, a3.o, 0, 0, a3.xb, 0, 0, HF_FASCIA);
+                plane_at(s, 0, 0, 1, 0, 0, a3.zb, NOFACE);
+            } else if (split) plane_at(s, 0, 0, -1, 0, 0, a3.zb, HF_FASCIA);
+            if (split4 && part == 0) plane_at(s, 0, 0, 1, 0, 0, a4.dz0, HF_FASCIA);
+            else if (split4 && part == 1) {
+                plane_at(s, 0, 0, -1, 0, 0, a4.dz0, NOFACE);
+                plane_at(s, 0, 0, 1, 0, 0, a4.dz1, NOFACE);
+                plane_at(s, a4.o, 0, 0, a4.xe, 0, 0, NOFACE);
+            } else if (split4) plane_at(s, 0, 0, -1, 0, 0, a4.dz1, HF_FASCIA);
+            /* (HM10b4b: design 5's front and o's slopes stopped at the cone's radials) */
+            if (R->cone && side_of(&R->F, e) == HSIDE_S) plane_at(s, R->co, 0, 0, R->ccx, 0, 0, NOFACE);
+            else if (R->cone && side_of(&R->F, e) == (R->co > 0.0 ? HSIDE_E : HSIDE_W)) plane_at(s, 0, 0, -1, 0, 0, R->ccz, NOFACE);
         }
-        slab_cut(s, R);
     }
 }
 
@@ -1439,6 +1532,33 @@ static void roof_of(const HGraph *g, const HVol *v, const Foot *W, const Foot *F
         R->F.p[a][0] += mx * run; R->F.p[a][1] += mz * run;
         R->F.p[b][0] += mx * run; R->F.p[b][1] += mz * run;
         R->ext[e] = 0.0;
+    }
+    /* HM10b4b: the craftsman's design 3's main: its eaves on the block's side kept behind the block (its slope there cut at the
+     * block's inner face, add_slabs) */
+    if (v->role == HV_MAIN && g->style == HS_CRAFTSMAN && v->unit < g->nunit) {
+        HCr3 a;
+        if (home_cr3_u(g, v->unit, &a))
+            for (int e = 0; e < R->F.n; ++e)
+                if (R->role[e] == ER_EAVES && side_of(&R->F, e) == (a.o > 0.0f ? HSIDE_E : HSIDE_W)) { R->kze1 = e + 1; R->kz0 = a.zb; R->kz1 = 1e30; }
+        /* (and design 4's on the dormer's side, kept behind the dormer: no eaves under its face, add_slabs) */
+        HCr4 a4;
+        if (home_cr4_u(g, v->unit, &a4))
+            for (int e = 0; e < R->F.n; ++e)
+                if (R->role[e] == ER_EAVES && side_of(&R->F, e) == (a4.o > 0.0f ? HSIDE_E : HSIDE_W)) { R->kze1 = e + 1; R->kz0 = a4.dz1; R->kz1 = 1e30; }
+    }
+    /* HM10b4b: the craftsman's design 5's main: its front eave carried out over the veranda to CR5_ROOF_PAST past the deck (the
+     * footprint's front moved out, its overhang CR5_OV as every eave's); its corner over the bay rounded (the cone, home_cr5_u's
+     * centre, out to the eaves' line) */
+    if (v->role == HV_MAIN && g->style == HS_CRAFTSMAN && v->unit < g->nunit) {
+        HCr5 a5;
+        if (home_cr5_u(g, v->unit, &a5)) {
+            for (int e = 0; e < R->F.n; ++e) {
+                if (side_of(&R->F, e) != HSIDE_S) continue;
+                const double mv = (a5.z0 - a5.rz) - R->ov;
+                R->F.p[e][1] -= mv; R->F.p[(e + 1) % R->F.n][1] -= mv;
+            }
+            R->cone = 1; R->ccx = a5.bcx; R->ccz = a5.bcz; R->cr = a5.Rc; R->co = a5.o;
+        }
     }
 }
 
@@ -1835,6 +1955,134 @@ static void cr6_brick(Ctx *C, const HVol *v, int vi, int unit) {
     }
 }
 
+/* HM10b4b: a design's own window in a wall of its own (host): an opening at a0..a0 + w along e on the wall at `at` along m, sill
+ * to head, its frame the kit's (the house's own frames: home_char_frame_at) and its HsWin for the dressing, lit as the house's */
+int hs_window(Ctx *C, int host, int unit, int vi, int storey, const double m[2], const double e[2], double at, double a0, double w,
+              double sill, double head, double floorY) {
+    const HGraph *g = C->g;
+    if (host < 0 || w < 0.3 || head - sill < 0.3) return -1;
+    const double ax = m[0] * at + e[0] * a0, az = m[1] * at + e[1] * a0, depth = 0.1, dy = C->dy ? C->dy[unit] : 0.0;
+    uint32_t aux = opening_aux(w, head - sill, C->fin[unit].glazing);
+    if (C->kit) {
+        const int fr = home_char_frame_at(g, unit, &C->cs[unit], m[1] < -0.7, storey, w, home_window_key(a0, storey, m[0], m[1]));
+        static const uint8_t PAT[] = { HG_PLAIN, HG_SASH, HG_GEORGIAN, HG_CASEMENT, HG_GRID, HG_PLAIN, HG_PLAIN };
+        aux = opening_aux(w, head - sill, PAT[fr <= HK_FRAME_UPVC ? fr : 0]) | HOUSE_AUX_FRAMED;
+    }
+    const int r = add_opening_arch(C, host, unit, m, e, ax, az, w, sill, head, depth, HF_GLASS, aux, 0.0, 0);
+    if (r < 0) return -1;
+    C->st.windows++;
+    if (C->kit) {
+        GROW(C->win, C->nwin, C->capwin);
+        HsWin *hw = &C->win[C->nwin++];
+        memset(hw, 0, sizeof(*hw));
+        hw->unit = (int8_t)unit; hw->vol = (int8_t)vi; hw->storey = (uint8_t)storey; hw->host = host; hw->balc = -1;
+        hw->m[0] = m[0]; hw->m[1] = m[1]; hw->e[0] = e[0]; hw->e[1] = e[1]; hw->at = at;
+        hw->a0 = a0; hw->w = w; hw->s0 = a0 - 1.0; hw->s1 = a0 + w + 1.0;
+        hw->y0 = sill + dy; hw->y1 = head + dy; hw->depth = depth; hw->floorY = floorY + dy;
+    }
+    return r;
+}
+
+/* HM10b4b: a ribbon of lights side by side in one opening (the craftsman's gable's way: gridded glass, the kit's frames
+ * across it under one sill, no head): design 5's shed dormer */
+int hs_ribbon(Ctx *C, int host, int unit, int vi, int storey, const double m[2], const double e[2], double at, double a0, double w,
+              double sill, double head, double floorY) {
+    if (host < 0 || w < 0.3 || head - sill < 0.3) return -1;
+    const double ax = m[0] * at + e[0] * a0, az = m[1] * at + e[1] * a0, depth = 0.1, dy = C->dy ? C->dy[unit] : 0.0;
+    const int r = add_opening_arch(C, host, unit, m, e, ax, az, w, sill, head, depth, HF_GLASS,
+                                   opening_aux(w, head - sill, HG_GRID) | (C->kit ? HOUSE_AUX_FRAMED : 0u), 0.0, 0);
+    if (r < 0) return -1;
+    C->st.windows++;
+    if (C->kit) {
+        GROW(C->win, C->nwin, C->capwin);
+        HsWin *hw = &C->win[C->nwin++];
+        memset(hw, 0, sizeof(*hw));
+        hw->unit = (int8_t)unit; hw->vol = (int8_t)vi; hw->storey = (uint8_t)storey; hw->host = host; hw->balc = -1; hw->kind = HSW_RIBBON;
+        hw->m[0] = m[0]; hw->m[1] = m[1]; hw->e[0] = e[0]; hw->e[1] = e[1]; hw->at = at;
+        hw->a0 = a0; hw->w = w; hw->s0 = a0 - 1.0; hw->s1 = a0 + w + 1.0;
+        hw->y0 = sill + dy; hw->y1 = head + dy; hw->depth = depth; hw->floorY = floorY + dy;
+    }
+    return r;
+}
+
+/* HM10b4b: the craftsman's design 3's block (home.h CR3_*, home_cr3_u; the lab's mock-up, pmodel_lab --vig craftsman3), in its
+ * precast: a box xa..xb (either order; fa its face at xa, fb at xb), each face its own (NOFACE where another solid's covers it) */
+static int cr3_box(Ctx *C, int unit, int vi, double xa, int fa, double xb, int fb, double y0, double y1, double z0, double z1,
+                   int ffront, int fback, int ftop, int fbot, int col, double dy) {
+    Solid *s = solid_new(C, unit, vi, 0);
+    plane_at(s, -1, 0, 0, fmin(xa, xb), 0, 0, xa < xb ? fa : fb);
+    plane_at(s, 1, 0, 0, fmax(xa, xb), 0, 0, xa < xb ? fb : fa);
+    plane_at(s, 0, 0, -1, 0, 0, z0, ffront);
+    plane_at(s, 0, 0, 1, 0, 0, z1, fback);
+    plane_at(s, 0, 1, 0, 0, y1, 0, ftop);
+    plane_at(s, 0, -1, 0, 0, y0, 0, fbot);
+    s->wallFin = HW_CONCRETE; s->wallCol = (uint8_t)col; s->trimCol = (uint8_t)col;
+    s->stepFin = HST_CONCRETE;
+    for (int i = 0; i < s->np; ++i) s->noWin[i] = 1;
+    solid_lift(s, dy);
+    return (int)(s - C->s);
+}
+/* ...its side wall, made before the main's body so its face wins on the body's side wall (emit_all's tie) */
+static int cr3_side_wall(Ctx *C, int vi, int unit) {
+    HCr3 a;
+    if (!home_cr3_u(C->g, unit, &a)) return -1;
+    const int col = home_cr3_precast(C->g, unit), W_ = HF_WALL, NF = NOFACE;
+    return cr3_box(C, unit, vi, a.xe - a.o * CR3_WALL, W_, a.xe, W_, a.P, a.top, a.z0, a.zb, W_, NF, NF, NF, col, 0.0);   /* (add_volume lifts it) */
+}
+/* ...and the rest, after it: the back wall, the inner wall over the slope, the loggia's back wall, the corner pier, the sill, the
+ * head band and the roof slab; the loggia carved out of the body (its faces the precast's where the body is: the pier's, the
+ * sill's, the wall's, made before it, where it isn't); two windows in the loggia's back, three in the side wall. Far: the walls,
+ * the slab and the block's front over the body's. */
+static void cr3_block(Ctx *C, int vi, int unit, int sw) {
+    const HGraph *g = C->g;
+    HCr3 a;
+    if (!home_cr3_u(g, unit, &a)) return;
+    const int col = home_cr3_precast(g, unit), W_ = HF_WALL, NF = NOFACE, FL = HF_FLAT, ST = HF_STEP;
+    const double dy = C->dy ? C->dy[unit] : 0.0;
+    const double o = a.o, T = CR3_WALL, zp = a.z0 - CR3_PROUD, bt = a.top - CR3_BAND, xp = a.xb + o * CR3_PIER;
+    cr3_box(C, unit, vi, a.xb - o * CR3_SLAB_IN, W_, a.xe + o * CR3_SLAB_OV, W_, a.top, a.slab, zp, a.zb + CR3_SLAB_OV, W_, W_, FL, W_, col, dy);
+    if (C->lod == HSH_FAR) {   /* (the block one box, its front over the body's) */
+        cr3_box(C, unit, vi, a.xb, W_, a.xe, W_, a.P, a.top, zp, a.zb, W_, W_, NF, NF, col, dy);
+        return;
+    }
+    cr3_box(C, unit, vi, a.xb, W_, a.xe, W_, a.P, a.top, a.zb - T, a.zb, NF, W_, NF, NF, col, dy);
+    cr3_box(C, unit, vi, a.xb, W_, a.xb + o * T, NF, a.E, a.top, a.zl, a.zb - T, NF, NF, NF, NF, col, dy);
+    const int lw = cr3_box(C, unit, vi, a.xb, W_, a.xe, NF, a.P, a.top, a.zl, a.zl + T, W_, NF, NF, NF, col, dy);
+    cr3_box(C, unit, vi, a.xb, W_, xp, W_, a.P, bt, zp, a.zl, W_, NF, NF, NF, col, dy);
+    cr3_box(C, unit, vi, xp, NF, a.xe, W_, a.P, a.P + CR3_SILL, zp, a.zl, W_, NF, ST, W_, col, dy);
+    cr3_box(C, unit, vi, a.xb, W_, a.xe, W_, bt, a.top, zp, a.zl, W_, NF, NF, W_, col, dy);
+    const int body = C->body[vi][unit];
+    const int cv = add_carve(C, body, unit, fmin(xp, a.xe - o * T), a.z0 - 0.05, fmax(xp, a.xe - o * T), a.zl, a.P + CR3_SILL, bt, HST_CONCRETE);
+    if (cv >= 0) {
+        C->s[cv].wallFin = HW_CONCRETE; C->s[cv].wallCol = (uint8_t)col; C->s[cv].trimCol = (uint8_t)col;
+        /* its faces in the body drawn in by EPS_S, as the body takes the pier's, the sill's, the band's and the walls' faces on
+         * its sides: the two meet at the body's front and roof, not overlap there (the loggia runs on up out of the roof) */
+        Solid *h = solid_new(C, unit, C->s[body].vol, 0);
+        const int hi = (int)(h - C->s);
+        *h = C->s[body];
+        h->ghost = 1; h->live = 0;
+        for (int j = 0; j < h->np; ++j) { h->pl[j].d -= EPS_S; h->surf[j] = NOFACE; }
+        C->s[cv].host = hi;
+    }
+    /* the loggia's two (one a storey), its side's three */
+    {
+        const double mf[2] = { 0.0, -1.0 }, ef[2] = { 1.0, 0.0 }, xc = 0.5 * (xp + a.xe - o * T), w = fmin(1.3, fabs(a.xe - o * T - xp) - 0.6);
+        if (w >= 0.7) {
+            hs_window(C, lw, unit, vi, 0, mf, ef, -a.zl, xc - 0.5 * w, w, a.P + 0.8, a.P + 2.2, a.P);
+            hs_window(C, lw, unit, vi, 1, mf, ef, -a.zl, xc - 0.5 * w, w, a.F + 0.8, a.F + 2.2, a.F);
+        }
+    }
+    if (sw >= 0) {
+        const double ms[2] = { o, 0.0 }, es[2] = { 0.0, o };
+        const double zw[3][2] = { { 1.0, 2.1 }, { 3.4, 4.5 }, { 1.6, 3.4 } };
+        for (int k = 0; k < 3; ++k) {
+            const double za = a.z0 + zw[k][0], zb = a.z0 + zw[k][1], a0 = fmin(o * za, o * zb);
+            const double y0 = k < 2 ? a.P + 0.8 : a.F + 0.9, y1 = k < 2 ? a.P + 2.2 : a.F + 1.9;
+            hs_window(C, sw, unit, vi, k < 2 ? 0 : 1, ms, es, o * a.xe, a0, zb - za, y0, y1, k < 2 ? a.P : a.F);
+        }
+    }
+}
+
 static void add_volume(Ctx *C, int vi, int unit, double sx0, double sx1, int cutW, int cutE) {
     const HGraph *g = C->g;
     HVol own;
@@ -1851,7 +2099,15 @@ static void add_volume(Ctx *C, int vi, int unit, double sx0, double sx1, int cut
     else W = F;
     Roof R;
     roof_of(g, v, &W, &F, cutW, cutE, &R);
+    /* HM10b4b: the craftsman's design 3's veranda: its roof the section (home_shell_ins.c add_cr3), its piers and steps the
+     * front's (craft_porch) */
+    if (v->role == HV_PORCH && v->kind == HP_VERANDA && unit < g->nunit && g->style == HS_CRAFTSMAN && home_cr3_side(g, unit)) return;
+    /* (and design 4's: its roof the beam's and the slabs', add_cr4) */
+    if (v->role == HV_PORCH && v->kind == HP_VERANDA && unit < g->nunit && g->style == HS_CRAFTSMAN && home_cr4_side(g, unit)) return;
+    /* (and design 5's: under the main's roof, carried out over it (roof_of)) */
+    if (v->role == HV_PORCH && v->kind == HP_VERANDA && unit < g->nunit && g->style == HS_CRAFTSMAN && home_cr5_side(g, unit)) return;
     const int first = C->ns;
+    int c3w = -1;
     const double dy = C->dy ? C->dy[unit] : 0.0;
     if (C->kit && C->lod == HSH_NEAR && !(v->role == HV_PORCH && (home_porch_recessed(v->kind) || v->kind == HP_CANOPY)) &&
         !(v->role == HV_WING && (v->kind == HWING_DRUM || v->kind == HWING_TDTOWER))) {   /* (HM5n2b2: a drum's cone is no rectangle's roof; HM10b2b: the tower's cap its own) */
@@ -1900,6 +2156,7 @@ static void add_volume(Ctx *C, int vi, int unit, double sx0, double sx1, int cut
     else if (v->role == HV_WING && v->kind == HWING_DRUM) add_drum(C, v, vi, unit);   /* HM5n2b2 */
     else {
         if (v->role == HV_MAIN && unit < g->nunit && home_cr6_side(g, unit)) cr6_brick(C, v, vi, unit);   /* (HM10b4a2: before the body, its faces win) */
+        c3w = v->role == HV_MAIN && unit < g->nunit && g->style == HS_CRAFTSMAN ? cr3_side_wall(C, vi, unit) : -1;   /* (HM10b4b) */
         C->body[vi][unit] = add_body(C, v, vi, unit, &R, v->y0, 0);
         add_slabs(C, v, vi, unit, &R);
         add_parapets(C, v, vi, unit, &R, sx0 < sx1);
@@ -1940,6 +2197,8 @@ static void add_volume(Ctx *C, int vi, int unit, double sx0, double sx1, int cut
             if (C->s[i].wallFin == C->fin[unit].wall && C->s[i].wallCol == C->fin[unit].wallCol) { C->s[i].wallFin = HW_CONCRETE; C->s[i].wallCol = pc; }
     }
     for (int i = first; i < C->ns; ++i) solid_lift(&C->s[i], dy);
+    /* HM10b4b (each lifted as it is made): the craftsman's design 3's block's other walls, its loggia carved from the body */
+    if (c3w >= 0) cr3_block(C, vi, unit, c3w);
     /* HM5n2b2 (each lifted as it is made): a bell tower's belfry and its tiles; a bell gable on the street gable */
     if (v->role == HV_WING && v->kind == HWING_TOWER) add_belfry(C, v, vi, unit);
     if (v->gtop) add_bell_gable(C, v, vi, unit);
@@ -3105,6 +3364,28 @@ static void add_windows(Ctx *C, int vi, int unit) {
                     const double za = m[0] * (c - 0.5 * ww), zb2 = m[0] * (c + 0.5 * ww);
                     if (fmax(za, zb2) > v->z0 + CR6_BACK - 0.3 && fmin(za, zb2) < v->z0 + 5.7) continue;
                 }
+                /* HM10b4b: nor in the craftsman's design 3's block: its front's past the block's inner face, its side's in front of
+                 * its back (cr3_block's own there) */
+                if (v->role <= HV_ROW && g->style == HS_CRAFTSMAN) {
+                    HCr3 a3;
+                    if (home_cr3_u(g, unit, &a3)) {
+                        if (m[1] < -0.7 && fmax(a3.o * (c - 0.5 * ww), a3.o * (c + 0.5 * ww)) > a3.o * a3.xb - 0.05) continue;
+                        if (fabs(m[0]) > 0.7 && m[0] * a3.o > 0.0 && fmin(m[0] * (c - 0.5 * ww), m[0] * (c + 0.5 * ww)) < a3.zb + 0.3) continue;
+                    }
+                    /* (and in design 4's front behind its louvre room) */
+                    HCr4 a4;
+                    if (home_cr4_u(g, unit, &a4) && m[1] < -0.7 && fmax(a4.o * (c - 0.5 * ww), a4.o * (c + 0.5 * ww)) > a4.o * a4.lx - 0.3) continue;
+                    /* (and design 5's behind its bay, front and end wall; up the end wall where its pipes come down) */
+                    HCr5 a5;
+                    if (home_cr5_u(g, unit, &a5)) {
+                        if (m[1] < -0.7 && fmax(a5.o * (c - 0.5 * ww), a5.o * (c + 0.5 * ww)) > a5.o * a5.xw - 0.3) continue;
+                        if (fabs(m[0]) > 0.7 && m[0] * a5.o > 0.0) {
+                            const double za = fmin(m[0] * (c - 0.5 * ww), m[0] * (c + 0.5 * ww)), zb2 = fmax(m[0] * (c - 0.5 * ww), m[0] * (c + 0.5 * ww));
+                            if (za < a5.ze + 0.3) continue;
+                            if (zb2 > a5.z0 + CR5_PLANT_Z0 - 2.4 && za < a5.z0 + CR5_PLANT_Z0 + 0.4) continue;
+                        }
+                    }
+                }
                 if (fb >= 0) {
                     ww = home_french_width((float)ww0, (float)bw);
                     sill = floorY + 0.03;
@@ -3261,7 +3542,9 @@ static void add_windows(Ctx *C, int vi, int unit) {
         }
         /* HM5n2a: the craftsman's ribbon of gridded lights in its front gable (its sheet's panel 1), lighting the rooms in its roof:
          * over the attic's floor and the porch's roof, clear of the rakes; three where the gable has the room, else two */
-        if (g->style == HS_CRAFTSMAN && v->role <= HV_ROW && v->unit != HG_ROW_WIDE && v->roof == HR_GABLE && !v->ridgeX && m[1] < -0.7 && !bay) {
+        /* (HM10b4b: none in the craftsman's design 4's: its band of glass instead, home_shell_ins.c add_cr4) */
+        if (g->style == HS_CRAFTSMAN && v->role <= HV_ROW && v->unit != HG_ROW_WIDE && v->roof == HR_GABLE && !v->ridgeX && m[1] < -0.7 && !bay &&
+            !home_cr4_side(g, unit)) {
             const double t = tan(v->pitch * PI_D / 180.0), half = 0.5 * (v1 - v0), sc = 0.5 * (v0 + v1);
             const double yA = P + v->storeys * g->storeyH;
             double ptop = -1.0;
@@ -3430,6 +3713,13 @@ void home_craft_steps(const HGraph *g, int u, double *x0, double *x1) {
     const double w = 2.0 + 0.5 * hash_float(hash_combine(un->seed, 0x57E9u));
     const double cx = d ? d->x : 0.5 * (un->x0 + un->x1);
     *x0 = cx - 0.5 * w; *x1 = cx + 0.5 * w;
+    /* (HM10b4b: the craftsman's design 4's clear of its louvre room, 0.3 m: the mock-up's) */
+    HCr4 a4;
+    if (home_cr4_u(g, u, &a4)) {
+        const double lim = a4.lx - a4.o * 0.3;
+        if (a4.o > 0.0f && *x1 > lim) { *x0 -= *x1 - lim; *x1 = lim; }
+        else if (a4.o < 0.0f && *x0 < lim) { *x1 += lim - *x0; *x0 = lim; }
+    }
 }
 #define CRAFT_PIER0 0.36   /* a pier's half side at its foot */
 #define CRAFT_PIER1 0.29   /* ...under its cap */
@@ -3487,6 +3777,13 @@ static void craft_porch(Ctx *C, int u, int pi, const HVol *m, const HVol *p) {
         px[np++] = x;
     }
     px[np++] = b;
+    /* (HM10b4b: the craftsman's design 3's: none at the block's end, the strut's place; its columns to the section's fascia, no
+     * beam (HsPost.cast 5); its steps' cheeks precast, CR3_CHEEK over the deck) */
+    const int c3 = home_cr3_side(g, u), c4 = home_cr4_side(g, u) != 0, c5 = home_cr5_side(g, u);
+    if (c3 > 0) np--;
+    else if (c3 < 0) { for (int k = 0; k + 1 < np; ++k) px[k] = px[k + 1]; np--; }
+    /* (HM10b4b: design 4's at its two ends alone, under the beam) */
+    if ((c4 || c5) && np > 2) { px[1] = px[np - 1]; np = 2; }   /* (and design 5's, under its timber beam) */
     for (int k = 0; k < np; ++k) {
         /* battered: its faces lean in from CRAFT_PIER0 at the foot to CRAFT_PIER1 under the cap */
         Solid *s = rubble_solid(C, u, pi);
@@ -3505,7 +3802,7 @@ static void craft_porch(Ctx *C, int u, int pi, const HVol *m, const HVol *p) {
         if (C->kit) {
             GROW(C->post, C->npost, C->cappost);
             HsPost *hp = &C->post[C->npost++];
-            hp->unit = (int8_t)u; hp->vol = (int8_t)pi; hp->storey = 0; hp->cast = 0; hp->x = px[k]; hp->z = zc; hp->y0 = ptop + CRAFT_CAP + dyu; hp->y1 = p->eaves + dyu;
+            hp->unit = (int8_t)u; hp->vol = (int8_t)pi; hp->storey = 0; hp->cast = c3 || c4 || c5 ? 5 : 0; hp->x = px[k]; hp->z = zc; hp->y0 = ptop + CRAFT_CAP + dyu; hp->y1 = p->eaves + dyu;
         } else add_post(C, u, pi, px[k], zc, ptop + CRAFT_CAP, p->eaves);
     }
     /* the parapet between them along the front and back along the sides, open at the steps */
@@ -3521,12 +3818,17 @@ static void craft_porch(Ctx *C, int u, int pi, const HVol *m, const HVol *p) {
         }
         for (int q = 0; q < nrun; ++q) {
             const double q0 = run[q][0], q1 = run[q][1];
+            /* (HM10b4b: design 4's none between its steps and its corner pier: the louvre room's front there) */
+            if (c4 && home_cr4_side(g, u) * (q0 + q1 - sx0 - sx1) > 0.0) continue;
             Solid *s = rubble_solid(C, u, pi);
             box_planes(s, q0, P - 0.05, zc - 0.5 * pt, q1, top, zc + 0.5 * pt, HF_WALL, HF_COPING, NOFACE);
             solid_lift(s, dyu);
         }
     }
     for (int side = 0; side < 2; ++side) {
+        if (c3 && (side ? 1 : -1) == c3) continue;   /* (HM10b4b: none at design 3's strut) */
+        if (c4 && (side ? 1 : -1) == home_cr4_side(g, u)) continue;   /* (nor at design 4's corner pier: the canopy's side open) */
+        if (c5 && (side ? 1 : -1) == c5) continue;   /* (nor at design 5's bay) */
         /* (stopping short of the wall: a window may stand behind its end) */
         const double x = side ? b : a, z0 = zc + CRAFT_PIER1, z1 = m->z0 - 0.45;
         if (z1 - z0 < 0.3) continue;
@@ -3543,7 +3845,8 @@ static void craft_porch(Ctx *C, int u, int pi, const HVol *m, const HVol *p) {
     for (int side = 0; side < 2 && cheeks; ++side) {
         const double x0 = side ? sx1 : sx0 - 0.3, x1 = x0 + 0.3;
         Solid *s = rubble_solid(C, u, pi);
-        box_planes(s, x0, -g->unit[u].fall, zs, x1, P + 0.25, p->z0 + 0.01, HF_WALL, HF_COPING, NOFACE);
+        box_planes(s, x0, -g->unit[u].fall, zs, x1, P + (c3 ? CR3_CHEEK : 0.25), p->z0 + 0.01, HF_WALL, c3 ? HF_WALL : HF_COPING, NOFACE);
+        if (c3) { s->wallFin = HW_CONCRETE; s->wallCol = home_cr3_precast(g, u); }
         solid_lift(s, dyu);
     }
 }

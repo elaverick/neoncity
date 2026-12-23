@@ -38,6 +38,7 @@ typedef struct Solid {
     uint8_t  flush;           /* HM10b3a: an opening down to its host's foot (a garage door's): its bottom not shrunk by EPS_S,
                                  so no strip of wall is left under it (the city's footing stretched it into a lip a car would
                                  have to climb) */
+    uint8_t  ghost;           /* HM10b4b: an opening's host alone (a body's planes drawn in by EPS_S), never live */
     int8_t   unit, vol;
     int      host;            /* an opening's: the solid its faces lie in */
     uint32_t aux;             /* an opening's size and pattern; a far body's window rhythm */
@@ -59,6 +60,12 @@ typedef struct Roof {
     uint8_t cut[6];         /* W's edges that cut a row's main at a party wall */
     double  cx0, cx1;       /* the slice: the roof's slabs are cut to x0 .. x1 */
     int     cutSurf;        /* ...the cut's face (NOFACE but HM10b4a2's veranda cut at design 6's box: a fascia) */
+    int     kze1;           /* HM10b4b: an eaves edge along z kept only from kz0 to kz1 (+1; 0 none): the craftsman's design 3's
+                               slope cut at its block, its slab split there (add_slabs), the kit's line along it (eaves_line) */
+    double  kz0, kz1;
+    int     cone;           /* HM10b4b: the craftsman's design 5's hip corner rounded (cone facets about cc, its fascia's radius cr,
+                               at the eaves edges' corner toward co (+1 x1, -1 x0) and the street): add_body, add_slabs, eaves_line */
+    double  ccx, ccz, cr, co;
     double  ext[6];         /* how far past the edge: overhang, verge, into the parent */
     double  E, t, ov;       /* the eaves (wall plate) height, tan(pitch), the eaves' overhang */
     int     kind;           /* HR_* */
@@ -189,6 +196,11 @@ int      hs_opening_round(Ctx *C, int host, int unit, const double m[2], const d
                           double y0, double depth, int back, uint32_t aux);
 /* HM8b1: a box carved out of host (its walls HF_WALL, its head HF_CEILING, its floor HF_STEP in step finish fin); lifted */
 int      hs_carve(Ctx *C, int host, int unit, double x0, double z0, double x1, double z1, double y0, double y1, int fin);
+/* HM10b4b: a design's own window in a wall of its own (home_shell.c): its kit frame and HsWin, lit as the house's */
+int      hs_window(Ctx *C, int host, int unit, int vi, int storey, const double m[2], const double e[2], double at, double a0, double w,
+                   double sill, double head, double floorY);
+int      hs_ribbon(Ctx *C, int host, int unit, int vi, int storey, const double m[2], const double e[2], double at, double a0, double w,
+                   double sill, double head, double floorY);   /* (HM10b4b: lights side by side in one opening, the gable's way) */
 /* HM9a2a: a solid's bounds and liveness (mn, mx, live), as the shell finds them before it emits */
 void     hs_solid_bounds(Solid *s);
 /* HM10b2a: a far body's walls' window rhythm (home_shell.c window_rhythm); the triple-decker's drum (home_shell_td.c): its

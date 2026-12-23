@@ -3242,6 +3242,522 @@ static void vig_craftsman6(Pm *pm) {
     }
 }
 
+/* HM10b4b, the craftsman's designs 3, 4 and 5 (its sheet's panels 3-5; docs/residential-panels-na.md CR3-CR5 as the user
+ * corrected them at HM10b0), mocked up from my reading of the panels for the user's corrections before any shell, as b4a's. */
+/* a solid of eight corners (p[0..3] its foot, p[4..7] its top, each quad in the same turn) */
+static void si_hexa(Pm *pm, int part, const float p[8][3]) {
+    float c[3] = { 0, 0, 0 };
+    for (int i = 0; i < 8; ++i) for (int k = 0; k < 3; ++k) c[k] += p[i][k] / 8.0f;
+    static const int F[6][4] = { { 0, 1, 2, 3 }, { 4, 5, 6, 7 }, { 0, 1, 5, 4 }, { 1, 2, 6, 5 }, { 2, 3, 7, 6 }, { 3, 0, 4, 7 } };
+    si(pm, part);
+    for (int f = 0; f < 6; ++f) {
+        float q[4][3];
+        for (int i = 0; i < 4; ++i) for (int k = 0; k < 3; ++k) q[i][k] = p[F[f][i]][k];
+        si_face(pm, q, 4, c);
+    }
+    si_end(pm);
+}
+/* a ring's segments about (cx, cz) from angle a0 to a1 (0 east, pi/2 south to the street), radii r0..r1, y0..y1 */
+static void cr_arc(Pm *pm, int part, float cx, float cz, float r0, float r1, float a0, float a1, float y0, float y1, int n) {
+    for (int i = 0; i < n; ++i) {
+        const float a = a0 + (a1 - a0) * (float)i / (float)n, b = a0 + (a1 - a0) * (float)(i + 1) / (float)n;
+        const float ca = cosf(a), sa = sinf(a), cb = cosf(b), sb = sinf(b);
+        const float p[8][3] = { { cx + r0 * ca, y0, cz + r0 * sa }, { cx + r1 * ca, y0, cz + r1 * sa }, { cx + r1 * cb, y0, cz + r1 * sb }, { cx + r0 * cb, y0, cz + r0 * sb },
+                                { cx + r0 * ca, y1, cz + r0 * sa }, { cx + r1 * ca, y1, cz + r1 * sa }, { cx + r1 * cb, y1, cz + r1 * sb }, { cx + r0 * cb, y1, cz + r0 * sb } };
+        si_hexa(pm, part, p);
+    }
+}
+/* a slab in the front's plane leaning: its foot xl0..xr0 at y0, its top xl1..xr1 at y1, z0..z1 */
+static void cr_lean(Pm *pm, int part, float xl0, float xr0, float xl1, float xr1, float y0, float y1, float z0, float z1) {
+    const float g[4][2] = { { xl0, y0 }, { xr0, y0 }, { xr1, y1 }, { xl1, y1 } };
+    si(pm, part); pm_extrude(pm, g, 4, z0, z1); si_end(pm);
+}
+/* the craftsman's pier (rubble to the deck's parapet) and its tapered column up to y1 */
+static void cr_pier(Pm *pm, float x, float z, float y1) {
+    const float ptop = CR_PL + 0.95f;
+    si_box(pm, SI_DARK, x - 0.38f, 0.0f, z - 0.38f, x + 0.38f, ptop, z + 0.38f);
+    put(pm, PMK_H_COLUMN_TAPER, x, ptop, z, 1.0f, (y1 - ptop) / HK_TCOL_H);
+}
+/* the steps from the street up to the veranda's front between sa and sb, their cheeks (part, h over the deck), the
+ * retaining wall at the street with its gap (to xr: its east end) */
+static void cr_steps(Pm *pm, float sa, float sb, int part, float h, float xr) {
+    const float pz = CR_PZ;
+    for (int k = 0; k < 5; ++k) si_box(pm, SI_DARK, sa, 0.0f, pz + 0.3f, sb, CR_PL - 0.18f * (float)k, pz + 0.3f + 0.36f * (float)(k + 1));
+    for (int s = 0; s < 2; ++s) { const float x = s ? sb : sa - 0.3f; si_box(pm, part, x, 0.0f, pz + 0.3f, x + 0.3f, CR_PL + h, pz + 2.2f); }
+    si_box(pm, SI_DARK, -1.0f, 0.0f, 6.0f, sa - 0.3f, 0.75f, 6.35f);
+    si_box(pm, SI_DARK, sb + 0.3f, 0.0f, 6.0f, xr, 0.75f, 6.35f);
+}
+/* a front gable's two slopes from its apex (cx, apex) out to x0 - ov and x1 + ov, z from zb back to the verge zf */
+static void cr_slopes(Pm *pm, float cx, float apex, float half, float pitch, float ov, float zb, float zf, int west, int east) {
+    const float a = pitch * PI_F / 180.0f, run = (half + ov) / cosf(a);
+    si(pm, SI_DARK);
+    for (int s = 0; s < 2; ++s) {
+        if ((s == 0 && !west) || (s == 1 && !east)) continue;
+        pm_push(pm); pm_translate(pm, cx, apex + 0.05f, 0.0f); pm_rotate_z(pm, s ? -a : a);
+        if (s) pm_box(pm, 0.0f, 0.0f, zb, run, 0.15f, zf); else pm_box(pm, -run, 0.0f, zb, 0.0f, 0.15f, zf);
+        pm_pop(pm);
+    }
+    si_end(pm);
+}
+/* the gable's ribbon of three lights and the stick truss over them (the house as built's) */
+static void cr_gable_dress(Pm *pm, float cx, float E, float half, float pitch) {
+    const float tp = tanf(pitch * PI_F / 180.0f);
+    for (int k = 0; k < 3; ++k) {
+        const float x = cx - 1.1f + 1.1f * (float)k, y = E + 0.3f;
+        pm_mat(pm, PMAT_HGLASS); pm_box(pm, x - 0.5f, y, -0.01f, x + 0.5f, y + 1.4f, 0.004f);
+        HkWindow w = { HK_FRAME_GRID, k == 1 ? HK_SILL_TIMBER : HK_SILL_NONE, HK_HEAD_NONE, 0, 0, 1.0f, 1.4f, 0.0f, 0, 0.0f, 0.0f };
+        pm_push(pm); pm_translate(pm, x, y, 0.0f); hk_window(pm, &w); pm_pop(pm);
+    }
+    const float yb = E + 1.85f, h = half - 1.85f / tp;
+    pm_push(pm); pm_translate(pm, cx, yb, 0.0f); hk_gable_truss(pm, h, pitch); pm_pop(pm);
+}
+/* knee braces under an eave along x at y (z: the wall's face), out ov; or along z on a wall at x facing +x (east) or -x */
+static void cr_brace(Pm *pm, float x, float y, float z, float ov, float ay) {
+    pm_push(pm); pm_translate(pm, x, y, z); pm_rotate_y(pm, ay); pm_scale(pm, 1.0f, 1.0f, ov / 0.75f); pm_place(pm, PMK_H_KNEE_BRACE); pm_pop(pm);
+}
+/* ...a small one: the brace drop deep (the module's 0.75 m scaled) */
+static void cr_brace_s(Pm *pm, float x, float y, float z, float ov, float ay, float drop) {
+    pm_push(pm); pm_translate(pm, x, y, z); pm_rotate_y(pm, ay); pm_scale(pm, 1.0f, drop / 0.75f, ov / 0.75f); pm_place(pm, PMK_H_KNEE_BRACE); pm_pop(pm);
+}
+
+/* Design 3, the cantilevered section (panel 3). My reading from the panel's camera (32 degrees right of the front, the eye
+ * low): the front gable kept whole (its apex over the front's middle, as the panel draws it); the main's east third rebuilt
+ * from the front wall 5.5 m back as a flat-roofed precast block rising through the roof's east slope, its roof 0.4 m under
+ * the apex on a slab overhanging the side and back on braces; the block's front a loggia 0.6 m deep behind a breeze X
+ * lattice running from its corner pier to the raked wall: a slab in the front's plane leaning west 10 degrees, its foot
+ * 1.3 m wide (1 m out past the east wall, on a rubble plinth), its top the block's corner. The section: a precast slab
+ * 0.8 m deep over the veranda from past the west wall to the block, a fascia round its front and west end, downlights in
+ * its soffit; carried at its east end by the strut, a fin the veranda's depth leaning west 20 degrees from the deck right
+ * of the steps; the first two piers kept under it, the third (the strut's place) and fourth (the block's) gone; the door
+ * 0.6 m west, its steps between precast cheeks; [K] tilted solar and two steel tanks on the block's roof. */
+static void vig_craftsman3(Pm *pm) {
+    const float W = CR_W, E = CR_PL + 3.0f, pitch = 30.0f, tp = tanf(pitch * PI_F / 180.0f), ov = 0.8f, cx = 0.5f * W;
+    const float apex = E + cx * tp;
+    const float dxd = 5.4f, bx = 6.7f, bz = -5.5f, lz = -0.6f, btop = apex - 0.4f, slab = 0.3f;
+    const float sy0 = CR_PL + 2.4f, sy1 = sy0 + 0.8f, sx0 = -0.4f, sz1 = CR_PZ + 0.3f;
+    /* ---- the house as built west of the block: the basement, the ground storey's front, the gable clipped at the block,
+     * the west slope whole and the east slope's front part to the block ---- */
+    si_box(pm, SI_DARK, 0.0f, 0.0f, -CR_D, W, CR_PL, 0.0f);
+    {
+        const float o[2][4] = { { dxd - 0.45f, CR_PL, dxd + 0.45f, CR_PL + 2.05f }, { 1.2f, CR_PL + 0.8f, 3.6f, CR_PL + 2.2f } };
+        si_wall(pm, SI_SIDING, 0.0f, CR_PL, bx, E - CR_PL, 0.25f, o, 2, 0.1f);
+        pm_push(pm); pm_translate(pm, dxd, CR_PL, 0.0f); hk_door(pm, HK_DOOR_CRAFT, HK_CASE_NONE, 0.9f, 2.05f, 0.1f); pm_pop(pm);
+        for (int k = 0; k < 3; ++k) cr_win(pm, 1.6f + 0.8f * (float)k, CR_PL + 0.8f, 0.0f, 0.8f, 1.4f, 0.0f);
+        const float g[4][2] = { { 0.0f, E }, { bx, E }, { bx, E + (W - bx) * tp }, { cx, apex } };
+        si(pm, SI_SIDING); pm_extrude(pm, g, 4, -0.25f, 0.0f); si_end(pm);
+        cr_gable_dress(pm, cx, E, cx, pitch);
+        si_box(pm, SI_SIDING, 0.0f, CR_PL, -CR_D, 0.25f, E, 0.0f);
+        si_box(pm, SI_SIDING, W - 0.25f, CR_PL, -CR_D, W, E, bz);
+        cr_slopes(pm, cx, apex, cx, pitch, ov, -CR_D - ov, ov, 1, 0);
+        cr_slopes(pm, cx, apex, cx, pitch, ov, -CR_D - ov, bz, 0, 1);
+        cr_slopes(pm, cx, apex, bx - cx - ov, pitch, ov, bz, ov, 0, 1);
+        for (int s = 0; s < 2; ++s) cr_brace(pm, s ? 3.4f : 0.45f, E + (s ? 1.6f : 0.25f) * tp + 0.05f, 0.0f, ov, 0.0f);
+    }
+    /* ---- the block: its side and back walls, the loggia's back wall behind the lattice, the corner pier, bands, roof ---- */
+    {
+        const float so[3][4] = { { 1.0f, CR_PL + 0.8f, 2.1f, CR_PL + 2.2f }, { 3.4f, CR_PL + 0.8f, 4.5f, CR_PL + 2.2f }, { 1.6f, E + 0.6f, 3.4f, E + 1.6f } };
+        si_wall_x(pm, SI_RENDER, W, 0.0f, CR_PL, -bz, btop - CR_PL, so, 3);
+        for (int k = 0; k < 2; ++k) cr_win(pm, W, so[k][1], -0.5f * (so[k][0] + so[k][2]), 1.1f, 1.4f, C3_HP);
+        si_box(pm, SI_RENDER, bx, CR_PL, bz, W, btop, bz + 0.25f);
+        si_box(pm, SI_RENDER, bx, E, bz, bx + 0.25f, btop, lz);
+        const float lo[2][4] = { { 8.0f, CR_PL + 0.8f, 9.3f, CR_PL + 2.2f }, { 8.0f, E + 0.5f, 9.3f, E + 1.9f } };
+        pm_push(pm); pm_translate(pm, 0.0f, 0.0f, lz); si_wall(pm, SI_RENDER, bx, CR_PL, W - bx, btop - CR_PL, 0.25f, lo, 2, 0.1f); pm_pop(pm);
+        pm_mat(pm, PMAT_HLAMP); pm->part = 0;
+        for (int k = 0; k < 2; ++k) pm_box(pm, lo[k][0], lo[k][1], lz - 0.12f, lo[k][2], lo[k][3], lz - 0.1f);
+        si_box(pm, SI_RENDER, bx, CR_PL, lz, bx + 0.35f, btop, 0.15f);              /* the corner pier */
+        si_box(pm, SI_RENDER, bx, btop - 0.4f, lz, W, btop, 0.15f);                 /* the top band */
+        si_box(pm, SI_RENDER, bx + 0.35f, CR_PL, lz, W, CR_PL + 0.3f, 0.15f);       /* the sill */
+        si_box(pm, SI_RENDER, bx - 0.1f, btop, bz - 0.7f, W + 0.7f, btop + slab, 0.15f);
+        for (int k = 0; k < 3; ++k) cr_brace(pm, W, btop - 0.02f, -1.2f - 1.7f * (float)k, 0.7f, 0.5f * PI_F);
+        /* the lattice between the pier and the raked wall's inner face, row by row (its panels into the fin) */
+        const float y0 = CR_PL + 0.3f, y1 = btop - 0.4f, rl0 = 9.7f, rl1 = 8.7f, rr0 = 11.0f, rr1 = W;   /* the raked wall's edges, foot and top */
+        const int ny = (int)floorf((y1 - y0) / HR_BREEZE_TW + 0.5f);
+        const float rh = (y1 - y0) / (float)ny;
+        for (int j = 0; j < ny; ++j) {
+            const float ya = y0 + rh * (float)j, xr = rl0 + (rl1 - rl0) * (ya - CR_PL) / (btop - CR_PL) + 0.15f;
+            pm_push(pm); pm_translate(pm, bx + 0.35f, ya, 0.0f); hr_breeze_x(pm, xr - bx - 0.35f, rh); pm_pop(pm);
+        }
+        /* the raked wall: a slab in the front's plane leaning west, wide at its foot (on a rubble plinth, out past the east
+         * wall), its top the block's corner under the roof slab */
+        si_box(pm, SI_DARK, rl0 - 0.1f, 0.0f, -0.3f, rr0 + 0.1f, CR_PL, 0.45f);
+        cr_lean(pm, SI_RENDER, rl0, rr0, rl1, rr1, CR_PL, btop, -0.2f, 0.35f);
+    }
+    /* ---- the veranda west of the strut: its deck, the first two piers and their parapet, the section over it, the strut ---- */
+    {
+        si_box(pm, SI_DARK, 0.0f, 0.0f, 0.0f, 7.4f, CR_PL, sz1);
+        for (int k = 0; k < 2; ++k) cr_pier(pm, CR_PX[k], CR_PZ, sy0);
+        si_box(pm, SI_DARK, CR_PX[0] + 0.38f, CR_PL, CR_PZ - 0.15f, CR_PX[1] - 0.38f, CR_PL + 0.8f, CR_PZ + 0.15f);
+        si_box(pm, SI_RENDER, sx0, sy0, sz1 - 0.3f, bx + 0.35f, sy1, sz1);    /* the fascia */
+        si_box(pm, SI_RENDER, sx0, sy0, 0.0f, sx0 + 0.3f, sy1, sz1 - 0.3f);    /* its west end */
+        si_box(pm, SI_RENDER, sx0 + 0.3f, sy1 - 0.3f, 0.0f, bx, sy1, sz1 - 0.3f);   /* the slab */
+        for (int k = 0; k < 3; ++k) put_y(pm, PMK_R_DOWNLIGHT, 1.2f + 2.2f * (float)k, sy1 - 0.3f, 1.4f, 0.0f);
+        /* the strut: a fin the veranda's depth leaning west from its foot right of the steps up under the section's end, its
+         * back edge against the block's pier */
+        {   const float x0 = 7.15f, x1 = 7.65f, dx = -0.85f, y1 = sy0 + 0.05f, zf = CR_PZ + 0.15f;
+            const float p[8][3] = { { x0, CR_PL, 0.0f }, { x1, CR_PL, 0.0f }, { x1, CR_PL, zf }, { x0, CR_PL, zf },
+                                    { x0 + dx, y1, 0.0f }, { x1 + dx, y1, 0.0f }, { x1 + dx, y1, zf }, { x0 + dx, y1, zf } };
+            si_box(pm, SI_DARK, 7.4f, 0.0f, 0.0f, x1 + 0.05f, CR_PL, sz1);
+            si_hexa(pm, SI_RENDER, p); }
+        put(pm, PMK_R_LANTERN, dxd - 0.85f, CR_PL + 1.8f, 0.0f, 1.0f, 1.0f);
+    }
+    cr_steps(pm, dxd - 1.05f, dxd + 0.95f, SI_RENDER, 0.4f, W + 1.5f);
+    /* ---- [K] on the block's roof: two steel tanks at the back, solar panels tilted on a frame, a vent ---- */
+    {
+        const float rt = btop + slab;
+        pm_push(pm); pm_translate(pm, 8.3f, rt, -4.4f); hr_tank(pm, 1, 1.0f, 0.0f); pm_pop(pm);
+        pm_push(pm); pm_translate(pm, 9.4f, rt, -4.7f); hr_tank(pm, 1, 1.15f, 0.0f); pm_pop(pm);
+        pm_push(pm); pm_translate(pm, 8.3f, rt + 0.3f, -1.4f); pm_rotate_x(pm, -0.45f); pm_rotate_y(pm, 0.0f); hr_solar_flush(pm, 2, 1); pm_pop(pm);
+        put_y(pm, PMK_R_AERIAL_YAGI, 7.6f, rt, -3.4f, 0.3f);
+    }
+}
+
+/* a band of glazing in a wall's own frame (the wall the xy plane at z 0, outside +z): x g0..g1, from a sill at wy0 to wy1,
+ * the sill stepping up to ypk at xpk (slope k each side, the line of a roof that meets the wall there, 0.15-0.2 m clear)
+ * and the wall under it following; nm bays of mullions, a transom at tr where the glass reaches under it */
+static void cr_peak_band(Pm *pm, float g0, float g1, float wy0, float wy1, float xpk, float ypk, float k, int nm, float tr) {
+    float xs[16];
+    int n = 0;
+    xs[n++] = g0;
+    const float top = wy1 - 0.25f, d = (ypk - wy0) / k, e = (ypk - top) / k;
+    const float cut[5] = { xpk - d, xpk, xpk + d, xpk - e, xpk + e };
+    for (int i = 1; i < nm; ++i) xs[n++] = g0 + (g1 - g0) * (float)i / (float)nm;
+    for (int i = 0; i < (ypk > top ? 5 : 3); ++i) if (cut[i] > g0 + 0.01f && cut[i] < g1 - 0.01f) xs[n++] = cut[i];
+    xs[n++] = g1;
+    for (int i = 1; i < n; ++i) for (int j = i; j > 0 && xs[j] < xs[j - 1]; --j) { const float t = xs[j]; xs[j] = xs[j - 1]; xs[j - 1] = t; }
+#define SILL(x) fmaxf(wy0, ypk - fabsf((x) - xpk) * k)
+    for (int i = 0; i + 1 < n; ++i) {
+        const float xa = xs[i], xb = xs[i + 1], sa = SILL(xa), sb = SILL(xb);
+        if (xb - xa < 0.005f) continue;
+        if (SILL(0.5f * (xa + xb)) > top - 0.005f) {   /* the sill too near the head: wall to the head */
+            const float w[2][2] = { { xa, wy0 - 0.01f }, { xb, wy1 } };
+            si(pm, SI_SIDING); pm_box(pm, w[0][0], w[0][1], -0.2f, w[1][0], w[1][1], 0.0f); si_end(pm);
+            continue;
+        }
+        if (sa > wy0 + 0.005f || sb > wy0 + 0.005f) {
+            const float w[4][2] = { { xa, wy0 - 0.01f }, { xb, wy0 - 0.01f }, { xb, sb }, { xa, sa } };
+            si(pm, SI_SIDING); pm_extrude(pm, w, 4, -0.2f, 0.0f); si_end(pm);
+        }
+        const float g[4][2] = { { xa, sa }, { xb, sb }, { xb, wy1 }, { xa, wy1 } };
+        pm_mat(pm, PMAT_HGLASS); pm->part = 0; pm_extrude(pm, g, 4, -0.05f, -0.03f);
+        pm_mat(pm, PMAT_HIRON);
+        const float s0[3] = { xa, sa + 0.035f, 0.0f }, s1[3] = { xb, sb + 0.035f, 0.0f };
+        pm_beam(pm, s0, s1, 0.07f, 0.07f, 0.0f, NULL);
+        if (sa < tr - 0.1f && sb < tr - 0.1f) pm_box(pm, xa, tr - 0.035f, -0.07f, xb, tr + 0.035f, 0.02f);
+    }
+    pm_mat(pm, PMAT_HIRON);
+    for (int i = 0; i <= nm; ++i) {
+        const float x = g0 + (g1 - g0) * (float)i / (float)nm, xa = fminf(fmaxf(x - 0.035f, g0), g1 - 0.07f);
+        if (SILL(x) < top) pm_box(pm, xa, SILL(x), -0.07f, xa + 0.07f, wy1, 0.02f);
+    }
+    pm_box(pm, g0, wy1 - 0.07f, -0.07f, g1, wy1, 0.02f);
+#undef SILL
+}
+
+/* Design 4, the beam, the glazed gable, the dormer and the attic room (panel 4; round 2, the user's corrections: the room
+ * sits on the roof inside its outline, the main roof running on round it and behind it to the back wall; the side gable
+ * higher than the front, the room butting up to it at its peak, the room a little lower; no roof terrace: the "rail" is
+ * pipework round a chimney stack, which carries the tanks). My reading: the front gable kept whole, its upper part glazed
+ * between the rakes over the beam; the main roof whole to the back; the attic room a box 5.6 m across and 5.2 m deep
+ * astride the ridge 1.4 m behind the front wall, rising out of both slopes (2.2 m from the foot of its side walls to its
+ * roof), glazed on the front and sides from a sill 0.85 m over that foot, the sill stepping up over the roofs that meet its
+ * walls (the main ridge at the front, the dormer's on the east), not at the back; its flat roof as thin as the gables', its
+ * top in line with the dormer's ridge, on a deep eave on small brackets; a wall dormer on the east, its face the east wall carried up 1.5 m past the eave into a gable 4.4 m long, its
+ * ridge 0.6 m over the front gable's apex and level with the room's roof, running back into it; a chimney stack on the east slope
+ * behind the room, two tanks on it and their pipes round it down to the roof. The veranda: a precast beam 0.6 m deep
+ * across its front, round its east end (the corner pier 0.45 m out past the east wall) and back along the east side 3.6 m
+ * past the front wall as a canopy over the side's windows, solar panels on a rack on it; the middle piers gone; its east
+ * part boxed in by timber louvres on three sides (a room, its door in its west side); the steps and garden walls kept. */
+static void vig_craftsman4(Pm *pm) {
+    const float W = CR_W, E = CR_PL + 3.0f, pitch = 30.0f, tp = tanf(pitch * PI_F / 180.0f), ov = 0.8f, cx = 0.5f * W;
+    const float apex = E + cx * tp;
+    const float by0 = CR_PL + 2.6f, by1 = by0 + 0.6f, pz = CR_PZ, xp = W + 0.45f;   /* the beam; the corner pier's x */
+    const float ax0 = 2.2f, ax1 = 7.8f, az0 = -1.4f, az1 = -6.6f, fl = E + ax0 * tp;   /* the attic room (fl: where its side
+                                     * walls leave the roof) */
+    const float d0 = -0.8f, d1 = -5.2f, dE = E + 1.5f, dR = fl + 2.23f;   /* the dormer: its z, eave, ridge (over the front's
+                                     * apex, running into the room's roof) */
+    const float slab = 0.15f, ue = dR + 0.14f - slab;   /* the room's roof as thick as the gables', its top in line with the
+                                     * dormer's ridge; ue its underside */
+    const float dhalf = 0.5f * (d0 - d1), dzc = 0.5f * (d0 + d1), dk = (dR - dE) / dhalf;
+    si_box(pm, SI_DARK, 0.0f, 0.0f, -CR_D, W, CR_PL, 0.0f);
+    cr_ground(pm, SI_SIDING, E);
+    si_box(pm, SI_SIDING, 0.0f, CR_PL, -CR_D, 0.25f, E, 0.0f);
+    {   const float so[2][4] = { { 0.6f, CR_PL + 0.8f, 1.7f, CR_PL + 2.2f }, { 2.4f, CR_PL + 0.8f, 3.5f, CR_PL + 2.2f } };
+        si_wall_x(pm, SI_SIDING, W, 0.0f, CR_PL, CR_D, E - CR_PL, so, 2);
+        for (int k = 0; k < 2; ++k) cr_win(pm, W, so[k][1], -0.5f * (so[k][0] + so[k][2]), 1.1f, 1.4f, C3_HP); }
+    /* ---- the front gable: its wall, its glazed band between the rakes (mullions, a transom), the truss over ---- */
+    {
+        si_gable(pm, SI_SIDING, 0.0f, W, E, apex - E, 0.25f);
+        const float ga = by1 + 0.05f, gb = E + 2.05f, in = 0.3f, xa = (ga - E) / tp + in, xb = (gb - E) / tp + in;
+        const float g[4][2] = { { xa, ga }, { W - xa, ga }, { W - xb, gb }, { xb, gb } };
+        pm_mat(pm, PMAT_HGLASS); pm->part = 0; pm_extrude(pm, g, 4, 0.0f, 0.012f);
+        pm_mat(pm, PMAT_HIRON);
+        for (int k = 0; k <= 6; ++k) {
+            const float x = xa + (W - 2.0f * xa) * (float)k / 6.0f, top = fminf(gb, E + (fminf(x, W - x) - in) * tp);
+            pm_box(pm, x - 0.04f, ga, 0.012f, x + 0.04f, top, 0.05f);
+        }
+        pm_box(pm, xa, ga, 0.012f, W - xa, ga + 0.08f, 0.05f);
+        { const float y = ga + 0.8f, x0 = (y - E) / tp + in; pm_box(pm, x0, y - 0.04f, 0.012f, W - x0, y + 0.04f, 0.05f); }
+        pm_box(pm, xb, gb - 0.08f, 0.012f, W - xb, gb, 0.05f);
+        const float yb = gb + 0.15f, h = cx - (yb - E) / tp;
+        pm_push(pm); pm_translate(pm, cx, yb, 0.0f); hk_gable_truss(pm, h, pitch); pm_pop(pm);
+        for (int s = 0; s < 2; ++s) cr_brace(pm, s ? W - 0.45f : 0.45f, E + 0.45f * tp + 0.05f, 0.0f, ov, 0.0f);
+        /* the main roof whole, front to back; its east eave broken by the dormer */
+        cr_slopes(pm, cx, apex, cx, pitch, ov, -CR_D - ov, ov, 1, 0);
+        cr_slopes(pm, cx, apex, cx, pitch, ov, d0, ov, 0, 1);
+        cr_slopes(pm, cx, apex, cx, pitch, ov, -CR_D - ov, d1, 0, 1);
+        cr_slopes(pm, cx, apex, cx, pitch, 0.0f, d1, d0, 0, 1);
+        pm_push(pm); pm_translate(pm, 0.0f, 0.0f, -CR_D + 0.25f); si_gable(pm, SI_SIDING, 0.0f, W, E, apex - E, 0.25f); pm_pop(pm);
+    }
+    /* ---- the wall dormer on the east: its face (the east wall carried up, a window in it), its gable and truss, its cheeks
+     * off the main slope, its roof from the gable back into the room's east wall ---- */
+    {
+        const float da = atanf(dk), xv = W - (dE - E) / tp, dov = 0.45f;
+        const float o[1][4] = { { dhalf - 0.8f, E + 0.2f, dhalf + 0.8f, dE - 0.1f } };
+        si_wall_x(pm, SI_SIDING, W, d0, E, d0 - d1, dE - E, o, 1);
+        cr_win(pm, W, o[0][1], dzc, 1.6f, o[0][3] - o[0][1], C3_HP);
+        {   const float tri[3][2] = { { -d0, dE }, { -d1, dE }, { -dzc, dR } };
+            pm_push(pm); pm_translate(pm, W, 0.0f, 0.0f); pm_rotate_y(pm, C3_HP); si(pm, SI_SIDING); pm_extrude(pm, tri, 3, -0.25f, 0.0f); si_end(pm); pm_pop(pm); }
+        pm_push(pm); pm_translate(pm, W + 0.05f, dE + 0.12f, dzc); pm_rotate_y(pm, C3_HP); hk_gable_truss(pm, dhalf - 0.35f, da * 180.0f / PI_F); pm_pop(pm);
+        for (int s = 0; s < 2; ++s) {
+            const float z = s ? d1 : d0, ch[3][2] = { { xv, dE }, { W, dE }, { W, E } };
+            si(pm, SI_SIDING); pm_extrude(pm, ch, 3, s ? z : z - 0.2f, s ? z + 0.2f : z); si_end(pm);
+        }
+        {   /* its roof: two slabs whose top faces meet in a sharp ridge exactly at the room's roof's top (in a frame whose
+             * local x runs back along -z from the dormer's middle, local z along +x), from x 7 (inside the room) to the barge */
+            const float top = dR + 0.14f, h = dhalf + dov, tv = 0.12f / cosf(da), lo = top - h * dk;
+            const float ex[3] = { 0.0f, 0.0f, -1.0f }, ey[3] = { 0.0f, 1.0f, 0.0f }, ez[3] = { 1.0f, 0.0f, 0.0f }, org[3] = { 0.0f, 0.0f, dzc };
+            const float qf[4][2] = { { -h, lo - tv }, { 0.0f, top - tv }, { 0.0f, top }, { -h, lo } };
+            const float qb[4][2] = { { 0.0f, top - tv }, { h, lo - tv }, { h, lo }, { 0.0f, top } };
+            pm_push(pm); pm_frame(pm, org, ex, ey, ez);
+            si(pm, SI_DARK); pm_extrude(pm, qf, 4, 7.0f, W + 0.6f); pm_extrude(pm, qb, 4, 7.0f, W + 0.6f); si_end(pm);
+            pm_pop(pm);
+        }
+        for (int s = 0; s < 2; ++s) cr_brace(pm, W, dE - 0.05f, s ? d1 + 0.3f : d0 - 0.3f, 0.55f, 0.5f * PI_F);
+    }
+    /* ---- the attic room astride the ridge: its walls out of the slopes, its glazing (the front's and east's sills stepping
+     * up over the roofs that meet them), its flat roof on a deep eave and knee braces ---- */
+    {
+        const float wy0 = fl + 0.85f, wy1 = ue - 0.22f, t = 0.2f, tr = wy1 - 0.35f, eo = 0.9f;
+        si_box(pm, SI_SIDING, ax0, E, az0 - t, ax1, wy0, az0);                    /* the front: under the band, over it */
+        si_box(pm, SI_SIDING, ax0, wy1, az0 - t, ax1, ue, az0);
+        si_box(pm, SI_SIDING, ax1 - t, E, az1, ax1, wy0, az0);                    /* the sides */
+        si_box(pm, SI_SIDING, ax1 - t, wy1, az1, ax1, ue, az0);
+        si_box(pm, SI_SIDING, ax0, E, az1, ax0 + t, wy0, az0);
+        si_box(pm, SI_SIDING, ax0, wy1, az1, ax0 + t, ue, az0);
+        si_box(pm, SI_SIDING, ax0, E, az1, ax1, ue, az1 + t);                     /* the back, solid */
+        for (int s = 0; s < 2; ++s) { const float x = s ? ax1 - 0.18f : ax0; si_box(pm, SI_SIDING, x, wy0, az0 - 0.18f, x + 0.18f, wy1, az0 + 0.02f);
+                                      si_box(pm, SI_SIDING, x, wy0, az1 + t, x + 0.18f, wy1, az1 + 0.4f); }
+        pm_push(pm); pm_translate(pm, 0.0f, 0.0f, az0); cr_peak_band(pm, ax0 + 0.18f, ax1 - 0.18f, wy0, wy1, cx, apex + 0.2f, tp, 4, tr); pm_pop(pm);
+        const float L = az0 - az1 - 0.58f;
+        pm_push(pm); pm_translate(pm, ax1, 0.0f, az0 - 0.18f); pm_rotate_y(pm, C3_HP);
+        cr_peak_band(pm, 0.0f, L, wy0, wy1, az0 - 0.18f - dzc, dR + 0.15f, dk, 4, tr); pm_pop(pm);
+        pm_push(pm); pm_translate(pm, ax0, 0.0f, az1 + 0.4f); pm_rotate_y(pm, -C3_HP); cb_glazing(pm, 0.0f, L, wy0, wy1, 4, &tr, 1, 0.07f, PMAT_HGLASS); pm_pop(pm);
+        si_box(pm, SI_DARK, ax0 - eo, ue, az1 - eo, ax1 + eo, ue + slab, az0 + eo);
+        si_box(pm, SI_SIDING, ax0 - eo, ue - 0.02f, az0 + eo - 0.06f, ax1 + eo, ue + slab, az0 + eo);
+        /* small brackets under the eave (0.3 m deep, a little less than a pane), the front's six, the sides' four (on the
+         * east only behind the dormer) */
+        for (int k = 0; k < 6; ++k) cr_brace_s(pm, ax0 + 0.3f + (ax1 - ax0 - 0.6f) * (float)k / 5.0f, ue - 0.01f, az0, 0.5f, 0.0f, 0.3f);
+        for (int k = 0; k < 4; ++k) { const float z = az0 - 0.4f - (az0 - az1 - 0.8f) * (float)k / 3.0f;
+            if (z < d1 - 0.3f) cr_brace_s(pm, ax1, ue - 0.01f, z, 0.5f, 0.5f * PI_F, 0.3f);
+            cr_brace_s(pm, ax0, ue - 0.01f, z, 0.5f, -0.5f * PI_F, 0.3f); }
+        put_y(pm, PMK_R_AERIAL_YAGI, ax0 - 0.2f, ue + slab, az0 + 0.3f, 0.3f);
+    }
+    /* ---- the chimney stack on the east slope behind the room: two tanks on it, their pipes out over the slope and down to
+     * the roof, one down the stack's back ---- */
+    {
+        const float sx0 = 6.7f, sx1 = 8.1f, sz0 = -9.0f, sz1 = -7.7f, st = ue + 0.6f;
+        si_box(pm, SI_RENDER, sx0, E, sz0, sx1, st, sz1);
+        si_box(pm, SI_RENDER, sx0 - 0.08f, st - 0.15f, sz0 - 0.08f, sx1 + 0.08f, st, sz1 + 0.08f);
+        pm_push(pm); pm_translate(pm, 7.05f, st, -8.35f); hr_tank(pm, 1, 0.8f, 0.0f); pm_pop(pm);
+        pm_push(pm); pm_translate(pm, 7.8f, st, -8.4f); hr_tank(pm, 1, 0.85f, 0.0f); pm_pop(pm);
+        const float roofy[2] = { E + (W - 8.9f) * tp, E + (W - 9.4f) * tp };
+        const float a[4][3] = { { 7.8f, st + 0.35f, -7.95f }, { 8.9f, st + 0.35f, -7.95f }, { 8.9f, roofy[0] + 0.25f, -7.95f }, { 8.9f, roofy[0] + 0.25f, -7.2f } };
+        const float b[4][3] = { { 7.9f, st + 0.6f, -8.75f }, { 9.4f, st + 0.6f, -8.75f }, { 9.4f, roofy[1] + 0.2f, -8.75f }, { 9.4f, roofy[1] + 0.2f, -9.6f } };
+        const float c[3][3] = { { 7.1f, st + 0.3f, -9.15f }, { 7.1f, E + (W - 7.1f) * tp + 0.1f, -9.15f }, { 7.1f, E + (W - 7.1f) * tp + 0.1f, -9.8f } };
+        pipe3(pm, 0.09f, a, 4); pipe3(pm, 0.07f, b, 4); pipe3(pm, 0.07f, c, 3);
+        const float up[3] = { 0, 1, 0 }, f0[3] = { 8.9f, 0.5f * (st + roofy[0]), -7.95f }, f1[3] = { 9.4f, 0.5f * (st + roofy[1]), -8.75f };
+        hr_pipe_piece(pm, PMK_R_FLANGE, 0.09f, f0, up); hr_pipe_piece(pm, PMK_R_FLANGE, 0.07f, f1, up);
+    }
+    /* ---- the veranda: its deck out to the corner pier, the end piers, the beam across and round the east end and back along
+     * the side as a canopy (its slab, a rack of solar panels on it, a brace at its end), the porch's slab; the boxed room ---- */
+    {
+        si_box(pm, SI_DARK, 0.0f, 0.0f, 0.0f, xp + 0.4f, CR_PL, pz + 0.3f);
+        cr_pier(pm, CR_PX[0], pz, by0);
+        cr_pier(pm, xp, pz, by0);
+        si_box(pm, SI_DARK, CR_PX[0] + 0.38f, CR_PL, pz - 0.15f, CR_PX[1] + 0.1f, CR_PL + 0.8f, pz + 0.15f);
+        const float bz = -3.6f, bx0 = W + 0.55f, bx1 = W + 0.95f;
+        si_box(pm, SI_RENDER, -0.3f, by0, pz - 0.2f, bx1, by1, pz + 0.25f);            /* across */
+        si_box(pm, SI_RENDER, bx0, by0, bz, bx1, by1, pz - 0.2f);                       /* round the end and back */
+        si_box(pm, SI_RENDER, -0.3f, by1 - 0.2f, 0.0f, bx0, by1, pz - 0.2f);            /* the porch's slab */
+        si_box(pm, SI_RENDER, W, by1 - 0.2f, bz, bx0, by1, 0.0f);                       /* the canopy's slab */
+        cr_brace(pm, W, by0 - 0.02f, bz + 0.25f, 0.9f, 0.5f * PI_F);
+        for (int k = 0; k < 3; ++k) put_y(pm, PMK_R_DOWNLIGHT, 1.6f + 2.0f * (float)k, by1 - 0.2f, 1.4f, 0.0f);
+        for (int k = 0; k < 2; ++k) put_y(pm, PMK_R_DOWNLIGHT, W + 0.45f, by1 - 0.2f, -0.8f - 1.8f * (float)k, 0.0f);
+        /* the solar rack: two galvanised rails along the canopy on legs bolted to its slab (the high one by the wall, the low
+         * one over the beam), the panels on the rails tilted 15 degrees out from the wall */
+        {
+            const float a = 15.0f * PI_F / 180.0f, ca = cosf(a), sa = sinf(a), xc = W + 0.485f, yo = by1 + 0.23f;
+            const float z0 = 1.7f, z1 = -3.45f, rx[2] = { xc - 0.35f * ca, xc + 0.35f * ca }, ry[2] = { yo + 0.35f * sa, yo - 0.35f * sa };
+            pm_mat(pm, PMAT_HGALV); pm->part = 0;
+            for (int r = 0; r < 2; ++r) {
+                pm_box(pm, rx[r] - 0.025f, ry[r] - 0.05f, z1, rx[r] + 0.025f, ry[r], z0);
+                for (int k = 0; k < 4; ++k) {
+                    const float z = z0 - 0.15f - (z0 - z1 - 0.3f) * (float)k / 3.0f;
+                    pm_box(pm, rx[r] - 0.025f, by1, z - 0.025f, rx[r] + 0.025f, ry[r] - 0.05f, z + 0.025f);
+                    pm_box(pm, rx[r] - 0.06f, by1, z - 0.06f, rx[r] + 0.06f, by1 + 0.01f, z + 0.06f);
+                }
+            }
+            const float ex[3] = { ca, -sa, 0.0f }, ey[3] = { sa, ca, 0.0f }, ez[3] = { 0.0f, 0.0f, 1.0f };
+            for (int k = 0; k < 3; ++k) {
+                const float org[3] = { xc, yo, 0.8f - 1.67f * (float)k - 0.5f * HR_PANEL_L };
+                pm_push(pm); pm_frame(pm, org, ex, ey, ez); hr_solar_flush(pm, 1, 1); pm_pop(pm);
+            }
+        }
+        const float rx0 = 6.9f, rx1 = W - 0.05f, rz1 = 2.45f, ry0 = CR_PL + 0.85f, ry1 = by1 - 0.2f;
+        pm_mat(pm, PMAT_HTIMBER); pm->part = 0;
+        pm_box(pm, rx0, CR_PL, rz1 - 0.06f, rx1, ry0, rz1);
+        pm_box(pm, rx1 - 0.06f, CR_PL, 0.0f, rx1, ry0, rz1);
+        pm_box(pm, rx0, CR_PL, 1.25f, rx0 + 0.06f, ry0, rz1);
+        for (int k = 0; k < 3; ++k) { pm_push(pm); pm_translate(pm, 0.0f, 0.0f, rz1); cr_louvre(pm, rx0 + (rx1 - rx0) * (float)k / 3.0f, rx0 + (rx1 - rx0) * (float)(k + 1) / 3.0f, ry0, ry1); pm_pop(pm); }
+        for (int k = 0; k < 2; ++k) { pm_push(pm); pm_translate(pm, rx1, 0.0f, rz1 - 1.22f * (float)k); pm_rotate_y(pm, C3_HP); cr_louvre(pm, 0.0f, 1.22f, ry0, ry1); pm_pop(pm); }
+        { pm_push(pm); pm_translate(pm, rx0, 0.0f, 0.0f); pm_rotate_y(pm, -C3_HP); cr_louvre(pm, -rz1, -1.25f, ry0, ry1); pm_pop(pm); }
+        pm_push(pm); pm_translate(pm, rx0 - 0.02f, CR_PL, 0.65f); pm_rotate_y(pm, -C3_HP); hk_door(pm, HK_DOOR_CRAFT, HK_CASE_NONE, 0.9f, 2.05f, 0.0f); pm_pop(pm);
+        pm_mat(pm, PMAT_HTIMBER); pm_box(pm, rx0, ry0, 1.15f, rx0 + 0.06f, ry1, 1.25f);
+        put(pm, PMK_R_LANTERN, CR_DX - 0.85f, CR_PL + 1.8f, 0.0f, 1.0f, 1.0f);
+    }
+    cr_steps(pm, CR_PX[1] + 0.4f, CR_PX[2] - 0.4f, SI_DARK, 0.3f, W + 1.5f);
+}
+
+/* design 5's hip, x0..x1 by z0..z1 (dz > dx: a short ridge along z) at eave y, its front-east corner rounded into a cone about
+ * (cx, cz) that runs into the front slope along x = cx and the east slope along z = cz (cx, cz: x1 - R, z1 - R) */
+static float cr5_roof(Pm *pm, float x0, float x1, float z0, float z1, float y, float pitch, float cx, float cz) {
+    const float t = tanf(pitch * PI_F / 180.0f), q = 0.5f * (x1 - x0), xc = 0.5f * (x0 + x1), h = q * t, R = x1 - cx;
+    const float zf = z1 - q, zb = z0 + q, yk = y + R * t, c[3] = { xc, y + 0.3f * h, 0.5f * (z0 + z1) };
+    si(pm, SI_DARK);
+    float w[4][3] = { { x0, y, z0 }, { x0, y, z1 }, { xc, y + h, zf }, { xc, y + h, zb } }; si_face(pm, w, 4, c);
+    float e[5][3] = { { x1, y, cz }, { x1, y, z0 }, { xc, y + h, zb }, { xc, y + h, zf }, { cx, yk, cz } }; si_face(pm, e, 5, c);
+    float b[3][3] = { { x1, y, z0 }, { x0, y, z0 }, { xc, y + h, zb } }; si_face(pm, b, 3, c);
+    float f[4][3] = { { x0, y, z1 }, { cx, y, z1 }, { cx, yk, cz }, { xc, y + h, zf } }; si_face(pm, f, 4, c);
+    float u0[4][3] = { { x0, y, z0 }, { x1, y, z0 }, { x1, y, cz }, { x0, y, cz } }; si_face(pm, u0, 4, c);
+    float u1[4][3] = { { x0, y, cz }, { cx, y, cz }, { cx, y, z1 }, { x0, y, z1 } }; si_face(pm, u1, 4, c);
+    for (int i = 0; i < 8; ++i) {
+        const float a = 0.5f * PI_F * (float)i / 8.0f, bb = 0.5f * PI_F * (float)(i + 1) / 8.0f;
+        const float pa[3] = { cx + R * cosf(a), y, cz + R * sinf(a) }, pb[3] = { cx + R * cosf(bb), y, cz + R * sinf(bb) };
+        float k[3][3] = { { cx, yk, cz }, { pa[0], y, pa[2] }, { pb[0], y, pb[2] } }; si_face(pm, k, 3, c);
+        float s[3][3] = { { cx, y, cz }, { pa[0], y, pa[2] }, { pb[0], y, pb[2] } }; const float cs[3] = { cx, y + 1.0f, cz }; si_face(pm, s, 3, cs);
+        float fa[4][3] = { { pa[0], y - 0.15f, pa[2] }, { pb[0], y - 0.15f, pb[2] }, { pb[0], y, pb[2] }, { pa[0], y, pa[2] } }; const float cf[3] = { cx, y, cz }; si_face(pm, fa, 4, cf);
+    }
+    si_end(pm);
+    return y + h;
+}
+/* Design 5, the round bay (panel 5; round 2, the user's correction: the bay stands a little out past the side wall and
+ * meets it just as its curve starts back). My reading: the house hipped (30 degrees), its front slope carried down over the
+ * veranda to the porch's beam (the bungalow's roof over its porch), a shed dormer in it; the bay on the front's east corner
+ * over both floors, round on a radius of 2.4 m about a point 0.4 m in front of the front wall: 0.2 m out past the east
+ * wall, meeting it 0.56 m behind the corner and the front wall 4.6 m in from it (0.48 W across, its front 2.8 m out);
+ * from the ground: rubble to the ground floor's sill, then curved glass in timber frames (two lights a facet under a
+ * row of small ones) round its west and front, the breeze X band on its east part, a head band; the hip's front-east
+ * corner rounded into a cone about the bay's centre, its eave 0.6 m out from the bay and running on into the front and
+ * side eaves, downlights in its soffit; the door moved west of the steps, the steps before it, the porch on the west part (two piers); [K] two tanks on
+ * a plant base at the roof's back, their pipes over the east eave and down the east wall to a meter; a steel gate in the
+ * garden wall at the east end. */
+static void vig_craftsman5(Pm *pm) {
+    const float W = CR_W, E = CR_PL + 3.0f, pitch = 30.0f, tp = tanf(pitch * PI_F / 180.0f), ov = 0.8f, pz = CR_PZ;
+    const float ey = CR_PL + 2.95f, ez = pz + 0.5f;   /* the roof's eave: over the porch's beam */
+    const float br = 2.4f, bcx = W + 0.2f - br, bcz = ez - (W + ov - bcx), sill = CR_PL + 0.75f, head = ey - 0.45f, R = W + ov - bcx;
+    const float ae = -asinf(sqrtf(br * br - (W - bcx) * (W - bcx)) / br), aw = PI_F + asinf(bcz / br);   /* the bay's ends */
+    const float xw = bcx + br * cosf(aw), ze = bcz + br * sinf(ae);                                         /* where it meets the walls */
+    const float dx = 2.3f;   /* the door, moved west */
+    si_box(pm, SI_DARK, 0.0f, 0.0f, -CR_D, W, CR_PL, 0.0f);
+    {
+        const float o[3][4] = { { dx - 0.45f, CR_PL, dx + 0.45f, CR_PL + 2.05f }, { 3.4f, CR_PL + 0.8f, 4.9f, CR_PL + 2.2f }, { 0.4f, CR_PL + 0.8f, 1.3f, CR_PL + 2.2f } };
+        si_wall(pm, SI_SIDING, 0.0f, CR_PL, xw + 0.1f, E - CR_PL, 0.25f, o, 3, 0.1f);
+        pm_push(pm); pm_translate(pm, dx, CR_PL, 0.0f); hk_door(pm, HK_DOOR_CRAFT, HK_CASE_NONE, 0.9f, 2.05f, 0.1f); pm_pop(pm);
+        for (int k = 0; k < 2; ++k) cr_win(pm, 3.775f + 0.75f * (float)k, CR_PL + 0.8f, 0.0f, 0.75f, 1.4f, 0.0f);
+        cr_win(pm, 0.85f, CR_PL + 0.8f, 0.0f, 0.9f, 1.4f, 0.0f);
+        si_box(pm, SI_SIDING, 0.0f, CR_PL, -CR_D, 0.25f, E, 0.0f);
+        const float so[2][4] = { { 2.0f, CR_PL + 0.8f, 3.1f, CR_PL + 2.2f }, { 5.5f, CR_PL + 0.8f, 6.6f, CR_PL + 2.2f } };
+        si_wall_x(pm, SI_SIDING, W, ze + 0.1f, CR_PL, CR_D + ze + 0.1f, E - CR_PL, so, 2);
+        for (int k = 0; k < 2; ++k) cr_win(pm, W, so[k][1], ze + 0.1f - 0.5f * (so[k][0] + so[k][2]), 1.1f, 1.4f, C3_HP);
+    }
+    /* ---- the hip over the house and the veranda; the shed dormer in its front slope ---- */
+    const float ridge = cr5_roof(pm, -ov, W + ov, -CR_D - ov, ez, ey, pitch, bcx, bcz);
+    {
+        const float fz = 0.6f, fy = ey + (ez - fz) * tp, de = fy + 0.95f, bz = ez - (de - ey) / tp, x0 = 1.6f, x1 = 5.9f;
+        const float o[1][4] = { { x0 + 0.25f, fy + 0.15f, x1 - 0.25f, de - 0.2f } };
+        pm_push(pm); pm_translate(pm, 0.0f, 0.0f, fz); si_wall(pm, SI_SIDING, x0, fy - 0.3f, x1 - x0, de - fy + 0.3f, 0.2f, o, 1, 0.1f); pm_pop(pm);
+        for (int k = 0; k < 5; ++k) { const float w = (x1 - x0 - 0.5f) / 5.0f; cr_win(pm, x0 + 0.25f + w * ((float)k + 0.5f), fy + 0.15f, fz, w, de - fy - 0.35f, 0.0f); }
+        si_box(pm, SI_SIDING, x0, fy - 0.3f, bz, x0 + 0.2f, de, fz - 0.2f);
+        si_box(pm, SI_SIDING, x1 - 0.2f, fy - 0.3f, bz, x1, de, fz - 0.2f);
+        si_box(pm, SI_DARK, x0 - 0.4f, de, bz - 0.2f, x1 + 0.4f, de + 0.3f, fz + 0.45f);
+        si_box(pm, SI_RENDER, x0 - 0.4f, de, fz + 0.4f, x1 + 0.4f, de + 0.3f, fz + 0.45f);
+    }
+    /* ---- the bay: the rubble from the ground to the sill, its glass and breeze band, the head band, the half cone and its
+     * soffit's lights ---- */
+    {
+        const int n = 10, nb = 4;
+        cr_arc(pm, SI_DARK, bcx, bcz, 0.0f, br, 0.0f, 2.0f * PI_F, 0.0f, sill, 24);
+        cr_arc(pm, SI_RENDER, bcx, bcz, 0.0f, br + 0.05f, 0.0f, 2.0f * PI_F, sill, sill + 0.1f, 24);
+        cr_arc(pm, SI_RENDER, bcx, bcz, 0.0f, br, 0.0f, 2.0f * PI_F, head, ey, 24);
+        const float r = br - 0.12f;
+        for (int i = 0; i < n; ++i) {
+            const float a = ae + (aw - ae) * (float)i / (float)n, b = ae + (aw - ae) * (float)(i + 1) / (float)n;
+            const float pa[2] = { bcx + r * cosf(a), bcz + r * sinf(a) }, pb[2] = { bcx + r * cosf(b), bcz + r * sinf(b) };
+            const float L = sqrtf((pb[0] - pa[0]) * (pb[0] - pa[0]) + (pb[1] - pa[1]) * (pb[1] - pa[1])), ang = atan2f(pb[1] - pa[1], pb[0] - pa[0]);
+            pm_push(pm); pm_translate(pm, pa[0], 0.0f, pa[1]); pm_rotate_y(pm, -ang);
+            if (i < nb) { pm_push(pm); pm_translate(pm, 0.0f, sill + 0.1f, 0.0f); hr_breeze_x(pm, L, head - sill - 0.1f); pm_pop(pm); }
+            else {   /* the glass: two lights under a transom, a row of small lights over it, in timber frames */
+                const float y0 = sill + 0.1f, yt = head - 0.55f, f = 0.06f;
+                /* (the facet's local +z points in, to the bay's centre: the frames stand outside the glass) */
+                pm_mat(pm, PMAT_HGLASS); pm->part = 0; pm_box(pm, 0.0f, y0, 0.01f, L, head, 0.03f);
+                pm_mat(pm, PMAT_HTIMBER);
+                for (int m = 0; m <= 2; ++m) { const float x = fminf(0.5f * L * (float)m, L - f); pm_box(pm, x, y0, -0.05f, x + f, head, 0.03f); }
+                for (int m = 0; m < 2; ++m) { const float x = 0.25f * L + 0.5f * L * (float)m - 0.02f; pm_box(pm, x, yt, -0.04f, x + 0.04f, head, 0.03f); }
+                pm_box(pm, 0.0f, yt - 0.03f, -0.05f, L, yt + 0.03f, 0.03f);
+                pm_box(pm, 0.0f, y0, -0.05f, L, y0 + f, 0.03f);
+                pm_box(pm, 0.0f, head - f, -0.05f, L, head, 0.03f);
+            }
+            pm_pop(pm);
+        }
+        /* the cone's soffit lights, between the bay and the curved eave */
+        for (int k = 0; k < 5; ++k) { const float a = PI_F * (0.05f + 0.15f * (float)k), rr = 0.5f * (br + R); put_y(pm, PMK_R_DOWNLIGHT, bcx + rr * cosf(a), ey, bcz + rr * sinf(a), 0.0f); }
+    }
+    /* ---- the veranda on the west part: its deck, two piers, the beam, rafter tails under the eave over it ---- */
+    {
+        si_box(pm, SI_DARK, 0.0f, 0.0f, 0.0f, xw, CR_PL, pz + 0.3f);
+        const float px[2] = { 0.4f, 4.6f };
+        for (int k = 0; k < 2; ++k) cr_pier(pm, px[k], pz, ey - 0.4f);
+        pm_mat(pm, PMAT_HTIMBER); pm->part = 0; pm_box(pm, -0.3f, ey - 0.4f, pz - 0.2f, px[1] + 0.3f, ey, pz + 0.2f);
+        si_box(pm, SI_DARK, px[0] + 0.38f, CR_PL, pz - 0.15f, dx - 1.3f, CR_PL + 0.8f, pz + 0.15f);
+        si_box(pm, SI_DARK, dx + 1.3f, CR_PL, pz - 0.15f, px[1] - 0.38f, CR_PL + 0.8f, pz + 0.15f);
+        put(pm, PMK_R_LANTERN, dx + 0.85f, CR_PL + 1.8f, 0.0f, 1.0f, 1.0f);
+    }
+    for (int k = 0; k < 5; ++k) si_box(pm, SI_DARK, dx - 1.0f, 0.0f, pz + 0.3f, dx + 1.0f, CR_PL - 0.18f * (float)k, pz + 0.3f + 0.36f * (float)(k + 1));
+    for (int s = 0; s < 2; ++s) { const float x = s ? dx + 1.0f : dx - 1.3f; si_box(pm, SI_DARK, x, 0.0f, pz + 0.3f, x + 0.3f, CR_PL + 0.3f, pz + 2.2f); }
+    /* the garden wall, its gap for the steps and the steel gate at the east end between piers */
+    si_box(pm, SI_DARK, -1.0f, 0.0f, 6.0f, dx - 1.3f, 0.75f, 6.35f);
+    si_box(pm, SI_DARK, dx + 1.3f, 0.0f, 6.0f, W - 0.2f, 0.75f, 6.35f);
+    for (int s = 0; s < 2; ++s) { const float x = s ? W + 1.2f : W - 0.2f; si_box(pm, SI_DARK, x - 0.2f, 0.0f, 5.98f, x + 0.2f, 1.1f, 6.37f); }
+    put(pm, PMK_R_GATE_BARS, W + 0.5f, 0.0f, 6.15f, 1.0f / HR_GATE_W, 1.0f / HR_GATE_H);
+    si_box(pm, SI_DARK, W + 1.4f, 0.0f, 6.0f, W + 2.5f, 0.75f, 6.35f);
+    /* ---- [K] the tanks on a plant base at the roof's back, their pipes over the east eave and down to a meter ---- */
+    {
+        const float py = ridge - 0.7f, z0 = -6.6f, z1 = -4.4f;
+        si_box(pm, SI_RENDER, 6.4f, ridge - 2.2f, z0, 9.0f, py, z1);
+        pm_push(pm); pm_translate(pm, 7.1f, py, -5.3f); hr_tank(pm, 1, 1.0f, 0.0f); pm_pop(pm);
+        pm_push(pm); pm_translate(pm, 8.3f, py, -5.6f); hr_tank(pm, 1, 1.15f, 0.0f); pm_pop(pm);
+        const float xs = W + 0.18f;
+        for (int k = 0; k < 2; ++k) {
+            const float r = k ? 0.08f : 0.11f, z = -4.6f + 0.35f * (float)k, y = py + 0.9f + 0.2f * (float)k;
+            const float p[5][3] = { { 7.4f + 1.0f * (float)k, y, z }, { xs, y, z }, { xs, ey - 0.6f, z }, { xs, ey - 0.6f, z + 1.3f }, { xs, 0.05f, z + 1.3f } };
+            pipe3(pm, r, p, 5);
+            const float v[3] = { xs, 2.4f, z + 1.3f }, up[3] = { 0, 1, 0 };
+            hr_pipe_piece(pm, PMK_R_FLANGE, r, v, up);
+        }
+        put_y(pm, PMK_R_METER, W, 1.3f, -2.4f, C3_HP);
+    }
+}
+
 typedef void (*VigFn)(Pm *pm);
 static const struct { const char *name; VigFn fn; float az, el; } VIG[] = {
     { "victorian", vig_victorian, 0.42f, 0.16f }, { "georgian", vig_georgian, 0.38f, 0.10f }, { "craftsman", vig_craftsman, 0.75f, 0.02f },
@@ -3272,6 +3788,13 @@ static const struct { const char *name; VigFn fn; float az, el; } VIG[] = {
     { "craftsman2_side", vig_craftsman2, 1.5708f, 0.02f }, { "craftsman2_top", vig_craftsman2, 0.0f, 1.42f }, { "craftsman2_under", vig_craftsman2, 0.56f, -0.3f },
     { "craftsman6", vig_craftsman6, 0.56f, 0.05f }, { "craftsman6_front", vig_craftsman6, 0.0f, 0.02f },
     { "craftsman6_side", vig_craftsman6, 1.5708f, 0.02f }, { "craftsman6_top", vig_craftsman6, 0.0f, 1.42f }, { "craftsman6_under", vig_craftsman6, 0.56f, -0.3f },
+    /* HM10b4b: designs 3-5's mock-ups (the panel's bearing, then front, side, top; 5's under its curved eave) */
+    { "craftsman3", vig_craftsman3, 0.56f, 0.05f }, { "craftsman3_front", vig_craftsman3, 0.0f, 0.02f },
+    { "craftsman3_side", vig_craftsman3, 1.5708f, 0.02f }, { "craftsman3_top", vig_craftsman3, 0.0f, 1.42f },
+    { "craftsman4", vig_craftsman4, 0.56f, 0.05f }, { "craftsman4_front", vig_craftsman4, 0.0f, 0.02f },
+    { "craftsman4_side", vig_craftsman4, 1.5708f, 0.0f }, { "craftsman4_top", vig_craftsman4, 0.0f, 1.42f },
+    { "craftsman5", vig_craftsman5, 0.56f, 0.05f }, { "craftsman5_front", vig_craftsman5, 0.0f, 0.02f },
+    { "craftsman5_side", vig_craftsman5, 1.5708f, 0.02f }, { "craftsman5_top", vig_craftsman5, 0.0f, 1.42f }, { "craftsman5_under", vig_craftsman5, 0.56f, -0.3f },
 };
 #define NVIG ((int)(sizeof(VIG) / sizeof(VIG[0])))
 

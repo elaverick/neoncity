@@ -1272,8 +1272,20 @@ The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the targe
     built (board V335jgqq1JMrg7LTc6PLQu): two full storeys, the upper in brick under a precast eave slab on knee braces, the box 0.46
     W out over the veranda with its glazed corner, a timber deck under the solar awning, the stair head with its door
     and tanks, the vessel and three pipes down the end wall, the two-storey garage annexe with its balcony; calls: the far
-    shell trimmed and the detached far budget 66 -> 67, the lean-to at 15 degrees, kit 230 + 90; next HM10b4b (panels
-    3-5).
+    shell trimmed and the detached far budget 66 -> 67, the lean-to at 15 degrees, kit 230 + 90; HM10b4b (panels 3-5,
+    no split, the user's) mocked up over boards S5r6XV24WqT2kcoA9nabXq and DEQuaEc6ERQ94JjyBEapA6 (every default accepted
+    2026-12-23: design 4's room lowered, its side gable raised to meet the room's roof, brackets a pane's size; design 5's
+    bay meeting the end wall as it curves back, its stand-ins casements) and built 2026-12-23 to the mock-ups: 3 the
+    precast block, loggia, raked wall and section on its strut; 4 the glazed gable, the attic room, the wall dormer, the
+    beam and canopy with its solar rack, the louvre room; 5 the hipped house over its veranda, the half-round bay under a
+    coned corner, the breeze blocks, the shed dormer's ribbon, the plant base's tanks and pipes, the side gate; signed off
+    2026-12-23 with every call as built (board AVudeu6NqpMczb29vPUm4G): the detached far budget 67 -> 68, design 5's dormer
+    a ribbon (one opening) not five sashes, its side gate drawn in where the wall left would share a pier. HM10b is done;
+    next HM11 (the suburb gate).
+  - **A rafter tail on a gable's corner** (found at HM10b4b's z-fight scan, 2026-12-23; every house's): the tails are spaced
+    evenly from the verge's end along an eave, and now and then one lands with its side in the gable wall's plane at the
+    corner, its 5 cm in the wall z-fighting the face (`city_test --zfight 8196 7528 26 inst --design craftsman 4`, at 8218.9
+    7524.1). Keep the tails a step clear of the walls' corners (`hk_rafter_tails`' run, home_character.c's eaves).
 - **Revisit the sky-visibility denoising** (after HM8a's game test, 2026-12-13): the traced sky's dither hatch under
   galleries, eaves and porches is now averaged out over each pixel's 3x3 on its surface (lighting.glsl `shadowsBegin`),
   which took the high-pass noise on a shaded wall from 11.2% to 7.7%. Some grain is left. More taps and a slower blend in

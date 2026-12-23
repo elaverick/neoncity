@@ -408,6 +408,349 @@ static void add_cr6(Ctx *C, const HInsert *in, int idx) {
     }
 }
 
+/* HM10b4b: the craftsman's design 3 (home.h CR3_*, home_cr3; the lab's mock-up, pmodel_lab --vig craftsman3): the shell's block
+ * (home_shell.c cr3_block) and, here, the raked wall on its rubble plinth, the section over the veranda (its fascia round its
+ * front and far end, its slab) and the strut under its end on its plinth, all precast but the plinths. A leaning prism: its
+ * front and back faces on z, its feet xl0..xr0 on y0, its tops xl1..xr1 on y1 (the left edge's face out away from the right). */
+static int cr3_lean(Ctx *C, const HInsert *in, double xl0, double xr0, double xl1, double xr1, double y0, double y1, double z0, double z1,
+                    int fz0, int fz1, int ftop, int fbot, int fin, int col) {
+    Solid *s = hs_solid_new(C, in->unit, -1, 0);
+    s->kind = SK_INS;
+    s->wallFin = (uint8_t)fin; s->wallCol = (uint8_t)col; s->trimCol = (uint8_t)col;
+    for (int k = 0; k < 2; ++k) {
+        const double xa = k ? xr0 : xl0, xb = k ? xr1 : xl1, oth = k ? 0.5 * (xl0 + xl1) : 0.5 * (xr0 + xr1);
+        double nx = y1 - y0, ny = -(xb - xa);
+        if (nx * (oth - xa) + ny * (0.5 * (y0 + y1) - y0) > 0.0) { nx = -nx; ny = -ny; }
+        hs_plane(s, nx, ny, 0, xa, y0, 0, HF_WALL);
+    }
+    hs_plane(s, 0, 0, -1, 0, 0, z0, fz0);
+    hs_plane(s, 0, 0, 1, 0, 0, z1, fz1);
+    hs_plane(s, 0, 1, 0, 0, y1, 0, ftop);
+    hs_plane(s, 0, -1, 0, 0, y0, 0, fbot);
+    for (int i = 0; i < s->np; ++i) s->noWin[i] = 1;
+    hs_lift(s, C->dy ? C->dy[in->unit] : 0.0);
+    return (int)(s - C->s);
+}
+static void add_cr3(Ctx *C, const HInsert *in, int idx) {
+    (void)idx;
+    const HGraph *g = C->g;
+    HCr3 A;
+    if (!home_cr3(g, in, &A)) return;
+    const int u = in->unit;
+    const double o = A.o, fall = -g->unit[u].fall, rz0 = A.z0 - CR3_RAKE_Z1, rz1 = A.z0 + CR3_RAKE_Z0;
+    const int col = (int)(in->col & 7u) | (int)HWC_PRECAST, CN = HW_CONCRETE;
+    const int W_ = HF_WALL, NF = NOFACE, FL = HF_FLAT, ST = HF_STEP;
+    const int rb = C->fin[u].zoneFin == HW_RUBBLE ? C->fin[u].zoneCol : 0;
+    /* the raked wall and its plinth */
+    cr3_lean(C, in, A.rl0, A.rr0, A.rl1, A.rr1, A.P, A.top, rz0, rz1, W_, W_, NF, NF, CN, col);
+    {
+        const int s = cr2_solid(C, in, A.rl0 - o * 0.1, W_, A.rr0 + o * 0.1, W_, fall, A.P, rz0 - 0.1, rz1 + 0.1, W_, W_, ST, NF, HW_RUBBLE, rb);
+        C->s[s].stepFin = HST_STONE;
+    }
+    /* the section: its fascia, its far end, its slab */
+    const double sxf = A.xf - o * CR3_SEC_PAST, xp = A.xb + o * CR3_PIER, sb = A.sy1 - CR3_SEC_T;
+    if (C->lod == HSH_FAR) {
+        cr2_solid(C, in, sxf, W_, xp, W_, sb, A.sy1, A.pz, A.z0, W_, NF, FL, W_, CN, col);
+        return;
+    }
+    cr2_solid(C, in, sxf, W_, xp, W_, A.sy0, A.sy1, A.pz, A.pz + CR3_SEC_T, W_, W_, FL, W_, CN, col);
+    cr2_solid(C, in, sxf, W_, sxf + o * CR3_SEC_T, W_, A.sy0, A.sy1, A.pz + CR3_SEC_T, A.z0, NF, W_, FL, W_, CN, col);
+    cr2_solid(C, in, sxf + o * CR3_SEC_T, NF, A.xb, W_, sb, A.sy1, A.pz + CR3_SEC_T, A.z0, NF, W_, FL, W_, CN, col);
+    /* the strut, its foot on its plinth by the deck's end, its top under the section's end; the plinth */
+    {
+        const double xs0 = A.xb + o * CR3_STRUT_IN, xs1 = xs0 + o * CR3_STRUT_W, dx = -o * CR3_STRUT_LEAN;
+        cr3_lean(C, in, xs0, xs1, xs0 + dx, xs1 + dx, A.P, A.sy0 + 0.05, A.pz + 0.15, A.z0, W_, NF, W_, NF, CN, col);
+        const int s = cr2_solid(C, in, A.xb + o * CR3_VER_PAST, W_, A.xb + o * (CR3_VER_PAST + 0.3), W_, fall, A.P, A.pz, A.z0, W_, NF, ST, NF, HW_RUBBLE, rb);
+        C->s[s].stepFin = HST_STONE;
+    }
+}
+
+/* HM10b4b: the craftsman's design 4 (home.h CR4_*, home_cr4; the lab's mock-up, pmodel_lab --vig craftsman4): the veranda's
+ * precast beam across the front and round the corner pier back along the side, the porch's and the canopy's slabs on it; the front
+ * gable's band of glass (a trapezoid cut in the main's gable, its glass at its back) under steel mullions, a transom and a head
+ * bar proud of the face; the attic room astride the ridge in the house's boards, its bands of lights (kit frames) stepping up over
+ * the roofs that meet its walls, its thin slab out all round; the wall dormer at o (the end wall carried up, a window in it, its
+ * gable to the ridge in line with the room's top, its cheeks off the slope) under its two slabs back into the room; the stack
+ * behind the room (precast) under its cap; the louvre room's timber base boards. Far: the beam and slabs as two boxes, the band,
+ * the room and its slab, the dormer under a plain roof, the stack. */
+static int cr4_new(Ctx *C, const HInsert *in, int fin, int col) {
+    Solid *s = hs_solid_new(C, in->unit, -1, 0);
+    s->kind = SK_INS;
+    s->wallFin = (uint8_t)fin; s->wallCol = (uint8_t)col; s->trimCol = (uint8_t)col;
+    return (int)(s - C->s);
+}
+static void cr4_end(Ctx *C, const HInsert *in, int si) {
+    Solid *s = &C->s[si];
+    for (int i = 0; i < s->np; ++i) s->noWin[i] = 1;
+    hs_lift(s, C->dy ? C->dy[in->unit] : 0.0);
+}
+/* ...a steel bar on a wall (out of plane m.p = at, along e): s0..s1 along, its foot rising y0a..y0b and its head y1a..y1b over
+ * that, out0..out1 proud */
+static void cr4_bar(Ctx *C, const HInsert *in, const double m[2], const double e[2], double at, double s0, double s1,
+                    double y0a, double y0b, double y1a, double y1b, double out0, double out1) {
+    if (s1 - s0 < 0.01) return;
+    const int si = cr4_new(C, in, HW_CONCRETE, 2);
+    Solid *s = &C->s[si];
+    const double k0 = (y0b - y0a) / (s1 - s0), k1 = (y1b - y1a) / (s1 - s0);
+    const int TR = HF_TRIM;
+    const double p0x = at * m[0] + s0 * e[0], p0z = at * m[1] + s0 * e[1];
+    hs_plane(s, e[0], 0, e[1], at * m[0] + s1 * e[0], 0, at * m[1] + s1 * e[1], TR);
+    hs_plane(s, -e[0], 0, -e[1], p0x, 0, p0z, TR);
+    hs_plane(s, m[0], 0, m[1], (at + out1) * m[0], 0, (at + out1) * m[1], TR);
+    hs_plane(s, -m[0], 0, -m[1], (at + out0) * m[0], 0, (at + out0) * m[1], NOFACE);
+    hs_plane(s, -k1 * e[0], 1, -k1 * e[1], p0x, y1a, p0z, TR);
+    hs_plane(s, k0 * e[0], -1, k0 * e[1], p0x, y0a, p0z, TR);
+    cr4_end(C, in, si);
+}
+/* ...a band of glass in host's wall (out of plane m.p = at, along e) from g0 to g1 along, wy0 to wy1 up, its sill stepping up
+ * over a roof that meets the wall, peaked at (spk, ypk) and falling k each side (the mock-up's cr_peak_band): cut as two
+ * openings, the peak's side of each its sill's slope (HF_REVEAL), wall between them where the sill nears the head; steel
+ * mullions (nm bays), a transom at tr over the glass that reaches under it, sills and a head proud of the face */
+static void cr4_band(Ctx *C, const HInsert *in, int host, const double m[2], const double e[2], double at, double g0, double g1,
+                     double wy0, double wy1, double spk, double ypk, double k, int nm, double tr) {
+    const int u = in->unit;
+    const double dy = C->dy ? C->dy[u] : 0.0, top = wy1 - 0.25, bt = 0.07, o0 = 0.025, o1 = 0.07;
+    const double dt = ypk > top ? (ypk - top) / k : 0.0;
+#define SILL(x) fmax(wy0, ypk - fabs((x) - spk) * k)
+    for (int side = 0; side < 2; ++side) {
+        const double a = side ? fmax(g0, spk + dt) : g0, b = side ? g1 : fmin(g1, spk - dt);
+        if (b - a < 0.3) continue;
+        const double cx = at * m[0] + a * e[0], cz = at * m[1] + a * e[1];
+        const int r = hs_opening(C, host, u, m, e, cx, cz, b - a, wy0, wy1, 0.12, HF_GLASS, hs_opening_aux(b - a, wy1 - wy0, HG_PLAIN));
+        if (r < 0) continue;
+        C->st.windows++;
+        const double sg = side ? -1.0 : 1.0, qx = at * m[0] + spk * e[0], qz = at * m[1] + spk * e[1];
+        if (SILL(a) > wy0 + 0.005 || SILL(b) > wy0 + 0.005) hs_plane(&C->s[r], sg * k * e[0], -1, sg * k * e[1], qx, ypk + dy, qz, HF_REVEAL);
+        /* its steel: the sill (in two where it bends at wy0), the transom, the head */
+        const double kn = side ? spk + (ypk - wy0) / k : spk - (ypk - wy0) / k;
+        if (kn > a + 0.01 && kn < b - 0.01) {
+            cr4_bar(C, in, m, e, at, a, kn, SILL(a), SILL(kn), SILL(a) + bt, SILL(kn) + bt, o0, o1);
+            cr4_bar(C, in, m, e, at, kn, b, SILL(kn), SILL(b), SILL(kn) + bt, SILL(b) + bt, o0, o1);
+        } else cr4_bar(C, in, m, e, at, a, b, SILL(a), SILL(b), SILL(a) + bt, SILL(b) + bt, o0, o1);
+        double ta = a, tb = b;   /* the transom over the glass reaching under it */
+        if (tr - 0.1 < ypk) { const double xt = (ypk - (tr - 0.1)) / k; if (side) ta = fmax(a, spk + xt); else tb = fmin(b, spk - xt); }
+        if (tb - ta > 0.2) cr4_bar(C, in, m, e, at, ta, tb, tr - 0.5 * bt, tr - 0.5 * bt, tr + 0.5 * bt, tr + 0.5 * bt, o0, o1);
+        cr4_bar(C, in, m, e, at, a, b, wy1 - bt, wy1 - bt, wy1, wy1, o0, o1);
+        /* mullions: its ends and the bays' */
+        for (int i = 0; i <= nm + 1; ++i) {
+            const double x = i == nm + 1 ? (side ? a : b) : g0 + (g1 - g0) * i / nm;
+            if (x < a - 0.001 || x > b + 0.001) continue;
+            const double xa = fmin(fmax(x - 0.5 * bt, a), b - bt);
+            const double ft = fmax(SILL(xa), SILL(xa + bt)) + bt;
+            if (wy1 - bt - ft > 0.1) cr4_bar(C, in, m, e, at, xa, xa + bt, ft, ft, wy1 - bt, wy1 - bt, o0, o1);
+        }
+    }
+#undef SILL
+}
+static void add_cr4(Ctx *C, const HInsert *in, int idx) {
+    (void)idx;
+    const HGraph *g = C->g;
+    HCr4 A;
+    if (!home_cr4(g, in, &A)) return;
+    const int u = in->unit, far = C->lod == HSH_FAR;
+    const double o = A.o;
+    const int col = (int)(in->col & 7u) | (int)HWC_PRECAST, CN = HW_CONCRETE;
+    const int W_ = HF_WALL, NF = NOFACE, FL = HF_FLAT, SF = HF_SOFFIT, TR = HF_TRIM, BK = 2, CP = HF_COPING, FA = HF_FASCIA;
+    const HFinish *fn = &C->fin[u];
+    const int bf = fn->wall == HW_SIDING || fn->wall == HW_SHINGLE ? fn->wall : HW_SIDING, bc = fn->wallCol;
+    /* the veranda's roof: the beam across, its return and the canopy, the slabs */
+    {
+        const double xa = A.xf - o * CR4_BEAM_PAST, xo = A.xe + o * CR4_BEAM_OUT, xi = A.xe + o * CR4_BEAM_IN;
+        const double bz0 = A.zc - 0.25, bz1 = A.zc + 0.2, zk = A.z0 + CR4_CANOPY, sl = A.by1 - CR4_SLAB_T;
+        if (far) {
+            cr2_solid(C, in, xa, W_, xo, W_, A.by0, A.by1, bz0, A.z0, W_, NF, FL, W_, CN, col);
+            cr2_solid(C, in, A.xe, NF, xo, W_, A.by0, A.by1, A.z0, zk, NF, W_, FL, W_, CN, col);
+        } else {
+            cr2_solid(C, in, xa, W_, xo, W_, A.by0, A.by1, bz0, bz1, W_, W_, FL, W_, CN, col);
+            cr2_solid(C, in, xi, W_, xo, W_, A.by0, A.by1, bz1, zk, NF, W_, FL, W_, CN, col);
+            cr2_solid(C, in, xa, W_, xi, NF, sl, A.by1, bz1, A.z0, NF, NF, FL, SF, CN, col);
+            cr2_solid(C, in, A.xe, NF, xi, NF, sl, A.by1, A.z0, zk, NF, W_, FL, SF, CN, col);
+        }
+    }
+    /* the gable's band: a trapezoid cut, its sides along the rakes CR4_BAND_IN in; its steel proud of the face */
+    {
+        const int body = C->body[A.main][u];
+        const double mx0 = fmin(A.xf, A.xe), mx1 = fmax(A.xf, A.xe), dy = C->dy ? C->dy[u] : 0.0;
+        const double ia = (A.ga - A.E) / A.tp + CR4_BAND_IN, ib = (A.gb - A.E) / A.tp + CR4_BAND_IN;
+        const double bx0 = mx0 + ia, bx1 = mx1 - ia;
+        const double m[2] = { 0.0, -1.0 }, e[2] = { 1.0, 0.0 };
+        const int r = body >= 0 && bx1 - bx0 > 1.5 ? hs_opening(C, body, u, m, e, bx0, A.z0, bx1 - bx0, A.ga, A.gb, 0.12, HF_GLASS,
+                                                               hs_opening_aux(bx1 - bx0, A.gb - A.ga, HG_PLAIN)) : -1;
+        if (r >= 0) {
+            Solid *s = &C->s[r];
+            hs_plane(s, -1.0, 1.0 / A.tp, 0.0, mx0 + CR4_BAND_IN, A.E + dy, A.z0, HF_REVEAL);
+            hs_plane(s, 1.0, 1.0 / A.tp, 0.0, mx1 - CR4_BAND_IN, A.E + dy, A.z0, HF_REVEAL);
+            C->st.windows++;
+            if (!far) {
+                const double bt = 0.08, z0b = A.z0 - 0.07, z1b = A.z0 - 0.025;
+                for (int k = 1; k < 6; ++k) {
+                    const double x = bx0 + (bx1 - bx0) * k / 6.0, top = fmin(A.gb, A.E + (fmin(x - mx0, mx1 - x) - CR4_BAND_IN) * A.tp);
+                    if (top - A.ga > 0.3) cr2_solid(C, in, x - 0.5 * bt, TR, x + 0.5 * bt, TR, A.ga, top, z0b, z1b, TR, NF, NF, NF, CN, BK);
+                }
+                cr2_solid(C, in, bx0, TR, bx1, TR, A.ga, A.ga + bt, z0b, z1b, TR, NF, TR, TR, CN, BK);
+                const double yt = A.ga + 0.8, it = (yt - A.E) / A.tp + CR4_BAND_IN;
+                cr2_solid(C, in, mx0 + it, TR, mx1 - it, TR, yt - 0.5 * bt, yt + 0.5 * bt, z0b, z1b, TR, NF, TR, TR, CN, BK);
+                cr2_solid(C, in, mx0 + ib, TR, mx1 - ib, TR, A.gb - bt, A.gb, z0b, z1b, TR, NF, TR, TR, CN, BK);
+            }
+        }
+    }
+    /* the attic room: its walls (the house's boards), its slab out all round */
+    const int room = cr2_solid(C, in, A.rx0, W_, A.rx1, W_, A.E - 0.1, A.ue, A.rz0, A.rz1, W_, W_, NF, NF, bf, bc);
+    {
+        const double eo = CR4_ROOM_EAVE;
+        const int s = cr2_solid(C, in, A.rx0 - eo, FA, A.rx1 + eo, FA, A.ue, A.rtop, A.rz0 - eo, A.rz1 + eo, FA, FA, FL, SF, bf, bc);
+        C->s[s].trimCol = (uint8_t)fn->trimCol;
+    }
+    /* the dormer: its body (its face the end wall's, carried up; its gable to dR; its cheeks off the slope) */
+    const double dzc = 0.5 * (A.dz0 + A.dz1), dh = 0.5 * (A.dz1 - A.dz0), dk = (A.dR - A.dE) / dh, xin = A.xf + o * CR4_DORM_IN * A.W;
+    int dorm;
+    {
+        dorm = cr4_new(C, in, bf, bc);
+        Solid *s = &C->s[dorm];
+        const int rf = far ? HF_ROOF : NF;
+        hs_plane(s, o, 0, 0, A.xe, 0, 0, W_);
+        hs_plane(s, -o, 0, 0, xin, 0, 0, NF);
+        hs_plane(s, 0, 0, -1, 0, 0, A.dz0, W_);
+        hs_plane(s, 0, 0, 1, 0, 0, A.dz1, W_);
+        hs_plane(s, 0, -1, 0, 0, A.E - 0.3, 0, NF);
+        hs_plane(s, 0, 1, -dk, 0, A.dE, A.dz0, rf);
+        hs_plane(s, 0, 1, dk, 0, A.dE, A.dz1, rf);
+        cr4_end(C, in, dorm);
+    }
+    /* ...its roof: two slabs meeting in a sharp ridge at the room's top, out past its face and its ends, back into the room */
+    if (!far) {
+        const double n = sqrt(1.0 + dk * dk), tv = 0.12 * n, xb = A.xe + o * CR4_DORM_BARGE;
+        for (int side = 0; side < 2; ++side) {
+            const double sg = side ? 1.0 : -1.0, ze = side ? A.dz1 + CR4_DORM_OV : A.dz0 - CR4_DORM_OV;
+            const int si = cr4_new(C, in, bf, bc);
+            Solid *s = &C->s[si];
+            s->trimCol = (uint8_t)fn->trimCol;
+            hs_plane(s, 0, 1, sg * dk, 0, A.rtop, dzc, HF_ROOF);
+            hs_plane(s, 0, -1, -sg * dk, 0, A.rtop - tv, dzc, SF);
+            hs_plane(s, 0, 0, -sg, 0, 0, dzc, NF);
+            hs_plane(s, 0, 0, sg, 0, 0, ze, FA);
+            hs_plane(s, o, 0, 0, xb, 0, 0, FA);
+            hs_plane(s, -o, 0, 0, xin, 0, 0, NF);
+            cr4_end(C, in, si);
+        }
+    }
+    /* the stack and its cap */
+    cr2_solid(C, in, A.kx0, W_, A.kx1, W_, A.E - 0.1, A.kt, A.kz0, A.kz1, W_, W_, far ? CP : NF, NF, CN, col);
+    if (!far) cr2_solid(C, in, A.kx0 - 0.08, W_, A.kx1 + 0.08, W_, A.kt - 0.15, A.kt, A.kz0 - 0.08, A.kz1 + 0.08, W_, W_, CP, W_, CN, col);
+    if (far) return;
+    /* the room's lights: the front's and o's sills stepping up over the roofs that meet them (the front's over the main's
+     * ridge, o's over the dormer's), the far side's whole; the back none; the mock-up's bands (cr_peak_band) */
+    {
+        const double ca = 0.18, tr = A.wy1 - 0.35;
+        const double mf[2] = { 0.0, -1.0 }, ef[2] = { 1.0, 0.0 };
+        cr4_band(C, in, room, mf, ef, -A.rz0, A.rx0 + ca, A.rx1 - ca, A.wy0, A.wy1, A.cx, A.apex + 0.2, A.tp, 4, tr);
+        const double xo = o > 0.0 ? A.rx1 : A.rx0, xfar = o > 0.0 ? A.rx0 : A.rx1;
+        const double mo[2] = { o, 0.0 }, eo[2] = { 0.0, o }, mfa[2] = { -o, 0.0 }, efa[2] = { 0.0, -o };
+        const double sa = fmin(o * (A.rz0 + ca), o * (A.rz1 - 0.4)), sb = fmax(o * (A.rz0 + ca), o * (A.rz1 - 0.4));
+        cr4_band(C, in, room, mo, eo, o * xo, sa, sb, A.wy0, A.wy1, o * dzc, A.dR + 0.15, dk, 4, tr);
+        const double fa = fmin(-o * (A.rz0 + ca), -o * (A.rz1 - 0.4)), fb = fmax(-o * (A.rz0 + ca), -o * (A.rz1 - 0.4));
+        cr4_band(C, in, room, mfa, efa, -o * xfar, fa, fb, A.wy0, A.wy1, fa - 10.0, A.wy0, 1.0, 4, tr);
+    }
+    /* the dormer's window */
+    {
+        const double mo[2] = { o, 0.0 }, eo[2] = { 0.0, o }, w = fmin(1.6, 2.0 * dh - 1.0);
+        hs_window(C, dorm, u, A.main, 1, mo, eo, o * A.xe, fmin(o * (dzc - 0.5 * w), o * (dzc + 0.5 * w)), w, A.E + 0.2, A.dE - 0.1, A.fl);
+    }
+    /* the louvre room's timber base: its front, its outer side, its inner side behind its door */
+    {
+        const double lz = A.z0 - CR4_LOUVRE_D, xo = A.xe - o * 0.05, tb = 0.06, yb = A.P + 0.85;
+        cr2_solid(C, in, A.lx, W_, xo, W_, A.P, yb, lz, lz + tb, W_, NF, CP, NF, HW_TIMBER, 0);
+        cr2_solid(C, in, xo - o * tb, W_, xo, W_, A.P, yb, lz + tb, A.z0, NF, NF, CP, NF, HW_TIMBER, 0);
+        cr2_solid(C, in, A.lx, W_, A.lx + o * tb, W_, A.P, yb, lz + tb, A.z0 - 1.25, NF, W_, CP, NF, HW_TIMBER, 0);
+    }
+}
+
+/* HM10b4b: the craftsman's design 5 (home.h CR5_*, home_cr5; the lab's mock-up, pmodel_lab --vig craftsman5): the bay round its
+ * centre, its arc (ae..aw) in CR5_FACETS chords and the rest of the circle (in the house) in three without faces: rubble from the
+ * ground to the sill, a sill band, the casements' glass CR5_GLASS_IN in (the breeze blocks in front of o's: cr5_dress), a head
+ * band to the soffit, timber mullions at the facets' joints; the veranda's timber beam under the soffit; the shed dormer in the
+ * front slope (its face in the house's boards with five sashes, its flat roof out over its face and cheeks); the plant base on
+ * o's slope behind the ridge's front end. Far: the bay one prism of glass over its rubble, the dormer, the base. */
+static int cr5_prism(Ctx *C, const HInsert *in, const HCr5 *A, int nf, double r, double y0, double y1, int arc, int top, int bot, int fin, int col) {
+    const int si = cr4_new(C, in, fin, col);
+    Solid *s = &C->s[si];
+    const double rest = 2.0 * PI_D - (A->aw - A->ae);
+    /* (its arc's joints: evenly from ae to aw; a coarse arc's (far) its first at the bay's outermost point, so no chord runs
+     * along the end wall that the bay meets nearly tangent) */
+    double ang[CR5_FACETS + 1];
+    for (int k = 0; k <= nf; ++k)
+        ang[k] = nf < CR5_FACETS ? (k == 0 ? A->ae : A->aw * (k - 1) / (nf - 1)) : A->ae + (A->aw - A->ae) * k / nf;
+    for (int k = 0; k < nf + 3; ++k) {
+        const double a = k < nf ? ang[k] : A->aw + rest * (k - nf) / 3.0;
+        const double b = k < nf ? ang[k + 1] : A->aw + rest * (k - nf + 1) / 3.0;
+        const double am = 0.5 * (a + b), nx = A->o * cos(am), nz = -sin(am), d = r * cos(0.5 * (b - a));
+        hs_plane(s, nx, 0, nz, A->bcx + nx * d, 0, A->bcz + nz * d, k < nf ? arc : NOFACE);
+    }
+    hs_plane(s, 0, 1, 0, 0, y1, 0, top);
+    hs_plane(s, 0, -1, 0, 0, y0, 0, bot);
+    cr4_end(C, in, si);
+    return si;
+}
+static void add_cr5(Ctx *C, const HInsert *in, int idx) {
+    const HGraph *g = C->g;
+    HCr5 A;
+    if (!home_cr5(g, in, &A)) return;
+    const int u = in->unit, far = C->lod == HSH_FAR;
+    const double o = A.o, br = CR5_BAY_R, rg = br - CR5_GLASS_IN;
+    const HFinish *fn = &C->fin[u];
+    const int band = (int)(home_cr4_precast(g, u) & 7u) | (int)HWC_PRECAST, CN = HW_CONCRETE;
+    const int rub = fn->zoneFin == HW_RUBBLE ? fn->zoneCol : 0;
+    const int bf = fn->wall == HW_SIDING || fn->wall == HW_SHINGLE ? fn->wall : HW_SIDING, bc = fn->wallCol;
+    const int W_ = HF_WALL, NF = NOFACE, TR = HF_TRIM;
+    /* the bay */
+    if (far) {
+        cr5_prism(C, in, &A, 5, br, -0.3, A.sill, W_, NF, NF, HW_RUBBLE, rub);
+        const int gi = cr5_prism(C, in, &A, 5, br, A.sill, A.ey, HF_GLASS, NF, NF, CN, band);
+        C->s[gi].aux = shared_aux(idx, HG_CASEMENT);
+    } else {
+        cr5_prism(C, in, &A, CR5_FACETS, br, -0.3, A.sill, W_, NF, NF, HW_RUBBLE, rub);
+        cr5_prism(C, in, &A, CR5_FACETS, br + 0.05, A.sill, A.sill + 0.1, W_, HF_COPING, HF_SOFFIT, CN, band);
+        const int gi = cr5_prism(C, in, &A, CR5_FACETS, rg, A.sill + 0.1, A.head, HF_GLASS, NF, NF, CN, band);
+        C->s[gi].aux = shared_aux(idx, HG_CASEMENT);
+        C->s[gi].trimCol = (uint8_t)fn->trimCol;
+        cr5_prism(C, in, &A, CR5_FACETS, br, A.head, A.ey, W_, NF, HF_SOFFIT, CN, band);
+        /* the mullions: timber at each joint, proud of the glass */
+        for (int k = 0; k <= CR5_FACETS; ++k) {
+            const double a = A.ae + (A.aw - A.ae) * k / CR5_FACETS, nx = o * cos(a), nz = -sin(a), tx = -nz, tz = nx;
+            const double c = rg * cos(0.5 * (A.aw - A.ae) / CR5_FACETS), px = A.bcx + nx * c, pz = A.bcz + nz * c;
+            const int si = cr4_new(C, in, CN, band);
+            Solid *m = &C->s[si];
+            m->trimCol = (uint8_t)fn->trimCol;
+            hs_plane(m, nx, 0, nz, px + nx * 0.06, 0, pz + nz * 0.06, TR);
+            hs_plane(m, -nx, 0, -nz, px - nx * 0.05, 0, pz - nz * 0.05, NF);
+            hs_plane(m, tx, 0, tz, px + tx * 0.045, 0, pz + tz * 0.045, TR);
+            hs_plane(m, -tx, 0, -tz, px - tx * 0.045, 0, pz - tz * 0.045, TR);
+            hs_plane(m, 0, 1, 0, 0, A.head, 0, NF);
+            hs_plane(m, 0, -1, 0, 0, A.sill + 0.1, 0, NF);
+            cr4_end(C, in, si);
+        }
+        C->st.windows += CR5_FACETS - CR5_BREEZE;
+    }
+    /* the veranda's beam under the soffit, from past the far end to its pier by the bay */
+    if (!far) {
+        const int si = cr2_solid(C, in, A.xf - o * 0.3, TR, A.xw - o * 0.02, TR, A.ey - CR5_BEAM, A.ey, A.zc - 0.5 * CR5_BEAM, A.zc + 0.5 * CR5_BEAM, TR, TR, NF, TR, CN, band);
+        C->s[si].trimCol = (uint8_t)fn->trimCol;
+    }
+    /* the shed dormer: its body (its face and cheeks), its sashes, its roof */
+    {
+        const int body = cr2_solid(C, in, A.dx0, W_, A.dx1, W_, A.fy - 0.3, A.de, A.fz, A.bz, W_, NF, NF, NF, bf, bc);
+        const int rs = cr2_solid(C, in, A.dx0 - 0.4, HF_FASCIA, A.dx1 + 0.4, HF_FASCIA, A.de, A.de + 0.3, A.fz - 0.45, A.bz + 0.2,
+                                 HF_FASCIA, NF, far ? HF_ROOF : HF_FLAT, HF_SOFFIT, bf, bc);
+        C->s[rs].trimCol = (uint8_t)fn->trimCol;
+        if (!far) {
+            const double mf[2] = { 0.0, -1.0 }, ef[2] = { 1.0, 0.0 };
+            hs_ribbon(C, body, u, A.main, 1, mf, ef, -A.fz, A.dx0 + 0.25, A.dx1 - A.dx0 - 0.5, A.fy + 0.15, A.de - 0.2, A.ey + 0.3);
+        }
+    }
+    /* the plant base */
+    cr2_solid(C, in, A.kx0, W_, A.kx1, W_, A.ky0, A.ky1, A.kz0, A.kz1, W_, W_, HF_COPING, NF, CN, band);
+}
+
 /* A rounded bay near: bands of one plan, the glass between them in, a cornice out over its top. */
 static void add_round(Ctx *C, const HInsert *in, int idx, double y0, double y1) {
     const HGraph *g = C->g;
@@ -1803,6 +2146,9 @@ void hs_add_inserts(Ctx *C) {
         if (in->kind == HI_TOWER) { if (home_tower_solid(in)) add_tower_solid(C, in, i, y0, y1); else add_tower(C, in, i, y0, y1); continue; }
         if (in->kind == HI_BOX && in->design == 2 && g->style == HS_CRAFTSMAN) { add_cr2(C, in, i); continue; }   /* HM10b4a1 */
         if (in->kind == HI_BOX && in->design == 6 && g->style == HS_CRAFTSMAN) { add_cr6(C, in, i); continue; }   /* HM10b4a2 */
+        if (in->kind == HI_BOX && in->design == 3 && g->style == HS_CRAFTSMAN) { add_cr3(C, in, i); continue; }   /* HM10b4b */
+        if (in->kind == HI_BOX && in->design == 4 && g->style == HS_CRAFTSMAN) { add_cr4(C, in, i); continue; }
+        if (in->kind == HI_BOX && in->design == 5 && g->style == HS_CRAFTSMAN) { add_cr5(C, in, i); continue; }
         if (C->lod == HSH_FAR) { add_far(C, in, i, y0, y1); continue; }
         if (in->kind == HI_ROUND) add_round(C, in, i, y0, y1);
         else if (home_box_framed(g, in)) add_framed(C, in, i, y0, y1);   /* HM10 */

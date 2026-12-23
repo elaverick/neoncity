@@ -79,12 +79,26 @@ static const HDesign DESIGNS[] = {
       "an overhanging slab); a timber deck on the gable's roof beside it, a glass hatch in it, a rail round it and a solar awning "
       "over it; tanks and an aerial on the box, a big pipe down the block's side to a meter (the lab's mock-up)", "built (HM10b4a1)",
       +1, CR_CAM(0.48f, 0.90f, 0.33f) },
-    { HS_CRAFTSMAN, 3, K(HI_FRAME), -1, HIS_LEAN, HDF_SCREEN, "the raked breeze wall: a massive raked concrete wall of breeze "
-      "lattice beside the porch, its top a slab over the porch", "a raked frame filled with breeze blocks", +1, CR_CAM(0.50f, 0.95f, 0.21f) },
-    { HS_CRAFTSMAN, 4, K(HI_FINS), -1, -1, 0, "the beam and glazed gable: a long concrete beam over the porch with a louvred panel, "
-      "the upper gable glazed full width", "a slat screen", +1, CR_CAM(0.48f, 0.95f, 0.10f) },
-    { HS_CRAFTSMAN, 5, K(HI_ROUND), -1, -1, HDF_RUBBLE, "the half-round bay: rubble to the sill, curved glass, a breeze band, a "
-      "flat terrace on top", "a rounded bay in rubble", +1, CR_CAM(0.49f, 0.95f, 0.23f) },
+    /* (HM10b4b: 3 built, its own: the block marks its hand) */
+    { HS_CRAFTSMAN, 3, K(HI_BOX), HIF_CONCRETE, -1, HDF_SCREEN, "the cantilevered section: the front gable kept, its end a "
+      "flat-roofed precast block rising through the roof, its roof slab on braces; a loggia in its front behind a breeze-X lattice "
+      "to the raked wall, a slab leaning in from its foot past the end wall; a precast section over the veranda on its first piers "
+      "and a raked strut; the door by the block between precast cheeks; tanks, tilted solar and an aerial on the block (the lab's "
+      "mock-up)", "built (HM10b4b)", +1, CR_CAM(0.50f, 0.95f, 0.21f) },
+    /* (HM10b4b: 4 built, its own: the dormer marks its hand) */
+    { HS_CRAFTSMAN, 4, K(HI_BOX), HIF_GLASS, -1, 0, "the attic room and the glazed gable: a band of glass across the front gable "
+      "under its truss; a flat-roofed room of the house's boards astride the ridge behind it, bands of lights stepping over the "
+      "roofs round it, on small brackets; a wall dormer at one end, its ridge in line with the room's roof; the stack behind with "
+      "two tanks and their pipes; a precast beam over the veranda from end to end, round the corner pier and back along the side as "
+      "a canopy with a rack of solar panels on it; a boxed room of timber louvres at the dormer's end (the lab's mock-up)",
+      "built (HM10b4b)", +1, CR_CAM(0.48f, 0.95f, 0.10f) },
+    /* (HM10b4b: 5 built, its own: the bay marks its hand) */
+    { HS_CRAFTSMAN, 5, K(HI_BOX), HIF_GLASS, -1, HDF_RUBBLE, "the half-round bay: hipped, the front slope carried down over the "
+      "veranda; the bay round the front's corner over both floors' height, a little out past the end wall: rubble to the sill, "
+      "casements in timber frames round it, breeze X blocks over its part by the end wall, a head band to the soffit; the hip's "
+      "corner over it rounded into a cone, downlights in its soffit; the veranda on two piers under a timber beam; a shed dormer "
+      "in the front slope; two tanks on a plant base behind the ridge, their pipes over the end wall's eave down to a meter; a steel "
+      "gate at that end of the garden wall (the lab's mock-up)", "built (HM10b4b)", +1, CR_CAM(0.49f, 0.95f, 0.23f) },
     /* (HM10b4a2: 6 built, its own: the box marks its hand, the annexe's end) */
     { HS_CRAFTSMAN, 6, K(HI_BOX), HIF_CONCRETE, -1, HDF_HUNG, "the cantilever and the service column: two storeys, the upper in "
       "brick under a flat precast eave slab on knee braces; a precast box out over the veranda at one end (a solid parapet, the "
@@ -128,7 +142,7 @@ int home_design_drawn(int style) { return style == HS_TRIPLEDECKER || style == H
 int home_design_built(int style, int panel) {
     if (style == HS_TRIPLEDECKER) return panel >= 2 && panel <= 6;   /* (HM10b2b: all five) */
     if (style == HS_BUILDERCOLONIAL) return panel >= 2 && panel <= 6;   /* (HM10b3b1: 4; HM10b3b2: 5; HM10b3b3: 6) */
-    if (style == HS_CRAFTSMAN) return panel == 2 || panel == 6;   /* (HM10b4a1; HM10b4a2) */
+    if (style == HS_CRAFTSMAN) return panel >= 2 && panel <= 6;   /* (HM10b4a1; HM10b4b; HM10b4a2) */
     return 0;
 }
 
@@ -247,6 +261,8 @@ int home_design_hand(const HGraph *g, int u, const HDesign *d) {
     const float mid = 0.5f * (fmaxf(m->x0, g->unit[u].x0) + fminf(m->x1, g->unit[u].x1));
     float x = mid;
     int found = 0;
+    /* (HM10b4b: the craftsman's design 4's room is the middle's: its dormer's end) */
+    if (d->style == HS_CRAFTSMAN && d->panel == 4) { const int o = home_cr4_side(g, u); return o > 0 ? -1 : o < 0 ? +1 : 0; }
     /* (HM10b3b2: the colonial's design 5's converted wing: its frame is the front's middle) */
     const int w5 = d->style == HS_BUILDERCOLONIAL && d->panel == 5 ? home_col_arch_wing(g, u) : -1;
     if (w5 >= 0) { x = 0.5f * (g->vol[w5].x0 + g->vol[w5].x1); found = 1; }

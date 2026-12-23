@@ -491,6 +491,8 @@ enum {
     PMK_R_HATCH,
     /* HM10b4a2: the craftsman's design 6's service column: a vertical steel vessel on a cone (pmodel_retrofit.c) */
     PMK_R_VESSEL_V,
+    /* HM10b4b: the craftsman's X block (its designs 3 and 5: the raked wall's lattice, the bay's band; pmodel_retrofit.c) */
+    PMK_R_BREEZE_X,
     /* vehicles (pmodel_retrofit.c): the urban pod's pieces, its model's (models.h PM_POD_*) in the car's frame, empty
      * where it isn't loaded: the body, its canopy's glass, and each door with its window */
     PMK_V_POD_BODY, PMK_V_POD_GLASS, PMK_V_POD_DOOR_L, PMK_V_POD_DOOR_L_GLASS, PMK_V_POD_DOOR_R, PMK_V_POD_DOOR_R_GLASS,

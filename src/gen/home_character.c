@@ -540,6 +540,9 @@ int home_kit_budget(const HGraph *g, int u) {
     if (g->style == HS_CRAFTSMAN && u >= 0 && u < g->nunit && home_unit_design(g, u) == 2) return UNIT_BUDGET + CR2_KIT;
     /* (HM10b4a2: design 6's awning, rails, braces, lights, tanks, vessel, pipes, cabinet, meter, door and the annexe's balcony) */
     if (g->style == HS_CRAFTSMAN && u >= 0 && u < g->nunit && home_unit_design(g, u) == 6) return UNIT_BUDGET + CR6_KIT;
+    /* (HM10b4b: design 3's lattice, braces, lights, tanks, solar and aerial) */
+    if (g->style == HS_CRAFTSMAN && u >= 0 && u < g->nunit && home_unit_design(g, u) == 3) return UNIT_BUDGET + CR3_KIT;
+    if (g->style == HS_CRAFTSMAN && u >= 0 && u < g->nunit && home_unit_design(g, u) == 4) return UNIT_BUDGET + CR4_KIT;
     if (g->style != HS_TENEMENT || u < 0 || u >= g->nunit) return UNIT_BUDGET;
     return (int)((float)UNIT_BUDGET * fmaxf(1.0f, (g->unit[u].x1 - g->unit[u].x0) / 5.0f));
 }
@@ -1362,12 +1365,14 @@ static void dress_posts(DC *d) {
         const double tp = tan(p->pitch * PI_D / 180.0);
         const double beam = p->kind == HP_OPEN || p->roof == HR_GABLE ? hp->y1 : hp->y1 - SLAB_T + tp * 0.1;
         /* HM5n2a: the craftsman's tapered columns carry a deep beam along the porch's front (its sheet's panel 1) */
-        const int taper = cs->post == HK_POST_TAPER;
+        /* (HM10b4b: the craftsman's design 3's columns (cast 5) up to the section's fascia, no beam, no braces) */
+        const int c3 = hp->cast == 5;
+        const int taper = cs->post == HK_POST_TAPER && !c3;
         const double ctop = taper ? beam - 0.3 : hp->y1;
-        if (!hp->cast || hp->cast == 4) {   /* (HM5n3b2: a concrete stack's pier is the shell's; HM10b2b: a panelled one's, cast 3) */
+        if (!hp->cast || hp->cast == 4 || c3) {   /* (HM5n3b2: a concrete stack's pier is the shell's; HM10b2b: a panelled one's, cast 3) */
             const double q[3] = { hp->x, hp->y0, hp->z };
             push_wall(d, q, 0.0, -1.0);
-            pm_scale(d->pm, 1.0f, (float)((ctop - hp->y0) / (cs->post == HK_POST_ROUND ? HK_COL_H : taper ? HK_TCOL_H : cs->post == HK_POST_BOXED ? HK_BCOL_H : HK_POST_H)), 1.0f);
+            pm_scale(d->pm, 1.0f, (float)((ctop - hp->y0) / (cs->post == HK_POST_ROUND ? HK_COL_H : cs->post == HK_POST_TAPER ? HK_TCOL_H : cs->post == HK_POST_BOXED ? HK_BCOL_H : HK_POST_H)), 1.0f);
             pm_place(d->pm, POST[cs->post < 6 ? cs->post : 0]);
             pop(d);
         }
@@ -1489,6 +1494,24 @@ static void eaves_line(const Roof *R, int e, double d[2], double *len, double *t
         if (R->cx0 > -1e29) { if (d[0] > 0) *t0 = fmax(*t0, ta); else *t1 = fmin(*t1, ta); }
         if (R->cx1 < 1e29) { if (d[0] > 0) *t1 = fmin(*t1, tb); else *t0 = fmax(*t0, tb); }
     } else if (p[0] < R->cx0 - 0.01 || p[0] > R->cx1 + 0.01) *t1 = *t0;
+    /* (HM10b4b: an eaves along z kept from kz0 to kz1: the craftsman's design 3's at its block) */
+    if (R->kze1 == e + 1 && fabs(d[1]) > 0.5) {
+        const double ta = (R->kz0 - p[1]) / d[1], tb = (R->kz1 - p[1]) / d[1];
+        *t0 = fmax(*t0, fmin(ta, tb)); *t1 = fmin(*t1, fmax(ta, tb));
+        if (*t1 < *t0) *t1 = *t0;
+    }
+    /* (and the craftsman's design 5's front and o's eaves stopped where the cone takes the corner over: no gutter round it) */
+    if (R->cone) {
+        const double mx = R->F.m[e][0], mz = R->F.m[e][1];
+        if (mz < -0.7 && fabs(d[0]) > 0.5) {
+            const double tc = (R->ccx - p[0]) / d[0];
+            if (R->co * d[0] > 0.0) *t1 = fmin(*t1, tc); else *t0 = fmax(*t0, tc);
+        } else if (mx * R->co > 0.7 && fabs(d[1]) > 0.5) {
+            const double tc = (R->ccz - p[1]) / d[1];
+            if (d[1] < 0.0) *t1 = fmin(*t1, tc); else *t0 = fmax(*t0, tc);
+        }
+        if (*t1 < *t0) *t1 = *t0;
+    }
 }
 
 static int window_near(const DC *d, const double m[2], double at, double s, double y0, double y1, double margin) {
@@ -1603,7 +1626,14 @@ static void dress_eaves(DC *d, const HsRoof *hr) {
                 const double q0[3] = { R->F.p[e][0] + m[0] * 0.5 * R->ov, 0.0, R->F.p[e][1] + m[1] * 0.5 * R->ov };
                 const double qo[3] = { 0.0, R->E - SLAB_T - R->t * 0.5 * R->ov - 0.07 + hr->dy, 0.0 };
                 Ival tr[16];
-                const int nt = tb - ta > 0.3 ? clear_runs(C, q0, dir, qo, ta, tb, 0.1, 0.3, tr, 16) : 0;
+                int nt = tb - ta > 0.3 ? clear_runs(C, q0, dir, qo, ta, tb, 0.1, 0.3, tr, 16) : 0;
+                /* (HM10b4b: an end the search cut at something under the eaves is only known to its step: the last tail kept a
+                 * step back, so its side never lands in that thing's face) */
+                for (int j = 0; j < nt; ++j) {
+                    if (tr[j].a > ta + 1e-6) tr[j].a += 0.05;
+                    if (tr[j].b < tb - 1e-6) tr[j].b -= 0.05;
+                    if (tr[j].b - tr[j].a < 0.2) { tr[j--] = tr[--nt]; }
+                }
                 for (int j = 0; j < nt; ++j) {
                     const double ra = sOf0 + sDir * (sDir > 0 ? tr[j].a : tr[j].b), rb = sOf0 + sDir * (sDir > 0 ? tr[j].b : tr[j].a);
                     const double L = push_run_wall(d, m, e2, at, ra, rb, R->E - SLAB_T - 0.005 + hr->dy, 0.0);
@@ -1710,8 +1740,14 @@ static void dress_verges(DC *d, const HsRoof *hr) {
             for (int i = 0; i < d->C->nwin; ++i)
                 if (d->C->win[i].kind == HSW_RIBBON && d->C->win[i].unit == u && d->C->win[i].vol == hr->vol) rib = fmax(rib, d->C->win[i].y1);
             const double apexU = R->E - SLAB_T + R->t * half + hr->dy;
-            const double yb = fmax(R->E + hr->dy, (rib + 0.15 - 0.42 * apexU) / 0.58);
-            if (apexU - yb >= 1.0) {
+            double yb = fmax(R->E + hr->dy, (rib + 0.15 - 0.42 * apexU) / 0.58), least = 1.0;
+            /* (HM10b4b: the craftsman's design 3's no wider than the gable left of its block: its tie clear of the loggia) */
+            HCr3 a3;
+            if (v->role == HV_MAIN && home_cr3_u(g, u, &a3)) { yb = fmax(yb, apexU - R->t * (fabs(a3.xb - mx) - 0.12)); least = 0.8; }
+            /* (and design 4's over its band of glass, the ribbon's place) */
+            HCr4 a4;
+            if (v->role == HV_MAIN && home_cr4_u(g, u, &a4)) yb = fmax(yb, a4.gb + 0.15 + hr->dy);
+            if (apexU - yb >= least) {
                 const double q[3] = { mx, yb, mz };
                 push_wall(d, q, m[0], m[1]);
                 hk_gable_truss(d->pm, (float)((apexU - yb) / R->t), (float)pitch);
@@ -1721,6 +1757,9 @@ static void dress_verges(DC *d, const HsRoof *hr) {
         if (cs->knees && R->ext[f] > 0.25) {
             /* (HM5n2a: the craftsman's braces at the eaves' ends, its purlins' ends between them) */
             const double fr[3] = { 0.12, 0.5, 0.88 };
+            /* (HM10b4b: none on design 3's street verge past its block's inner face: the slope's cut there) */
+            HCr3 b3;
+            const int c3 = street && v->role == HV_MAIN && home_cr3_u(g, u, &b3);
             if (cs->purlins) {
                 const double pf[3] = { 0.3, 0.5, 0.7 };
                 for (int k = 0; k < 3; ++k) {
@@ -1729,6 +1768,7 @@ static void dress_verges(DC *d, const HsRoof *hr) {
                     const double q[3] = { a[0] + (b[0] - a[0]) * pf[k], y, a[1] + (b[1] - a[1]) * pf[k] };
                     const double t[3] = { q[0] + m[0] * 0.15, y - 0.12, q[2] + m[1] * 0.15 };
                     if (hs_inside(d->C, t, -1, 0.003) >= 0) continue;
+                    if (c3 && b3.o * q[0] > b3.o * b3.xb - 0.3) continue;
                     push_wall(d, q, m[0], m[1]);
                     pm_scale(d->pm, 1.0f, 1.0f, (float)((R->ext[f] - 0.03) / HK_PURLIN_OUT));
                     pm_place(d->pm, PMK_H_PURLIN_END);
@@ -1742,6 +1782,7 @@ static void dress_verges(DC *d, const HsRoof *hr) {
                 const double q[3] = { a[0] + (b[0] - a[0]) * fr[k], y, a[1] + (b[1] - a[1]) * fr[k] };
                 const double t[3] = { q[0] + m[0] * 0.15, y - 0.4, q[2] + m[1] * 0.15 };
                 if (y - hr->dy < R->E - SLAB_T + 0.2 || hs_inside(d->C, t, -1, 0.003) >= 0) continue;
+                if (c3 && b3.o * q[0] > b3.o * b3.xb - 0.3) continue;
                 push_wall(d, q, m[0], m[1]);
                 pm_scale(d->pm, 1.0f, 1.0f, (float)((R->ext[f] - 0.03) / 0.75));
                 pm_place(d->pm, PMK_H_KNEE_BRACE);
