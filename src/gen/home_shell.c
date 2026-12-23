@@ -1144,8 +1144,8 @@ static int add_body(Ctx *C, const HVol *v, int vi, int unit, const Roof *R, doub
 
 /* A slab of a row's main cut to its unit's slice. */
 static void slab_cut(Solid *s, const Roof *R) {
-    if (R->cx0 > -1e29) plane_at(s, -1, 0, 0, R->cx0, 0, 0, NOFACE);
-    if (R->cx1 < 1e29) plane_at(s, 1, 0, 0, R->cx1, 0, 0, NOFACE);
+    if (R->cx0 > -1e29) plane_at(s, -1, 0, 0, R->cx0, 0, 0, R->cutSurf);
+    if (R->cx1 < 1e29) plane_at(s, 1, 0, 0, R->cx1, 0, 0, R->cutSurf);
 }
 
 /* The roof's slabs: one a pitched plane (its covering, soffit, fascia and verges), or a flat one's. */
@@ -1168,13 +1168,20 @@ static void add_slabs(Ctx *C, const HVol *v, int vi, int unit, const Roof *R) {
         s->kind = SK_SLAB;
         /* (HM5n3b2: a concrete stack's roof a cast slab, its edges and soffit concrete) */
         const int conc = v->role == HV_PORCH && home_porch_stack(v) && home_stack_concrete(C->g, v->unit);
-        for (int e = 0; e < R->F.n; ++e)
-            edge_plane(s, &R->F, e, R->role[e] == ER_HIGH || R->role[e] == ER_EXT ? R->ext[e] : R->ov,
-                       R->role[e] == ER_HIGH || R->role[e] == ER_EXT ? NOFACE : conc ? HF_WALL : HF_FASCIA);
+        /* (HM10b4a2: the craftsman's design 6's eave slab: precast, CR6_EAVE_T thick from CR6_EAVE_DOWN under the eaves, flush
+         * with the end wall at the box's end) */
+        const int c6 = v->role == HV_MAIN && v->unit < C->g->nunit ? home_cr6_side(C->g, v->unit) : 0;
+        for (int e = 0; e < R->F.n; ++e) {
+            const int sd = side_of(&R->F, e);
+            double off = R->role[e] == ER_HIGH || R->role[e] == ER_EXT ? R->ext[e] : R->ov;
+            if (c6 && (sd == HSIDE_E || sd == HSIDE_W) && (sd == HSIDE_E) == (c6 > 0)) off = 0.0;
+            edge_plane(s, &R->F, e, off, R->role[e] == ER_HIGH || R->role[e] == ER_EXT ? NOFACE : conc || c6 ? HF_WALL : HF_FASCIA);
+        }
         slab_cut(s, R);
         plane_at(s, 0, 1, 0, 0, v->top, 0, HF_FLAT);
-        plane_at(s, 0, -1, 0, 0, conc ? fmin(R->E, v->top - STACK_SLAB_C) : R->E, 0, conc ? HF_WALL : HF_SOFFIT);   /* (HM10: 0.3 m edges) */
+        plane_at(s, 0, -1, 0, 0, c6 ? R->E - CR6_EAVE_DOWN : conc ? fmin(R->E, v->top - STACK_SLAB_C) : R->E, 0, conc || c6 ? HF_WALL : HF_SOFFIT);   /* (HM10: 0.3 m edges) */
         if (conc) { s->wallFin = HW_CONCRETE; s->wallCol = STACK_CONC; }
+        if (c6) { s->wallFin = HW_CONCRETE; s->wallCol = home_cr6_precast(C->g, v->unit); for (int q = 0; q < s->np; ++q) s->noWin[q] = 1; }
         return;
     }
     for (int e = 0; e < R->F.n; ++e) {
@@ -1306,6 +1313,16 @@ static void roof_of(const HGraph *g, const HVol *v, const Foot *W, const Foot *F
     R->W = *W;
     R->F = *F;
     R->cx0 = -1e30; R->cx1 = 1e30;
+    R->cutSurf = NOFACE;
+    /* HM10b4a2: the craftsman's design 6's veranda: its lean-to stopped at the box's inner face, a fascia there (the box's soffit
+     * over the rest) */
+    if (v->role == HV_PORCH && v->kind == HP_VERANDA && v->unit < g->nunit && g->style == HS_CRAFTSMAN) {
+        HCr6 a;
+        if (home_cr6_u(g, v->unit, &a)) {
+            if (a.o > 0.0f) R->cx1 = a.xi; else R->cx0 = a.xi;
+            R->cutSurf = HF_FASCIA;
+        }
+    }
     for (int e = 0; e < W->n; ++e) {
         const int side = side_of(W, e);
         if (side == HSIDE_W && cutW) { R->cut[e] = 1; R->cx0 = W->p[e][0]; }
@@ -1371,6 +1388,11 @@ static void roof_of(const HGraph *g, const HVol *v, const Foot *W, const Foot *F
             if (cs && (side == HSIDE_E) == (cs > 0)) R->ext[e] = 0.05;
         }
         if (role == ER_VERGE && side == HSIDE_S && v->role == HV_WING && v->kind == HWING_CRBLOCK) R->ext[e] = 0.0;
+        /* HM10b4a2: the craftsman's design 6's annexe: its eaves on the house's side short, clear of the service column's vessel */
+        if (role == ER_EAVES && v->role == HV_WING && v->kind == HWING_GARAGE && v->storeys == 2 && v->unit < g->nunit && (side == HSIDE_E || side == HSIDE_W)) {
+            const int o6 = home_cr6_side(g, v->unit);
+            if (o6 && (side == HSIDE_W) == (o6 > 0)) R->ext[e] = fmin(R->ext[e], 0.1);
+        }
         /* HM10b3a: the colonial's design 3's jut: its lean-to stops at the stone's end (the breast before it) */
         if (role == ER_VERGE && v->role == HV_WING && v->kind == HWING_JUT && v->unit < g->nunit) {
             const int stoneE = g->unit[v->unit].xgB >= v->x1 - 0.01f;
@@ -1791,6 +1813,28 @@ static void add_drum(Ctx *C, const HVol *v, int vi, int u) {
 }
 
 /* One volume (or a slice of a row's main): body, roof, parapets. */
+/* HM10b4a2: the craftsman's design 6's brick (its mock-up's, pmodel_lab --vig craftsman6): the upper storey all round, and the
+ * ground storey's too along the back and up the end wall at the box's end behind the box's back (CR6_BACK + 0.3 m); solids on
+ * the body's own wall planes, made before it so their faces win where they meet (emit_all's tie), the rest inside it. Far, the
+ * body's window rhythm on them. */
+static void cr6_brick(Ctx *C, const HVol *v, int vi, int unit) {
+    const HGraph *g = C->g;
+    HCr6 a;
+    if (!home_cr6_u(g, unit, &a)) return;
+    const uint8_t bc = home_cr6_brick(g, unit);
+    const uint32_t rh = C->lod == HSH_FAR ? window_rhythm(g, v) : 0u;
+    const double F = a.F, P = g->plinth, T = 0.3, zs = a.zb + 0.3;
+    double b[3][6] = { { v->x0, F, v->z0, v->x1, v->eaves, v->z1 }, { v->x0, P, v->z1 - T, v->x1, F, v->z1 }, { 0, P, zs, 0, F, v->z1 - T } };
+    b[2][0] = a.o > 0.0f ? a.xe - T : a.xe; b[2][3] = a.o > 0.0f ? a.xe : a.xe + T;
+    for (int k = 0; k < (C->lod == HSH_FAR ? 1 : 3); ++k) {   /* (far, the upper storey's alone) */
+        if (b[k][5] - b[k][2] < 0.2) continue;
+        Solid *s = solid_new(C, unit, vi, 0);
+        box_planes(s, b[k][0], b[k][1], b[k][2], b[k][3], b[k][4], b[k][5], HF_WALL, NOFACE, NOFACE);
+        s->wallFin = HW_BRICK; s->wallCol = bc;
+        s->aux = rh;
+    }
+}
+
 static void add_volume(Ctx *C, int vi, int unit, double sx0, double sx1, int cutW, int cutE) {
     const HGraph *g = C->g;
     HVol own;
@@ -1855,6 +1899,7 @@ static void add_volume(Ctx *C, int vi, int unit, double sx0, double sx1, int cut
     else if (v->role == HV_WING && v->kind == HWING_TDTOWER) hs_td_tower(C, v, vi, unit);   /* HM10b2b */
     else if (v->role == HV_WING && v->kind == HWING_DRUM) add_drum(C, v, vi, unit);   /* HM5n2b2 */
     else {
+        if (v->role == HV_MAIN && unit < g->nunit && home_cr6_side(g, unit)) cr6_brick(C, v, vi, unit);   /* (HM10b4a2: before the body, its faces win) */
         C->body[vi][unit] = add_body(C, v, vi, unit, &R, v->y0, 0);
         add_slabs(C, v, vi, unit, &R);
         add_parapets(C, v, vi, unit, &R, sx0 < sx1);
@@ -2021,6 +2066,9 @@ static int add_opening_arch(Ctx *C, int host, int unit, const double m[2], const
     s->aux = aux;
     s->flush = back == HF_GARAGE;   /* (HM10b3a: a garage door, a lock-up's, a shop's shutter: down to the ground) */
     s->wallFin = C->s[host].wallFin; s->wallCol = C->s[host].wallCol;   /* (its reveals its host's: HM10b2a's precast bay on brick) */
+    /* (HM10b4a2: the craftsman's design 6's upper storey brick over its boards: the reveals there its brick (cr6_brick)) */
+    if (C->s[host].kind == SK_BODY && C->s[host].vol >= 0 && unit >= 0 && unit < C->g->nunit && C->g->vol[C->s[host].vol].role == HV_MAIN &&
+        home_cr6_side(C->g, unit) && y0 > C->g->plinth + C->g->storeyH - 0.05) { s->wallFin = HW_BRICK; s->wallCol = home_cr6_brick(C->g, unit); }
     const double out = 0.02;
     /* front (open), back, the two jambs, head and sill */
     plane_at(s, m[0], 0, m[1], ax + m[0] * out, 0, az + m[1] * out, NOFACE);
@@ -3051,6 +3099,12 @@ static void add_windows(Ctx *C, int vi, int unit) {
                  * panel's bundle at the front's corner; along e = (-m.z, m.x) the front's corner is at m.x z0) */
                 if (v->role <= HV_ROW && fabs(m[0]) > 0.7 && home_unit_design(g, unit) == 2 && m[0] * home_td_run_side(g, unit) > 0.0 &&
                     fabs(c - m[0] * v->z0) - 0.5 * ww < TD2_RUN_CLEAR) continue;
+                /* HM10b4a2: nor up the craftsman's design 6's end wall at the box's end where its service column runs (its vessel,
+                 * its pipes, its cabinet: just behind the box's back; along e = (0, m.x) a point at z is at m.x z) */
+                if (v->role <= HV_ROW && fabs(m[0]) > 0.7 && g->style == HS_CRAFTSMAN && m[0] * home_cr6_side(g, unit) > 0.0) {
+                    const double za = m[0] * (c - 0.5 * ww), zb2 = m[0] * (c + 0.5 * ww);
+                    if (fmax(za, zb2) > v->z0 + CR6_BACK - 0.3 && fmin(za, zb2) < v->z0 + 5.7) continue;
+                }
                 if (fb >= 0) {
                     ww = home_french_width((float)ww0, (float)bw);
                     sill = floorY + 0.03;

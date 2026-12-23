@@ -3826,6 +3826,75 @@ the craftsman's rubble basements and piers (the same seams with design 1, the ho
 walls on the front wall's line, the seam the same scan finds with design 1 against its rubble and siding walls. None is
 the box, the deck or their kit.
 
+## The craftsman's cantilever and service column (HM10b4a2)
+
+Design 6 (panel 6, `home_cr6`) builds itself to the lab's mock-up (`pmodel_lab --vig craftsman6`, accepted on board
+2JTLhkRbJypXNUEsm3cTjx on 2026-12-23 with every question as mocked; the stair head's door, the solar awning and the wooden
+deck are the user's answers). Designs 3-5 stand in as their tables' kinds until HM10b4b builds them.
+
+**Its house** (`choose_row_na`, `build_detached`, `roof_main`, `cr6_annexe`): two full storeys whatever its plot's (the
+user's answer), 9-11 m across (`CR6_W_MIN`, `CR6_W_MAX`) on a 17.5-20 m lot (`home_plot_frontage`), at least 7 m deep. Its
+roof is flat with no parapet, an eave slab out 0.9 m (`CR6_EAVE`) whose soffit drops 0.1 m under the eaves; the slab is
+precast in the box's colour (cream, buff, warm or cool grey: `home_cr6_precast`) and flush with the box's end. The upper
+storey is brick (`cr6_brick`: solids made before the body so the tie rule gives the body's faces way, their openings'
+reveals brick; colour `home_cr6_brick`), the ground storey the house's own boards over its rubble basement. No chimney. The
+veranda runs across the whole front, 2.4-2.9 m deep (`CR6_VER0`-`CR6_VER1`), under a lean-to at the style's least pitch
+(15 degrees, the mock-up's being lower) whose beam is 2.45 m up; the lean-to stops at the box's inner face with a fascia
+(`Roof.cutSurf`), its gutters with it. The door is under the box, 0.6 m in from its inner face (`CR6_DOOR_IN`). The house
+is set back for the veranda and its steps where the plot allows. The box's end and the annexe's side are drawn by the
+seed. A front under 9 m, a yard under 2.4 m, a house under 7 m deep or no room beside or behind for the annexe sends the
+owner to 3-5, the house drawn again for it (as design 2's refusals now go to 3-5 too). The rules accept the open flat
+roof, the annexe's gable, its 1.1 m gap and its top on a design-6 house alone (`home_cr6_part`).
+
+**The box** (`HI_BOX` with `HInsert.design` 6, `place_cr6`, `add_cr6`): 0.46 of the front (`CR6_BOX_F`) at one end, 0.05 m
+proud of the end wall (so the end wall's windows behind it give way), from 0.1 m short of the veranda's front to 3.0 m
+behind the house's (`CR6_BACK`). Its soffit is 0.15 m over the veranda's eaves and 0.1 m at least under the first floor;
+over it a solid precast parapet to a sill 1.3 m over the first floor, the glass to 0.2 m over the house's eaves, a 0.3 m
+head band and a 0.35 m slab out 0.4 m (0.2 m at the back). Its front: a 1.1 m solid at the inner end, then the glass to
+the outer corner and 2.2 m back down the side, the side wall behind it; dark steel bars (three lights on the front, one
+down the side, a corner post, a transom 0.45 m under the head). Far, the box is three solids.
+
+**The deck and the stair head** (`add_cr6`, `cr6_dress`): a timber deck on the flat roof, 0.8 m in from the far end to 0.2 m
+short of the box, 1.1-5.2 m behind the front, with a strip behind the box to the stair head; a steel rail on its front and
+far side, the box's wall (0.4-0.6 m over the floor) its inner side. Over it the solar awning (`hr_solar_awning`, as design
+2's): posts, the panels level 2.45 m over the floor, a fascia and downlights. The stair head stands behind the box, 0.2 m
+behind its back, 2.6 m across and 2.6 m over the deck (`CR6_HEAD_*`), its door out onto the deck's strip with a bulkhead
+over it, a precast cap with two steel tanks on it. Far, the deck and the cap are left out.
+
+**The service column** ([K], `cr6_dress`): a tall steel vessel (`PMK_R_VESSEL_V`, its top 0.6 m over the box's slab) on two
+brackets down the end wall behind the box, clear of the annexe; three big pipes (0.12, 0.08, 0.08 m) out of the tanks, over
+the cap's edge and down the end wall to the ground, flanges on them, a cabinet at their foot and a meter on the wall
+(either left out where a window is near). The end wall's windows in the column's zone are left out. It replaces the
+generic service run.
+
+**The annexe** (`cr6_annexe`, `add_cr6`): an `HWING_GARAGE` wing 1.1 m off the end wall (`CR6_ANX_GAP`), 3.6 m across, set
+back 4.4 m, 5.5 m deep at least: two storeys, front-gabled at 25 degrees, its upper floor 0.5 m under the house's, its ridge
+under the eave slab's top, its eave on the house's side cut short to clear the vessel. The garage door under a black
+canopy (0.8 m out), over it a glass door onto a balcony with a rail on its slab, a downlight under the canopy. Its drive
+is the garage's own, the door's foot at its lowest ground.
+
+**The kit** ([K]): knee braces under the eave slab along the front (from 0.75 m in, clear of a service line's hook) and
+down the far end, kept 0.2 m and 1.0 m clear of the upper windows and their casings; timber strips up the brick between
+the upper front's windows and at its ends, standing on a band along the first floor; three downlights under the box; the
+deck's rails, the awning, the bulkhead, the tanks, the column; the annexe's braces, rails and lamp. There is no other
+retrofit kit and no generic service run. Its unit's kit budget is 230 + 90 (`CR6_KIT`; 247-280 instances on six of its
+houses in the lab).
+
+**Shares**: over the lab's 10,000 rows (a detached craftsman unit), designs 2 0.081, 3 0.158, 4 0.109, 5 0.109, 6 0.109,
+none 0.434. Forced round the slice, 6 stands on 177 of the 535 craftsman houses (0.33): the rest are too narrow for its
+9 m front or the annexe.
+
+**Cost**: detached near 1,106.3 triangles a house (budget 1,110), far 66.3: the detached far budget is raised from 66 to 67
+for it. Design 6's house costs 1,848-2,038 near and 98-112 far on six lab houses.
+
+**Checks**: `home_lab N` fails a design-6 unit without its box. `home_lab --panel craftsman 6` measures 44 proportions from
+the mock-up and fails any out of range (the main, the box, the veranda, the deck, the stair head, the vessel, the annexe,
+the door, no chimneys); all pass on six houses (seeds 0-2000). `city_test --zfight 8030 7480 22 inst --design craftsman 6`
+round the panel's house finds 17 groups, none of the box, the deck, the stair head, the column or the annexe: litter and
+road paint, the gutters' stop ends and the downpipes' shoes (every house's), rubble seams, and the awning's posts and the
+rails resting on the deck (their undersides on its floor, as design 2's). Two the build fixed: knee braces through an upper
+window's head casing, and the timber strips through their band. `ZF_PROBE=1` finds no lip in front of the annexes' doors.
+
 ## Massing and parts
 
 | Part | Size | Notes |

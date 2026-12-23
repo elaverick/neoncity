@@ -1267,8 +1267,13 @@ The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the targe
     the gable narrowed to 0.64 W, the rest a precast two-storey block, the box 0.43 W out over the veranda's roof, the
     deck on the gable's ridge with its hatch, rail and solar awning, tanks, aerial and the big pipe to a meter; calls made
     in the build: a two-storey plot's house built as the storey and a half for it, no garage, the least side clearance,
-    one precast colour a house; the detached far shells at their budget (66.0 of 66), so b4a2 raises it or trims; next
-    HM10b4a2 (design 6).
+    one precast colour a house; the detached far shells at their budget (66.0 of 66), so b4a2 raises it or trims;
+    HM10b4a2 (design 6, the cantilever and the service column) built 2026-12-23 to the mock-up, signed off as
+    built (board V335jgqq1JMrg7LTc6PLQu): two full storeys, the upper in brick under a precast eave slab on knee braces, the box 0.46
+    W out over the veranda with its glazed corner, a timber deck under the solar awning, the stair head with its door
+    and tanks, the vessel and three pipes down the end wall, the two-storey garage annexe with its balcony; calls: the far
+    shell trimmed and the detached far budget 66 -> 67, the lean-to at 15 degrees, kit 230 + 90; next HM10b4b (panels
+    3-5).
 - **Revisit the sky-visibility denoising** (after HM8a's game test, 2026-12-13): the traced sky's dither hatch under
   galleries, eaves and porches is now averaged out over each pixel's 3x3 on its surface (lighting.glsl `shadowsBegin`),
   which took the high-pass noise on a shaded wall from 11.2% to 7.7%. Some grain is left. More taps and a slower blend in

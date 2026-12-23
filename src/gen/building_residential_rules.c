@@ -135,6 +135,7 @@ static void repair_height(HGraph *g, int i, float minPitch, BLog *log) {
     if (v->role == HV_PORCH && home_porch_recessed(v->kind)) return;
     if (home_tower(v)) return;   /* (HM5n2b2: a Spanish tower stands up past its main's roof) */
     if (home_cr2_part(v)) return;   /* (HM10b4a1: the craftsman's design 2's block, two storeys beside its gable) */
+    if (home_cr6_part(g, i)) return;   /* (HM10b4a2: design 6's annexe, its ridge under the main's eave slab as its mock-up's) */
     if (v->roof == HR_LEAN || (v->roof == HR_FLAT && v->role != HV_OUTRIGGER)) {
         const float cap = p->eaves - 0.05f;
         if (v->top <= cap + 1e-4f) return;
@@ -411,7 +412,8 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
             if (v->parent < 0 || v->parent >= g->nvol || g->vol[v->parent].role > HV_ROW) REJECT("attached", "%s %d is attached to nothing", nm, i);
             /* (HM10b3a: or on its jut; or its garage, the stone breast between them) */
             else if (vol_gap(v, &g->vol[v->parent]) > 0.05f && !(v->unit < g->nunit && jut_of(g, v->unit) && vol_gap(v, jut_of(g, v->unit)) <= 0.05f) &&
-                     !(v->unit < g->nunit && jut_of(g, v->unit) && v->role == HV_WING && v->kind == HWING_GARAGE && vol_gap(v, &g->vol[v->parent]) <= COL3_BREAST + 0.05f))
+                     !(v->unit < g->nunit && jut_of(g, v->unit) && v->role == HV_WING && v->kind == HWING_GARAGE && vol_gap(v, &g->vol[v->parent]) <= COL3_BREAST + 0.05f) &&
+                     !(home_cr6_part(g, i) && vol_gap(v, &g->vol[v->parent]) <= CR6_ANX_GAP + 0.05f))   /* (HM10b4a2: design 6's annexe, the service column between) */
                 REJECT("attached", "%s %d stands %.2f m off its main", nm, i, vol_gap(v, &g->vol[v->parent]));
         } else if (i != mi) REJECT("shared roof", "a second main (%s %d)", nm, i);
         /* roofs: a pitched span at most 12 m across the shorter side, at the style's least pitch */
@@ -435,7 +437,7 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
                 if (!faces) REJECT("lean", "%s %d rises away from its parent's wall", nm, i);
             }
             if (v->pitch < minPitch - 0.01f || v->pitch > 60.0f) REJECT("pitch", "%s %d leans at %.1f deg", nm, i, v->pitch);
-        } else if (habitable(v) && v->parapet != 2 && !home_vol_cast(g, i) && !home_open_flat(g->style, v) && !col5_balcony(g, i))   /* (HM5c2c2: a deck
+        } else if (habitable(v) && v->parapet != 2 && !home_vol_cast(g, i) && !home_open_flat(g->style, v) && !col5_balcony(g, i) && !home_cr6_part(g, i))   /* (HM5c2c2: a deck
                                                                          cast for a new storey's walls; HM5n2a: the mid-century's open eaves) */
             REJECT("parapet", "%s %d has a flat roof without a parapet", nm, i);
         if (v->top < v->eaves - 1e-4f || v->eaves <= v->y0) REJECT("height", "%s %d: eaves %.2f, top %.2f", nm, i, v->eaves, v->top);
@@ -444,7 +446,7 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
             const HVol *p = &g->vol[v->parent];
             /* (HM5n2b2: but a Spanish tower, the original house's: its sheet's panels 2 and 5) */
             /* (HM10b4a1: and the craftsman's design 2's block, its gable narrowed beside it: its sheet's panel 2) */
-            if (v->top > p->top - 0.05f && !home_tower(v) && !home_cr2_part(v)) REJECT("height", "%s %d (%.2f m) reaches its main's top (%.2f)", nm, i, v->top, p->top);
+            if (v->top > p->top - 0.05f && !home_tower(v) && !home_cr2_part(v) && !home_cr6_part(g, i)) REJECT("height", "%s %d (%.2f m) reaches its main's top (%.2f)", nm, i, v->top, p->top);
             /* (HM10b2a: the drum's flat cap; the concrete front's bay, carried up to the parapet's coping) */
             const int tdBlock = v->role == HV_BAY && g->style == HS_TRIPLEDECKER && v->unit < g->nunit && (g->unit[v->unit].design == 2 || g->unit[v->unit].design == 4);
             if ((v->roof == HR_LEAN || (v->roof == HR_FLAT && v->role != HV_OUTRIGGER)) && v->top > p->eaves - 0.05f + 1e-3f && !home_tower(v) && !tdBlock && !home_cr2_part(v))
@@ -457,7 +459,7 @@ static int check_volumes(const HGraph *g, int mi, BLog *log) {
             const HVol *p = &g->vol[v->parent];
             /* (HM5n2b1: the colonial's double garage side-gabled, its ridge along the street: its sheet's panel 1) */
             const int colonial = g->style == HS_BUILDERCOLONIAL && ((v->roof == HR_GABLE && v->ridgeX) || (v->roof == HR_HIP && v->unit < g->nunit && jut_of(g, v->unit)));
-            if (v->roof != HR_LEAN && v->roof != HR_FLAT && !colonial) REJECT("garage", "garage %d has a %s roof", i, home_roof_name(v->roof));
+            if (v->roof != HR_LEAN && v->roof != HR_FLAT && !colonial && !home_cr6_part(g, i)) REJECT("garage", "garage %d has a %s roof", i, home_roof_name(v->roof));   /* (HM10b4a2: 6's annexe front-gabled) */
             if (v->z0 < p->z0 + 0.3f) REJECT("garage", "garage %d is not set back from the front wall", i);
             if (v->x0 < ux0 + home_garage_clear(YARD) - HEPS || v->x1 > ux1 - home_garage_clear(YARD) + HEPS) REJECT("garage clearance", "garage %d is under %.2f m from the plot's side", i, home_garage_clear(YARD));
         }

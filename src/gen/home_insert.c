@@ -179,6 +179,8 @@ void home_insert_span(const HGraph *g, const HInsert *in, float *y0, float *y1) 
     if (home_insert_roof(in->kind)) { home_roof_span(g, in, y0, y1); return; }   /* HM5c2c2: home_insert_roof.c */
     HCrAdd A;
     if (home_cr_add(g, in, &A)) { *y0 = A.bs; *y1 = A.slab; return; }   /* (HM10b4a1: the craftsman's design 2's box) */
+    HCr6 A6;
+    if (home_cr6(g, in, &A6)) { *y0 = A6.bs; *y1 = A6.slab; return; }   /* (HM10b4a2: design 6's) */
     HVol own;
     const HVol *m = home_unit_vol(g, in->vol, in->unit, &own);
     const float P = g->plinth, H = g->storeyH;
@@ -1551,6 +1553,80 @@ int home_cr_add_u(const HGraph *g, int u, HCrAdd *a) {
     return 0;
 }
 
+/* HM10b4a2: the craftsman's design 6 (home.h CR6_*): the house built for it (building_residential.c: its main two storeys, flat
+ * and open under its eave slab; the veranda; the annexe, a two-storey front-gabled garage wing); the box's, the deck's, the stair
+ * head's, the vessel's and the annexe's measures off them */
+static int cr6_parts(const HGraph *g, int u, int *mi, int *pi, int *ai) {
+    *mi = *pi = *ai = -1;
+    if (g->style != HS_CRAFTSMAN || g->arch != HOME_DETACHED || u < 0 || u >= g->nunit || g->unit[u].design != 6) return 0;
+    const int m = home_main(g);
+    if (m < 0) return 0;
+    const HVol *v = &g->vol[m];
+    if (v->unit != u || v->roof != HR_FLAT || v->parapet != 0 || v->storeys != 2) return 0;
+    *mi = m;
+    for (int i = 0; i < g->nvol; ++i) {
+        const HVol *w = &g->vol[i];
+        if (w->unit != u || w->parent != m) continue;
+        if (w->role == HV_PORCH && w->kind == HP_VERANDA) *pi = i;
+        else if (home_car_wing(w) && w->storeys == 2 && w->roof == HR_GABLE) *ai = i;
+    }
+    return *pi >= 0 && *ai >= 0;
+}
+int home_cr6_side(const HGraph *g, int u) {
+    int mi, pi, ai;
+    if (!cr6_parts(g, u, &mi, &pi, &ai)) return 0;
+    return g->vol[ai].x0 + g->vol[ai].x1 > g->vol[mi].x0 + g->vol[mi].x1 ? +1 : -1;
+}
+int home_cr6_annexe(const HGraph *g, int u) {
+    int mi, pi, ai;
+    return cr6_parts(g, u, &mi, &pi, &ai) ? ai : -1;
+}
+int home_cr6_part(const HGraph *g, int i) {
+    if (i < 0 || i >= g->nvol) return 0;
+    const int u = g->vol[i].unit;
+    int mi, pi, ai;
+    if (u < 0 || u >= g->nunit || !cr6_parts(g, u, &mi, &pi, &ai)) return 0;
+    return i == mi || i == ai;
+}
+int home_cr6_u(const HGraph *g, int u, HCr6 *a) {
+    int mi, pi, ai;
+    if (!cr6_parts(g, u, &mi, &pi, &ai)) return 0;
+    const HVol *m = &g->vol[mi], *p = &g->vol[pi], *w = &g->vol[ai];
+    memset(a, 0, sizeof(*a));
+    const float o = w->x0 + w->x1 > m->x0 + m->x1 ? 1.0f : -1.0f;
+    a->o = o;
+    a->W = m->x1 - m->x0;
+    a->xf = o > 0.0f ? m->x0 : m->x1; a->xe = o > 0.0f ? m->x1 : m->x0;
+    a->xi = a->xe - o * CR6_BOX_F * a->W; a->xo = a->xe + o * CR6_BOX_PROUD;
+    a->z0 = m->z0; a->pz = p->z0; a->zf = p->z0 + CR6_BOX_IN; a->zb = m->z0 + CR6_BACK;
+    a->P = g->plinth; a->F = g->plinth + g->storeyH; a->E = m->eaves; a->rt = m->top;
+    a->pe = p->eaves;
+    a->bs = fmaxf(a->pe + CR6_SOFFIT, a->F - 0.35f); a->sill = a->F + CR6_SILL; a->head = a->E + CR6_HEAD_UP;
+    a->top = a->head + CR6_HEAD; a->slab = a->top + CR6_SLAB;
+    a->xw = a->xi + o * CR6_FRAME_IN; a->zr = a->zf + CR6_RETURN;
+    a->dk = a->rt + CR6_DECK_T;
+    a->dxo = a->xf + o * CR6_DECK_IN; a->dxi = a->xi - o * CR6_DECK_GAP; a->dzf = m->z0 + CR6_DECK_Z0; a->dzb = m->z0 + CR6_DECK_Z1;
+    a->kxi = a->xe - o * CR6_HEAD_W; a->kz0 = m->z0 + CR6_HEAD_Z0; a->kz1 = m->z0 + CR6_HEAD_Z1; a->ktop = a->dk + CR6_HEAD_H;
+    a->vx = a->xe + o * CR6_VES_X; a->vz = m->z0 + CR6_VES_Z; a->vy0 = a->F + CR6_VES_Y0; a->vy1 = a->slab + CR6_VES_UP;
+    a->axi = o > 0.0f ? w->x0 : w->x1; a->axo = o > 0.0f ? w->x1 : w->x0; a->az0 = w->z0; a->az1 = w->z1;
+    a->af = a->F - CR6_ANX_DROP; a->ae = w->eaves;
+    a->main = mi; a->porch = pi; a->annexe = ai;
+    return 1;
+}
+int home_cr6(const HGraph *g, const HInsert *in, HCr6 *a) {
+    if (g->style != HS_CRAFTSMAN || in->kind != HI_BOX || in->design != 6) return 0;
+    return home_cr6_u(g, in->unit, a);
+}
+/* ...its precast (H_CONCRETE: pale cream, buff, warm and cool greys) and its brick (red, dark red-brown, brown) */
+uint8_t home_cr6_precast(const HGraph *g, int u) {
+    static const uint8_t CONC[4] = { 0, 3, 1, 2 };
+    return (uint8_t)(CONC[hash_combine(g->unit[u].seed, 0x1C6B0u) & 3u] | HWC_PRECAST);
+}
+uint8_t home_cr6_brick(const HGraph *g, int u) {
+    static const uint8_t BR[4] = { 0, 1, 1, 4 };
+    return BR[hash_combine(g->unit[u].seed, 0x1C6B1u) & 3u];
+}
+
 int home_insert_members(const HGraph *g, const HInsert *in, HMember *out, int max) {
     if (!home_insert_membered(in) || in->vol < 0 || in->unit < 0 || in->unit >= g->nunit) return 0;
     MB b = { out, 0, max, g, in };
@@ -1959,6 +2035,21 @@ static const char *ins_fault(const HGraph *g, const HInsert *in, int n) {
     if (home_insert_roof(in->kind)) return home_roof_fault(g, in, n);   /* HM5c2c2: home_insert_roof.c */
     /* HM10b4a1: the craftsman's design 2's box on the house built for it (building_residential.c: the gable narrowed, the block,
      * the veranda): its block's end, inside its unit's plot, its front clear of the street's line and over the veranda's roof */
+    /* (HM10b4a2: and design 6's on the house built for it: the box at the annexe's end, its front over the veranda's, its soffit
+     * clear of the veranda's beam, under the upper storey's sills) */
+    if (in->kind == HI_BOX && in->design == 6) {
+        HCr6 A;
+        if (!home_cr6(g, in, &A)) return "design";
+        if (fabsf(in->x0 - fminf(A.xi, A.xo)) > 0.01f || fabsf(in->x1 - fmaxf(A.xi, A.xo)) > 0.01f || fabsf(in->z - A.z0) > 0.01f) return "design";
+        if (in->x0 < g->unit[u].x0 - HEPS || in->x1 > g->unit[u].x1 + HEPS) return "party";
+        if (A.zf < home_yard(g->region)->proj + 0.1f - HEPS || A.zf < A.pz + 0.05f) return "reach";
+        if (A.bs < A.pe + CR6_SOFFIT - 0.01f || A.bs > A.F - 0.1f) return "under";
+        if (A.sill - A.bs < 0.8f || A.head - A.sill < 1.2f) return "glass";
+        if (A.kz1 > g->vol[A.main].z1 - 0.5f || A.dzb > g->vol[A.main].z1 - 0.3f) return "deck";
+        for (int i = 0; i < n; ++i)
+            if (g->ins[i].unit == u) return "apart";
+        return NULL;
+    }
     if (in->kind == HI_BOX && in->design) {
         HCrAdd A;
         if (in->design != 2 || !home_cr_add(g, in, &A)) return "design";
@@ -2465,6 +2556,11 @@ static void draw_plans(HGraph *g, int mi) {
                 g->insPlan[u] = home_cr2_side(g, u) ? (uint16_t)(1u << HI_BOX) : 0;
                 continue;
             }
+            /* (HM10b4a2: and its 6, its box on the house built for it) */
+            if (Du && g->style == HS_CRAFTSMAN && dn == 6) {
+                g->insPlan[u] = home_cr6_side(g, u) ? (uint16_t)(1u << HI_BOX) : 0;
+                continue;
+            }
             if (!Du || home_design_built(g->style, dn)) continue;
             HVol own;
             const HVol *m = home_unit_vol(g, mi, u, &own);
@@ -2686,8 +2782,29 @@ static void place_cr2(HGraph *g, int mi, int u, BLog *log) {
     home_repair(g, log, "design", "unit %d: design 2's box refused (%s)", u, why ? why : "?");
 }
 
+/* HM10b4a2: the craftsman's design 6's box (home_cr6), on the house built for it: at the annexe's end, in its precast */
+static void place_cr6(HGraph *g, int mi, int u, BLog *log) {
+    HInsert in;
+    memset(&in, 0, sizeof(in));
+    in.unit = (int8_t)u; in.vol = (int8_t)mi; in.kind = HI_BOX; in.design = 6; in.face = HIF_CONCRETE; in.fin = HW_CONCRETE;
+    in.col = (uint8_t)(home_cr6_precast(g, u) & 7u);
+    in.s0 = in.s1 = 1;
+    in.z = g->vol[mi].z0;
+    HCr6 A;
+    if (!home_cr6(g, &in, &A)) { home_repair(g, log, "design", "unit %d: not the house for design 6, no box", u); return; }
+    in.depth = A.z0 - A.zf;
+    in.x0 = fminf(A.xi, A.xo); in.x1 = fmaxf(A.xi, A.xo);
+    const char *why = NULL;
+    if (try_add(g, in, -1, log, &why)) {
+        blog_printf(log, "  design 6's box %.2f m (%.2f of the front) at the %s end, its soffit %.2f m\n", in.x1 - in.x0, (in.x1 - in.x0) / A.W, A.o > 0.0f ? "+x" : "-x", A.bs);
+        return;
+    }
+    home_repair(g, log, "design", "unit %d: design 6's box refused (%s)", u, why ? why : "?");
+}
+
 static void place(HGraph *g, int mi, int u, int kind, BLog *log) {
     if (g->style == HS_CRAFTSMAN && kind == HI_BOX && home_unit_design(g, u) == 2) { place_cr2(g, mi, u, log); return; }   /* HM10b4a1 */
+    if (g->style == HS_CRAFTSMAN && kind == HI_BOX && home_unit_design(g, u) == 6) { place_cr6(g, mi, u, log); return; }   /* HM10b4a2 */
     const IStyle *S = &IST[g->style];
     Rng r = rng_make(hash_combine(g->unit[u].seed, 0x1C2B0u + (uint32_t)kind));
     HVol own;
@@ -4456,6 +4573,193 @@ static void cr2_dress(DC *d, const HGraph *g, const HInsert *in, const HCrAdd *A
     }
 }
 
+/* HM10b4a2: CR6's dressing (the lab's mock-up, pmodel_lab --vig craftsman6; home.h CR6_*): knee braces under the eave slab along the
+ * front to the box and down the far end; timber strips between the upper front's windows and a band along the first floor; three
+ * downlights under the box's soffit; on the deck a steel rail along its front and far side, the solar awning over it; the stair
+ * head's bulkhead over its door, [K] two steel tanks on its cap; the service column: the vessel on a cone hung off the end wall
+ * behind the box on two steel brackets and its pipe into the wall, three big pipes from the tanks over the cap's side and down
+ * the end wall to the ground, flanges, a cabinet and a meter; the annexe's balcony on two braces, its rail, the downlight under
+ * the garage's canopy. */
+/* (a brace's foot 0.75 m under the soffit, the windows' casings and heads 0.2 m round their openings: the z-fight scan's
+ * braces through an upper window's head casing) */
+#define CR6_BRACE_CLR 1.0
+static void cr6_brace(DC *d, double x, double y, double z, double mx, double mz, double out) {
+    const double p[3] = { x, y, z };
+    hc_push_wall(d, p, mx, mz);
+    pm_scale(d->pm, 1.0f, 1.0f, (float)(out / 0.75));
+    pm_place(d->pm, PMK_H_KNEE_BRACE);
+    hc_pop(d);
+}
+static void cr6_dress(DC *d, const HGraph *g, const HInsert *in, const HCr6 *A, double dy) {
+    const Ctx *C = d->C;
+    const int u = in->unit;
+    const double o = A->o, sx = d->sx, bw = fabs(A->xo - A->xi), sof = A->E - CR6_EAVE_DOWN;
+    const HVol *m = &g->vol[A->main];
+    /* the eave slab's knee braces: along the front from the far corner to short of the box, down the far end; clear of the
+     * upper windows' heads (moved along, else none) */
+    {
+        const double mf[2] = { 0.0, -1.0 }, me[2] = { -o, 0.0 };
+        /* (from 0.75 m in: a service line's hook goes under the eaves half a metre from a corner, city/home_lines.c) */
+        const double L = fabs(A->xi - A->xf) - 1.25;
+        const int n = L > 0.0 ? (int)floor(L / 1.05) + 1 : 0;
+        for (int k = 0; k < n; ++k) {
+            double x = A->xf + o * (0.75 + (n > 1 ? L * k / (n - 1) : 0.0));
+            for (int t = 0; t < 3 && hc_window_near(d, mf, -A->z0, x, sof - CR6_BRACE_CLR + dy, sof + dy, 0.2); ++t) x += o * 0.2;
+            if (hc_window_near(d, mf, -A->z0, x, sof - CR6_BRACE_CLR + dy, sof + dy, 0.2)) continue;
+            cr6_brace(d, x, sof - 0.02 + dy, A->z0, 0.0, -1.0, CR6_EAVE);
+        }
+        const double D = m->z1 - m->z0 - 1.5;
+        const int nz = D > 0.0 ? (int)floor(D / 2.4) + 1 : 0;
+        for (int k = 0; k < nz; ++k) {
+            double z = m->z0 + 0.75 + (nz > 1 ? D * k / (nz - 1) : 0.0);
+            for (int t = 0; t < 3 && hc_window_near(d, me, -o * A->xf, -o * z, sof - CR6_BRACE_CLR + dy, sof + dy, 0.2); ++t) z += 0.2;
+            if (hc_window_near(d, me, -o * A->xf, -o * z, sof - CR6_BRACE_CLR + dy, sof + dy, 0.2)) continue;
+            cr6_brace(d, A->xf, sof - 0.02 + dy, z, -o, 0.0, CR6_EAVE);
+        }
+    }
+    /* the timber strips between the upper front's windows (and at the brick front's ends), the band along the first floor */
+    {
+        const int host = C->body[A->main][u];
+        double ed[16];
+        int ne = 0;
+        ed[ne++] = fmin(A->xf, A->xi) + 0.075;
+        ed[ne++] = fmax(A->xf, A->xi) - 0.075;
+        double w0[8], w1[8];
+        int nw = 0;
+        for (int i = 0; i < C->nwin && nw < 8; ++i) {
+            const HsWin *w = &C->win[i];
+            if (w->host != host || w->storey != 1 || w->m[1] > -0.7) continue;
+            const double a = w->a0, b = w->a0 + w->w;
+            if (b < fmin(A->xf, A->xi) || a > fmax(A->xf, A->xi)) continue;
+            int at = nw;
+            while (at > 0 && w0[at - 1] > a) { w0[at] = w0[at - 1]; w1[at] = w1[at - 1]; --at; }
+            w0[at] = a; w1[at] = b; ++nw;
+        }
+        for (int k = 0; k + 1 < nw && ne < 16; ++k)
+            if (w0[k + 1] - w1[k] > 0.35) ed[ne++] = 0.5 * (w1[k] + w0[k + 1]);
+        const double sw = 0.15, sd = 0.04, y0 = A->F + sw, y1 = sof;   /* (the strips on the band, not through it) */
+        for (int k = 0; k < ne; ++k) {
+            const double p[3] = { ed[k], y0 + dy, A->z0 - sd }, dir[3] = { 0.0, 1.0, 0.0 };
+            hc_push_along(d, p, dir);
+            pm_scale(d->pm, (float)(y1 - y0), (float)(sw / HK_TMEMBER), (float)(sd / HK_TMEMBER));
+            pm_place(d->pm, PMK_H_TIMBER_MEMBER);
+            hc_pop(d);
+        }
+        {
+            const double x0 = fmin(A->xf, A->xi), p[3] = { x0, A->F + 0.5 * sw + dy, sx > 0.0 ? A->z0 - sd : A->z0 }, dir[3] = { 1.0, 0.0, 0.0 };
+            hc_push_along(d, p, dir);
+            pm_scale(d->pm, (float)fabs(A->xi - A->xf), (float)(sw / HK_TMEMBER), (float)(sd / HK_TMEMBER));
+            pm_place(d->pm, PMK_H_TIMBER_MEMBER);
+            hc_pop(d);
+        }
+    }
+    /* the soffit's lights, over the veranda */
+    for (int k = 0; k < 3; ++k) {
+        push_at(d, A->xi + o * (0.9 + (bw - 1.8) * k / 2.0), A->bs + dy, A->zf + 1.2, 1.0, 0.0);
+        pm_place(d->pm, PMK_R_DOWNLIGHT);
+        hc_pop(d);
+    }
+    /* the deck's rail and its awning */
+    const double dk = A->dk + dy;
+    {
+        const double xa = fmin(A->dxo + o * 0.06, A->dxi - o * 0.04), xb = fmax(A->dxo + o * 0.06, A->dxi - o * 0.04);
+        push_at(d, xa, dk, A->dzf + 0.06, 1.0, 0.0);
+        hr_rail(d->pm, (float)(xb - xa));
+        hc_pop(d);
+        push_at(d, A->dxo + o * 0.06, dk, A->dzf + 0.06, 0.0, 1.0);
+        hr_rail(d->pm, (float)(A->dzb - A->dzf - 0.12));
+        hc_pop(d);
+        const double ax0 = A->dxo + o * 0.3, ax1 = A->xi - o * 0.4, az0 = A->z0 + 1.4, az1 = A->z0 + 4.9;
+        push_at(d, 0.5 * (ax0 + ax1), dk, 0.5 * (az0 + az1), 1.0, 0.0);
+        hr_solar_awning(d->pm, (float)fabs(ax1 - ax0), (float)(az1 - az0), CR6_AWN_H, 0.35f, 1);
+        hc_pop(d);
+        const double lo[3] = { fmin(A->dxo, A->kxi) - 0.4, dk - 0.3, A->dzf - 0.4 }, hi[3] = { fmax(A->dxo, A->kxi) + 0.4, dk + CR6_AWN_H + 0.3, A->dzb + 0.4 };
+        hc_occupy(d, lo, hi);
+    }
+    /* the stair head's bulkhead, [K] its tanks */
+    const double dz = A->z0 + CR6_HEAD_DZ, kc = A->ktop + 0.15 + dy;
+    {
+        const double p[3] = { A->kxi, A->dk + fmin(2.05, CR6_HEAD_H - 0.3) + 0.25 + dy, dz };
+        hc_push_wall(d, p, -o, 0.0);
+        pm_place(d->pm, PMK_R_BULKHEAD);
+        hc_pop(d);
+    }
+    const double tx[2] = { A->kxi + o * 0.7, A->kxi + o * 1.9 }, tz[2] = { A->z0 + 4.6, A->z0 + 4.9 }, ts[2] = { 1.0, 1.1 };
+    for (int k = 0; k < 2; ++k) {
+        push_at(d, tx[k], kc, tz[k], 1.0, 0.0);
+        hr_tank(d->pm, 1, (float)ts[k], 0.0f);
+        hc_pop(d);
+    }
+    {
+        const double lo[3] = { fmin(A->kxi, A->xe) - 0.3, A->rt + dy, A->kz0 - 0.3 }, hi[3] = { fmax(A->kxi, A->xe) + 0.3, kc + HR_STEEL_H * 1.1 + 0.6, A->kz1 + 0.3 };
+        hc_occupy(d, lo, hi);
+        const double lb[3] = { fmin(A->xi, A->xo) - 0.5, A->bs - 0.2 + dy, A->zf - 0.5 }, hb[3] = { fmax(A->xi, A->xo) + 0.5, A->slab + 0.3 + dy, A->zb + 0.4 };
+        hc_occupy(d, lb, hb);
+    }
+    /* the service column: the vessel on its brackets, its pipe into the wall; the three pipes from the tanks down the end wall */
+    {
+        const double yb = A->vy0 - HR_VESV_C, sc = (A->vy1 - yb) / (HR_VESV_C + HR_VESV_H);
+        push_at(d, A->vx, yb + dy, A->vz, 1.0, 0.0);
+        pm_scale(d->pm, 1.0f, (float)sc, 1.0f);
+        pm_place(d->pm, PMK_R_VESSEL_V);
+        hc_pop(d);
+        for (int k = 0; k < 2; ++k) {
+            const double y = k ? A->vy1 - 0.6 : A->vy0 + 0.5, L = CR6_VES_X - CR6_VES_R + 0.05;
+            push_at(d, A->xe, y + dy, A->vz, o, 0.0);
+            pm_scale(d->pm, (float)L, 1.0f, 1.0f);
+            pm_place(d->pm, PMK_R_FRAME_BEAM);
+            hc_pop(d);
+        }
+        const double vp[3][3] = { { A->vx, yb, A->vz }, { A->vx, yb - 0.5, A->vz }, { A->xe + o * 0.05, yb - 0.5, A->vz } };
+        col_pipe_n(d, HR_VESV_P, vp, 3, dy);
+        static const double PX[3] = { 0.24, 0.21, 0.27 }, PZ[3] = { 3.33, 4.45, 4.73 };   /* (clear of the box's slab, the cap's lip, the vessel) */
+        for (int k = 0; k < 3; ++k) {
+            const float r = k == 0 ? 0.12f : 0.08f;
+            const double px = A->kxi + o * (1.2 + 0.5 * k), yt = kc + 1.1 + 0.15 * k - dy, z = A->z0 + PZ[k], x = A->xe + o * PX[k];
+            const double p[5][3] = { { px, yt, tz[0] }, { px, yt, z }, { x, yt, z }, { x, 0.25, z }, { x + o * 0.35, 0.25, z } };
+            col_pipe_n(d, r, p, 5, dy);
+        }
+        for (int k = 0; k < 2; ++k) col_pipe_piece(d, PMK_R_FLANGE, 0.12f, A->xe + o * PX[0], k ? A->F + 1.7 : A->P + 2.3, A->z0 + PZ[0], dy);
+        const double w[2] = { o, 0.0 }, at = o * A->xe;
+        double zc = A->z0 + 5.2;
+        if (!hc_window_near(d, w, at, o * zc, dy, 1.4 + dy, 0.2)) {
+            const double q[3] = { A->xe, dy, zc };
+            hc_push_wall(d, q, o, 0.0);
+            pm_place(d->pm, PMK_R_CABINET);
+            hc_pop(d);
+        }
+        const double zm = A->z0 + 3.9;
+        if (!hc_window_near(d, w, at, o * zm, 1.0 + dy, 1.8 + dy, 0.2)) {
+            const double q[3] = { A->xe, 1.4 + dy, zm };
+            hc_push_wall(d, q, o, 0.0);
+            pm_place(d->pm, PMK_R_METER);
+            hc_pop(d);
+        }
+        const double lo[3] = { fmin(A->xe, A->axi), dy, A->zb - 0.1 }, hi[3] = { fmax(A->xe, A->axi), kc + 1.6, A->z0 + 5.6 };
+        hc_occupy(d, lo, hi);
+    }
+    /* the annexe's balcony: its braces, its rail; the downlight under the garage's canopy */
+    {
+        const double ax0 = fmin(A->axi, A->axo), ax1 = fmax(A->axi, A->axo), az = A->az0, yb = A->af - CR6_BALC_T + dy;
+        for (int s2 = 0; s2 < 2; ++s2) cr6_brace(d, s2 ? ax1 - 0.5 : ax0 + 0.5, yb - 0.01, az, 0.0, -1.0, CR6_BALC_OUT);
+        const double y = A->af + dy, zf = az - CR6_BALC_OUT + 0.05, xa = ax0 + 0.25, xb = ax1 - 0.25;
+        push_at(d, xa, y, zf, 1.0, 0.0);
+        hr_rail(d->pm, (float)(xb - xa));
+        hc_pop(d);
+        for (int s2 = 0; s2 < 2; ++s2) {   /* (from the wall to the front's corner posts) */
+            push_at(d, s2 ? xb : xa, y, az - 0.05, 0.0, -1.0);
+            hr_rail_open(d->pm, (float)(az - 0.05 - zf));
+            hc_pop(d);
+        }
+        const double gt = fmin(2.1, A->ae - 0.3) + 0.2;
+        push_at(d, 0.5 * (ax0 + ax1), gt + dy, az - 0.4, 1.0, 0.0);
+        pm_place(d->pm, PMK_R_DOWNLIGHT);
+        hc_pop(d);
+        const double lo[3] = { ax0 - 0.2, gt - 0.3 + dy, az - CR6_BALC_OUT - 0.3 }, hi[3] = { ax1 + 0.2, A->af + 1.4 + dy, az + 0.1 };
+        hc_occupy(d, lo, hi);
+    }
+}
+
 void hs_inserts(DC *d) {
     const HGraph *g = d->g;
     const Ctx *C = d->C;
@@ -4470,6 +4774,17 @@ void hs_inserts(DC *d) {
             if (home_cr_add(g, in, &A)) {
                 hc_begin(d, in->unit);
                 cr2_dress(d, g, in, &A, C->dy ? C->dy[in->unit] : 0.0);
+                hc_done(d);
+                d->D->st.inserts++;
+                continue;
+            }
+        }
+        /* HM10b4a2: and design 6's (cr6_dress) */
+        {
+            HCr6 A;
+            if (home_cr6(g, in, &A)) {
+                hc_begin(d, in->unit);
+                cr6_dress(d, g, in, &A, C->dy ? C->dy[in->unit] : 0.0);
                 hc_done(d);
                 d->D->st.inserts++;
                 continue;

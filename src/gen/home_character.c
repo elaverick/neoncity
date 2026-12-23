@@ -538,6 +538,8 @@ int home_kit_budget(const HGraph *g, int u) {
     if (g->style == HS_BUILDERCOLONIAL && u >= 0 && u < g->nunit && home_unit_design(g, u) == 6) return UNIT_BUDGET + COL6_KIT;
     /* (HM10b4a1: the craftsman's design 2's awning, rails, hatch, louvres, lights, tanks, aerial and pipe) */
     if (g->style == HS_CRAFTSMAN && u >= 0 && u < g->nunit && home_unit_design(g, u) == 2) return UNIT_BUDGET + CR2_KIT;
+    /* (HM10b4a2: design 6's awning, rails, braces, lights, tanks, vessel, pipes, cabinet, meter, door and the annexe's balcony) */
+    if (g->style == HS_CRAFTSMAN && u >= 0 && u < g->nunit && home_unit_design(g, u) == 6) return UNIT_BUDGET + CR6_KIT;
     if (g->style != HS_TENEMENT || u < 0 || u >= g->nunit) return UNIT_BUDGET;
     return (int)((float)UNIT_BUDGET * fmaxf(1.0f, (g->unit[u].x1 - g->unit[u].x0) / 5.0f));
 }

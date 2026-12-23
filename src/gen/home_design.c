@@ -85,8 +85,12 @@ static const HDesign DESIGNS[] = {
       "the upper gable glazed full width", "a slat screen", +1, CR_CAM(0.48f, 0.95f, 0.10f) },
     { HS_CRAFTSMAN, 5, K(HI_ROUND), -1, -1, HDF_RUBBLE, "the half-round bay: rubble to the sill, curved glass, a breeze band, a "
       "flat terrace on top", "a rounded bay in rubble", +1, CR_CAM(0.49f, 0.95f, 0.23f) },
-    { HS_CRAFTSMAN, 6, K(HI_BOX), HIF_GLASS, -1, HDF_HUNG, "the cantilevered storey: the added storey forward over the porch, its "
-      "corner glazed, the pergola on its roof, a steel service column", "the framed glass box and its pergola (HM10)", +1, CR_CAM(0.47f, 0.92f, 0.13f) },
+    /* (HM10b4a2: 6 built, its own: the box marks its hand, the annexe's end) */
+    { HS_CRAFTSMAN, 6, K(HI_BOX), HIF_CONCRETE, -1, HDF_HUNG, "the cantilever and the service column: two storeys, the upper in "
+      "brick under a flat precast eave slab on knee braces; a precast box out over the veranda at one end (a solid parapet, the "
+      "corner glazed); a timber deck on the roof under a solar awning, a rail round it, the stair head behind the box with its "
+      "door onto the deck and two tanks on it; a steel vessel and big pipes down the end wall; a two-storey front-gabled annexe "
+      "beside it, its garage under a canopy, a balcony over it (the lab's mock-up)", "built (HM10b4a2)", +1, CR_CAM(0.47f, 0.92f, 0.13f) },
 };
 #define NDESIGNS (int)(sizeof(DESIGNS) / sizeof(DESIGNS[0]))
 
@@ -124,7 +128,7 @@ int home_design_drawn(int style) { return style == HS_TRIPLEDECKER || style == H
 int home_design_built(int style, int panel) {
     if (style == HS_TRIPLEDECKER) return panel >= 2 && panel <= 6;   /* (HM10b2b: all five) */
     if (style == HS_BUILDERCOLONIAL) return panel >= 2 && panel <= 6;   /* (HM10b3b1: 4; HM10b3b2: 5; HM10b3b3: 6) */
-    if (style == HS_CRAFTSMAN) return panel == 2;   /* (HM10b4a1) */
+    if (style == HS_CRAFTSMAN) return panel == 2 || panel == 6;   /* (HM10b4a1; HM10b4a2) */
     return 0;
 }
 

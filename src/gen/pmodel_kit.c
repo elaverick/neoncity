@@ -2006,6 +2006,7 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_R_PLANT_BOX] = { "r_plant_box", m_r_plant_box, { 260, 120, 24 }, 0 },
     [PMK_R_PANE] = { "r_pane", m_r_pane, { 12, 12, 12 }, 1 },
     [PMK_R_HATCH] = { "r_hatch", m_r_hatch, { 180, 140, 60 }, 0 },
+    [PMK_R_VESSEL_V] = { "r_vessel_v", m_r_vessel_v, { 520, 320, 60 }, 0 },
     [PMK_R_VESSEL] = { "r_vessel", m_r_vessel, { 800, 500, 90 }, 0 },
     [PMK_R_SOLAR_TUBES] = { "r_solar_tubes", m_r_solar_tubes, { 1100, 650, 150 }, 0 },
     /* the urban pod: its model's every level (a car is seen far; the body twice, its inside seen through the glass) */

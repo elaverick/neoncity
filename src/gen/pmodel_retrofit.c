@@ -627,6 +627,30 @@ void m_r_header_tank(Pm *pm) {
     cyl_z(pm, 0.5f * D + 0.06f, 0.5f * D + 0.09f, HR_HDR_STUB_X, f + 0.13f, 0.075f, segs(pm, 12, 6));
 }
 
+/* HM10b4a2: the vertical vessel (the craftsman's design 6's service column; the lab's mock-up's cr_vessel): a steel cylinder
+ * HR_VESV_R round, HR_VESV_H tall on a cone HR_VESV_C down to its pipe's HR_VESV_P at y 0, its top dished, two bands; scaled in
+ * y to its height on the house (the dish a few per cent off at most) */
+void m_r_vessel_v(Pm *pm) {
+    quiet(pm);
+    pm_mat(pm, PMAT_HGALV);
+    const float R = HR_VESV_R, C = HR_VESV_C, H = HR_VESV_H, t = C + H;
+    PmProf p[16];
+    int n = 0;
+    p[n++] = (PmProf){ 0.0f, 0.0f, 0 };
+    p[n++] = (PmProf){ HR_VESV_P, 0.0f, 1 };
+    p[n++] = (PmProf){ R, C, 1 };
+    if (!L2)
+        for (int b = 0; b < 2; ++b) {
+            const float y = C + H * (b ? 0.7f : 0.3f);
+            p[n++] = (PmProf){ R, y - 0.04f, 1 }; p[n++] = (PmProf){ R + 0.015f, y - 0.03f, 1 };
+            p[n++] = (PmProf){ R + 0.015f, y + 0.03f, 1 }; p[n++] = (PmProf){ R, y + 0.04f, 1 };
+        }
+    p[n++] = (PmProf){ R, t, 1 };
+    if (!L2) p[n++] = (PmProf){ 0.6f * R, t + 0.12f, 0 };
+    p[n++] = (PmProf){ 0.0f, t + 0.16f, 0 };
+    pm_lathe(pm, p, n, segs(pm, 20, 8), 0.0f, 0.0f);
+}
+
 /* The vessel: a horizontal steel cylinder with dished heads and two bands on two saddles, two nozzles on its top (the
  * pipes' to the tank and from the main), along x, on y 0 centred. */
 void m_r_vessel(Pm *pm) {

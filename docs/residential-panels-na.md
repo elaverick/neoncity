@@ -312,12 +312,33 @@ every question as mocked; the hatch and the solar awning the user's answers). Th
 7. A steel gate in the garden wall.
 
 ### CR6: the cantilever and the service column
-1. A concrete upper storey cantilevered forward over the porch on the right, its corner glazed.
-2. A pergola on its roof.
-3. The upper storey on the left on brackets.
-4. A steel service column from the ground to the roof: large pipes and a cylinder tank, meter boxes on it.
-5. An annexe (a garage) on the right.
-6. The porch's piers and the stair kept.
+Rebuilt from the lab's mock-up (`pmodel_lab --vig craftsman6`, accepted on board 2JTLhkRbJypXNUEsm3cTjx on 2026-12-23,
+every question as mocked; the stair head's door, the solar awning and the wooden deck the user's answers). The mock-up's
+proportions are the contract; `home_lab --panel craftsman 6` measures each.
+1. The house: two full storeys, 9-11 m across on a 17.5-20 m lot, 7 m deep at least. Its upper storey in brick (the
+   house's boards below), under a flat precast eave slab 0.35 m thick out 0.9 m on knee braces along the front and down
+   the far end, no parapet; timber strips up the brick between the upper windows and a band along the first floor. No
+   chimney.
+2. The veranda across the whole front, 2.4-2.9 m deep, under a lean-to at the style's least pitch (15 degrees) stopped
+   at the box's inner face with a fascia. The door is under the box, 0.6 m in from its inner face. The house is set back
+   for the veranda and its steps where the plot allows.
+3. The box: 0.46 W at one end, 0.05 m proud of the end wall, from 0.1 m short of the veranda's front back to 3.0 m
+   behind the house's front. Its soffit 0.15 m over the veranda's eaves (and 0.1 m at least under the first floor),
+   downlights under it; a solid precast parapet to a sill 1.3 m over the first floor, then the glass to 0.2 m over the
+   house's eaves, a 0.3 m head band and a 0.35 m slab out 0.4 m (0.2 m at the back). Its front: a 1.1 m solid at the inner
+   end, the glass to the outer corner and 2.2 m back down the side; dark steel bars, a transom 0.45 m under the head.
+4. The deck on the house's flat roof: timber, 0.8 m in from the far end to 0.2 m short of the box, 1.1-5.2 m behind the
+   front, with a strip behind the box to the stair head. A steel rail round its front and far side.
+5. The solar awning over the deck: posts, the panels level 2.45 m over the floor, a fascia, downlights.
+6. The stair head behind the box (0.2 m behind its back), 2.6 m across and 2.6 m over the deck, 3.2-5.8 m behind the
+   front: its door out onto the deck, a bulkhead over it, a precast cap. [K] two steel tanks on the cap.
+7. The service column down the end wall: a tall steel vessel (its top 0.6 m over the box's slab) on brackets, three big
+   pipes from the tanks over the cap's edge and down the wall to the ground, flanges on them, a cabinet at their foot and
+   a meter. It replaces the generic service run.
+8. The annexe 1.1 m off the end wall, 3.6 m across, set back 4.4 m, 5.5 m deep at least: two storeys, front-gabled
+   (25 degrees), its upper floor 0.5 m under the house's, its ridge under the eave slab's top. A garage door under a
+   black canopy, a glass door over it onto a balcony with a rail.
+9. The porch's piers and steps kept.
 
 ## The pipework counts
 

@@ -811,6 +811,8 @@ static void survey_ins(const HGraph *g) {
         {   /* (HM10b4a1: the craftsman's 2 counted where its box stands on its house: home_cr_add) */
             HCrAdd A2;
             if (in->kind == HI_BOX && in->design == 2 && home_cr_add(g, in, &A2)) g_dtower[g->style][2]++;
+            HCr6 A6;   /* (HM10b4a2: and its 6: home_cr6) */
+            if (in->kind == HI_BOX && in->design == 6 && home_cr6(g, in, &A6)) g_dtower[g->style][6]++;
         }
         if (in->kind == HI_TOWER) {
             if (in->design >= 2 && in->design <= 4) g_dtower[g->style][in->design]++;
@@ -1070,8 +1072,8 @@ static int ins_check(void) {
                    g_dtower[st][6], g_design[st][6]); failures++;
         }
         /* (HM10b4a1: the craftsman's design 2 each with its box) */
-        if (st == HS_CRAFTSMAN && b->units >= 200 && g_dtower[st][2] != g_design[st][2]) {
-            printf("FAIL: craftsman: design 2's boxes %ld of %ld\n", g_dtower[st][2], g_design[st][2]); failures++;
+        if (st == HS_CRAFTSMAN && b->units >= 200 && (g_dtower[st][2] != g_design[st][2] || g_dtower[st][6] != g_design[st][6])) {   /* (HM10b4a2: and 6) */
+            printf("FAIL: craftsman: design 2's boxes %ld of %ld, 6's %ld of %ld\n", g_dtower[st][2], g_design[st][2], g_dtower[st][6], g_design[st][6]); failures++;
         }
         (void)T;
         if (st == HS_TRIPLEDECKER && b->built[HI_TOWER] && b->twFace[HIF_SCREEN] != b->built[HI_TOWER]) {
@@ -1528,7 +1530,10 @@ static int shell_check(int a, int seeds, const char *out, HGraph *g, HomePlot *P
     /* (HM10b3b2: 66: the colonial's arch, its frame, wing and upper storey seen far on one colonial house in nine (about 257
      * triangles at far, as designs 3's and 4's), and the draws it refuses falling to design 6's stand-in tower, took 63.6 to
      * 65.3; signed off at the board) */
-    if (S.farTris / (per ? per : 1) > (a == HOME_DETACHED ? 66.0f : 60.0f)) { printf("FAIL: %s: far shells over budget\n", ARCH[a]); failures++; }
+    /* (HM10b4a2: 67: the craftsman's design 6, its two full storeys, box, stair head and two-storey annexe seen far on one
+     * craftsman house in nine (112 triangles at far on the panel's house, its deck, cap and brick strips near only), took
+     * 66.0 to 66.3; a call for its board) */
+    if (S.farTris / (per ? per : 1) > (a == HOME_DETACHED ? 67.0f : 60.0f)) { printf("FAIL: %s: far shells over budget\n", ARCH[a]); failures++; }
     if (closeN) {
         /* HM5d2: a tenement close (docs/residential-target.md "Budgets") */
         printf("  tenement closes: near %.1f triangles a close (most %d), far %.1f (most %d)\n", closeTris[0] / closeN, closeMax[0], closeTris[1] / closeN, closeMax[1]);
@@ -3263,6 +3268,65 @@ static int lab_panel(int argc, char **argv) {
             if (g->unit[0].door >= 0) {
                 const HDoor *dr = &g->door[g->unit[0].door];
                 PROP("door: in from the gable's end by the block (m)", o * (A.xg - dr->x) - 0.5 * dr->width, CR2_DOOR_IN - 0.01, CR2_DOOR_IN + 0.01);
+            } else { printf("  no door  OUT OF RANGE\n"); bad++; }
+            PROP("chimneys: none", g->nchim, 0.0, 0.0);
+        }
+    }
+    /* HM10b4a2: the craftsman's cantilever and service column (CR6; the lab's mock-up, pmodel_lab --vig craftsman6, the board
+     * 2JTLhkRbJypXNUEsm3cTjx answered 2026-12-23: two storeys, the upper brick under a flat precast eave slab 0.9 m out, the box
+     * 0.46 of the front over the veranda, the deck under the solar awning, the stair head and its tanks, the vessel and its
+     * pipes, the two-storey annexe 1.1 m off the end wall) */
+    if (D->style == HS_CRAFTSMAN && dsg == 6) {
+        HCr6 A;
+        int nb = 0;
+        for (int i = 0; i < g->nins; ++i) nb += home_cr6(g, &g->ins[i], &A);
+        if (!nb || !home_cr6_u(g, 0, &A)) { printf("  no box  OUT OF RANGE\n"); bad++; }
+        else {
+            const double o = A.o;
+            const HVol *pv = &g->vol[A.porch], *av = &g->vol[A.annexe];
+            PROP("main: across (m)", A.W, CR6_W_MIN - 0.01, CR6_W_MAX + 0.01);
+            PROP("main: two storeys, flat, no parapet", m->storeys == 2 && m->roof == HR_FLAT && m->parapet == 0, 1.0, 1.0);
+            PROP("main: its eave slab out (m)", m->overhang, CR6_EAVE - 0.01, CR6_EAVE + 0.01);
+            PROP("main: deep (m)", m->z1 - m->z0, CR6_DEPTH_MIN - 0.01, 12.5);
+            PROP("box: of the front", o * (A.xe - A.xi) / A.W, CR6_BOX_F - 0.01, CR6_BOX_F + 0.01);
+            PROP("box: proud of the end wall (m)", o * (A.xo - A.xe), CR6_BOX_PROUD - 0.01, CR6_BOX_PROUD + 0.01);
+            PROP("box: proud of the front (m)", A.z0 - A.zf, CR6_VER0 - CR6_BOX_IN - 0.01, CR6_VER1 - CR6_BOX_IN + 0.01);
+            PROP("box: short of the veranda's front (m)", A.zf - A.pz, CR6_BOX_IN - 0.01, CR6_BOX_IN + 0.01);
+            PROP("box: back behind the front (m)", A.zb - A.z0, CR6_BACK - 0.01, CR6_BACK + 0.01);
+            PROP("box: its soffit over the veranda's eaves (m)", A.bs - A.pe, CR6_SOFFIT - 0.01, 0.5);
+            PROP("box: its soffit under the first floor (m)", A.F - A.bs, 0.1, 0.5);
+            PROP("box: its parapet, the soffit to the sill (m)", A.sill - A.bs, 1.3, 1.8);
+            PROP("box: its glass (m)", A.head - A.sill, 1.4, 2.0);
+            PROP("box: its glass's head over the eaves (m)", A.head - A.E, CR6_HEAD_UP - 0.01, CR6_HEAD_UP + 0.01);
+            PROP("box: its slab's top over the roof (m)", A.slab - A.rt, 0.5, 0.7);
+            PROP("box: its solid at the inner end (m)", o * (A.xw - A.xi), CR6_FRAME_IN - 0.01, CR6_FRAME_IN + 0.01);
+            PROP("box: the glass round the corner, back (m)", A.zr - A.zf, CR6_RETURN - 0.01, CR6_RETURN + 0.01);
+            PROP("veranda: across the whole front (m)", fabs((pv->x1 - pv->x0) - A.W), 0.0, 0.02);
+            PROP("veranda: deep (m)", pv->z1 - pv->z0, CR6_VER0 - 0.01, CR6_VER1 + 0.01);
+            PROP("veranda: its lean-to's pitch (degrees)", pv->pitch, 14.99, 20.01);
+            PROP("deck: in from the far end (m)", o * (A.dxo - A.xf), CR6_DECK_IN - 0.01, CR6_DECK_IN + 0.01);
+            PROP("deck: across, to the box (m)", o * (A.dxi - A.dxo), 2.8, 6.0);
+            PROP("deck: from behind the front (m)", A.dzf - A.z0, CR6_DECK_Z0 - 0.01, CR6_DECK_Z0 + 0.01);
+            PROP("deck: deep (m)", A.dzb - A.dzf, CR6_DECK_Z1 - CR6_DECK_Z0 - 0.01, CR6_DECK_Z1 - CR6_DECK_Z0 + 0.01);
+            PROP("deck: the box's wall over its floor (m)", A.slab - A.dk, 0.4, 0.6);
+            PROP("stair head: across (m)", o * (A.xe - A.kxi), CR6_HEAD_W - 0.01, CR6_HEAD_W + 0.01);
+            PROP("stair head: behind the box's back (m)", A.kz0 - A.zb, 0.15, 0.25);
+            PROP("stair head: in front of the main's back (m)", m->z1 - A.kz1, 0.5, 9.0);
+            PROP("stair head: over the deck (m)", A.ktop - A.dk, CR6_HEAD_H - 0.01, CR6_HEAD_H + 0.01);
+            PROP("vessel: its top over the box's slab (m)", A.vy1 - A.slab, CR6_VES_UP - 0.01, CR6_VES_UP + 0.01);
+            PROP("vessel: clear of the annexe (m)", o * (A.axi - A.vx) - CR6_VES_R, 0.1, 0.3);
+            PROP("vessel: in front of the annexe (m)", A.az0 - (A.vz + CR6_VES_R), 0.05, 0.3);
+            PROP("annexe: off the end wall (m)", o * (A.axi - A.xe), CR6_ANX_GAP - 0.01, CR6_ANX_GAP + 0.01);
+            PROP("annexe: across (m)", fabs(A.axo - A.axi), CR6_ANX_W - 0.01, CR6_ANX_W + 0.01);
+            PROP("annexe: set back (m)", A.az0 - A.z0, CR6_ANX_SET - 0.01, CR6_ANX_SET + 0.01);
+            PROP("annexe: deep (m)", A.az1 - A.az0, CR6_ANX_D - 0.01, 9.0);
+            PROP("annexe: two storeys, front-gabled", av->storeys == 2 && av->roof == HR_GABLE && !av->ridgeX, 1.0, 1.0);
+            PROP("annexe: its pitch (degrees)", av->pitch, CR6_ANX_P - 0.01, CR6_ANX_P + 0.01);
+            PROP("annexe: its upper floor under the house's (m)", A.F - A.af, CR6_ANX_DROP - 0.01, CR6_ANX_DROP + 0.01);
+            PROP("annexe: its ridge under the eave slab's top (m)", A.rt - av->top, 0.0, 0.6);
+            if (g->unit[0].door >= 0) {
+                const HDoor *dr = &g->door[g->unit[0].door];
+                PROP("door: under the box, in from its inner face (m)", o * (dr->x - A.xi), CR6_DOOR_IN - 0.01, 0.75);
             } else { printf("  no door  OUT OF RANGE\n"); bad++; }
             PROP("chimneys: none", g->nchim, 0.0, 0.0);
         }

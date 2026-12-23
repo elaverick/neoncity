@@ -205,6 +205,8 @@ void home_plot_frontage(int style, int arch, int region, uint32_t seed, float *l
     if (dsg >= 3 && dsg <= 6) { *lo = COL3_LOT0; *hi = COL3_LOT1; }   /* (HM10b3b3: and 6's, its five bays and its garage) */
     /* (HM10b4a1: the craftsman's design 2's: a front wide enough for the gable, the block and the box, CR2_W_MIN) */
     if (style == HS_CRAFTSMAN && arch == HOME_DETACHED && home_design_seed(style, arch, seed) == 2) { *lo = CR2_LOT0; *hi = CR2_LOT1; }
+    /* (HM10b4a2: and 6's: its main, the gap and the annexe beside it, about 14.7 m across: the mock-up's) */
+    if (style == HS_CRAFTSMAN && arch == HOME_DETACHED && home_design_seed(style, arch, seed) == 6) { *lo = CR6_LOT0; *hi = CR6_LOT1; }
 }
 int home_style_min_units(int style, int arch) {
     if (arch != HOME_TERRACE) return arch == HOME_SEMI ? 2 : 1;
@@ -648,6 +650,8 @@ static void roof_main(HCtx *c, HVol *m) {
         m->low = (uint8_t)(c->design == 3 || c->design == 4 || c->design == 6);
     }
     if (m->roof == HR_FLAT && c->g->style == HS_MIDCENTURY) { m->parapet = 0; m->overhang = c->eave; }
+    /* (HM10b4a2: the craftsman's design 6's open under its eave slab (home_shell.c: precast, flush at the box's end)) */
+    if (m->roof == HR_FLAT && c->g->style == HS_CRAFTSMAN && c->design == 6 && c->level < 2) { m->parapet = 0; m->overhang = CR6_EAVE; }
 }
 
 /* A lean-to roof against its parent: rising to the side it touches. */
@@ -891,6 +895,10 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
      * box out over its roof), under its lean-to */
     const int cr2 = g->style == HS_CRAFTSMAN && c->design == 2 && c->level < 2;
     if (cr2) { kind = HP_VERANDA; pw = W; pd = rng_range(&c->r6, CR2_YARD, 2.5f); }
+    /* HM10b4a2: design 6's across the whole front, deep (its box out over it to its front), its lean-to stopped at the box (the
+     * shell's roof_of) */
+    const int cr6 = g->style == HS_CRAFTSMAN && c->design == 6 && c->level < 2;
+    if (cr6) { kind = HP_VERANDA; pw = W; pd = rng_range(&c->r6, CR6_VER0, CR6_VER1); }
     /* (snag 2026-12-01: a craftsman's open gabled porch wide enough for its rubble piers, the steps' cheek walls and steps
      * between them, CRAFT_PORCH_W: drawn as a plain porch's 1.8-2.7 m, its steps came out 0.3 m wide between solid rubble) */
     if (kind == HP_OPEN && g->style == HS_CRAFTSMAN && c->level < 2) pw = fminf(fmaxf(pw, CRAFT_PORCH_W), W);
@@ -1012,6 +1020,11 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
     if (px0 + pw > f.ux1) px0 = f.ux1 - pw;
     /* (HM10b4a1: design 2's door in the gable's front by the block, CR2_DOOR_IN off its end wall: its panel's) */
     if (cr2) dx = f.side > 0 ? m->x1 - CR2_DOOR_IN - 0.5f * dw : m->x0 + CR2_DOOR_IN + 0.5f * dw;
+    /* (HM10b4a2: design 6's under the box, CR6_DOOR_IN in from its inner face (its edge 0.1 m in at least): its mock-up's) */
+    if (cr6) {
+        const float xi = f.side > 0 ? m->x1 - CR6_BOX_F * (m->x1 - m->x0) : m->x0 + CR6_BOX_F * (m->x1 - m->x0);
+        dx = xi + (f.side > 0 ? 1.0f : -1.0f) * fmaxf(CR6_DOOR_IN, 0.5f * dw + 0.1f);
+    }
     if (kind == HP_VERANDA && (dx - 0.5f * dw < px0 || dx + 0.5f * dw > px0 + pw)) dx = px0 + 0.5f * pw;   /* the door under its veranda */
     if (home_porch_recessed(kind) && (dx - 0.5f * dw < px0 + 0.1f || dx + 0.5f * dw > px0 + pw - 0.1f)) dx = px0 + 0.5f * pw;   /* within its reveal */
     const int recessed = home_porch_recessed(kind);
@@ -1102,6 +1115,8 @@ static void front_features(HCtx *c, int ui, int mi, Front f) {
             } else {
                 p->pitch = rng_range(&c->r6, 15.0f, 20.0f);
                 p->eaves = g->plinth + rng_range(&c->r6, 2.35f, 2.5f);
+                /* (HM10b4a2: design 6's at the style's least, the mock-up's low roof, its beam at the mock-up's 2.45 m) */
+                if (cr6) { p->pitch = c->S->minPitch; p->eaves = g->plinth + 2.45f; }
             }
         }
         /* HM5n2b2: a Spanish arcade's own lean-to (its sheet's panel 1), barrel tile at 14-18 degrees, its eaves a frieze over the
@@ -1313,6 +1328,26 @@ static int add_garage(HCtx *c, int ui, int mi, float x0, float x1) {
             w->pitch = fminf(30.0f, fmaxf(COL3_GARAGE_P, atanf((top - w->eaves) / run) * 57.29578f));
         }
     }
+    home_vol_top(w);
+    return gi;
+}
+
+/* HM10b4a2: the craftsman's design 6's annexe (home.h CR6_*; its sheet's panel 6, the lab's mock-up): its garage, two storeys,
+ * CR6_ANX_SET behind the main's front back to the main's back (CR6_ANX_D deep at least, what the rear yard allows), its upper
+ * floor CR6_ANX_DROP under the house's first and its eaves CR6_ANX_UP over that, front-gabled at CR6_ANX_P */
+static int cr6_annexe(HCtx *c, int mi, float x0, float x1) {
+    HGraph *g = c->g;
+    const HVol *m = &g->vol[mi];
+    const float z0 = m->z0 + CR6_ANX_SET, z1 = fminf(g->unit[0].depth - c->Y->rearMin, fmaxf(m->z1, z0 + CR6_ANX_D));
+    const int gi = add_vol(g, HV_WING, 0, mi, x0, z0, x1, z1, 2, HR_GABLE);
+    if (gi < 0) return -1;
+    HVol *w = &g->vol[gi];
+    w->kind = HWING_GARAGE;
+    w->ridgeX = 0;
+    w->parapet = 0;
+    w->pitch = CR6_ANX_P;
+    w->overhang = CR6_ANX_OV;
+    w->eaves = g->plinth + g->storeyH - CR6_ANX_DROP + CR6_ANX_UP;
     home_vol_top(w);
     return gi;
 }
@@ -1685,11 +1720,16 @@ static int build_detached(HCtx *c) {
      * (the house fills its lot, CR2_LOT0-1, as its panel's does), its block at the end the seed draws) */
     int c2 = g->style == HS_CRAFTSMAN && c->design == 2 && c->level < 2;
     if (c2) { garage = 0; cl = cr = SIDE; }
+    /* (HM10b4a2: the craftsman's design 6: its annexe the garage, CR6_ANX_W wide at the seed's end, CR6_ANX_GAP off the main's end
+     * wall (cr6_annexe), the garage's clearance outside it; the least side clearance at the far end) */
+    const int c6 = g->style == HS_CRAFTSMAN && c->design == 6 && c->level < 2;
+    if (c6) { garage = 1; gw = CR6_ANX_W; cl = cr = SIDE; gside = (int)(hash_combine(u->seed, 0x1C6A0u) & 1u); maxW = CR6_W_MAX; }
     /* (HM10b3b1: design 4's a single where a double leaves no room for its main and the sunroom's side: its panel's garage) */
     if (d4 && gw > 3.6f && W - SIDE - (gclr + gw) - (COL4_PAST + COL4_BAND_OUT + 0.6f) < 8.0f) gw = 3.0f + 0.6f * hash_float(hash_combine(u->seed, 0x1C3B1u));
     /* (HM10b3b2: design 5's a single's width, the drive's in front of the converted wing: its panel's one car) */
     if (d5) gw = 3.0f + 0.6f * hash_float(hash_combine(u->seed, 0x1C5B0u));
     if (garage) { if (gside) cr = gclr + gw; else cl = gclr + gw; }
+    if (c6) { if (gside) cr += CR6_ANX_GAP; else cl += CR6_ANX_GAP; }
     if (garage && W - cl - cr < MIN_MAIN_W + 1.0f) {
         home_repair(g, c->log, "garage", "plot %.1f m wide: no room for a %.1f m garage", W, gw);
         garage = 0;
@@ -1758,9 +1798,29 @@ static int build_detached(HCtx *c) {
                         : c->depth < CR2_BACK + 4.0f ? "a shallow house" : NULL;
         if (why) {
             home_repair(g, c->log, "design", "unit 0: %s, no design 2: another", why);
-            g->unit[0].design = home_design_forced(g->style) ? 0 : (uint8_t)(3 + (int)(hash_float(hash_combine(u->seed, 0x1C4A2u)) * 4.0f) % 4);
+            /* (HM10b4a2: among 3-5, the stand-ins: 6's body is its own) */
+            g->unit[0].design = home_design_forced(g->style) ? 0 : (uint8_t)(3 + (int)(hash_float(hash_combine(u->seed, 0x1C4A2u)) * 3.0f) % 3);
             c->design = home_unit_design(g, 0);
             c2 = 0;
+        }
+    }
+    /* HM10b4a2: design 6's own house (cr6_annexe): a main CR6_W_MIN across at least and CR6_DEPTH_MIN deep, a yard for the
+     * veranda, the annexe beside it (its garage) with its depth behind its set-back; where it won't stand, the owner draws again
+     * among 3-5 */
+    const int o6 = gside ? +1 : -1;
+    int c6b = c6;
+    if (c6) {
+        const float steps = 0.28f * fmaxf(0.0f, ceilf(g->plinth / 0.18f) - 1.0f);
+        const char *why = !garage ? "no room for the annexe" : fminf(x1 - x0, maxW) < CR6_W_MIN ? "a narrow front"
+                        : u->front - c->Y->proj - steps < CR6_VER0 ? "a shallow front yard" : c->depth < CR6_DEPTH_MIN ? "a shallow house"
+                        : u->depth - c->Y->rearMin - (u->front + CR6_ANX_SET) < CR6_ANX_D ? "no room behind for the annexe" : NULL;
+        if (why) {
+            home_repair(g, c->log, "design", "unit 0: %s, no design 6: another", why);
+            g->unit[0].design = home_design_forced(g->style) ? 0 : (uint8_t)(3 + (int)(hash_float(hash_combine(u->seed, 0x1C6A2u)) * 3.0f) % 3);
+            c->design = home_unit_design(g, 0);
+            c6b = 0;
+            /* (its flat roof and veranda were drawn for 6: the level drawn again for the house the stand-in sits on) */
+            if (!home_design_forced(g->style)) { c->redraw = g->unit[0].design + 1; c->redrawNow = 1; }
         }
     }
     if (fminf(x1 - x0, maxW) > SPAN_MAX && c->depth > SPAN_MAX) c->depth = SPAN_MAX;
@@ -1776,7 +1836,7 @@ static int build_detached(HCtx *c) {
     if (d5) c->depth = fmaxf(MIN_DEPTH, fminf(home_col5_depth(x1 - x0, c->pitch, c->eave), u->depth - u->front - c->Y->rearMin));
     /* (HM10b4a1: design 2's main its gable alone, CR2_GABLE_F of the front at the far end from the block) */
     const float gx0 = c2 && o2 < 0 ? x1 - CR2_GABLE_F * (x1 - x0) : x0, gx1 = c2 && o2 > 0 ? x0 + CR2_GABLE_F * (x1 - x0) : x1;
-    const int mi = add_vol(g, HV_MAIN, 0, -1, gx0, u->front, gx1, u->front + c->depth, c2 ? 1 : c->P[0].storeys, c->roof);
+    const int mi = add_vol(g, HV_MAIN, 0, -1, gx0, u->front, gx1, u->front + c->depth, c2 ? 1 : c6b ? 2 : c->P[0].storeys, c->roof);
     if (mi < 0) return 0;
     roof_main(c, &g->vol[mi]);
     home_vol_top(&g->vol[mi]);
@@ -1788,6 +1848,7 @@ static int build_detached(HCtx *c) {
     Front f = { x0, x1, formal && side < 0.6f ? 0 : side < 0.8f ? -1 : 1 };
     if (home_pointed(g)) f.side = 0;   /* HM5b2b: the Middle East's great arched door in the middle of its front, its surround round it */
     if (c2) f.side = o2;   /* (HM10b4a1: design 2's door by the block, its veranda the whole front's: front_features) */
+    if (c6b) f.side = o6;   /* (HM10b4a2: design 6's door under the box, at the annexe's end: front_features) */
     if (g->style == HS_BUILDERCOLONIAL && c->level < 2) f.side = 0;   /* HM5n2b1: the colonial's symmetric front */
     /* HM5n2b2: the Spanish's bell gable on its street gable; its tower in a front corner (away from a garage), the front's
      * door and arcade beside it */
@@ -1801,7 +1862,10 @@ static int build_detached(HCtx *c) {
     }
     u->mirrored = (uint8_t)(f.side > 0);
     if (garage && d5) col5_wing(c, mi, gside);   /* (HM10b3b2: the garage converted) */
-    else if (garage) {
+    else if (garage && c6b) {   /* (HM10b4a2: design 6's annexe, CR6_ANX_GAP off the main's end) */
+        const float a0 = gside ? x1 + CR6_ANX_GAP : x0 - CR6_ANX_GAP - CR6_ANX_W;
+        if (cr6_annexe(c, mi, a0, a0 + CR6_ANX_W) < 0) { home_repair(g, c->log, "design", "unit 0: no design 6's annexe"); return 0; }
+    } else if (garage) {
         const float b = d3 ? COL3_BREAST : 0.0f, g0 = gside ? x1 + b : u->x0 + gclr, g1 = gside ? u->x1 - gclr : x0 - b;
         if (g1 - g0 >= 2.7f) add_garage(c, 0, mi, g0, g1);
     }
@@ -1845,7 +1909,7 @@ static int build_detached(HCtx *c) {
     /* (HM10b3b2: design 5's none: the mock-up's roof carries its plant box) */
     /* (HM10b3b3: and 6's none: its panel's, the tower its stack) */
     /* (HM10b4a1: and design 2's none: its deck on the gable's ridge, its block's roof low against the box) */
-    if (!d5 && !d6 && !c2 && !(c->mass && add_mass(c, mi))) chimneys_detached(c, mi);
+    if (!d5 && !d6 && !c2 && !c6b && !(c->mass && add_mass(c, mi))) chimneys_detached(c, mi);
     return 1;
 }
 
@@ -2375,6 +2439,18 @@ static void choose_row_na(HCtx *c) {
             c->depth = fmaxf(MIN_DEPTH, fminf(c->depth, u->depth - u->front - c->Y->rearMin));
         }
     }
+    /* HM10b4a2: the craftsman's cantilever and service column (panel 6): two full storeys whatever its plot's (build_detached), a
+     * flat roof open under its eave slab (roof_main), the veranda across the front (front_features), the annexe (its garage)
+     * beside it; no chimney mass, no knee; set back for the veranda and its steps where the plot's depth allows */
+    if (g->style == HS_CRAFTSMAN && c->design == 6 && c->level < 2) {
+        c->roof = HR_FLAT; c->porchGable = 0; c->porch = HP_VERANDA; c->mass = 0; c->knee = 0.0f; c->garage = 1; c->carport = 0; c->pad = 0;
+        HUnit *u = &g->unit[0];
+        const float need = c->Y->proj + 0.28f * fmaxf(0.0f, ceilf(g->plinth / 0.18f) - 1.0f) + CR6_VER1 + 0.25f;
+        if (u->front < need && u->depth - need - c->Y->rearMin >= fmaxf(CR6_DEPTH_MIN, CR6_ANX_SET + CR6_ANX_D) + 0.5f) {
+            u->front = need;
+            c->depth = fmaxf(MIN_DEPTH, fminf(c->depth, u->depth - u->front - c->Y->rearMin));
+        }
+    }
     if (g->style == HS_BUILDERCOLONIAL && c->design == 6 && c->level < 2) {
         c->roof = HR_GABLE; c->xgable = 0; c->mass = 0;
         HUnit *u = &g->unit[0];
@@ -2501,7 +2577,7 @@ void home_build_at(const HomePlot *row, int n, float affluence, int first, HGrap
         int built = g->arch == HOME_TERRACE ? build_terrace(&c) : g->arch == HOME_SEMI ? build_semi(&c) : build_detached(&c);
         if (c.redrawNow) {   /* HM10b3b3: sent to 6 as it was built: drawn again for it */
             c.redrawNow = 0;
-            if (c.redraws < 4) { c.redraws++; blog_printf(log, "  design %d drawn, sent to 6: the house drawn again for it\n", drawn); --level; continue; }
+            if (c.redraws < 4) { c.redraws++; blog_printf(log, "  design %d drawn, sent to %d: the house drawn again for it\n", drawn, c.redraw - 1); --level; continue; }
         }
         if (!built) { blog_printf(log, "  rejected fit: the proposal does not fit its plots\n"); continue; }
         home_repair_all(g, level, log);

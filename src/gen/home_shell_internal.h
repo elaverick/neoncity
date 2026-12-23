@@ -58,6 +58,7 @@ typedef struct Roof {
     uint8_t role[6];        /* the roof's edges (F's; W's edges are in the same order) */
     uint8_t cut[6];         /* W's edges that cut a row's main at a party wall */
     double  cx0, cx1;       /* the slice: the roof's slabs are cut to x0 .. x1 */
+    int     cutSurf;        /* ...the cut's face (NOFACE but HM10b4a2's veranda cut at design 6's box: a fascia) */
     double  ext[6];         /* how far past the edge: overhang, verge, into the parent */
     double  E, t, ov;       /* the eaves (wall plate) height, tan(pitch), the eaves' overhang */
     int     kind;           /* HR_* */

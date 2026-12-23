@@ -1360,6 +1360,119 @@ int         home_cr_add_u(const HGraph *g, int u, HCrAdd *a);
 int         home_cr2_side(const HGraph *g, int u);
 /* ...its precast panels' colour (H_CONCRETE's pale cream, buff, warm and cool greys, | HWC_PRECAST): the box's and the block's */
 uint8_t     home_cr2_precast(const HGraph *g, int u);
+/* HM10b4a2: the craftsman's design 6, the cantilever and the service column (its sheet's panel 6; the lab's mock-up, pmodel_lab
+ * --vig craftsman6, the board 2JTLhkRbJypXNUEsm3cTjx answered 2026-12-23; docs/residential-panels-na.md CR6). Its own house
+ * (building_residential.c): two full storeys whatever its plot's, its main CR6_W_MIN-MAX across: the ground storey in the house's
+ * boards over the raised rubble basement, the upper storey brick all round (home_shell.c cr6_upper), a flat roof without a
+ * parapet under a precast eave slab (CR6_EAVE_T thick from CR6_EAVE_DOWN under the eaves) out CR6_EAVE round the front, the
+ * far end and the back, flush at the box's end, on knee braces; no chimney. The veranda across the whole front, CR6_VER0-1
+ * deep, its lean-to from the far end to the box's inner face, a pier under the box, the door under the box CR6_DOOR_IN in from
+ * its inner face. The annexe (a garage wing two storeys tall, home_cr6_annexe) CR6_ANX_GAP off the end wall at the box's end,
+ * set back CR6_ANX_SET, CR6_ANX_W wide, CR6_ANX_D deep at least, its upper floor CR6_ANX_DROP under the house's first floor and
+ * its eaves CR6_ANX_UP over that, front-gabled at CR6_ANX_P (overhang CR6_ANX_OV), the garage's door under a lean-to canopy,
+ * a glazed door over it onto a balcony CR6_BALC_OUT out on brackets; the house with it on its own lot (CR6_LOT0-1). The box (an
+ * HI_BOX of design 6: home_cr6) CR6_BOX_F of the front at the annexe's end, CR6_BOX_PROUD past the end wall, from the veranda's
+ * front less CR6_BOX_IN back CR6_BACK behind the front: its soffit CR6_SOFFIT over the veranda's eaves (its beam), a solid
+ * parapet to its sill CR6_SILL over the first floor, the glass to CR6_HEAD_UP over the eaves from a solid CR6_FRAME_IN at its
+ * inner end across the front (CR6_LIGHTS) and round the outer corner CR6_RETURN back (two), a transom CR6_TRANSOM under the
+ * head, the head band (CR6_HEAD) and the roof slab (CR6_SLAB) out CR6_SLAB_OV (CR6_SLAB_BACK at the back). On the roof (cr6
+ * dressing and the shell's add_cr6): the timber deck CR6_DECK_IN in from the far end to CR6_DECK_GAP short of the box,
+ * CR6_DECK_Z0-Z1 behind the front, its strip behind the box to the stair head; a steel rail along its front and far side, the
+ * solar awning over it (CR6_AWN_H); the stair head (CR6_HEAD_W square, CR6_HEAD_Z0-Z1 behind the front at the box's end, TOWER_
+ * HEAD over the deck: CR6_HEAD_H), its door out onto the deck (CR6_HEAD_DZ behind the front) under a bulkhead, [K] two steel
+ * tanks on it; the service column in the gap behind the box: a steel vessel on a cone (CR6_VES_R, its middle CR6_VES_X off the
+ * end wall and CR6_VES_Z behind the front, from CR6_VES_Y0 over the first floor to CR6_VES_UP over the box's slab), three big
+ * pipes from the tanks down the end wall to the ground, a cabinet and a meter on the wall. */
+#define CR6_W_MIN     9.0f
+#define CR6_W_MAX     11.0f
+#define CR6_LOT0      17.5f
+#define CR6_LOT1      20.0f
+#define CR6_DEPTH_MIN 7.0f      /* the main deep enough for the deck and the stair head behind it */
+#define CR6_EAVE      0.9f
+#define CR6_EAVE_T    0.35f
+#define CR6_EAVE_DOWN 0.10f
+#define CR6_VER0      2.4f
+#define CR6_VER1      2.9f
+#define CR6_DOOR_IN   0.6f
+#define CR6_PIER_IN   1.6f      /* the pier under the box, in from its inner face (moved past the steps where they meet) */
+#define CR6_BOX_F     0.46f
+#define CR6_BOX_PROUD 0.05f
+#define CR6_BOX_IN    0.10f
+#define CR6_BACK      3.0f
+#define CR6_SOFFIT    0.15f
+#define CR6_SILL      1.3f
+#define CR6_HEAD_UP   0.2f
+#define CR6_FRAME_IN  1.1f
+#define CR6_LIGHTS    4
+#define CR6_RETURN    2.2f
+#define CR6_TRANSOM   0.45f
+#define CR6_GLASS_SET 0.1f
+#define CR6_HEAD      0.3f
+#define CR6_SLAB      0.35f
+#define CR6_SLAB_OV   0.4f
+#define CR6_SLAB_BACK 0.2f
+#define CR6_DECK_IN   0.8f
+#define CR6_DECK_GAP  0.2f
+#define CR6_DECK_Z0   1.1f
+#define CR6_DECK_Z1   5.2f
+#define CR6_DECK_T    0.12f
+#define CR6_AWN_H     2.45f
+#define CR6_HEAD_W    2.6f
+#define CR6_HEAD_Z0   3.2f
+#define CR6_HEAD_Z1   5.8f
+#define CR6_HEAD_H    2.6f      /* (TOWER_HEAD) */
+#define CR6_HEAD_DZ   4.5f
+#define CR6_VES_R     0.42f
+#define CR6_VES_X     0.55f
+#define CR6_VES_Z     3.9f
+#define CR6_VES_Y0    1.0f
+#define CR6_VES_UP    0.6f
+#define CR6_ANX_GAP   1.1f
+#define CR6_ANX_SET   4.4f
+#define CR6_ANX_W     3.6f
+#define CR6_ANX_D     5.5f
+#define CR6_ANX_DROP  0.5f
+#define CR6_ANX_UP    2.6f
+#define CR6_ANX_P     25.0f
+#define CR6_ANX_OV    0.4f
+#define CR6_BALC_OUT  1.1f
+#define CR6_BALC_T    0.2f
+#define CR6_BDOOR_IN  0.8f      /* the balcony's door in from the annexe's sides */
+#define CR6_BDOOR_H   2.2f
+#define CR6_CANOPY_OUT 0.8f
+#define CR6_KIT       90        /* the kit instances its dressing adds over a unit's budget (awning, rails, braces, lights, tanks,
+                                   vessel, pipes, cabinet, meter, the stair head's door and bulkhead, the annexe's balcony) */
+typedef struct HCr6 {
+    float o;                    /* the box's (and the annexe's) end: +1 the main's x1, -1 its x0 */
+    float W;                    /* the main's front */
+    float xf, xe;               /* the main's far end wall; its end wall at the box */
+    float xi, xo;               /* the box's inner face; its outer face (CR6_BOX_PROUD past the end wall) */
+    float z0, zf, zb;           /* the front wall; the box's front and back */
+    float P, F, E, rt;          /* the plinth, the first floor, the eaves; the roof's top (the eave slab's) */
+    float pe, pz;               /* the veranda's eaves and its front */
+    float bs, sill, head, top, slab;   /* the box: its soffit, its sill, the glass's head, its top (the slab's foot), the slab's top */
+    float xw, zr;               /* the glass's inner end (CR6_FRAME_IN from the box's inner face); the side glass's back end */
+    float dk;                   /* the deck's floor */
+    float dxo, dxi, dzf, dzb;   /* the deck: its far side, its side by the box, its front and back */
+    float kxi, kz0, kz1, ktop;  /* the stair head: its inner face (its outer the end wall), its front and back, its top */
+    float vx, vz, vy0, vy1;     /* the vessel: its middle, its cylinder's foot and top */
+    float axi, axo, az0, az1;   /* the annexe: its wall by the house, its outer wall, its front and back */
+    float af, ae;               /* ...its upper floor, its eaves */
+    int   main, porch, annexe;
+} HCr6;
+int         home_cr6(const HGraph *g, const HInsert *in, HCr6 *a);
+int         home_cr6_u(const HGraph *g, int u, HCr6 *a);
+/* ...the house built for it (unit u's: its two-storey flat main and its annexe): the box's end (+1 the main's x1, -1 its x0), 0
+ * where it isn't one */
+int         home_cr6_side(const HGraph *g, int u);
+/* ...its annexe (unit u's), or -1 */
+int         home_cr6_annexe(const HGraph *g, int u);
+/* ...the volume i is design 6's open flat main or its annexe (the rules' exemptions) */
+int         home_cr6_part(const HGraph *g, int i);
+/* ...its precast's colour (the box's, the eave slab's, the stair head's: H_CONCRETE's pale cream, buff, warm and cool greys |
+ * HWC_PRECAST) and its upper storey's brick */
+uint8_t     home_cr6_precast(const HGraph *g, int u);
+uint8_t     home_cr6_brick(const HGraph *g, int u);
 /* a grounded insertion's ground in the yard, with a margin (home_ins_rect's; COL6's its porch's too): what the yards' beds,
  * clutter and lanes keep off */
 void        home_ins_ground(const HGraph *g, const HInsert *in, float *x0, float *x1, float *z0, float *z1);

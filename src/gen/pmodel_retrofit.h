@@ -61,6 +61,10 @@
 #define HR_VES_L       1.80f
 #define HR_VES_R       0.28f
 #define HR_VES_Y       0.42f
+#define HR_VESV_R      0.42f   /* HM10b4a2: the vertical vessel: its radius, its cone's height from its pipe's foot, its cylinder's */
+#define HR_VESV_C      0.60f
+#define HR_VESV_H      3.30f
+#define HR_VESV_P      0.10f   /* ...the pipe's radius at the cone's foot */
 #define HR_STH_W       1.90f
 #define HR_STH_L       1.50f
 #define HR_RAIL_H      1.00f   /* a roof railing */
@@ -157,6 +161,7 @@ void m_r_header_tank(Pm *pm); void m_r_vessel(Pm *pm); void m_r_solar_tubes(Pm *
 void m_r_plant_box(Pm *pm);   /* HM10b3b2 */
 void m_r_pane(Pm *pm);        /* HM10b3b3 */
 void m_r_hatch(Pm *pm);       /* HM10b4a */
+void m_r_vessel_v(Pm *pm);    /* HM10b4a2 */
 void m_r_rail(Pm *pm);
 void m_r_meter(Pm *pm);        void m_r_lantern(Pm *pm);     void m_r_bulkhead(Pm *pm);
 void m_r_gate_bars(Pm *pm);    void m_r_gate_sheet(Pm *pm);  void m_r_razor(Pm *pm);
