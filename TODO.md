@@ -870,12 +870,23 @@ target is `docs/reference/office_night.png`.
 - **No time of night:** window light is fixed per building, so floors can't go dark as the night goes on.
 - **Check smoke and flames behind real windows.** They depend on `depthResolve`, which takes the pane's sample 0, so they probably stop at the pane.
 - **Reflections on side windows get masked out** where you can see through the window to the other side (real windows, IM10).
-- **Leftovers:** no mips; the city pass is about +1 ms at a share of 0.4, twice the 0.5 ms target; the two corner modules are generated and checked but neither committed nor drawn (doc, section 20, says why), so a desk can be cut by the side glass; a long L-shaped face has one plate depth; the base tier keeps the old BC6H fit until it is next baked; the floor's
+- **Leftovers:** no mips; the city pass is about +1 ms at a share of 0.4, twice the 0.5 ms target; corners aren't drawn as such, so a desk can be cut by the side glass, until the tiled floors' corner tiles are (EI1c, "Explorable interiors" below); a long L-shaped face has one plate depth; the base tier keeps the old BC6H fit until it is next baked; the floor's
   neon streaks are fainter than the reference's; up close, thin lights under a texel still break up.
 - **`BAKER_VERSION` is changed by hand** (`tools/interior_bake/bake.h`): a change to the tracer or the encoders that forgets it leaves old bakes reported as up to date.
 - **The furniture is in** (IM6 and IM10, doc sections 19 and 21). Only the lounge's low table is still a box, and books are textured cuboids by choice.
 - **Corners:** corner modules would need a grid of three tiles to replace the side stop (doc, section 20), and not on
   interior-mapped floors or ground-floor shops.
+
+## Explorable interiors (in progress)
+Office floors you can visit by lift, tiled from the impostors' modules so they are the same from every side. Design:
+`docs/Neoncity-Explorable-Interiors-Roadmap.md`; the first tower, the budgets and the tiled floor:
+`docs/explorable-interiors-target.md`.
+- **Cores off the middle** (the user, 2026-12-23; EI1c2): some towers' cores off-centre, against a face or in a corner, with
+  blank black glass on the side, or the two sides, the core stands against.
+- **Glass lifts** (the user, 2026-12-23: definitely wanted, after the lifts work, EI5a): glass panels in place of that black
+  glass, so you can see the lift cars moving behind them.
+- **Thin, round, L, T and U plates have no tiles** (about a fifth of impostor floors downtown, EI1b): a ring thinner than
+  4.5 m would take most of the thin ones.
 
 ## Interior mapping rework (later)
 The interior-mapped rooms read cartoony beside the baked office impostors (the user, 2026-12-06): flat furniture cards in

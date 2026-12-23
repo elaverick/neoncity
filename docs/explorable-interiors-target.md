@@ -108,6 +108,11 @@ same on every floor.
 | hall | the edge tile the lifts open on, in the middle of a long face, at the same place on every floor | its face |
 | through | on plates long enough (about a third of those tiled), six floors in ten open 2 to 4 bays beside the core from glass to glass: one of the existing through modules | both long faces: one module, from its front or its back |
 
+The core is always central across the plate's depth. Along its length it is central too, except on the plates long enough
+for an open stretch, where the lifts stand towards one end. Still to come (EI1c2, the user's call, 2026-12-23): cores
+off-centre across the depth, against one face or in a corner, picked per tower, with blank black glass on the side or
+sides the core stands against; later, glass there to see the lift cars through.
+
 **What a face's length leaves over.** Whole bays first; up to 2.5 m more (3 in the 8 m ring) goes into the aisles beside
 the two corner tiles; the little left stretches the edge tiles along the wall, by -10% to +8%.
 
