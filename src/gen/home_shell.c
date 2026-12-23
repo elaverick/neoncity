@@ -438,6 +438,19 @@ int hs_in_solid(const Solid *s, const double p[3], double in) {
 }
 
 int hs_inside(const Ctx *C, const double p[3], int skip, double in) {
+    if (C->gcell && C->gns == C->ns) {   /* (HM11) the grid's cell: the same solids, in the same order, as the scan below */
+        const int ix = (int)floor((p[0] - C->g0[0]) / C->gsz), iz = (int)floor((p[2] - C->g0[1]) / C->gsz);
+        if (ix < 0 || iz < 0 || ix >= C->gnx || iz >= C->gnz) return -1;
+        const int c = iz * C->gnx + ix;
+        for (int k = C->gcell[c]; k < C->gcell[c + 1]; ++k) {
+            const int i = C->gidx[k];
+            const Solid *s = &C->s[i];
+            if (i == skip || s->neg) continue;
+            if (p[0] < s->mn[0] || p[0] > s->mx[0] || p[1] < s->mn[1] || p[1] > s->mx[1] || p[2] < s->mn[2] || p[2] > s->mx[2]) continue;
+            if (hs_in_solid(s, p, in)) return i;
+        }
+        return -1;
+    }
     for (int i = 0; i < C->ns; ++i) {
         const Solid *s = &C->s[i];
         if (i == skip || s->neg || !s->live) continue;
@@ -637,6 +650,17 @@ static void stain_emit(Ctx *C, const HShellFace *f, const SPoly *P, const double
     }
 }
 
+/* (HM11) whether piece P reaches into a0..a1 along e (a streak's run, its wedges with it): a streak wholly past its ends is
+ * clipped away to nothing in stain_emit, so it is not tried */
+static int piece_spans(const SPoly *P, const double e[2], double a0, double a1) {
+    double lo = 1e30, hi = -1e30;
+    for (int q = 0; q < P->n; ++q) {
+        const double a = e[0] * P->p[q][0] + e[1] * P->p[q][2];
+        lo = fmin(lo, a); hi = fmax(hi, a);
+    }
+    return hi > a0 - 1e-6 && lo < a1 + 1e-6;
+}
+
 static void sill_stains(Ctx *C, const HShellFace *f, const SPoly *P, const double *n, const double *h, double u0, double dy, int up) {
     if ((!C->nwin && !C->ndrip) || P->n < 3) return;
     /* P's middle (its edges' outward normals are found from it) and its face */
@@ -645,20 +669,40 @@ static void sill_stains(Ctx *C, const HShellFace *f, const SPoly *P, const doubl
     const double faceAt = n[0] * c[0] + n[2] * c[2];
     double ymin = 1e30, ymax = -1e30;
     for (int q = 0; q < P->n; ++q) { ymin = fmin(ymin, P->p[q][1]); ymax = fmax(ymax, P->p[q][1]); }
-    for (int wi = 0; wi < C->nwin; ++wi) {
-        const HsWin *w = &C->win[wi];
+    /* (HM11) the windows and drips near this plane, within 0.03 (the tests below are 0.02 off the piece's own), found once a face */
+    if (!C->swOn || C->swKey[0] != n[0] || C->swKey[1] != n[2] || fabs(C->swKey[2] - faceAt) > 1e-6) {
+        C->swOn = 1; C->swKey[0] = n[0]; C->swKey[1] = n[2]; C->swKey[2] = faceAt; C->nsw = 0;
+        if (C->capsw < C->nwin + C->ndrip) {
+            C->capsw = C->nwin + C->ndrip + 16;
+            C->sw = (int *)realloc(C->sw, sizeof(int) * (size_t)C->capsw);
+            if (!C->sw) abort();
+        }
+        for (int wi = 0; wi < C->nwin; ++wi) {
+            const HsWin *w = &C->win[wi];
+            if (fabs(w->m[0] - n[0]) + fabs(w->m[1] - n[2]) <= 0.03 && fabs(w->at - faceAt) <= 0.03) C->sw[C->nsw++] = wi;
+        }
+        for (int di = 0; di < C->ndrip; ++di) {
+            const HsDrip *r = &C->drip[di];
+            if (fabs(r->m[0] - n[0]) + fabs(r->m[1] - n[2]) <= 0.03 && fabs(r->at - faceAt) <= 0.03) C->sw[C->nsw++] = C->nwin + di;
+        }
+    }
+    for (int k = 0; k < C->nsw && C->sw[k] < C->nwin; ++k) {
+        const HsWin *w = &C->win[C->sw[k]];
         if (fabs(w->m[0] - n[0]) + fabs(w->m[1] - n[2]) > 0.02 || fabs(w->at - faceAt) > 0.02) continue;
         const double ys = w->y0;
         if (ys <= ymin + 0.05 || ys - 0.05 > ymax) continue;
+        if (!piece_spans(P, w->e, w->a0 - STAIN_WEDGE, w->a0 + w->w + STAIN_WEDGE)) continue;   /* (HM11: a streak past the piece's ends) */
         const double L = stain_len(C, w, up);
         if (L <= 0.0) continue;
         stain_emit(C, f, P, n, h, u0, dy, c, faceAt, w->e, w->a0, w->a0 + w->w, ys, L, STAIN_WEDGE, 1.0);
     }
     /* HM6d2: the condensers' drips (home_retrofit.c ac_at), their weights negative */
-    for (int di = 0; di < C->ndrip; ++di) {
-        const HsDrip *r = &C->drip[di];
+    for (int k = 0; k < C->nsw; ++k) {
+        if (C->sw[k] < C->nwin) continue;
+        const HsDrip *r = &C->drip[C->sw[k] - C->nwin];
         if (fabs(r->m[0] - n[0]) + fabs(r->m[1] - n[2]) > 0.02 || fabs(r->at - faceAt) > 0.02) continue;
         if (r->y <= ymin + 0.05 || r->y - 0.05 > ymax) continue;
+        if (!piece_spans(P, r->e, r->a0 - DRIP_WEDGE, r->a0 + r->w + DRIP_WEDGE)) continue;
         const double L = drip_len(C, r, up);
         if (L <= 0.0) continue;
         stain_emit(C, f, P, n, h, u0, dy, c, faceAt, r->e, r->a0, r->a0 + r->w, r->y, L, DRIP_WEDGE, r->kind == HSD_PARAPET ? 1.0 : -1.0);
@@ -676,6 +720,22 @@ static void sill_stains(Ctx *C, const HShellFace *f, const SPoly *P, const doubl
 static int tag_point_clear(const Ctx *C, int si, const double *p, const double *n) {
     double f[3], b[3];
     for (int k = 0; k < 3; ++k) { f[k] = p[k] + n[k] * 0.03; b[k] = p[k] - n[k] * 0.03; }
+    if (C->gcell && C->gns == C->ns) {   /* (HM11) the solids round f, then the openings round b, by the grid */
+        for (int pass = 0; pass < 2; ++pass) {
+            const double *q = pass ? b : f;
+            const int ix = (int)floor((q[0] - C->g0[0]) / C->gsz), iz = (int)floor((q[2] - C->g0[1]) / C->gsz);
+            if (ix < 0 || iz < 0 || ix >= C->gnx || iz >= C->gnz) continue;
+            const int c = iz * C->gnx + ix;
+            for (int k = C->gcell[c]; k < C->gcell[c + 1]; ++k) {
+                const int i = C->gidx[k];
+                const Solid *T = &C->s[i];
+                if (i == si || (T->neg != 0) != pass) continue;
+                if (q[0] < T->mn[0] || q[0] > T->mx[0] || q[1] < T->mn[1] || q[1] > T->mx[1] || q[2] < T->mn[2] || q[2] > T->mx[2]) continue;
+                if (hs_in_solid(T, q, 0.0)) return 0;
+            }
+        }
+        return 1;
+    }
     for (int i = 0; i < C->ns; ++i) {
         const Solid *T = &C->s[i];
         if (i == si || !T->live) continue;
@@ -966,9 +1026,19 @@ static void emit_piece(Ctx *C, const Solid *s, int surf, const SPoly *P, const d
 /* Every face of every solid, less the others. */
 static void emit_all(Ctx *C) {
     SPoly face, tmp;
+    /* (HM11) the solids each one's faces may meet, in order: those whose boxes come within 0.02 of its own (a face lies
+     * in its solid's box, and each face is tested again against them within 0.01 below), so a row of hundreds of solids
+     * tests each pair once, not once a face; the same cuts in the same order */
+    int *cand = (int *)malloc(sizeof(int) * (size_t)(C->ns ? C->ns : 1));
+    if (!cand) abort();
     for (int si = 0; si < C->ns; ++si) {
         const Solid *s = &C->s[si];
         if (!s->live) continue;
+        int nc = 0;
+        for (int ti = 0; ti < C->ns; ++ti) {
+            const Solid *T = &C->s[ti];
+            if (ti != si && T->live && !(s->neg && !T->neg) && boxes_meet(s->mn, s->mx, T->mn, T->mx, 0.02)) cand[nc++] = ti;
+        }
         for (int i = 0; i < s->np; ++i) {
             if (s->surf[i] == NOFACE || !solid_face(s, i, &face, &tmp)) continue;
             double n[3] = { s->pl[i].n[0], s->pl[i].n[1], s->pl[i].n[2] };
@@ -1013,9 +1083,10 @@ static void emit_all(Ctx *C) {
             double fmn[3] = { 1e30, 1e30, 1e30 }, fmx[3] = { -1e30, -1e30, -1e30 };
             for (int q = 0; q < face.n; ++q)
                 for (int k = 0; k < 3; ++k) { fmn[k] = fmin(fmn[k], face.p[q][k]); fmx[k] = fmax(fmx[k], face.p[q][k]); }
-            for (int ti = 0; ti < C->ns && np; ++ti) {
+            for (int c = 0; c < nc && np; ++c) {
+                const int ti = cand[c];
                 const Solid *T = &C->s[ti];
-                if (ti == si || !T->live || (s->neg && !T->neg) || !boxes_meet(fmn, fmx, T->mn, T->mx, 0.01)) continue;
+                if (!boxes_meet(fmn, fmx, T->mn, T->mx, 0.01)) continue;
                 int nn = 0;
                 for (int p = 0; p < np && nn < C->maxPieces; ++p)
                     nn += subtract(&C->piece[p], n, T, ti < si, s->neg && T->neg, C->next + nn, C->maxPieces - nn, &tmp);
@@ -1034,6 +1105,7 @@ static void emit_all(Ctx *C) {
                 slogan_face(C, &tmpl, &face, n, h, u0);
         }
     }
+    free(cand);
 }
 
 /* ---------------------------------------------------------------------------
@@ -4608,6 +4680,51 @@ float home_top(const HGraph *g) {
     return top;
 }
 
+/* (HM11) hs_inside's grid over the live solids (openings too: it passes those by, tag_point_clear takes them), each in
+ * every cell its box meets, in index order: the scan's candidates for a point, so it finds the same solid first. Cells
+ * about 2 m, at most 64 a side. */
+static void grid_build(Ctx *C) {
+    double lo[2] = { 1e30, 1e30 }, hi[2] = { -1e30, -1e30 };
+    int any = 0;
+    for (int i = 0; i < C->ns; ++i) {
+        const Solid *s = &C->s[i];
+        if (!s->live) continue;
+        any = 1;
+        lo[0] = fmin(lo[0], s->mn[0]); lo[1] = fmin(lo[1], s->mn[2]); hi[0] = fmax(hi[0], s->mx[0]); hi[1] = fmax(hi[1], s->mx[2]);
+    }
+    if (!any || C->ns < 24) return;   /* (a few solids: the scan is as quick) */
+    C->gsz = fmax(2.0, fmax(hi[0] - lo[0], hi[1] - lo[1]) / 64.0);
+    C->g0[0] = lo[0]; C->g0[1] = lo[1];
+    C->gnx = (int)floor((hi[0] - lo[0]) / C->gsz) + 1;
+    C->gnz = (int)floor((hi[1] - lo[1]) / C->gsz) + 1;
+    const int nc = C->gnx * C->gnz;
+    C->gcell = (int *)calloc((size_t)nc + 1, sizeof(int));
+    if (!C->gcell) abort();
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int i = 0; i < C->ns; ++i) {
+            const Solid *s = &C->s[i];
+            if (!s->live) continue;
+            const int x0 = (int)floor((s->mn[0] - C->g0[0]) / C->gsz), x1 = (int)floor((s->mx[0] - C->g0[0]) / C->gsz);
+            const int z0 = (int)floor((s->mn[2] - C->g0[1]) / C->gsz), z1 = (int)floor((s->mx[2] - C->g0[1]) / C->gsz);
+            for (int z = z0 < 0 ? 0 : z0; z <= z1 && z < C->gnz; ++z)
+                for (int x = x0 < 0 ? 0 : x0; x <= x1 && x < C->gnx; ++x) {
+                    const int c = z * C->gnx + x;
+                    if (pass == 0) C->gcell[c + 1]++;
+                    else C->gidx[C->gcell[c]++] = i;
+                }
+        }
+        if (pass == 0) {
+            for (int c = 0; c < nc; ++c) C->gcell[c + 1] += C->gcell[c];
+            C->gidx = (int *)malloc(sizeof(int) * (size_t)(C->gcell[nc] ? C->gcell[nc] : 1));
+            if (!C->gidx) abort();
+        }
+    }
+    /* (the second pass left each cell's start at the next one's: back one cell) */
+    for (int c = nc; c > 0; --c) C->gcell[c] = C->gcell[c - 1];
+    C->gcell[0] = 0;
+    C->gns = C->ns;
+}
+
 static void shell_build(const HGraph *g, int lod, const float *dy, HShellFn fn, void *ctx, HShellStats *st, HDress *D) {
     Ctx C;
     memset(&C, 0, sizeof(C));
@@ -4669,6 +4786,7 @@ static void shell_build(const HGraph *g, int lod, const float *dy, HShellFn fn, 
         if (C.s[i].neg) C.st.openings++;
         else C.st.solids++;
     }
+    if (C.kit) grid_build(&C);
     if (C.kit) hs_dress(&C, D);
     emit_all(&C);
     if (D) {   /* HM6d2: what the roofs' wear recorded, and how much of it found its slope */
@@ -4681,6 +4799,7 @@ static void shell_build(const HGraph *g, int lod, const float *dy, HShellFn fn, 
     }
     if (st) *st = C.st;
     free(C.pool);
+    free(C.gcell); free(C.gidx); free(C.sw);
     free(C.s);
     free(C.win); free(C.door); free(C.post); free(C.stack); free(C.roof); free(C.drip); free(C.patch);
 }

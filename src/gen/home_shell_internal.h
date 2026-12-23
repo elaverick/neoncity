@@ -165,6 +165,15 @@ typedef struct Ctx {
      * from a0 to a1, y0 to y1 (dy in); its width in 0.25 m and its lines - 1 (house_surf.h HOUSE_SLOGAN_*); on 1 to place, 2 placed */
     struct { int on; double m[2], at, a0, a1, y0, y1; uint8_t code; } slogan;
     HsPatch *patch; int npatch, cappatch;
+    /* (HM11) the live solids (not openings) by a grid over the row's plan, for hs_inside while the kit dresses it: cell c's
+     * solids are gidx[gcell[c]] up to gidx[gcell[c + 1]], in order; built over gns solids (used only while ns is that) */
+    int    *gcell, *gidx;
+    int     gnx, gnz, gns;
+    double  g0[2], gsz;
+    /* (HM11) sill_stains' windows and drips near the last wall plane asked (n.x, n.z, its distance): a face's pieces come in
+     * turn, so each scans these few, not the row's every window; a drip's index after the windows' (nwin + its own) */
+    int    *sw, nsw, capsw, swOn;
+    double  swKey[3];
 } Ctx;
 
 /* home_shell.c */

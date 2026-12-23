@@ -21,6 +21,8 @@ typedef struct ChunkStats {
     int relights;                  /* HM6a: base tables built again with their houses' lamps, since the start */
     int inViewMissing;             /* chunks in view within 700 m not resident yet: proxies stand in for them */
     float reach;                   /* m: chunks are built only this near, the pool being full (0: everywhere) */
+    int pagesHomes, homesResident; /* HM11: the pages the homes layers' parts hold, and how many are resident */
+    int pagesBase;                 /* ...and the base layers' (the houses' far shells among them) */
 } ChunkStats;
 
 /* The chunks whose lamps light the land round the camera this frame (after

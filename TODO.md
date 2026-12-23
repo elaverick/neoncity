@@ -1280,8 +1280,17 @@ The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the targe
     beam and canopy with its solar rack, the louvre room; 5 the hipped house over its veranda, the half-round bay under a
     coned corner, the breeze blocks, the shed dormer's ribbon, the plant base's tanks and pipes, the side gate; signed off
     2026-12-23 with every call as built (board AVudeu6NqpMczb29vPUm4G): the detached far budget 67 -> 68, design 5's dormer
-    a ribbon (one opening) not five sashes, its side gate drawn in where the wall left would share a pier. HM10b is done;
-    next HM11 (the suburb gate).
+    a ribbon (one opening) not five sashes, its side gate drawn in where the wall left would share a pier. HM10b is done.
+  - **HM11** the suburb gate (signed off 2026-12-23, board 4jgFXXVdZvFaDwrkD4HwuF): `city_test --home gate` and
+    `tools/suburb_gate.py`; exact generation fixes (a homes layer 29 -> 17 ms mean), the proxies' pool 24,576 pages; the
+    houses and the inner pockets signed off as they are. Next **HM12** docs and profiling (low).
+  - **HM11's leftovers, for the user's optimisation pass later** (no split now, the user 2026-12-23): the frame at the
+    densest street +1.64 ms against +0.5 (the kit about 1.4: its pass 0.45, its triangles in the prepass and shadow rays;
+    out of the TLAS only 0.3 saved) and from the air +1.7 to +3.1 against +1.0 (the far shells' geometry: `--homes far`
+    1.0 under near, flat shading 0.4-0.8 only; the estates count too). The chunk pool 4,293 of 4,300 pages at the inner
+    pockets' air views at night (the houses ~660 pages of it): raise it (~600 MB) or let the homes layers make room. The
+    houses' prisms hold the proxies' first fill 3-5 s (a row's graph built for its prism). The slowest chunks are the
+    towers' base layers (p99 99 ms, the most 332), not the houses. Numbers in build/home/hm11/gate.md and hm11diag.
   - **A rafter tail on a gable's corner** (found at HM10b4b's z-fight scan, 2026-12-23; every house's): the tails are spaced
     evenly from the verge's end along an eave, and now and then one lands with its side in the gable wall's plane at the
     corner, its 5 cm in the wall z-fighting the face (`city_test --zfight 8196 7528 26 inst --design craftsman 4`, at 8218.9
@@ -1620,5 +1629,5 @@ The roadmap is HM0-HM12 in `~/.claude/plans/residential-buildings.md`, the targe
 - **The suburbs' lanes are narrower than any street before** (`PLAN_LANE_*`: a 7-8 m carriageway, 2-2.5 m
   pavements). Nothing in the tests assumes a width, but look at the street furniture, parked cars, kerbs and lamps on
   them in HM3's captures.
-- **The inner pockets' look** is the user's call at HM11: pockets of a few streets among the estates (54 within 5 km
-  of LA's centre, the largest 6 blocks).
+- **The inner pockets' look**: signed off as they are at HM11 (2026-12-23; 52 within 5 km of LA's centre, the largest 19
+  blocks, 1.3 km across).

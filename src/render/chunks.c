@@ -1278,7 +1278,17 @@ static void update_kit(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t 
 
 static void update_stats(ChunkSystem *cs, int slot, int queued, uint32_t viewChunks, int uploads) {
     uint32_t residentCount = 0;
-    for (int i = 0; i < MAX_ENTRIES; ++i) if (cs->entries[i].state == CS_RESIDENT) residentCount++;
+    int ph = 0, nh = 0, pb = 0;
+    for (int i = 0; i < MAX_ENTRIES; ++i) {
+        const Entry *e = &cs->entries[i];
+        if (e->state != CS_RESIDENT) continue;
+        residentCount++;
+        if (is_homes_layer(e->layer)) { ph += e->npages; nh++; }
+        else if (e->layer == 0) pb += e->npages;
+    }
+    cs->stats.pagesHomes = ph;
+    cs->stats.homesResident = nh;
+    cs->stats.pagesBase = pb;
     cs->stats.resident = (int)residentCount;
     cs->stats.queued = queued;
     cs->stats.ready = cs->readyCount;

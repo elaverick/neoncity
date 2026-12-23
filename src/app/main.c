@@ -465,6 +465,9 @@ static void capture_step(Capture *c, GLFWwindow *win, ChunkSystem *chunks, Rende
                    renderer_proxies_settled(renderer) ? "" : " proxies", renderer_terrain_settled(renderer) ? "" : " terrain");
         printf("frame time %.2f ms (avg), drawn chunks %d, draws %d, resident %d, pool %d/%d pages\n",
                emaDt * 1000.0f, s.drawnChunks, s.drawCalls, s.resident, s.pagesUsed, s.pagesTotal);
+        printf("pool by layer: base %d pages (%.0f MB), homes %d pages (%.0f MB) in %d parts\n", s.pagesBase,
+               s.pagesBase * (PAGE_VERTS * 40.0 / (1024.0 * 1024.0)), s.pagesHomes, s.pagesHomes * (PAGE_VERTS * 40.0 / (1024.0 * 1024.0)),
+               s.homesResident);
         if (c->missingFrames > 0)
             printf("walk: %d frames, in-view chunks within 700 m not yet drawn: %.1f on average, %d at most\n",
                    c->missingFrames, (double)c->missingSum / c->missingFrames, c->missingMost);

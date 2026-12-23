@@ -4043,10 +4043,10 @@ view is proxies.
 | Character kit (eaves parts, porches, bays, chimney pots, gutters, frames: instances of shared modules) | **150 instances a house** within 60 m; the module library under 20 MB over its levels, indexed | NB2's instancing; detail without the pool |
 | Far shell (base layer, to the 1.9 km view distance) | **60 triangles a house** (walls, a roof prism, chimney boxes); home_lab holds a detached house's average to 63 (62.5 before HM5n3b1's North American insertions) | ~900 chunks in view: 60 x 60 x 3 x 40 B = 0.43 MB a chunk |
 | A street of 40 houses | 34k merged triangles, 6,000 instances | the slice's street, HM5 |
-| The pool at the worst suburban view | the residential layers under 150 MB; the whole pool under 90% | measured at HM11 |
+| The pool at the worst suburban view | the residential layers under 150 MB; the whole pool under 90% | HM11: the homes layers 27-71 MB (met); the whole pool 4,100-4,293 of 4,300 pages at the inner pockets' air views (failed, left to a later optimisation pass) |
 | Proxies (beyond the view distance) | **one prism a row, pair or detached house's block, not a box a house** | the proxies' pool holds 768k boxes and is already too small (TODO "Code structure"); a ring of suburbs 1.4 km deep on average round a 100 km city holds ~0.6M houses (HM2b: half the land, three times as dense) |
-| Frame cost | **+0.5 ms on the ground, +1.0 ms from the air** at the worst suburban views (the 2.5 ms budget's share) | the vendors' gate settled at ~1 ms for a street of bars; houses are the whole view, so the per-house cost must be lower |
-| Generation | **30 ms a chunk of 60 houses** | no per-house occlusion bake: the kit's modules carry theirs (baked once); a house's shell gets cheap per-vertex occlusion |
+| Frame cost | **+0.5 ms on the ground, +1.0 ms from the air** at the worst suburban views (the 2.5 ms budget's share) | the vendors' gate settled at ~1 ms for a street of bars; houses are the whole view, so the per-house cost must be lower. HM11 measured +1.64 ms on the densest street (the kit about 1.4 of it) and +1.7 to +3.1 from the air and a rise (the far shells' geometry, the estates with them): accepted as measured at the sign-off, left to a later optimisation pass |
+| Generation | **30 ms a chunk of 60 houses** | no per-house occlusion bake: the kit's modules carry theirs (baked once); a house's shell gets cheap per-vertex occlusion. HM11: a homes layer 16.7 ms mean, 33 p90, 62 the most (`city_test --home gate`, 359 chunks; 29.2, 63 and 137 before its fixes) |
 | Collision | walls, porches' posts and steps, boundaries with their gates open | boxes from the plan |
 
 ## Captures and the comparison board

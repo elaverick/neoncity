@@ -25,6 +25,12 @@
  *                        street sides (home_blocks_survey)
  *   city_test --home rays [RAYS]
  *                        each ray's zones every 250 m out from the centre
+ *   city_test --home gate [RAYS]
+ *                        HM11, the suburb gate: the ring's chunks with houses
+ *                        built and timed (base layer, homes layer), their sizes,
+ *                        the worst; and the gate's views (the densest street,
+ *                        a rise, the air; the inner pockets from the street,
+ *                        a tower's height and the air) for tools/suburb_gate.py
  *
  * tools/home_capture.py reads the --cam lines (they start "view ") and takes
  * the shots; tools/home_board.py lays them beside the references. */
@@ -136,6 +142,331 @@ static int home_find(double x, double z, int around) {
     }
     free(pa);
     printf("%d candidates\n", shown);
+    return 0;
+}
+
+/* ------------------------------------------------------------ HM11: the suburb gate --- */
+
+/* A spot over the carriageway in front of block b's frontage (its middle, 6 m out from the lot: past the pavement, about
+ * the lane's middle), and the street's direction there. 0 if the block has no street frontage. */
+static int gate_street(const Block *b, double *x, double *z, double *ux, double *uz) {
+    const int f = hm_frontage(b);
+    if (f < 0) return 0;
+    const DVec2 a = b->lot.v[f], c = b->lot.v[(f + 1) % b->lot.n], m = poly_centroid(&b->lot);
+    const double l = hypot(c.x - a.x, c.z - a.z), mx = 0.5 * (a.x + c.x), mz = 0.5 * (a.z + c.z);
+    double nx = -(c.z - a.z) / l, nz = (c.x - a.x) / l;
+    if (nx * (mx - m.x) + nz * (mz - m.z) < 0.0) { nx = -nx; nz = -nz; }
+    *x = mx + nx * 6.0; *z = mz + nz * 6.0;
+    *ux = (c.x - a.x) / l; *uz = (c.z - a.z) / l;
+    return 1;
+}
+
+/* The first suburb block (lot) round (x, z): a spiral of probes out to 60 m, so a point on a road still finds its block. */
+static int gate_block_near(PlanArea *pa, double x, double z, Block *out) {
+    for (double r = 0.0; r <= 60.0; r += 15.0)
+        for (int k = 0; k < (r > 0.0 ? 8 : 1); ++k) {
+            const double a = k * 0.785398;
+            if (hm_block_at(pa, x + r * cos(a), z + r * sin(a), out) && out->zone == ZONE_SUBURB && hm_frontage(out) >= 0) return 1;
+        }
+    return 0;
+}
+
+static void gate_view(const char *name, double ex, double ez, double eye, double tx, double ty, double tz, const char *note) {
+    const double d = hypot(tx - ex, tz - ez);
+    printf("view %s --cam %.2f %.2f %.1f %.1f %.2f   (%s)\n", name, ex, ez, atan2(tx - ex, -(tz - ez)) * 57.2958,
+           atan2(ty - eye, d) * 57.2958, eye, note);
+}
+
+/* A street view: from the street in front of the block round (x, z), looking along it (the way with more of the block
+ * ahead: toward the side of (x, z)'s chunk the frontage's middle lies from); 0 if no suburb block is near. */
+static int gate_street_view(PlanArea *pa, const char *name, double x, double z, const char *note) {
+    Block b;
+    double sx, sz, ux, uz;
+    if (!gate_block_near(pa, x, z, &b) || !gate_street(&b, &sx, &sz, &ux, &uz)) return 0;
+    const DVec2 c = poly_centroid(&b.lot);
+    if ((c.x - sx) * ux + (c.z - sz) * uz < 0.0) { ux = -ux; uz = -uz; }
+    /* back 25 m along the street, so the frontage and the street beyond it are ahead */
+    sx -= 25.0 * ux; sz -= 25.0 * uz;
+    const double g = city_ground_y(sx, sz), eye = g + 1.7;
+    gate_view(name, sx, sz, eye, sx + 100.0 * ux, city_ground_y(sx + 100.0 * ux, sz + 100.0 * uz) + 1.7, sz + 100.0 * uz, note);
+    return 1;
+}
+
+typedef struct GateChunk {
+    int cx, cz, ray, nhome, parts;
+    double baseMs, homesMs;
+    uint32_t baseTris, homesTris, kit;
+} GateChunk;
+
+static int gate_cmp_ms(const void *a, const void *b) {
+    const double x = ((const GateChunk *)a)->baseMs + ((const GateChunk *)a)->homesMs, y = ((const GateChunk *)b)->baseMs + ((const GateChunk *)b)->homesMs;
+    return x < y ? 1 : x > y ? -1 : 0;
+}
+
+static double gate_pct(double *v, int n, double p) {   /* v sorted ascending */
+    if (n <= 0) return 0.0;
+    int i = (int)floor(p * (n - 1) + 0.5);
+    return v[i < 0 ? 0 : i >= n ? n - 1 : i];
+}
+
+static int gate_cmp_d(const void *a, const void *b) { const double x = *(const double *)a, y = *(const double *)b; return x < y ? -1 : x > y; }
+
+static void gate_spread(const char *what, const GateChunk *C, int n, int which) {
+    double *v = (double *)malloc(sizeof(double) * (n ? n : 1)), sum = 0.0;
+    for (int i = 0; i < n; ++i) {
+        const GateChunk *g = &C[i];
+        v[i] = which == 0 ? g->baseMs : which == 1 ? g->homesMs : which == 2 ? g->baseMs + g->homesMs
+             : which == 3 ? (double)g->homesTris : which == 4 ? (double)g->kit : which == 5 ? (double)g->nhome
+             : which == 6 ? (double)g->homesTris * sizeof(Vertex) * 3.0 / (1024.0 * 1024.0) : (double)g->baseTris;
+        sum += v[i];
+    }
+    qsort(v, n, sizeof(double), gate_cmp_d);
+    printf("  %-34s mean %8.1f  median %8.1f  p90 %8.1f  p99 %8.1f  most %8.1f\n", what, n ? sum / n : 0.0, gate_pct(v, n, 0.5),
+           gate_pct(v, n, 0.9), gate_pct(v, n, 0.99), n ? v[n - 1] : 0.0);
+    free(v);
+}
+
+static int home_gate(int rays) {
+    PlanArea *pa = (PlanArea *)malloc(sizeof(PlanArea));
+    if (!pa) fatal("out of memory surveying the suburbs");
+    const DVec2 home = plan_town_centre(0, 0);
+    enum { MAXC = 4096 };
+    static GateChunk C[MAXC];
+    int n = 0, probed = 0;
+    double gateMs = 0.0;
+    uint64_t homesFp = 0xcbf29ce484222325ULL;   /* the homes layers' vertices, kit and lamps: a refactor must keep it */
+    /* 1. the ring's chunks: along each ray from where the last block ends, inward 4 km, a chunk every CHUNK_SIZE; each built
+     * once as the streamer's workers build it (the base layer, then the homes layer's parts in one mesh), timed */
+    for (int ray = 0; ray < rays; ++ray) {
+        const double th = (ray + 0.5) * 2.0 * 3.14159265358979 / rays, dx = cos(th), dz = sin(th), end = ray_end(pa, home, dx, dz, 1);
+        for (double r = end; r > end - 4000.0 && r > 0.0 && n < MAXC; r -= CHUNK_SIZE) {
+            const int cx = (int)floor((home.x + r * dx) / CHUNK_SIZE), cz = (int)floor((home.z + r * dz) / CHUNK_SIZE);
+            int dup = 0;
+            for (int i = 0; i < n && !dup; ++i) dup = C[i].cx == cx && C[i].cz == cz;
+            if (dup) continue;
+            probed++;
+            Mesh m;
+            memset(&m, 0, sizeof(m));
+            clock_t t0 = clock();
+            city_build_mesh(cx, cz, &m);
+            const double baseMs = 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC;
+            const uint32_t nh = m.nhome, bt = m.count / 3;
+            mesh_free(&m);
+            if (!nh) continue;
+            GateChunk *g = &C[n++];
+            g->cx = cx; g->cz = cz; g->ray = ray; g->nhome = (int)nh; g->baseMs = baseMs; g->baseTris = bt;
+            memset(&m, 0, sizeof(m));
+            t0 = clock();
+            city_build_homes(cx, cz, &m);
+            g->homesMs = 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC;
+            g->homesTris = m.count / 3; g->kit = m.nkit; g->parts = m.homeParts;
+            homesFp = fnv_mesh(&m, homesFp);
+            homesFp = fnv(m.kit, (size_t)m.nkit * sizeof(KitInst), homesFp);
+            homesFp = fnv(m.lsrc, (size_t)m.nlsrc * sizeof(CityLight), homesFp);
+            gateMs += baseMs + g->homesMs;
+            mesh_free(&m);
+        }
+    }
+    printf("the suburb gate (HM11): %d chunks probed along %d rays, %d with houses (built in %.1f s); the homes layers' fingerprint %016llx\n",
+           probed, rays, n, gateMs / 1000.0, (unsigned long long)homesFp);
+    gate_spread("base layer built in (ms)", C, n, 0);
+    gate_spread("homes layer built in (ms)", C, n, 1);
+    gate_spread("a chunk in all (ms)", C, n, 2);
+    gate_spread("houses whose far shells it holds", C, n, 5);
+    gate_spread("base layer triangles", C, n, 7);
+    gate_spread("homes layer triangles", C, n, 3);
+    gate_spread("homes layer MB", C, n, 6);
+    gate_spread("kit instances", C, n, 4);
+    {   /* the budget is 30 ms a chunk of 60 houses: by house */
+        double worst = 0.0;
+        int wi = -1, over = 0;
+        for (int i = 0; i < n; ++i) {
+            const double t = C[i].baseMs + C[i].homesMs;
+            if (t > 30.0 * fmax(1.0, C[i].nhome / 60.0)) over++;
+            if (C[i].nhome >= 10 && t / C[i].nhome > worst) { worst = t / C[i].nhome; wi = i; }
+        }
+        printf("  over the budget (30 ms a chunk, scaled past 60 houses): %d of %d; the most a house %.2f ms (chunk %d,%d)\n", over, n,
+               worst, wi >= 0 ? C[wi].cx : 0, wi >= 0 ? C[wi].cz : 0);
+    }
+    GateChunk *S = (GateChunk *)malloc(sizeof(GateChunk) * (n ? n : 1));
+    memcpy(S, C, sizeof(GateChunk) * n);
+    qsort(S, n, sizeof(GateChunk), gate_cmp_ms);
+    for (int i = 0; i < n && i < 6; ++i)
+        printf("  slowest %d: chunk (%d,%d) at (%.0f, %.0f): base %.0f ms + homes %.0f ms, %d houses, %u + %u triangles, %u kit, %d parts\n", i + 1,
+               S[i].cx, S[i].cz, (S[i].cx + 0.5) * CHUNK_SIZE, (S[i].cz + 0.5) * CHUNK_SIZE, S[i].baseMs, S[i].homesMs, S[i].nhome,
+               S[i].baseTris, S[i].homesTris, S[i].kit, S[i].parts);
+    {   /* where a homes layer's time goes, over every chunk (built again, warm): the plan and the rows gathered, the rows'
+         * graphs (city_home_row and their ground), and the rest (shells, kit, lamps, the street's lines) */
+        double tPlan = 0.0, tGraph = 0.0, tAll = 0.0, gBlocks = 0.0, gMost = 0.0;
+        int rows = 0, owned = 0, gMostC = -1;
+        for (int i = 0; i < n; ++i) {
+            ChunkGen cg;
+            clock_t t0 = clock();
+            chunk_gen_init(&cg, C[i].cx, C[i].cz, 25.0, 0.0, 0.0);
+            chunk_gen_homes(&cg);
+            const clock_t t1 = clock();
+            double gb = 0.0;
+            for (int ri = 0; ri < cg.nhrow; ++ri) {
+                rows++;
+                if (!chunk_gen_owns_home(&cg, ri)) continue;
+                owned++;
+                const clock_t r0 = clock();
+                const HGraph *G = chunk_gen_home(&cg, ri);
+                const double ms = 1000.0 * (double)(clock() - r0) / CLOCKS_PER_SEC;
+                if (home_arch_block(cg.hplot[cg.hrow[ri].first].arch)) gb += ms;
+                if (ms > gMost) { gMost = ms; gMostC = i; }
+                (void)G;
+            }
+            const clock_t t2 = clock();
+            chunk_gen_free(&cg);
+            Mesh m;
+            memset(&m, 0, sizeof(m));
+            const clock_t t3 = clock();
+            city_build_homes(C[i].cx, C[i].cz, &m);
+            tAll += 1000.0 * (double)(clock() - t3) / CLOCKS_PER_SEC;
+            mesh_free(&m);
+            tPlan += 1000.0 * (double)(t1 - t0) / CLOCKS_PER_SEC;
+            tGraph += 1000.0 * (double)(t2 - t1) / CLOCKS_PER_SEC;
+            gBlocks += gb;
+        }
+        printf("  a homes layer, warm, on average: %.1f ms in all; the plan and its rows %.1f ms, the owned rows' graphs %.1f ms (blocks' %.1f),"
+               " the rest %.1f ms; %.1f rows gathered, %.1f owned; the slowest graph %.0f ms (chunk %d,%d)\n",
+               n ? tAll / n : 0.0, n ? tPlan / n : 0.0, n ? tGraph / n : 0.0, n ? gBlocks / n : 0.0, n ? (tAll - tPlan - tGraph) / n : 0.0,
+               n ? (double)rows / n : 0.0, n ? (double)owned / n : 0.0, gMost, gMostC >= 0 ? C[gMostC].cx : 0, gMostC >= 0 ? C[gMostC].cz : 0);
+    }
+    free(S);
+
+    /* 2. the views. The densest street: the chunk whose homes layer holds the most triangles and kit */
+    int di = -1;
+    double best = -1.0;
+    for (int i = 0; i < n; ++i) {
+        const double w = C[i].homesTris + 40.0 * C[i].kit;
+        if (w > best) { best = w; di = i; }
+    }
+    int views = 0;
+    if (di >= 0) {
+        const GateChunk *g = &C[di];
+        const double x = (g->cx + 0.5) * CHUNK_SIZE, z = (g->cz + 0.5) * CHUNK_SIZE, gy = city_ground_y(x, z);
+        const double th = (g->ray + 0.5) * 2.0 * 3.14159265358979 / rays, dx = cos(th), dz = sin(th);
+        char note[160];
+        snprintf(note, sizeof(note), "the densest chunk (%d,%d): %u + %u triangles, %u kit, %d houses", g->cx, g->cz, g->baseTris, g->homesTris, g->kit, g->nhome);
+        views += gate_street_view(pa, "gate_street", x, z, note);
+        /* from the air: low (150 m out toward the edge, 90 m up: the most near shells in view), high (600 m out, 300 m up, in
+         * over the ring to the estates) and along the ring (200 m up, looking along it, where the most far shells are) */
+        gate_view("gate_air_low", x + 150.0 * dx, z + 150.0 * dz, gy + 90.0, x, gy, z, "150 m out, 90 m up over the densest chunk");
+        gate_view("gate_air_high", x + 600.0 * dx, z + 600.0 * dz, gy + 300.0, x - 400.0 * dx, gy, z - 400.0 * dz, "600 m out, 300 m up, in over the ring");
+        gate_view("gate_air_along", x, z, gy + 200.0, x - 1500.0 * dz, gy, z + 1500.0 * dx, "200 m up, along the ring");
+        views += 3;
+    }
+    {   /* on a rise: a suburb street standing highest over a dense suburb chunk 300-1200 m off (a hill in the ring looking
+         * down over the houses), weighed by how many houses the chunk below holds */
+        int ri = -1, rj = -1;
+        double rbest = -1e30, rise = 0.0;
+        for (int i = 0; i < n; ++i) {
+            if (C[i].nhome < 25) continue;   /* the view's target: a chunk full of houses */
+            const double x = (C[i].cx + 0.5) * CHUNK_SIZE, z = (C[i].cz + 0.5) * CHUNK_SIZE, g = city_ground_y(x, z);
+            for (int j = 0; j < n; ++j) {
+                const double ex = (C[j].cx + 0.5) * CHUNK_SIZE, ez = (C[j].cz + 0.5) * CHUNK_SIZE, d = hypot(ex - x, ez - z);
+                if (d < 300.0 || d > 1200.0) continue;
+                const double h = city_ground_y(ex, ez) - g, s = h / d;   /* the slope down to it: steeper is a better look over it */
+                if (h > 15.0 && s * sqrt((double)C[i].nhome) > rbest) { rbest = s * sqrt((double)C[i].nhome); ri = i; rj = j; rise = h; }
+            }
+        }
+        if (ri >= 0) {
+            const double x = (C[ri].cx + 0.5) * CHUNK_SIZE, z = (C[ri].cz + 0.5) * CHUNK_SIZE;
+            const double jx = (C[rj].cx + 0.5) * CHUNK_SIZE, jz = (C[rj].cz + 0.5) * CHUNK_SIZE;
+            Block b;
+            double sx = jx, sz = jz, ux, uz;
+            if (gate_block_near(pa, jx, jz, &b)) gate_street(&b, &sx, &sz, &ux, &uz);
+            const double eye = city_ground_y(sx, sz) + 1.7;
+            char note[160];
+            snprintf(note, sizeof(note), "on a rise: %.0f m over chunk (%d,%d)'s %d houses, %.0f m off", rise, C[ri].cx, C[ri].cz, C[ri].nhome, hypot(x - sx, z - sz));
+            gate_view("gate_rise", sx, sz, eye, x, city_ground_y(x, z), z, note);
+            gate_view("gate_rise_up", sx, sz, eye + 30.0, x, city_ground_y(x, z), z, "on the rise, 30 m up");
+            views += 2;
+        } else printf("view gate_rise: no suburb street stands 15 m over a chunk of houses\n");
+    }
+
+    /* 3. the inner pockets (as check_suburbs finds them): the largest and a middling one, from the street, from a tower's
+     * height (45 m up over the estates next to it) and from the air */
+    enum { MAXP = 4096 };
+    static DVec2 pc[MAXP];
+    static double parea[MAXP];
+    static int parent[MAXP];
+    int np = 0;
+    const double H = 5000.0, T = 500.0;
+    for (double tz = home.z - H; tz < home.z + H; tz += T)
+        for (double tx = home.x - H; tx < home.x + H; tx += T) {
+            plan_area(tx, tz, tx + T, tz + T, pa);
+            for (int i = 0; i < pa->nblocks; ++i) {
+                const Block *b = &pa->blocks[i];
+                const DVec2 c = poly_centroid(&b->curb);
+                if (c.x < tx || c.x >= tx + T || c.z < tz || c.z >= tz + T || b->lot.n < 3) continue;
+                if (plan_edge_depth(c.x, c.z) < plan_suburb_depth(c.x, c.z) || b->zone != ZONE_SUBURB || np >= MAXP) continue;
+                pc[np] = poly_centroid(&b->lot); parea[np] = poly_area(&b->lot); parent[np] = np; np++;
+            }
+        }
+    for (int i = 0; i < np; ++i)
+        for (int j = i + 1; j < np; ++j) {
+            if (dlen(dsub(pc[i], pc[j])) > 300.0) continue;
+            int a = i, b = j;
+            while (parent[a] != a) a = parent[a];
+            while (parent[b] != b) b = parent[b];
+            if (a != b) parent[b] = a;
+        }
+    enum { MAXR = 512 };
+    int root[MAXR], cnt[MAXR], nr = 0;
+    for (int i = 0; i < np && nr < MAXR; ++i) {
+        int r = i;
+        while (parent[r] != r) r = parent[r];
+        parent[i] = r;
+        if (r != i) continue;
+        root[nr] = r; cnt[nr] = 0; nr++;
+    }
+    for (int i = 0; i < np; ++i)
+        for (int k = 0; k < nr; ++k) if (parent[i] == root[k]) { cnt[k]++; break; }
+    /* the largest, and one near the median of those with 3 blocks or more */
+    int big = -1, mid = -1;
+    {
+        int order[MAXR], no = 0;
+        for (int k = 0; k < nr; ++k) {
+            if (big < 0 || cnt[k] > cnt[big]) big = k;
+            if (cnt[k] >= 3) order[no++] = k;
+        }
+        for (int a = 1; a < no; ++a) for (int b = a; b > 0 && cnt[order[b]] < cnt[order[b - 1]]; --b) { int t = order[b]; order[b] = order[b - 1]; order[b - 1] = t; }
+        if (no > 1) mid = order[no / 2] == big ? order[no / 2 - 1] : order[no / 2];
+    }
+    printf("  inner pockets within %.0f km: %d of %d blocks; the largest %d blocks, the middling one shown %d\n", H / 1000.0, nr, np,
+           big >= 0 ? cnt[big] : 0, mid >= 0 ? cnt[mid] : 0);
+    for (int q = 0; q < 2; ++q) {
+        const int k = q ? mid : big;
+        if (k < 0) continue;
+        double ax = 0.0, az = 0.0, aa = 0.0, rad = 0.0;
+        for (int i = 0; i < np; ++i) if (parent[i] == root[k]) { ax += pc[i].x * parea[i]; az += pc[i].z * parea[i]; aa += parea[i]; }
+        ax /= aa; az /= aa;
+        for (int i = 0; i < np; ++i) if (parent[i] == root[k]) rad = fmax(rad, hypot(pc[i].x - ax, pc[i].z - az));
+        /* its block nearest its middle */
+        int bi = -1;
+        double bd = 1e30;
+        for (int i = 0; i < np; ++i) if (parent[i] == root[k] && hypot(pc[i].x - ax, pc[i].z - az) < bd) { bd = hypot(pc[i].x - ax, pc[i].z - az); bi = i; }
+        /* the way out to the nearest estate (the centre's side: the towers stand that way) */
+        const double ox = home.x - ax, oz = home.z - az, ol = fmax(hypot(ox, oz), 1.0), ux = ox / ol, uz = oz / ol;
+        const double gy = city_ground_y(ax, az);
+        char nm[64], note[128];
+        snprintf(note, sizeof(note), "pocket of %d blocks at (%.0f, %.0f), %.0f m across, %.1f km from the centre", cnt[k], ax, az, 2.0 * rad + 100.0, ol / 1000.0);
+        snprintf(nm, sizeof(nm), "gate_pocket%d_street", q + 1);
+        views += gate_street_view(pa, nm, pc[bi].x, pc[bi].z, note);
+        /* a tower's top floor at the pocket's edge (60 m up, its nearest blocks' side toward the centre), looking in and down */
+        snprintf(nm, sizeof(nm), "gate_pocket%d_tower", q + 1);
+        const double td = 0.5 * rad + 120.0, tx = ax + td * ux, tz = az + td * uz;
+        gate_view(nm, tx, tz, city_ground_y(tx, tz) + 60.0, ax, gy, az, "60 m up at its edge (a tower's top floor), looking in");
+        /* from the air: 350 m up, out from it away from the centre, looking down on it with the towers beyond */
+        snprintf(nm, sizeof(nm), "gate_pocket%d_air", q + 1);
+        gate_view(nm, ax - (rad + 300.0) * ux, az - (rad + 300.0) * uz, gy + 350.0, ax, gy, az, "350 m up, out from it, the centre beyond");
+        views += 2;
+    }
+    printf("%d views\n", views);
+    free(pa);
     return 0;
 }
 
@@ -2131,6 +2462,7 @@ static int home_cams(int argc, char **argv) {
     if (argc > 2 && strcmp(argv[2], "backs") == 0) return home_backs(argc > 3 ? atoi(argv[3]) : 12);   /* HM7b1b */
     if (argc > 2 && strcmp(argv[2], "ring") == 0) return home_ring(argc > 3 ? atoi(argv[3]) : 24);
     if (argc > 2 && strcmp(argv[2], "rays") == 0) return home_rays(argc > 3 ? atoi(argv[3]) : 8);
+    if (argc > 2 && strcmp(argv[2], "gate") == 0) return home_gate(argc > 3 ? atoi(argv[3]) : 16);   /* HM11 */
     if (argc > 2 && strcmp(argv[2], "find") == 0) return home_find(argc > 4 ? atof(argv[3]) : 0.0, argc > 4 ? atof(argv[4]) : 0.0, argc > 4);
     if (argc > 4 && strcmp(argv[2], "towers") == 0) return home_towers(atof(argv[3]), atof(argv[4]), argc > 5 ? atoi(argv[5]) : 4);   /* HM8a */
     if (argc > 2 && strcmp(argv[2], "regions") == 0) return home_regions();

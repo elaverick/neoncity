@@ -42,9 +42,11 @@
 #define PT_SIDE         128                          /* table side; > 2 * PROXY_DISTANCE / PROXY_TILE + 2 */
 #define PT_SLOTS        (PT_SIDE * PT_SIDE)
 #define PAGE_BOXES      128
-#define POOL_PAGES_P    20480                        /* 2.6M boxes and prisms, 80 MB: the 20 km range round Los Angeles'
+#define POOL_PAGES_P    24576                        /* 3.1M boxes and prisms, 96 MB: the 20 km range round Los Angeles'
                                                         edge takes 16,165 pages with its suburbs' prisms (HM3b; it held
-                                                        6144, 24 MB, and turned tiles away even before the houses) */
+                                                        6144, 24 MB, and turned tiles away even before the houses); 19,935
+                                                        2.3 km from its centre at HM11's gate, 2,500 of them the houses'
+                                                        (20,480 then: 97%, a tile turned away at HM10b4a2's slice) */
 #define TILE_PAGES      32                           /* at most 4096 boxes and prisms a tile (the city's largest: about 820 boxes; a suburb's about 1,200 prisms) */
 #define UPLOAD_BOXES    (64 * PAGE_BOXES)            /* uploaded a frame, at most (bar one large tile) */
 #define MAX_DRAWS       65536                        /* a list's: a tile drawn in part takes a draw per chunk run (about 22k at

@@ -23,6 +23,7 @@
 #include "pmodel_retrofit.h"
 #include "home.h"
 #include "home_shell.h"
+#include "city_internal.h"   /* HM11: the gate's breakdown of a homes layer's time (ChunkGen) */
 #include <time.h>
 
 #define N_CHUNKS 400
