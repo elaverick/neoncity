@@ -103,6 +103,10 @@ OT_STRUCT(OtPlate) {
     int   pad;
 };
 
+/* A facade's place on its plate, from what its vertices carry (otFace). diag: a cut corner's own face, the one after
+ * plate face `face`. */
+OT_STRUCT(OtFace) { int a16, b16, cut16, face, diag; };
+
 /* The tile behind a point of a face, and where the face's point (u, z) lies in its module:
  * x = ox + xu u + xz z, z' = oz + zu u + zz z. */
 OT_STRUCT(OtTile) {
@@ -125,6 +129,23 @@ OT_FN int otRing16(int c)    { return c == 0 ? 72 : c == 1 ? 96 : 128; }
 OT_FN int otBay16(int c)     { return c == 2 ? 58 : 50; }    /* 3.125 m, and 3.625 */
 OT_FN int otFlex16(int c)    { return c == 2 ? 48 : 40; }    /* the most a run's two corner aisles take */
 OT_FN int otCoreMin16(int c) { return c == 0 ? 45 : c == 1 ? 58 : 74; }   /* the least a core may be left */
+
+/* A corner's cut along each face, from its own face's width. */
+OT_FN int otCut16(int diag16) { return OT_I(OT_F(diag16) * 0.70710678f + 0.5f); }
+
+/* What a facade of a rectangular plate carries (src/city/mesh_building.c: facade_plate): its own width, the next face's and
+ * the previous one's (1/16 m), and its place k in the outline. square: the corners aren't cut. Where they are, a full
+ * face has a corner's face either side, alike, so it carries the plate's other face's width as the previous one's. */
+OT_FN OtFace otFace(int own, int next, int prev, bool square, bool diag, int k) {
+    OT_NEW(OtFace, f)
+    f.diag = diag ? 1 : 0;
+    f.cut16 = square ? 0 : otCut16(diag ? own : next);
+    f.face = square ? k & 3 : diag ? ((k + 7) & 7) >> 1 : k >> 1;
+    int mine = (diag ? prev : own) + 2 * f.cut16, other = (square || diag ? next : prev) + 2 * f.cut16;
+    f.a16 = (f.face & 1) == 0 ? mine : other;
+    f.b16 = (f.face & 1) == 0 ? other : mine;
+    return f;
+}
 
 /* Does through piece q fit a stretch wt16 wide on a plate p16 deep? */
 OT_FN bool otFits(OtPiece q, int wt16, int p16) {

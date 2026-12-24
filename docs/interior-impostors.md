@@ -692,7 +692,7 @@ The floors now belong to the buildings they stand in: a module is chosen for the
 
 **The building's side.** A convex corner ends the floor. `impostorTrace` stops a ray where it reaches that side and shows the view out, so a floor no longer carries on past the corner of the building.
 
-**Corner modules aren't drawn: a change from the plan** (and since EI1b they are gone from the catalogue: whole floors are to be tiled, with corner tiles of their own, `docs/explorable-interiors-target.md`). `corner12_collab` and `corner16_open` have a texel grid only one tile wide (section 4), and a ray running inwards from a corner leaves it within a few metres. A grid that held their three tiles of floor would take about 46 MB each, and the ray's stop above already gives every floor a correct corner, without them. They still generate and bake. What's lost is the light that side glass would bring, and desks that keep clear of it: a desk can be cut by the side glass, seen at a grazing angle.
+**Corner modules aren't drawn: a change from the plan** (and since EI1b they are gone from the catalogue: whole floors are tiled, with corner tiles of their own, section 24). `corner12_collab` and `corner16_open` have a texel grid only one tile wide (section 4), and a ray running inwards from a corner leaves it within a few metres. A grid that held their three tiles of floor would take about 46 MB each, and the ray's stop above already gives every floor a correct corner, without them. They still generate and bake. What's lost is the light that side glass would bring, and desks that keep clear of it: a desk can be cut by the side glass, seen at a grazing angle.
 
 **Lights.** Each floor's own light is on or off by the building's lit share and the floor's hash (`impostorLight`), and varies by ±25%. An unlit floor shows only what comes in from outside.
 
@@ -822,3 +822,13 @@ Shader only: no re-bake and no new LFS data beyond the images in `docs/reference
 **Images** (`docs/reference/im9/`):
 - **`lit_before_after.jpg`:** the same view before (above) and after (below).
 - **`rain_level.jpg`, `rain_close.jpg`:** every eligible floor an impostor, at `--rain 1`, from a build before the final threshold and shed-light changes, neither of which touches rain.
+
+## 24. EI1c1: tiled floors
+
+Since EI1c1 of the explorable interiors (2026-12-23), a rectangular plate with a 6 m ring round its core isn't one module repeated along each face. It is a floor of tiles, the same from every side, with corner tiles seen through both their glasses. `docs/explorable-interiors-target.md` ("The tiled floor", "Drawn from tiles") has the rules, the bakes and the cost. What it changes here:
+
+- **Section 3:** corner modules are back, as tiles (`ring6_corner_*`), beside edge tiles and lift halls.
+- **Section 4:** a tile is baked by each side it is seen through (`.left`, `.right`), and its grid is as wide as that side and wraps, so there is no 1 m margin at a corner.
+- **Section 7:** `tilesTrace` takes the place of `impostorTrace` on these plates, and goes on into the next tile where that one stops at the building's side.
+- **Section 20:** the stop at the building's side, and the desks cut by the side glass, are left only on the plates that aren't tiled.
+- **Section 23:** a tiled floor's lights go by the floor alone, so every face finds it lit or dark alike.

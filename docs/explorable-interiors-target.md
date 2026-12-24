@@ -64,7 +64,7 @@ GPU at the worst view, inside 16.7 ms:
 
 | Part | Budget | Today / note |
 |---|---|---|
-| The city through the glass | 6.0 ms | 5.9 at most with every pane open; the floor drawn first (depth prepass) and portal culling (EI4b) only lower it |
+| The city through the glass | 6.0 ms | 6.0 at most with every pane open (5.9 before the tiled floors); the floor drawn first (depth prepass) and portal culling (EI4b) only lower it |
 | The rest of today's frame (prepass, shadows, proxies, sky, clouds, post) | 2.5 ms | about 2.3 |
 | The floor: shell, glass, fittings, instanced furniture (EI4a/b) | 3.0 ms | |
 | DDGI update (EI7) | 1.5 ms | the doc's 1-1.5 ms; sampling it is in the floor's pass |
@@ -94,7 +94,7 @@ Memory and collision:
 
 EI1b (2026-12-23). A tower's impostor floor is assembled from the catalogue's modules placed as tiles, by rules the
 CPU and the GPU share. Every point of the floor belongs to one tile, so it is the same floor from any side of the
-building. Nothing in the game draws it yet: EI1c gives it to the facade's shader, EI4a to the explorable floor.
+building. The facades draw it on plates with a 6 m ring ("Drawn from tiles" below); EI4a gives it to the explorable floor.
 
 **The plan of a floor.** A ring of office round a core. The ring is 4.5, 6 or 8 m deep (the deepest that leaves the core
 at least 2.8, 3.6 or 4.6 m), which is exactly the depth its modules are made at; the core takes what is left, so nothing
@@ -136,7 +136,7 @@ under 11.8 m deep have no tiles.
   the same place in it from every face that sees it; no two tiles' things overlapping; 0.8 m aisles all round; every seat,
   door and room reached from the lifts; a desk for each 60 m2 at least.
 - `assets/interiors/catalogue.json`: 41 ring tiles beside the 12 modules drawn today, planned by the same generator
-  (`FloorParams.tile`), `"drawn": false` until EI1c bakes them. They replace the two corner modules of IM5, which had
+  (`FloorParams.tile`). The 6 m ring's are baked and drawn; the others are `"drawn": false` until EI1c2 bakes them. They replace the two corner modules of IM5, which had
   the core's wall running out to the side glass.
 - `interior_lab floors [plates] [floors each] [out_dir] [svgs]` (ctest `office_tiles`): made-up plates.
   `city_test --floors [towers] [out_dir] [svgs]`: the city's own. `city_test --tower X Z plan DIR FLOOR...`: one tower's
@@ -151,6 +151,65 @@ under 11.8 m deep have no tiles.
 | A floor | 9 tiles, 18 desks, 17 m2 of ring a desk; the core 16% of the plate; 1,051 floors open from glass to glass |
 | The same picture again on the same face of a tower | half the tiles have none within 24 m; a fifth have one within 8 m, two floors up or down |
 
+## Drawn from tiles
+
+EI1c1 (2026-12-23). On a rectangular plate with a 6 m ring, its corners square or cut alike, every facade draws the same
+floor: the same desks in the same places from any side, seen on through the corner and down the next side of the ring to
+the far glass, with the live city beyond it. The 4.5 and 8 m rings and the plates with an open stretch keep one module a
+face until EI1c2, the other shapes until EI1c3.
+
+**The plate, from any facade.** Its vertices already carried their own width, the next face's and the previous one's.
+`office_facade` (`src/office/floor_plate.c`) makes those three the plate's own, in whole sixteenths of a metre and the
+same on every face, and a negative `nrm.w` says so. Its other bits say which faces are cut corners', and leave 63 values
+for where the core stands (EI1c2). The shader gets the plate back with `otFace` and plans the floor with `otPlan`, both in
+`tile_rules.h`. The relief on a curtain wall carries the same, so the light on its piers is from the same floor. The test:
+`city_test` builds the city round the first tower and reads every such vertex back as the shader does; 144 tower sections
+(30 with cut corners) agree with their outlines from every face.
+
+**A tile's sides.** A ray may come into a tile from the one beside it, at any depth, so each is baked on its own:
+
+| Bake | Looks in by | Views | Tiers |
+|---|---|---|---|
+| `<tile>` | its glass | 5 x 10, 60 degrees either side | base and near |
+| `<corner>.left` | a corner's other glass | the same | base and near |
+| `<tile>.left`, `<tile>.right` | an edge tile's two ends, as from a corner down the ring | 3 x 5, 35 degrees either side and 30 up and down | base |
+
+A capture's grid is as wide as the side and wraps: where a view's ray leaves the tile's width it comes in again at the
+other edge, as deep as it was (`captureTile`, `shaders/interior/capture.comp`). So one texel holds, one after another in
+depth, every line a ray crossing the tile could look up there, whichever way it came in, for no more texels. A 25 cm open
+band lies between two edges that aren't each other's neighbour, or a lookup half a texel past the glass would find the
+core's wall. A solid the ray starts in is an interval too, coloured as the face it leaves by.
+
+**The trace** (`tilesTrace`, `shaders/city/impostors.glsl`) goes from tile to tile, at most 8, until the ray is stopped or is
+out by another face:
+- `otTileAt` gives the tile, and its place and mirror. The ray's march starts where it enters (`impMarchSpan`).
+- Each tile is read by the side most nearly square on to the ray, if the ray's line crosses that side at a height the bake
+  has. A near-level ray on its way out to the far glass reads that side's bake backwards: the far corner's furniture is
+  coloured as from its glass, 13 m or more away.
+- The core's walls and lifts are in the tiles. The floor, the ceiling and the core are known planes, so nothing leaks past
+  them, whichever views miss. Where all of them miss (more furniture stands in front of the spot, as they look, than a
+  texel's three layers hold), its colour comes from a view of the tile's front that looks over it (`tileColourAt`).
+- The glass is a real window if the ray misses the core and leaves before it meets a slab (`plateSeesOut`), the same test
+  in the prepass and the scene.
+- The floor's lights and screens go by the floor alone, not the face, so no side finds it dark that another finds lit.
+
+`NEONCITY_TILES=0` draws every floor the old way, to compare.
+
+**The cost.** The city pass in GPU ms, tiled floors against the old way (`NEONCITY_TILES=0`), 64-frame averages:
+
+| View | Old | Tiled |
+|---|---|---|
+| Floor 21 from 30 m, 4 corners and 4 faces, noon and night (`tools/interior_capture.py`, one run each) | 3.67-5.22 | 4.00-5.51; +0.28 on average, +0.46 at most |
+| Floor 21 from 12 m off its corners, night (mean of two) | 3.10, 3.44, 3.52, 3.84 | 3.23, 3.62, 3.79, 3.95 |
+| Floor 21 from below, 30 degrees up (mean of two) | 3.57 | 3.60 |
+| IM's street view, `--cam 1139.3 262 1.7 0 20` (mean of two) | 3.43 | 3.47 |
+| The worst view out, floor 51, corner 1, night rain (mean of two) | 5.64 | 6.00 |
+
+The last is the whole of the budget above for the city through the glass, with one ring of three drawn; the frame there is
+7.9 ms. The modules take 410 MB on the GPU (185 before), in 0.43 s at the start, and near tiers 34-38 MB each while they are
+resident. The 6 m ring's 56 bakes (14 tiles, their sides, two tiers) took 3 h 49 min on the RTX 4080 SUPER and 561 MB of
+LFS.
+
 ## Before: the impostors today
 
 Floor 21 from 30 m off each corner (`out_f21_c0..3`) and each face (`face_f21_k0..3`), noon and night:
@@ -161,7 +220,7 @@ round the camera), so the before views are taken at 21.
 
 Today each face of floor 21 draws the same module from its own glass (`impostorModule`: one per floor), so where
 two faces meet, each shows its own module's furniture in the corner's patch of floor, and an open-plan floor seen
-through to the far glass shows the module again from behind. These shots are what EI1c's board puts beside the tiled
+through to the far glass shows the module again from behind. These shots are what EI1c1's board puts beside the tiled
 floor: the same desks in the same places from every side.
 
 Outside views cost 6.6-8.4 ms a frame (the city 4.0-5.2): the same as the view out from that floor.

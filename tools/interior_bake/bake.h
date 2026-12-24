@@ -58,8 +58,8 @@ typedef struct Capture {
 
 typedef struct MpiCapture { ViewGrid views; TexGrid grid; int slices; uint32_t *rgba; } MpiCapture;   /* [view][slice][y][x] half4 */
 
-/* The texel grid for a scene: the module's width (wrapped), or margin more at each end (a
- * corner); the room, floor to the slab's underside, and margin above and below it. */
+/* The texel grid for a scene: the module's width (wrapped; a ring tile's: the side it is captured by), or
+ * margin more at each end (a corner); the room, floor to the slab's underside, and margin above and below it. */
 TexGrid tex_grid(const Scene *s, float tpm, float margin);
 int     view_count(const ViewGrid *v);
 /* ImpViews.range for the shaders. */
@@ -149,6 +149,7 @@ const char *gpu_name(const Gpu *g);
  * shaders/brdf.glsl or the encoders change what a bake comes out as, or the catalogue won't re-bake. */
 #define BAKE_FORMAT_VERSION 3
 #define BAKER_VERSION "im7-near-1"
+#define TILE_VERSION  "ei1c-2"   /* the ring tiles' own capture (capture.comp: captureTile), in their hashes only */
 
 /* Everything that says how a bake is made, apart from its scene. */
 typedef struct BakeSettings {
@@ -182,12 +183,16 @@ bool beauty_render(Gpu *g, const Scene *s, const TraceConfig *tc, const char *ca
 bool bake_preview(const char *path, const Capture *c, float elevation, float exposure);
 /* The defaults (view grid in degrees, until bake_settings_finish: any flags go between). */
 BakeSettings bake_settings_default(void);
+/* What a tile's end is captured with, in place of the full view grid: it is seen from a corner away, down the
+ * ring, so only near the level and near straight on. */
+void bake_settings_end(BakeSettings *b);
 void bake_settings_finish(BakeSettings *b);
 /* Bakes a scene to dir on a GPU of its own, stamping its input hash; preview may be NULL (catalogue.c). */
 bool bake_module(const char *dir, Scene *s, const BakeSettings *b, bool validation, const char *preview);
 typedef struct CatalogueRun {
     const char *assets, *out;
     const char *only;    /* one module (it may be one not drawn), or NULL: every module drawn */
+    const char *also;    /* or NULL: this prefix's modules too, though they aren't drawn yet */
     bool dry, force, adopt, validation;
 } CatalogueRun;
 /* Bakes each tier of each module whose input hash isn't in its sidecar. base: its view grid in degrees.

@@ -239,12 +239,13 @@ set(GEN_SOURCES src/city/city.c src/city/chunk_gen.c src/city/lots.c src/city/pl
                 src/gen/interior_fixtures.c src/gen/interior_validate.c src/gen/interior_lights.c src/gen/interior_doors.c
                 src/gen/arcology.c src/gen/arcology_anchors.c src/gen/arcology_subdivide.c src/gen/arcology_style.c
                 src/gen/vendor.c src/gen/vendor_structure.c src/gen/vendor_tables.c src/gen/vendor_mesh.c src/gen/vendor_validate.c
-                src/gen/pmodel.c src/gen/pmodel_parts.c src/gen/pmodel_kit.c src/gen/pmodel_food.c src/gen/pmodel_house.c src/gen/pmodel_retrofit.c src/gen/pmodel_region.c src/gen/pmodel_fence.c src/gen/pmodel_yard.c src/gen/pmodel_block.c src/gen/pmodel_bake.c src/gen/noodle_bar.c src/gen/vault.c)
+                src/gen/pmodel.c src/gen/pmodel_parts.c src/gen/pmodel_kit.c src/gen/pmodel_food.c src/gen/pmodel_house.c src/gen/pmodel_retrofit.c src/gen/pmodel_region.c src/gen/pmodel_fence.c src/gen/pmodel_yard.c src/gen/pmodel_block.c src/gen/pmodel_bake.c src/gen/noodle_bar.c src/gen/vault.c
+                src/office/floor_plate.c)   # the plates the towers' facades carry (EI1c)
 # The office floors' generator (src/office, EI1a): the planner, its kit and the scene a plan becomes, shared by the
 # interior baker and the game (docs/Neoncity-Explorable-Interiors-Roadmap.md, stage 1). A layout must come out of
 # the game as it did out of the bake, to the bit, so it is built once without /fp:fast (neoncity_office, below)
 # and both link those objects.
-set(OFFICE_SOURCES src/office/floor_gen.c src/office/floor_tiles.c src/office/kit.c src/office/floor_scene.c src/office/furniture.c src/office/office_scene.c)
+set(OFFICE_SOURCES src/office/floor_gen.c src/office/floor_tiles.c src/office/floor_plate.c src/office/kit.c src/office/floor_scene.c src/office/furniture.c src/office/office_scene.c)
 # Terrain (src/terrain): the ground everywhere, a pure function of position over the planet the world's
 # X/Z is a chart of (terrain_height.c, terrain_land.c, terrain_world.c, terrain_cube.c and terrain_earth.c, in GEN_SOURCES:
 # the city builds on them), the clipmap that samples it round the camera (drawn by src/render/terrain_gpu.c)
@@ -525,7 +526,7 @@ endif()
 set(WORLD_SOURCES src/plan/plan.c src/plan/plan_world.c src/plan/plan_roads.c src/plan/plan_water.c src/terrain/terrain_height.c src/terrain/terrain_land.c src/terrain/terrain_erosion.c src/terrain/terrain_cave.c src/terrain/terrain_cave_mesh.c src/terrain/terrain_cave_light.c src/terrain/terrain_cave_walk.c
                   src/terrain/terrain_world.c src/terrain/terrain_cube.c src/terrain/terrain_earth.c)
 set(GAME_GEN_SOURCES ${GEN_SOURCES})
-list(REMOVE_ITEM GAME_GEN_SOURCES ${WORLD_SOURCES})
+list(REMOVE_ITEM GAME_GEN_SOURCES ${WORLD_SOURCES} src/office/floor_plate.c)   # neoncity_office has it
 add_library(neoncity_world OBJECT ${WORLD_SOURCES})
 target_include_directories(neoncity_world PRIVATE ${SRC_DIRS})
 add_executable(NeonCity

@@ -285,6 +285,9 @@ void emit_cap(Mesh *m, const BFoot *f, float y, int down, Mat mt);
 void emit_building(Mesh *m, const Building *b, const BGraph *g, const Interiors *in, const VendorSpot *stalls, int nstalls);
 /* Are section s's upper floors open plan behind full-height glass (interior impostors)? */
 int open_plan_section(const BGraph *g, const BSection *s);
+/* What face k of such a section carries of the floor plate behind it: its depth in half metres, or, negative, a plate
+ * whose floors are tiled, its size in the widths fk then holds (mesh_building.c). */
+int plate_code(const BSection *s, const BLoop *l, int k, FaceKey *fk);
 /* Is (x, z) on the open roof of section si (not under anything standing on it)? */
 int roof_free(const BGraph *g, int si, float x, float z, float clear);
 

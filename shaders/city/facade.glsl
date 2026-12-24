@@ -50,7 +50,8 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
     // Facade data (facade_mat in src/city/mesh_building.c):
     //   prm.y section; prm.z at-ground | ground mode << 1 | window << 3 | bands << 5 | fine bays << 6;
     //   prm.w palette | shop level << 3 | room or core behind the lobby glass << 6;
-    //   vFacePack face width | next face width << 12 (1/16 m) | the plate's depth where it may be open plan << 24 (1/2 m);
+    //   vFacePack face width | next face width << 12 (1/16 m) | the plate where it may be open plan << 24:
+    //   its depth (1/2 m), or a plate whose floors are tiled (plateFace, city/impostor_pick.glsl);
     //   vAux previous face width | face << 12 | next face << 18 | corners << 24 | plant floors << 28.
     int section = int(prm.y);
     bool atGround = (prm.z & 1u) == 1u;
@@ -313,9 +314,17 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
     // curtains or televisions.
     uint plate = vFacePack >> 24;
     ImpPick imp;
-    imp.m = -1;
-    if (plate != 0u && !plantFloor && floorIdx >= 0.0) imp = impostorPick(seed, section, int(floorIdx), faceDir, int(bayIdx), bayW, floorH, plate);
+    ImpPlate impPlate;
+    imp.m = -1; imp.tiled = false;
+    if (plate != 0u && !plantFloor && floorIdx >= 0.0) {
+        impPlate = impostorPlate(seed, section, plate, plateFace(vFacePack, vAux));
+        imp = impostorPick(seed, section, int(floorIdx), faceDir, int(bayIdx), bayW, floorH, impPlate);
+    }
     if (imp.m >= 0) {
+        if (imp.tiled) {   // one floor from every side: its lights are too
+            floorH_ = tiledFloorHash(seed, section, int(floorIdx));
+            litChance = litFrac * (0.25 + 1.5 * hfloat(floorH_));
+        }
         room.lit = true; room.tv = false; room.person = false; room.curtain = 0.0;
     }
 
@@ -425,7 +434,9 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
             // A convex corner ends the floor: the glass round it is where a ray going that way leaves.
             float sideX = d.x > 0.0 ? ((corners & 2u) != 0u ? faceW - u : 1e6) : ((corners & 1u) != 0u ? u : 1e6);
             float zSide = sideX / max(abs(d.x), 1e-5) * d.z;
-            inner = impostorTrace(imp, u, fv * floorH, d, -V, vAbs, length(rel), zSide, vec3(0.012, 0.012, 0.014) * wdiff * 2.0, realWindow);
+            vec3 slabC = vec3(0.012, 0.012, 0.014) * wdiff * 2.0;
+            if (imp.tiled) inner = tilesTrace(impPlate, int(floorIdx), u, fv * floorH, d, floorH, -V, vAbs, length(rel), slabC, realWindow);
+            else inner = impostorTrace(imp, u, fv * floorH, d, -V, vAbs, length(rel), zSide, slabC, realWindow);
             through = gImpOut;
         } else {
             inner = cornerRoom ? cornerInterior(vec2(fu, fv), d, W, H, D, room, glassL, glassR, -V, vAbs,
@@ -510,7 +521,7 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
  * shadows, and the rooms behind the glass, on the faces of the reveal looking across it. */
 
 // The mean light through the window in bay `bay` of floor floorIdx of this face: as shadeFacade picks its rooms.
-vec3 trimWindowLight(uint seed, int section, int faceDir, int nextFace, bool endShare, int bay, int nBays, int floorIdx, float bayW, float floorH, uint plate) {
+vec3 trimWindowLight(uint seed, int section, int faceDir, int nextFace, bool endShare, int bay, int nBays, int floorIdx, float bayW, float floorH, uint plate, OtFace face) {
     uint sh = styleHash(seed);
     ivec2 rk = cornerKey(faceDir, nextFace, endShare, bay, nBays - 1);
     float litFrac = cityLitFrac(0.16 + 0.42 * hf(sh, 6u), hf(sh, 8u));   // by the hour (DN7)
@@ -518,8 +529,12 @@ vec3 trimWindowLight(uint seed, int section, int faceDir, int nextFace, bool end
     float litChance = litFrac * (0.25 + 1.5 * hfloat(floorHash));
     uint roomHash = hash3i(seed ^ (uint(rk.x) * 0x9E3779B1u), rk.y, floorIdx, section);
     if (plate != 0u) {
-        ImpPick imp = impostorPick(seed, section, floorIdx, faceDir, bay, bayW, floorH, plate);
+        ImpPick imp = impostorPick(seed, section, floorIdx, faceDir, bay, bayW, floorH, impostorPlate(seed, section, plate, face));
         if (imp.m >= 0) {
+            if (imp.tiled) {
+                floorHash = tiledFloorHash(seed, section, floorIdx);
+                litChance = litFrac * (0.25 + 1.5 * hfloat(floorHash));
+            }
             // its bay's own mean, under the floor's own lights
             ImpModule M = interiors.impMod[imp.m];
             float x = impostorX(imp, (float(bay) + 0.5) * bayW), W = M.size.x;
@@ -554,7 +569,8 @@ vec3 shadeTrim(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
     vec3 alb = kind == TRIM_PIER ? pier : pier * vec3(0.30, 0.27, 0.24);
 
     float faceW = float(vFacePack & 4095u) / 16.0, u = uv.x;
-    uint plate = vAux & 127u;
+    // the plate, as a facade carries it: src/city/mesh_relief.c
+    uint plate = (prm.z & 32u) != 0u ? ((prm.z & 64u) != 0u ? 191u : 255u) : vAux & 127u;
     int section = int(prm.y), faceDir = int((vAux >> 12) & 63u), nextFace = int((vAux >> 18) & 63u);
     bool endShare = ((vAux >> 24) & 2u) != 0u;
     float floorH = facadeFloorH(seed), groundH = facadeGroundH(seed) * (groundMode == 2u ? 2.0 : 1.0);
@@ -603,7 +619,8 @@ vec3 shadeTrim(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
         float baseBay = (prm.z & 16u) != 0u ? 1.6 + 0.8 * hf(sh, 4u) : 2.4 + 2.6 * hf(sh, 4u);   // as shadeFacade
         float nBays = max(1.0, floor(faceW / baseBay + 0.5)), bayW = faceW / nBays, floorIdx = floor(relV / floorH);
         vec3 glow = floorIdx < 0.0 ? (groundMode != 0u ? LOBBY_SPILL * 0.4 : vec3(0.0))
-                                   : trimWindowLight(seed, section, faceDir, nextFace, endShare, clamp(int(floor(u / bayW)), 0, int(nBays) - 1), int(nBays), int(floorIdx), bayW, floorH, plate);
+                                   : trimWindowLight(seed, section, faceDir, nextFace, endShare, clamp(int(floor(u / bayW)), 0, int(nBays) - 1), int(nBays), int(floorIdx), bayW, floorH, plate,
+                                                     plateFace(vFacePack & 4095u, (vFacePack >> 12) & 4095u, vAux & 4095u, plate, (vAux >> 24) & 15u, faceDir));
         col += alb * glow * exp(-z / 0.3) * 3.0 * (1.0 - lod);
     }
     return col;

@@ -24,6 +24,11 @@ BakeSettings bake_settings_default(void) {
     return b;
 }
 
+void bake_settings_end(BakeSettings *b) {
+    b->v.nu = 3; b->v.nv = 5;
+    b->v.azMax = 35.0f; b->v.elMin = -30.0f; b->v.elMax = 30.0f;
+}
+
 void bake_settings_finish(BakeSettings *b) {
     b->tc.slots = b->ic.lastSlot ? CAP_SLOTS : b->ic.K;
     /* a march keeps to a texel a step on a finer grid: as many more steps */
@@ -56,16 +61,27 @@ bool bake_module(const char *dir, Scene *s, const BakeSettings *b, bool validati
     return ok;
 }
 
+/* A module's bakes: its two tiers; a ring tile's for each side it is looked into by, though its ends, never near the
+ * eye, have no near tier. bake: 0 .. 2 SIDE_COUNT - 1. False: this scene has no such bake; else s is turned to its side. */
+static bool bake_of(Scene *s, int bake, int *side, int *tier) {
+    *side = bake / 2;
+    *tier = bake % 2;
+    if (!s->tile) return *side == 0;
+    if (*side != SIDE_FRONT && s->tile != FT_CORNER && *tier) return false;
+    return scene_side(s, *side);
+}
+
 /* base: the settings with its view grid still in degrees. Tier 1 is the near tier, at twice the texels. */
-static BakeSettings tier_settings(const BakeSettings *base, int tier) {
+static BakeSettings tier_settings(const BakeSettings *base, const Scene *s, int tier) {
     BakeSettings b = *base;
+    if (s->tile && s->tile != FT_CORNER && s->side != SIDE_FRONT) bake_settings_end(&b);
     if (tier) b.tpm *= 2.0f;
     bake_settings_finish(&b);
     return b;
 }
 
-static void tier_name(char *out, size_t size, const char *module, int tier) {
-    snprintf(out, size, "%s%s", module, tier ? ".near" : "");
+static void tier_name(char *out, size_t size, const char *module, int side, int tier) {
+    snprintf(out, size, "%s%s%s", module, INTERIOR_SIDE_SUFFIX[side], tier ? ".near" : "");
 }
 
 /* What a tier's files say of it. "" means they are whole and carry this hash; otherwise why not. */
@@ -143,15 +159,17 @@ int catalogue_bake(const BakeSettings *base, const CatalogueRun *run) {
     bool failed = false;
     for (int i = 0; i < FLOOR_CATALOGUE_COUNT && !failed; ++i) {
         const FloorEntry *e = &FLOOR_CATALOGUE[i];
-        if (run->only ? strcmp(run->only, e->name) != 0 : !e->drawn) continue;
+        if (run->only ? strcmp(run->only, e->name) != 0 : !e->drawn && !(run->also && !strncmp(e->name, run->also, strlen(run->also)))) continue;
         seen++;
         Scene s;
         if (!scene_build(&s, e->name, -1, run->assets)) { failed = true; break; }
-        for (int tier = 0; tier < 2 && !failed; ++tier) {
-            BakeSettings b = tier_settings(base, tier);
+        for (int n = 0; n < 2 * SIDE_COUNT && !failed; ++n) {
+            int side, tier;
+            if (!bake_of(&s, n, &side, &tier)) continue;
+            BakeSettings b = tier_settings(base, &s, tier);
             uint64_t hash = scene_input_hash(&s, &b);
             char name[80], path[1200];
-            tier_name(name, sizeof(name), e->name, tier);
+            tier_name(name, sizeof(name), e->name, side, tier);
             TierState st;
             bool hard;
             tier_read(run->out, name, hash, &st, &hard);
@@ -169,7 +187,7 @@ int catalogue_bake(const BakeSettings *base, const CatalogueRun *run) {
             snprintf(path, sizeof(path), "%s/%s.json", run->out, name);
             remove(path);
             size_t len = strlen(s.name);
-            if (tier) snprintf(s.name + len, sizeof(s.name) - len, ".near");
+            snprintf(s.name + len, sizeof(s.name) - len, "%s", name + strlen(e->name));
             time_t t0 = time(NULL);
             if (!bake_module(run->out, &s, &b, run->validation, NULL)) failed = true;
             s.name[len] = 0;
@@ -208,9 +226,9 @@ int catalogue_check(const BakeSettings *base, const char *assets, const char *ou
     double disk[2] = { 0, 0 };
     /* the same answers as the engine's reader, so what's in the file is what the engine will load */
     char path[1200], err[1400], names[FLOOR_CATALOGUE_MAX][64];
-    int named = 0;
+    int named = 0;   /* FLOOR_CATALOGUE_MAX modules at most, as the engine reads */
     snprintf(path, sizeof(path), "%s/interiors/catalogue.json", assets);
-    if (!interior_catalogue_load(path, names, INTERIOR_MAX_MODULES, &named, err, sizeof(err))) {
+    if (!interior_catalogue_load(path, names, NULL, FLOOR_CATALOGUE_MAX, &named, err, sizeof(err))) {
         printf("FAIL: %s\n", err);
         return 1;
     }
@@ -221,23 +239,26 @@ int catalogue_check(const BakeSettings *base, const char *assets, const char *ou
         Scene s;
         if (!scene_build(&s, e->name, -1, assets)) { printf("FAIL: %s doesn't build\n", e->name); faults++; continue; }
         float baseTpm = 0.0f;
-        for (int tier = 0; tier < 2; ++tier) {
-            BakeSettings b = tier_settings(base, tier);
+        for (int n = 0; n < 2 * SIDE_COUNT; ++n) {
+            int side, tier;
+            if (!bake_of(&s, n, &side, &tier)) continue;
+            BakeSettings b = tier_settings(base, &s, tier);
             char name[80];
-            tier_name(name, sizeof(name), e->name, tier);
+            tier_name(name, sizeof(name), e->name, side, tier);
             TierState st;
             bool hard;
             tier_read(out, name, scene_input_hash(&s, &b), &st, &hard);
             if (hard) { printf("FAIL: %s: %s\n", name, st.why); faults++; continue; }
             const InteriorModule *m = &st.m;
-            int type = s.type == MOD_CORE ? INTERIOR_CORE : s.type == MOD_CORNER ? INTERIOR_CORNER : INTERIOR_THROUGH;
+            int type = s.tile ? INTERIOR_TILE : s.type == MOD_CORE ? INTERIOR_CORE : s.type == MOD_CORNER ? INTERIOR_CORNER : INTERIOR_THROUGH;
             static const int STATES[LIGHTS_COUNT] = { INTERIOR_STATE_AFTER_HOURS, INTERIOR_STATE_LATE_SHIFT, INTERIOR_STATE_CLEANERS, INTERIOR_STATE_SCREENS };
             const char *fault = means_fault(m);
             if (strcmp(m->name, name)) fault = "names another module";
             else if (m->type != type) fault = "has the wrong type";
             else if (m->state != STATES[e->state]) fault = "has the wrong light state";
-            else if (m->bays != e->p.bays || fabsf(m->bayWidth - e->p.bayW) > 0.001f) fault = "has the wrong bays";
-            else if (fabsf(m->size[0] - s.W) > 0.001f || fabsf(m->size[1] - s.H) > 0.001f || fabsf(m->size[2] - s.D) > 0.001f) fault = "has the wrong size";
+            else if (!(s.tile && (s.tile == FT_CORNER || side)) && (m->bays != e->p.bays || fabsf(m->bayWidth - e->p.bayW) > 0.001f)) fault = "has the wrong bays";
+            else if (fabsf(m->size[0] - (s.tile ? s.sideW : s.W)) > 0.001f || fabsf(m->size[1] - s.H) > 0.001f || fabsf(m->size[2] - (s.tile ? s.sideD : s.D)) > 0.001f) fault = "has the wrong size";
+            else if (s.tile && m->side != side) fault = "looks in by the wrong side";
             else if (tier && m->tpm != 2.0f * baseTpm) fault = "isn't twice its base's texels";
             if (!tier) baseTpm = m->tpm;
             if (fault) { printf("FAIL: %s %s\n", name, fault); faults++; }

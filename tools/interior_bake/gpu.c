@@ -41,7 +41,7 @@ typedef struct BakeParams {
     int32_t trace[4], trace2[4];
     float   trace3[4];
     int32_t trace4[4];
-    float   camRight[4], camUp[4], camFwd[4];
+    float   camRight[4], camUp[4], camFwd[4], side[4];
 } BakeParams;
 
 /* pathtrace.glsl: Emitter */
@@ -57,6 +57,8 @@ enum { MASK_CASTER = 1, MASK_GLASS = 2, MASK_EMITTER = 4 };   /* bake_scene.glsl
 #define WARM_SECONDS 0.4
 #define INST_WORDS  16        /* bake_scene.glsl: Inst */
 #define TEX_SIZE    2048      /* the texture arrays' size: past what a bake's 3 cm texels or a still can show */
+#define TILE_BAND   0.25f     /* metres: what lies open between a tile's side's two edges, where its grid wraps (capture.comp) */
+#define GLASS_SKIP  0.13f     /* metres: a tile looked into through its glass starts past the glass's own mullions (floor_scene.c) */
 #define MAX_SLOPE   8.0f      /* the steepest sideways slope (dx / dz) a ray may have: copies of a periodic module cover it */
 
 struct Gpu {
@@ -622,6 +624,10 @@ static void fill_params(Gpu *g, const Scene *s, const ViewGrid *v, const TexGrid
     float m[4] = { s->W, s->ceilY, s->D, s->period }, vol[4] = { s->xmin, s->xmax, s->ambient, THIN_SHELL };
     memcpy(p.module, m, sizeof(m));
     memcpy(p.volume, vol, sizeof(vol));
+    if (s->tile) {
+        p.side[0] = 1.0f + (float)s->side; p.side[1] = s->sideW; p.side[2] = s->sideD;
+        p.side[3] = s->side == SIDE_FRONT || s->tile == FT_CORNER ? GLASS_SKIP : 0.0f;
+    }
     if (t) {
         float gr[4] = { t->x0, t->y0, t->tpm, t->wrap ? 1.0f : 0.0f };
         memcpy(p.grid, gr, sizeof(gr));
@@ -945,10 +951,11 @@ void view_dir(const ViewGrid *v, int view, float d[3]) {
 TexGrid tex_grid(const Scene *s, float tpm, float margin) {
     TexGrid t;
     t.tpm = tpm;
-    t.wrap = s->period > 0;
-    float x0 = t.wrap ? 0.0f : -margin, x1 = t.wrap ? s->W : s->W + margin;
+    t.wrap = s->tile || s->period > 0;
+    float x0 = t.wrap ? 0.0f : -margin, x1 = s->tile ? s->sideW : t.wrap ? s->W : s->W + margin;
     t.x0 = x0;
     t.y0 = -margin;
+    if (s->tile && (s->tile == FT_CORNER || s->side != SIDE_FRONT)) x1 += TILE_BAND;
     t.nx = (int)lroundf((x1 - x0) * tpm);
     t.ny = (int)lroundf((s->ceilY + 2.0f * margin) * tpm);   /* round the room: floor to the slab's underside */
     return t;

@@ -1,6 +1,9 @@
 #pragma once
 #include "vkcore.h"
 #include "interior_def.h"
+#define OT_TYPES_ONLY
+#include "tile_rules.h"
+#undef OT_TYPES_ONLY
 
 /* Baked interior impostors (docs/interior-impostors.md) on the GPU: each
  * module the catalogue names (src/render/interior_def.h) has its five
@@ -22,7 +25,12 @@
  * descriptors written as each frame's set comes free, and only then
  * published in the table (InteriorGPU.tier), so nothing waits on it. A floor
  * whose near tier isn't resident keeps the base tier, and with no near files
- * at all nothing changes. */
+ * at all nothing changes.
+ *
+ * The floors of a rectangular plate are assembled from tiles (docs/explorable-interiors-target.md, "The tiled
+ * floor"): the table carries the rules' pieces (floor_tiles.h) and where in it each piece's sides are, so the shader
+ * plans the same floor behind every facade of the tower. A ring's depth is drawn so once every tile it can use
+ * has loaded; until then, and for the plates with no tiles, a floor shows one module from each face. */
 typedef struct Interiors Interiors;
 
 /* One module as the shaders see it (std140; ImpModule in shaders/city/impostors.glsl). */
@@ -43,9 +51,16 @@ typedef struct InteriorTable {
     float       info[4];  /* x modules loaded, y the share of eligible office floors drawn with them (0: none), z how near (m) colour is filtered, w how near (m) the near tier is whole */
     uint32_t    pick[INTERIOR_PLATE_METRES];   /* by the plate's depth in whole metres: a bit per module that suits it (pick_modules) */
     uint32_t    states[4];                     /* the modules baked in each light state (INTERIOR_STATE_*), a bit each */
+    uint32_t    tiles[4];                      /* x the ring classes (OT_CLASSES) whose every tile is loaded, a bit each */
+    float       tileRoom[4];                   /* x a tile's floor to floor, y its ceiling (m) */
     float       windows[4];                    /* real windows (impostorSeesOut): x how far (m) they reach, 0 for none; y where they start to fade */
     InteriorGPU mod[INTERIOR_TABLE_SIZE];
+    int32_t     tileSlot[INTERIOR_TILE_SLOTS][4];   /* the rules' slots: a piece's place and a count, pair after pair */
+    int32_t     tileSide[INTERIOR_MAX_NAMES][4];    /* by a tile's place in the catalogue: where in mod each of its sides is, -1 none */
+    OtPiece     tilePiece[INTERIOR_MAX_PIECES];
 } InteriorTable;
+_Static_assert(sizeof(OtPiece) == 48, "an array of them is the same in std140");
+_Static_assert(INTERIOR_TILE_SLOTS * 2 >= OT_SLOTS, "a slot's pair each");
 
 /* What the shader counts: fragments drawn near the eye, by module (std430; NearDemand in shaders/city/impostors.glsl). */
 typedef struct InteriorDemand { uint32_t want[INTERIOR_MAX_MODULES]; } InteriorDemand;

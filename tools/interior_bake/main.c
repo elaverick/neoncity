@@ -19,10 +19,11 @@
  *   interior_bake --test <dir> [--write-ref]
  *       the path tracer's tests (test.c) against the reference in <dir> (ctest bake_test),
  *       or render that reference
- *   interior_bake --catalogue [--dry-run] [--only name] [--force] [--adopt] [--out dir]
+ *   interior_bake --catalogue [--dry-run] [--only name] [--also prefix] [--force] [--adopt] [--out dir]
  *       bakes both tiers of every module in assets/interiors/catalogue.json whose inputs changed, into
  *       assets/interiors (catalogue.c); --dry-run says which, --force bakes them anyway, --only takes one
  *       module, --adopt records today's hash in sidecars that have none instead of baking.
+ *       --also bakes the modules whose names start with prefix too, though they aren't "drawn".
  *       --spp and the other settings above apply, and count as inputs
  *   interior_bake --check [--out dir]
  *       validates the bakes against the catalogue, without the GPU (ctest interior_catalogue)
@@ -45,7 +46,7 @@ static void usage(void) {
                     "       interior_bake --scene <name> --beauty x,y,z,yaw,pitch[,fov] --image png [--size WxH] [--state s] [--spp n]\n"
                     "       interior_bake --lab <dir> [--quick] [--assets dir] [--validation]\n"
                     "       interior_bake --test <dir> [--write-ref] [--validation]\n"
-                    "       interior_bake --catalogue [--dry-run] [--only name] [--force] [--adopt] [--out dir] [--assets dir]\n"
+                    "       interior_bake --catalogue [--dry-run] [--only name] [--also prefix] [--force] [--adopt] [--out dir] [--assets dir]\n"
                     "       interior_bake --check [--out dir] [--assets dir]\n"
                     "       interior_bake --list\n"
                     "       interior_bake --hash <name> [--state s]\n");
@@ -53,7 +54,7 @@ static void usage(void) {
 
 int main(int argc, char **argv) {
     const char *scene = NULL, *out = NULL, *lab = NULL, *test = NULL, *preview = NULL, *assets = NEONCITY_ASSETS, *beauty = NULL, *image = NULL;
-    const char *only = NULL;
+    const char *only = NULL, *also = NULL;
     bool validation = false, quick = false, writeRef = false, hashOnly = false, near = false;
     bool catalogue = false, check = false, dry = false, force = false, adopt = false, oneScene = false;
     BakeSettings b = bake_settings_default();
@@ -67,6 +68,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--force")) force = true;
         else if (!strcmp(a, "--adopt")) adopt = true;
         else if (!strcmp(a, "--only") && next) only = argv[++i];
+        else if (!strcmp(a, "--also") && next) also = argv[++i];
         else if (!strcmp(a, "--hash") && next) { scene = argv[++i]; hashOnly = true; }
         else if (!strcmp(a, "--out") && next) out = argv[++i];
         else if (!strcmp(a, "--lab") && next) lab = argv[++i];
@@ -116,7 +118,7 @@ int main(int argc, char **argv) {
         snprintf(dir, sizeof(dir), "%s/interiors", assets);
         const char *where = out ? out : dir;
         if (check) return catalogue_check(&b, assets, where);
-        CatalogueRun run = { assets, where, only, dry, force, adopt, validation };
+        CatalogueRun run = { assets, where, only, also, dry, force, adopt, validation };
         return catalogue_bake(&b, &run);
     }
     bake_settings_finish(&b);

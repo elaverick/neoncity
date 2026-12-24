@@ -14,21 +14,27 @@
  *                                        their impostor floors assembled from tiles and checked (EI1b: tests/floor_lab.c),
  *                                        drawn into DIR, the first SVGS of them as SVGs too
  *
+ *   (and in the plain run)               the plates the towers' facades carry for the shader, read back as it reads
+ *                                        them, are the towers' own from every face (EI1c: test_plates)
+ *
  * The game's --interior X Z FLOOR [CORNER] stands on the same floors. */
 #include "interior_def.h"
 #include "floor_lab.h"
+#include "floor_tiles.h"
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
-static InteriorModule g_twMods[INTERIOR_MAX_MODULES];
+static InteriorModule g_twMods[INTERIOR_MAX_WHOLE];
 static int g_twN;
 
 static void tw_load_modules(void) {
-    char names[INTERIOR_MAX_MODULES][64], err[512], path[1200];
+    char names[INTERIOR_MAX_NAMES][64], err[512], path[1200];
+    int kinds[INTERIOR_MAX_NAMES];
     snprintf(path, sizeof(path), "%s/interiors/catalogue.json", NEONCITY_ASSETS);
     int named = 0;
-    if (!interior_catalogue_load(path, names, INTERIOR_MAX_MODULES, &named, err, sizeof(err))) { printf("catalogue: %s\n", err); return; }
-    for (int i = 0; i < named; ++i) {
+    if (!interior_catalogue_load(path, names, kinds, INTERIOR_MAX_NAMES, &named, err, sizeof(err))) { printf("catalogue: %s\n", err); return; }
+    for (int i = 0; i < named && g_twN < INTERIOR_MAX_WHOLE; ++i) {
+        if (kinds[i] != INTERIOR_WHOLE) continue;
         snprintf(path, sizeof(path), "%s/interiors/%s.json", NEONCITY_ASSETS, names[i]);
         if (interior_module_load(path, &g_twMods[g_twN], err, sizeof(err))) g_twN++;
         else printf("module %s: %s\n", names[i], err);
@@ -167,6 +173,71 @@ static int tower_cams(int argc, char **argv) {
     if (best >= 0) printf("; the tallest: %08x/%d at (%.1f, %.1f), floors to %d", all[best].seed, all[best].section, all[best].ox, all[best].oz, all[best].floor1 - 1);
     printf("\n");
     return 0;
+}
+
+/* Every facade of a tower whose floors are tiled gives the shader the same plate, and its place on it, that the
+ * tower's outline gives floor_tiles.c: so every face plans the same floor (shaders/city/impostor_pick.glsl: plateFace,
+ * plateRay). Likewise the relief on its curtain walls. */
+static void test_plates(double x, double z, double r) {
+    enum { MAX = 2048 };
+    CityTower *all = (CityTower *)malloc(sizeof(CityTower) * MAX);
+    if (!all || !floor_tiles_load(NEONCITY_ASSETS)) { CHECK(0, "plates: the tiles don't load"); free(all); return; }
+    int n = city_towers(x, z, r, all, MAX), tiled = 0, cut = 0;
+    if (n > MAX) n = MAX;
+    int *faces = (int *)calloc((size_t)n + 1, sizeof(int));
+    uint64_t seen = 0, relief = 0;
+    const int c0 = (int)floor((x - r - 60.0) / CHUNK_SIZE), c1 = (int)floor((x + r + 60.0) / CHUNK_SIZE);
+    const int d0 = (int)floor((z - r - 60.0) / CHUNK_SIZE), d1 = (int)floor((z + r + 60.0) / CHUNK_SIZE);
+    for (int cz = d0; cz <= d1; ++cz)
+        for (int cx = c0; cx <= c1; ++cx) {
+            Mesh m = { 0 };
+            city_build_mesh(cx, cz, &m);
+            for (uint32_t i = 0; i < m.count; ++i) {
+                const Vertex *v = &m.v[i];
+                const bool trim = v->params[0] == MAT_TRIM && (v->params[2] & 3) != 3 && (v->params[2] & 32);
+                if (!trim && !(v->params[0] == MAT_FACADE && v->nrm[3] < 0)) continue;
+                int ti = -1;
+                for (int t = 0; t < n && ti < 0; ++t) if (all[t].seed == v->seed && all[t].section == v->params[1]) ti = t;
+                if (ti < 0) continue;   /* beyond r */
+                const CityTower *t = &all[ti];
+                const uint32_t pack = (uint32_t)(v->uv[1] + 0.5f), corners = (v->aux >> 24) & 15u;
+                const bool diag = trim ? (v->params[2] & 64) != 0 : ((-1 - v->nrm[3]) & 64) != 0;
+                const int k = (int)((v->aux >> 12) & 63u);
+                OtFace f = office_face((int)(pack & 4095u), (int)(pack >> 12 & 4095u), (int)(v->aux & 4095u), (corners & 12u) == 12u, diag, k);
+                OfficePlace pl;
+                OtPlate p = office_plate(t->seed, t->section, t->x, t->z, t->n, &pl);
+                CHECK(p.reject != OT_R_SHAPE && f.a16 == p.a16 && f.b16 == p.b16 && f.cut16 == p.cut16,
+                      "tower %08x/%d face %d carries a plate %d x %d cut %d, not %d x %d cut %d", t->seed, t->section, k, f.a16, f.b16, f.cut16, p.a16, p.b16, p.cut16);
+                if (trim) { relief++; continue; }
+                /* u along the facade, as plateRay places it on the plate, against where the vertex stands */
+                static const float E[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+                const float a = (float)p.a16 / 16.0f, b = (float)p.b16 / 16.0f, c = (float)p.cut16 / 16.0f, len = (f.face & 1) ? b : a;
+                float u = v->uv[0] + c, in = 0.0f;
+                if (diag) { u = len - c + v->uv[0] * 0.70710678f; in = v->uv[0] * 0.70710678f; }
+                const float *e = E[f.face], *w = E[(f.face + 1) & 3];
+                const float px = (f.face == 1 || f.face == 2 ? a : 0.0f) + e[0] * u + w[0] * in, pz = (f.face >= 2 ? b : 0.0f) + e[1] * u + w[1] * in;
+                const float ox = pl.ox + pl.ex * px + pl.nx * pz, oz = pl.oz + pl.ez * px + pl.nz * pz;
+                const double dx = (double)cx * CHUNK_SIZE + v->pos[0] - t->ox, dz = (double)cz * CHUNK_SIZE + v->pos[2] - t->oz;
+                const float lx = (float)(t->c * dx + t->s * dz), lz = (float)(-t->s * dx + t->c * dz);
+                CHECK(hypotf(lx - ox, lz - oz) < 0.15f, "tower %08x/%d face %d: the shader puts u %.2f at (%.2f, %.2f), the wall is at (%.2f, %.2f)",
+                      t->seed, t->section, k, v->uv[0], ox, oz, lx, lz);
+                faces[ti] |= 1 << k;
+                seen++;
+            }
+            mesh_free(&m);
+        }
+    for (int t = 0; t < n; ++t) {
+        OfficePlace pl;
+        OtPlate p = office_plate(all[t].seed, all[t].section, all[t].x, all[t].z, all[t].n, &pl);
+        if (p.reject == OT_R_SHAPE) { CHECK(!faces[t], "tower %08x/%d is no rectangle, but its facades say so", all[t].seed, all[t].section); continue; }
+        if (!faces[t]) continue;   /* in no chunk built, or with a courtyard */
+        tiled++;
+        cut += p.cut16 > 0;
+        CHECK(faces[t] == (1 << all[t].n) - 1, "tower %08x/%d: only faces %x carry its plate", all[t].seed, all[t].section, faces[t]);
+    }
+    printf("tiled plates: %d tower sections (%d with cut corners), %llu facade and %llu relief vertices agree\n", tiled, cut, (unsigned long long)seen, (unsigned long long)relief);
+    CHECK(tiled > 0, "no tiled plate within %.0f m of (%.0f, %.0f)", r, x, z);
+    free(faces); free(all);
 }
 
 static double g_flX, g_flZ;

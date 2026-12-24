@@ -19,10 +19,11 @@
  * rest show each bay as one pane between its piers.
  *
  * MAT_TRIM vertices (shadeTrim in shaders/city/facade.glsl):
- *   params y section, z kind | ground mode << 2 | fine bays << 4, w palette | which way the face looks << 3 (TF_*)
+ *   params y section, z kind | ground mode << 2 | fine bays << 4 | a tiled plate << 5 | a cut corner's face << 6,
+ *          w palette | which way the face looks << 3 (TF_*)
  *   piers, beams and copings:
  *     uv     as a facade's: metres along the face, the faces' widths (facade_mat)
- *     aux    as a facade's, with the plate's depth (half metres) for the previous face's width
+ *     aux    as a facade's; but where the plate isn't tiled, its depth (half metres) for the previous face's width
  *     nrm.w  how far out of the glass, in RELIEF_Z_UNITs (interpolated: the reveal's depth)
  *   mullions: uv the vertex's offset from the mullion's foot, across and out (m), which city.vert
  *     shrinks to nothing far off; aux the face's direction along u (0..65535 for -pi..pi)
@@ -187,12 +188,13 @@ static void emit_face_relief(Mesh *m, const BGraph *g, int si, const BLoop *l, i
     float bayW = len / (float)nB;
     ReliefStyle r = relief_style(g, bayW);
     float firstFloor = G0 + g->groundH;
-    int plate = (int)clampf(bfoot_depth_across(&s->foot, l, k) * 2.0f + 0.5f, 0.0f, 127.0f);
-    uint32_t aux = (uint32_t)plate | (uint32_t)fk.face << 12 | (uint32_t)fk.next << 18 |
+    int plate = plate_code(s, l, k, &fk);
+    uint32_t behind = plate >= 0 ? (uint32_t)plate : (uint32_t)clampf(fk.prevLen * 16.0f + 0.5f, 0.0f, 4095.0f);
+    uint32_t aux = behind | (uint32_t)fk.face << 12 | (uint32_t)fk.next << 18 |
                    (uint32_t)(fk.startConvex | fk.endConvex << 1 | fk.start90 << 2 | fk.end90 << 3) << 24 |
                    (uint32_t)(s->plant & 15) << 28;
     float pw = (float)(((uint32_t)clampf(fk.len * 16.0f + 0.5f, 0.0f, 4095.0f)) | ((uint32_t)clampf(fk.nextLen * 16.0f + 0.5f, 0.0f, 4095.0f)) << 12);
-    uint8_t gm = (uint8_t)(g->groundMode << 2 | (g->fine ? 16 : 0));
+    uint8_t gm = (uint8_t)(g->groundMode << 2 | (g->fine ? 16 : 0) | (plate < 0 ? 32 : 0) | (plate < -64 ? 64 : 0));
     Mat pier = mat(MAT_TRIM, g->seed, (uint8_t)si, TRIM_PIER | gm, s->palette), beam = mat(MAT_TRIM, g->seed, (uint8_t)si, TRIM_BEAM | gm, s->palette);
     Mat coping = mat(MAT_TRIM, g->seed, (uint8_t)si, TRIM_COPING | gm, s->palette), mull = mat(MAT_TRIM, g->seed, (uint8_t)si, TRIM_MULLION | gm, s->palette);
     pier.aux = beam.aux = coping.aux = aux;

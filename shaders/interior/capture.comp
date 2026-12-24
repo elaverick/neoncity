@@ -21,7 +21,10 @@
  * (1: a bake). A path-traced capture runs in passes, each adding its share of
  * the samples (P_trace) to the radiance of one view (P_trace4.x), and traces
  * only the first P_trace2.y slots. A pane in front of a slot adds what it
- * reflects, traced too. */
+ * reflects, traced too.
+ *
+ * A ring tile (P_side.x > 0) is captured alone, through any of its sides, because a ray may come into it from
+ * the tile beside it, at any depth (captureTile). */
 layout(local_size_x = 8, local_size_y = 8) in;
 
 struct Layer { vec4 lit; vec2 depth; uint albedo; uint normal; };
@@ -90,6 +93,158 @@ float leakExit(Hit h, vec3 o, vec3 d) {
     return min(far_.x, min(far_.y, far_.z));
 }
 
+/* ------------------------------------------------------------ a ring tile --- */
+
+// A point and a direction of the frame of the side the capture looks in by (x along it, z behind it), in the module's.
+vec3 sidePoint(vec3 q) { return P_side.x < 1.5 ? q : vec3(P_side.x < 2.5 ? q.z : P_module.x - q.z, q.y, q.x); }
+vec3 sideDir(vec3 d) { return P_side.x < 1.5 ? d : vec3(P_side.x < 2.5 ? d.z : -d.z, d.y, d.x); }
+
+/* A texel's ray through a tile. Its grid is as wide as the side and wraps: where the ray leaves the tile's width it
+ * comes in again on the far side, as deep as it was. So a texel holds, one after another in depth, every line parallel
+ * to its view that a ray coming in at any depth, through any end, would look up there: each its own stretch of depths.
+ * Nothing carries over from one to the next, but the floor and the ceiling, which end them all. Where one edge of the
+ * side isn't the other's neighbour (all but an edge tile's front) the grid is a little wider, and the ray crosses
+ * that band in the open: else a lookup half a texel past the glass would find the core's wall at the other edge. */
+void captureTile(vec3 of, vec3 df, uint texel, inout Layer L[SLOTS], inout int n) {
+    float B = P_side.y, period = float(P_gridDim.x) / P_grid.z, D = P_side.z, thin = P_volume.w, tEnd = D / df.z;
+    float lastExit = -1.0, glassT = 1.0;
+    vec3 glassR = vec3(0.0), d = sideDir(df);
+    Hit last;
+    last.t = 0.0; last.inst = 0u;
+    vec3 lastO = vec3(0.0), lastD = d, lastGR = vec3(0.0);
+    float lastGT = 1.0, lastEntry = 0.0;
+    bool lastInside = false, ended = false;
+    uint panes = 0u;
+
+    float tRoom = roomEnter(of, df);
+    if (tRoom > 0.0) {   // in the slab from the start
+        Hit h0;
+        if (!traceNext(sidePoint(of), d, 0.0, 1e4, h0)) h0.inst = 0u;
+        h0.t = 0.0; h0.front = false; h0.n = -d;
+        L[0] = shadeLayer(sidePoint(of), d, h0, true, 1.0, vec3(0.0), 0.0, texel, 0);
+        last = h0; lastO = sidePoint(of); lastInside = true;
+        n = 1;
+        lastExit = min(tRoom, tEnd) * df.z;
+        L[0].depth.y = min(lastExit / D, 1.0);
+        if (tRoom >= tEnd) ended = true;
+    }
+    float t = max(min(tRoom, tEnd), P_side.w / df.z);
+    // where it leaves the room by the floor or the ceiling: solid from there on
+    float tSlab = df.y > 1e-6 ? (P_module.y - of.y) / df.y : df.y < -1e-6 ? -of.y / df.y : 1e9;
+    float cell = floor((of.x + df.x * t) / period);
+
+    for (int seg = 0; seg < 48 && !ended && t < tEnd; ++seg) {
+        float x0 = cell * period - of.x, x1 = x0 + B, tIn = 0.0, tOut = 1e9;
+        if (df.x > 1e-6) { tIn = x0 / df.x; tOut = x1 / df.x; }
+        else if (df.x < -1e-6) { tIn = x1 / df.x; tOut = x0 / df.x; }
+        else if (x1 < 0.0) break;   // straight down the band
+        t = max(t, tIn);
+        float tTo = min(tOut, tEnd);
+        if (t >= tTo) { cell += df.x > 0.0 ? 1.0 : -1.0; continue; }
+        vec3 o = sidePoint(of - vec3(cell * period, 0.0, 0.0));
+        float t0 = t, zSeg = t0 * df.z;
+        int inside = 0;
+        bool fresh = true;   // no solid entered yet in this stretch: a way out of one means it began inside
+        glassT = 1.0; glassR = vec3(0.0);
+        gNLeaks = 0;
+        for (int it = 0; it < 160; ++it) {
+            Hit h;
+            bool more = traceNext(o, d, t, min(tTo, tSlab + 0.02), h);
+            float upTo = more ? h.t : 1e30;
+            for (int l = gNLeaks - 1; l >= 0; --l) {
+                if (gLeaks[l].tExit >= upTo) continue;
+                float tx = min(gLeaks[l].tExit, tTo);
+                bool wasIn = inside > 0;
+                inside = max(inside - gLeaks[l].count, 0);
+                if (wasIn && inside == 0 && n > 0) {
+                    lastExit = max(lastExit, tx * df.z);
+                    if (n - 1 < NEAR_SLOTS) L[n - 1].depth.y = min(lastExit / D, 1.0);
+                }
+                gLeaks[l] = gLeaks[--gNLeaks];
+            }
+            if (!more) break;
+            t = h.t + max(1e-4, h.t * 1e-5);
+            uint flags = insts[h.inst].flags;
+            if ((flags & BF_GLASS) != 0u) {
+                if (inside == 0 && h.front) {
+                    float R = glassReflect(abs(dot(h.n, d)));
+                    vec3 seen = pathTraced() ? (n < P_trace2.y ? tracedReflection(o + d * h.t, h.n, d, texel, panes) : vec3(0.0)) : vec3(P_glass.z);
+                    glassR += glassT * R * seen;
+                    panes++;
+                    glassT *= (1.0 - R) * P_glass.y;
+                }
+                continue;
+            }
+            float z = h.t * df.z, e = z, x = z;
+            bool begin = false, end = false, back = false;
+            bool slab = h.front && h.t >= tSlab - 2e-3;
+            if (slab) { begin = inside == 0; ended = true; }
+            else if ((flags & BF_OPEN) != 0u) {
+                if (inside == 0) { begin = true; end = true; x = z + thin; }
+            } else if ((flags & BF_LEAKY) != 0u) {
+                int k = -1;
+                for (int l = 0; l < gNLeaks; ++l) if (gLeaks[l].inst == h.inst) k = l;
+                if (h.front) {
+                    if (k < 0 && gNLeaks < MAX_LEAKS) { k = gNLeaks++; gLeaks[k].inst = h.inst; gLeaks[k].count = 0; gLeaks[k].tExit = leakExit(h, o, d) + 1e-3; }
+                    if (k >= 0) { gLeaks[k].count++; if (inside++ == 0) begin = true; }
+                    else if (inside == 0) { begin = true; end = true; x = z + thin; }
+                } else if (k >= 0 && gLeaks[k].count > 0) {
+                    gLeaks[k].count--;
+                    if (--inside == 0) end = true;
+                } else if (inside == 0) {
+                    begin = true; end = true; x = z + thin;
+                }
+            } else if (h.front) {
+                fresh = false;
+                if (inside++ == 0) begin = true;
+            } else if (inside > 0) {
+                if (--inside == 0) end = true;
+            } else if (fresh) {   // the way out of a solid this stretch began in: solid from its start to here
+                begin = true; end = true; back = true;
+                e = zSeg;
+            }
+            if (begin && !(n > 0 && e <= lastExit + 1e-3)) {
+                Hit s = h;
+                vec3 so = o, sd = d;
+                if (back) {   // no ray in the tile sees it from within: it shows the face it leaves by, as from outside
+                    vec3 p = o + d * h.t;
+                    sd = reflect(d, h.n);
+                    so = p - sd * h.t;
+                    s.front = true;
+                }
+                if (n < NEAR_SLOTS) L[n] = shadeLayer(so, sd, s, false, glassT, glassR, e / D, texel, n);
+                last = s; lastO = so; lastD = sd; lastInside = false; lastGT = glassT; lastGR = glassR; lastEntry = e;
+                n++;
+            }
+            if (ended) lastExit = D;
+            if (end) lastExit = max(lastExit, x);
+            if ((end || ended) && n > 0 && n - 1 < NEAR_SLOTS) L[n - 1].depth.y = min(lastExit / D, 1.0);
+            if (ended) break;
+        }
+        if (inside > 0 && n > 0) {   // a solid that crosses out of the tile: the next stretch says for itself
+            lastExit = max(lastExit, tTo * df.z);
+            if (n - 1 < NEAR_SLOTS) L[n - 1].depth.y = min(lastExit / D, 1.0);
+        }
+        t = tTo;
+        cell += df.x > 0.0 ? 1.0 : -1.0;
+    }
+    if (n > NEAR_SLOTS) {
+        L[NEAR_SLOTS] = shadeLayer(lastO, lastD, last, lastInside, lastGT, lastGR, lastEntry / D, texel, NEAR_SLOTS);
+        L[NEAR_SLOTS].depth.y = min(lastExit / D, 1.0);
+    } else if (n > 0) {
+        L[NEAR_SLOTS] = L[n - 1];
+    }
+}
+
+void store(uint texel, Layer L[SLOTS], int n) {
+    for (int i = 0; i < SLOTS; ++i) {   // a later pass adds its samples to the earlier passes'
+        uint at = texel * uint(SLOTS) + uint(i);
+        if (pathTraced() && P_trace.x > 0) L[i].lit += outLayers[at].lit;
+        outLayers[at] = L[i];
+    }
+    outCounts[texel] = uint(n);
+}
+
 void main() {
     ivec2 px = ivec2(gl_GlobalInvocationID.xy);
     int view = int(gl_GlobalInvocationID.z) + P_trace4.x;
@@ -102,6 +257,11 @@ void main() {
     Layer L[SLOTS];
     for (int i = 0; i < SLOTS; ++i) { L[i].lit = vec4(0.0); L[i].depth = vec2(1.0); L[i].albedo = 0u; L[i].normal = 0u; }
     int n = 0;                 // intervals so far
+    if (P_side.x > 0.5) {
+        captureTile(o, d, texel, L, n);
+        store(texel, L, n);
+        return;
+    }
     int inside = 0;            // closed solids the ray is in
     float lastExit = -1.0;     // the latest interval's exit, metres
     float glassT = 1.0;
@@ -199,11 +359,5 @@ void main() {
     } else if (n > 0) {
         L[NEAR_SLOTS] = L[n - 1];
     }
-
-    for (int i = 0; i < SLOTS; ++i) {   // a later pass adds its samples to the earlier passes'
-        uint at = texel * uint(SLOTS) + uint(i);
-        if (pathTraced() && P_trace.x > 0) L[i].lit += outLayers[at].lit;
-        outLayers[at] = L[i];
-    }
-    outCounts[texel] = uint(n);
+    store(texel, L, n);
 }

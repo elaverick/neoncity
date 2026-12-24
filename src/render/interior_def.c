@@ -8,7 +8,13 @@ const char *const INTERIOR_CHANNEL_NAMES[INTERIOR_CHANNELS] = { "lint", "albedo"
 /* VK_FORMAT_BC6H_UFLOAT_BLOCK, BC7_UNORM_BLOCK, BC5_UNORM_BLOCK, R8_UNORM, BC7_UNORM_BLOCK */
 const uint32_t INTERIOR_CHANNEL_FORMATS[INTERIOR_CHANNELS] = { 143u, 145u, 141u, 9u, 145u };
 
-bool interior_catalogue_load(const char *path, char names[][64], int max, int *count, char *err, size_t errSize) {
+const char *const INTERIOR_SIDE_SUFFIX[INTERIOR_SIDES] = { "", ".left", ".right" };
+
+bool interior_has_side(int kind, int side) {
+    return side == INTERIOR_FRONT || (kind != INTERIOR_WHOLE && side == INTERIOR_LEFT) || (kind == INTERIOR_EDGE_TILE && side == INTERIOR_RIGHT);
+}
+
+bool interior_catalogue_load(const char *path, char names[][64], int *kinds, int max, int *count, char *err, size_t errSize) {
     *count = 0;
     char why[256];
     Json *doc = json_load(path, why, sizeof(why));
@@ -18,11 +24,14 @@ bool interior_catalogue_load(const char *path, char names[][64], int max, int *c
     if (!ok) snprintf(err, errSize, "%s: no \"modules\" list", path);
     for (int i = 0; ok && i < json_count(mods); ++i) {
         const Json *e = json_at(mods, i);
-        const Json *name = json_get(e, "name"), *drawn = json_get(e, "drawn");
+        const Json *name = json_get(e, "name"), *drawn = json_get(e, "drawn"), *tile = json_get(e, "tile");
         if (!name || name->type != JSON_STRING || !name->string[0] || strlen(name->string) >= 64) { snprintf(err, errSize, "line %d: a module must have a \"name\"", e->line); ok = false; }
         else if (drawn && drawn->type == JSON_BOOL && drawn->number == 0.0) continue;
         else if (*count >= max) { snprintf(err, errSize, "%s: more than %d modules", path, max); ok = false; }
-        else snprintf(names[(*count)++], 64, "%s", name->string);
+        else {
+            if (kinds) kinds[*count] = !tile || tile->type != JSON_STRING ? INTERIOR_WHOLE : !strcmp(tile->string, "corner") ? INTERIOR_CORNER_TILE : INTERIOR_EDGE_TILE;
+            snprintf(names[(*count)++], 64, "%s", name->string);
+        }
     }
     json_free(doc);
     return ok;
@@ -63,10 +72,11 @@ bool interior_module_load(const char *path, InteriorModule *m, char *err, size_t
     float f[4];
     const Json *views = json_get(doc, "views"), *march = json_get(doc, "march"), *grid = json_get(doc, "grid");
     const Json *means = json_get(json_get(doc, "bay_means"), "lint"), *extMeans = json_get(json_get(doc, "bay_means"), "ext"), *files = json_get(doc, "files");
-    const char *type = str(doc, "type"), *kind = views ? str(views, "kind") : NULL, *name = str(doc, "module"), *state = str(doc, "light_state");
+    const char *type = str(doc, "type"), *kind = views ? str(views, "kind") : NULL, *name = str(doc, "module"), *state = str(doc, "light_state"), *side = str(doc, "side");
     if (!nums(doc, "version", f, 1) || (int)f[0] != INTERIOR_FORMAT_VERSION) bad = "is not format version 3 (re-bake it)";
     else if (!name || strlen(name) >= sizeof(m->name)) bad = "has no \"module\" name";
-    else if (!type || (strcmp(type, "through") && strcmp(type, "core") && strcmp(type, "corner"))) bad = "has no \"type\" (through, core or corner)";
+    else if (!type || (strcmp(type, "through") && strcmp(type, "core") && strcmp(type, "corner") && strcmp(type, "tile"))) bad = "has no \"type\" (through, core, corner or tile)";
+    else if (!strcmp(type, "tile") && (!side || (strcmp(side, "front") && strcmp(side, "left") && strcmp(side, "right")))) bad = "is a tile without its \"side\" (front, left or right)";
     else if (!state || (strncmp(state, "after", 5) && strncmp(state, "late", 4) && strcmp(state, "cleaners") && strcmp(state, "screens")))
         bad = "has no \"light_state\"";
     else if (!nums(doc, "size", m->size, 3) || !nums(doc, "ceiling", &m->ceiling, 1) || !nums(doc, "opening", m->opening, 2)) bad = "lacks its size, ceiling or opening";
@@ -77,7 +87,8 @@ bool interior_module_load(const char *path, InteriorModule *m, char *err, size_t
     else if (!nums(doc, "ext_max", &m->extMax, 1) || !(m->extMax > 0.0f)) bad = "lacks its ext_max";
     if (!bad) {
         snprintf(m->name, sizeof(m->name), "%s", name);
-        m->type = !strcmp(type, "through") ? INTERIOR_THROUGH : !strcmp(type, "core") ? INTERIOR_CORE : INTERIOR_CORNER;
+        m->type = !strcmp(type, "through") ? INTERIOR_THROUGH : !strcmp(type, "core") ? INTERIOR_CORE : !strcmp(type, "tile") ? INTERIOR_TILE : INTERIOR_CORNER;
+        m->side = m->type != INTERIOR_TILE || !strcmp(side, "front") ? INTERIOR_FRONT : !strcmp(side, "left") ? INTERIOR_LEFT : INTERIOR_RIGHT;
         m->state = !strncmp(state, "after", 5) ? INTERIOR_STATE_AFTER_HOURS : !strncmp(state, "late", 4) ? INTERIOR_STATE_LATE_SHIFT :
                    !strcmp(state, "cleaners") ? INTERIOR_STATE_CLEANERS : INTERIOR_STATE_SCREENS;
         m->bays = (int)f[0];
@@ -206,6 +217,6 @@ uint32_t interior_plate_mask(const InteriorModule *mods, int n, int d) {
         else if (k < nearest + 0.01f) closest |= 1u << i;
     }
     if (!mask && nearest <= 1.4f) mask = closest;
-    if (n == 1 && depth >= 4.0f) mask = 1u;   /* a catalogue of one, to look at a module: on every plate */
+    if (n == 1 && mods[0].type != INTERIOR_TILE && depth >= 4.0f) mask = 1u;   /* a catalogue of one, to look at a module: on every plate */
     return mask;
 }

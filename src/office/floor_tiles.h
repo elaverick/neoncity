@@ -27,10 +27,14 @@ int     office_state(const OtPlate *p, int floorIdx, uint32_t c0, uint32_t c1, u
 int     office_tile_state(const OtPiece *q, int state);
 OtTile  office_tile_at(const OtPlate *p, int floorIdx, int face, int uq);
 int     office_ring16(int cls);
+/* How far a corner tile's bake must reach along each face: its square, and the widest aisle its runs leave beside it (m). */
+float   office_corner_box(float ring);
 
 /* A section's outline (the building generator's winding: each face's inside on the side its next one runs to),
  * as a plate: a rectangle, its corners square or cut alike. vertex0: where the plate's frame has its origin and
  * axes in the outline's. reject OT_R_SHAPE, cls -1, if it is neither. */
+/* What a facade of a plate carries (floor_plate.h), read back): for the tests, which hold the shader's reading against office_plate's. */
+OtFace  office_face(int own, int next, int prev, bool square, bool diag, int k);
 typedef struct OfficePlace { float ox, oz, ex, ez, nx, nz; int face0; } OfficePlace;   /* face0: the outline's face that is the plate's 0 */
 OtPlate office_plate(uint32_t seed, int section, const float *x, const float *z, int n, OfficePlace *place);
 

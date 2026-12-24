@@ -870,12 +870,10 @@ target is `docs/reference/office_night.png`.
 - **No time of night:** window light is fixed per building, so floors can't go dark as the night goes on.
 - **Check smoke and flames behind real windows.** They depend on `depthResolve`, which takes the pane's sample 0, so they probably stop at the pane.
 - **Reflections on side windows get masked out** where you can see through the window to the other side (real windows, IM10).
-- **Leftovers:** no mips; the city pass is about +1 ms at a share of 0.4, twice the 0.5 ms target; corners aren't drawn as such, so a desk can be cut by the side glass, until the tiled floors' corner tiles are (EI1c, "Explorable interiors" below); a long L-shaped face has one plate depth; the base tier keeps the old BC6H fit until it is next baked; the floor's
+- **Leftovers:** no mips; the city pass is about +1 ms at a share of 0.4, twice the 0.5 ms target; off the tiled floors ("Explorable interiors" below) corners aren't drawn as such, so a desk can be cut by the side glass; a long L-shaped face has one plate depth; the base tier keeps the old BC6H fit until it is next baked; the floor's
   neon streaks are fainter than the reference's; up close, thin lights under a texel still break up.
 - **`BAKER_VERSION` is changed by hand** (`tools/interior_bake/bake.h`): a change to the tracer or the encoders that forgets it leaves old bakes reported as up to date.
 - **The furniture is in** (IM6 and IM10, doc sections 19 and 21). Only the lounge's low table is still a box, and books are textured cuboids by choice.
-- **Corners:** corner modules would need a grid of three tiles to replace the side stop (doc, section 20), and not on
-  interior-mapped floors or ground-floor shops.
 
 ## Explorable interiors (in progress)
 Office floors you can visit by lift, tiled from the impostors' modules so they are the same from every side. Design:
@@ -885,6 +883,14 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   blank black glass on the side, or the two sides, the core stands against.
 - **Glass lifts** (the user, 2026-12-23: definitely wanted, after the lifts work, EI5a): glass panels in place of that black
   glass, so you can see the lift cars moving behind them.
+- **Tiled floors so far:** plates with a 6 m ring and no open stretch (EI1c1). Left: the 4.5 and 8 m rings, the open
+  stretches seen from both glasses and the light states (all baked after hours; EI1c2).
+- **The backs of a corner tile's walls** (EI1c1): a corner is baked from its two glass sides only, so a ray crossing it from
+  the ring on its way out sees a wall's back as a broken ghost of its front (floor 21's lounge wall from the next corner).
+  Bake corners from their two inner sides too, as the edge tiles' ends are, with the other rings (EI1c2).
+- **Tiled floors' cost** (EI1c1): 0.3 ms more on the city pass than one module a face (0.46 at most), which takes the worst
+  view out from a floor to 6.0 ms, all of its budget, before the other rings are drawn. To try: one view instead of three
+  past the first tile, or wherever a texel is smaller than a pixel. The modules now take 410 MB on the GPU.
 - **Thin, round, L, T and U plates have no tiles** (about a fifth of impostor floors downtown, EI1b): a ring thinner than
   4.5 m would take most of the thin ones.
 

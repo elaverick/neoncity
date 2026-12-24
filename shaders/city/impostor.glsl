@@ -123,6 +123,22 @@ int impOverlap(int view, ivec2 tx, ImpGrid g, float a, float b, inout bool unkno
     return -1;
 }
 
+/* The same, met by a ray coming the other way, from b back to a: the last layer that overlaps. What a full texel
+ * left out lies past its last layer, so that is where the ray starts out unknown. */
+int impOverlapBack(int view, ivec2 tx, ImpGrid g, float a, float b, inout bool unknown) {
+    int found = -1;
+    float prevExit = 0.0;
+    int l = 0;
+    for (; l < g.K; ++l) {
+        vec2 ex = impFetchDepth(view, l, tx);
+        if (ex.x >= 1.0 || ex.x > b) break;
+        if (ex.y >= a) found = l;
+        prevExit = ex.y;
+    }
+    if (l == g.K && b > prevExit && impFetchFull(view, tx)) unknown = true;
+    return found;
+}
+
 struct ImpHit {
     int   layer;     // -1: the ray left the module without a hit
     ivec2 texel;
@@ -130,6 +146,8 @@ struct ImpHit {
     bool  unknown;   // the march crossed depths the view doesn't describe
     bool  outside;   // the march looked up texels off the grid
     int   steps;
+    bool  blind;     // impMarchSpan: the texel's ray began in the solid it hit, so it has no colour for it (a slab: the floor
+                     // edge on, to a level view)
 };
 
 /* Marches the ray entering the glass at Q, drifting by drift (its slope less
@@ -172,6 +190,38 @@ ImpHit impMarch(int view, ImpGrid g, vec2 Q, vec2 drift, float zExit, int maxSte
         }
         h.layer = l; h.texel = tx; h.z = hi;
         if (impFetchDepth(view, l, tx).x <= 0.0) h.unknown = true;   // its ray began in the solid: it never saw this face
+        return h;
+    }
+    return h;
+}
+
+/* The march of a ray that is in the module only from depth zA to zB (a tile, entered from the one beside it), and may
+ * run out towards the glass (zB < zA): Q and drift are its line's all the same, as if it had come in by the glass. */
+ImpHit impMarchSpan(int view, ImpGrid g, vec2 Q, vec2 drift, float zA, float zB, int maxSteps, float maxTexStep, int refine) {
+    ImpHit h;
+    h.layer = -1; h.texel = ivec2(0); h.z = zB; h.unknown = false; h.outside = false; h.steps = 0; h.blind = false;
+    bool back = zB < zA;
+    int n = clamp(int(ceil(length(drift) * g.tpm * abs(zB - zA) / maxTexStep)), 1, maxSteps);
+    float invD = 1.0 / g.D, z0 = zA;
+    for (int j = 1; j <= n; ++j) {
+        float z1 = mix(zA, zB, float(j) / float(n));
+        ivec2 tx = impTexel(g, Q + drift * z1, h.outside);
+        h.steps++;
+        int l = back ? impOverlapBack(view, tx, g, z1 * invD, z0 * invD, h.unknown) : impOverlap(view, tx, g, z0 * invD, z1 * invD, h.unknown);
+        if (l < 0) { z0 = z1; continue; }
+        vec2 ex1 = impFetchDepth(view, l, tx);
+        bool point = ex1.x <= z1 * invD && ex1.y >= z1 * invD;
+        float lo = z0, hi = z1;
+        for (int r = 0; r < refine; ++r) {
+            float m = 0.5 * (lo + hi);
+            bool o = false, u = false;
+            ivec2 tm = impTexel(g, Q + drift * m, o);
+            float a = point ? m : lo;
+            int lm = back ? impOverlapBack(view, tm, g, m * invD, a * invD, u) : impOverlap(view, tm, g, a * invD, m * invD, u);
+            if (lm >= 0) { hi = m; l = lm; tx = tm; } else lo = m;
+        }
+        h.layer = l; h.texel = tx; h.z = hi;
+        h.blind = !back && impFetchDepth(view, l, tx).x <= 0.0;
         return h;
     }
     return h;

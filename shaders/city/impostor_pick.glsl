@@ -1,13 +1,20 @@
 // Shared by shaders/city/impostors.glsl and shaders/impostor_demand.frag: the interior modules' table, and which module a floor shows.
 
-#define INTERIOR_MAX_MODULES 16  // src/render/interior_def.h
-#define INTERIOR_TABLE_SIZE  20  // ... and a place for each near tier resident
+#define INTERIOR_MAX_MODULES 56  // src/render/interior_def.h
+#define INTERIOR_TABLE_SIZE  66  // ... and a place for each near tier resident
 #define INTERIOR_CHANNELS    5   // lint, albedo, depth, flags, ext
 #define INTERIOR_MAX_BAYS    8
+#define INTERIOR_MAX_NAMES   64
+#define INTERIOR_TILE_SLOTS  12
+#define INTERIOR_MAX_PIECES  96
+
+#define OT_TYPES_ONLY
+#include "tile_rules.h"          // src/office: which tile lies where on a floor
+#undef OT_TYPES_ONLY
 
 struct ImpModule {   // InteriorGPU (src/render/interiors.h)
     vec4  grid;      // the texel grid's origin x, y (m); texels a metre; 1 if it wraps in x
-    ivec4 dim;       // texels across, up; K; the module type (0 through, 1 core, 2 corner)
+    ivec4 dim;       // texels across, up; K; the module type (0 through, 1 core, 2 corner, 3 a side of a tile)
     ivec4 views;     // the view grid's nodes across, up; its kind (IMP_GRID_*); 1 if the last slot holds the last surface
     vec4  range;     // ImpViews.range
     vec4  size;      // W, H, D; the ceiling (m)
@@ -21,17 +28,87 @@ layout(set = 0, binding = 11) uniform Interiors {
     vec4      info;  // x modules loaded, y the share of eligible floors drawn with them, z how near (m) colour is filtered, w how near (m) the near tier is whole
     uvec4     pick[16];    // by the plate's depth in whole metres (4 to a vec4): a bit per module that suits it
     uvec4     states;      // the modules baked in each light state, a bit each: after hours, late shift, cleaners, screens
+    uvec4     tiles;       // x the ring classes whose floors are drawn from tiles, a bit each
+    vec4      tileRoom;    // x a tile's floor to floor, y its ceiling (m)
     vec4      windows;     // real windows (impostorSeesOut): x how far (m) they reach, 0 for none; y where they start to fade
     ImpModule impMod[INTERIOR_TABLE_SIZE];
+    ivec4     tileSlot[INTERIOR_TILE_SLOTS];   // the rules' slots, first and count, two to a place
+    ivec4     tileSide[INTERIOR_MAX_NAMES];    // by a tile's place in the catalogue: its front, left and right in impMod (-1: none)
+    OtPiece   tilePiece[INTERIOR_MAX_PIECES];
 } interiors;
 
-/* The module a floor shows behind a face with this plate (half metres), or -1. A share of the floors
+int otSlotFirst(int s) { return interiors.tileSlot[s >> 1][(s & 1) * 2]; }
+int otSlotCount(int s) { return interiors.tileSlot[s >> 1][(s & 1) * 2 + 1]; }
+OtPiece otPiece(int i) { return interiors.tilePiece[i]; }
+#include "tile_rules.h"
+
+/* A facade's plate, from what its vertices carry (src/city/mesh_building.c: plate_code): prev and own hold the widths,
+ * code is nrm.w's byte. */
+bool plateTiled(uint code) { return (code & 128u) != 0u; }
+OtFace plateFace(uint own, uint next, uint prev, uint code, uint corners, int k) {
+    return otFace(int(own), int(next), int(prev), (corners & 12u) == 12u, ((255u - code) & 64u) != 0u, k);
+}
+OtFace plateFace(uint pack, uint aux) {
+    return plateFace(pack & 4095u, (pack >> 12) & 4095u, aux & 4095u, pack >> 24, (aux >> 24) & 15u, int((aux >> 12) & 63u));
+}
+/* Its depth behind the facade, half metres (0: no open-plan floors). */
+uint plateDepth(uint code, OtFace f) {
+    if (!plateTiled(code)) return code;
+    return uint(min((f.diag != 0 ? min(f.a16, f.b16) : (f.face & 1) == 0 ? f.b16 : f.a16) + 4, 127 * 8) >> 3);
+}
+
+/* The plan of a tower section's floors, if they are drawn from tiles. */
+bool tiledPlate(uint seed, int section, uint code, OtFace f, out OtPlate p) {
+    p.cls = -1;
+    if (!plateTiled(code) || interiors.tiles.x == 0u) return false;
+    p = otPlan(seed, section, f.a16, f.b16, f.cut16);
+    // the open stretches wait for the through modules' far sides (EI1c2)
+    return p.cls >= 0 && (interiors.tiles.x & (1u << p.cls)) != 0u && p.tBays == 0;
+}
+
+/* Is this floor one of the share drawn with impostors? The same on every face. */
+bool impostorFloor(uint seed, int section, int floorIdx) {
+    return int(interiors.info.x) > 0 && hfloat(hash3i(seed ^ 0x1A7Eu, section, floorIdx, 0)) < interiors.info.y;
+}
+
+/* A tiled floor's hash, which its lights and screens go by (facade.glsl): the same from every face. */
+uint tiledFloorHash(uint seed, int section, int floorIdx) { return hash3i(seed ^ 0xF100u, floorIdx, 64, section); }
+
+/* A ray through a facade as the plan of its plate has it, in the frame of plate face f.face: xy along the face and in, from
+ * where the face would start were its corner square; zw the direction, for d in the facade's own frame. */
+vec4 plateRay(OtFace f, float u, vec2 d) {
+    float cut = float(f.cut16) / 16.0;
+    if (f.diag == 0) return vec4(u + cut, 0.0, d);
+    const float S = 0.70710678;   // the cut's own face runs from the end of face f.face to the start of the next
+    float len = float((f.face & 1) == 0 ? f.a16 : f.b16) / 16.0, at = min(u * S, cut);
+    return vec4(len - cut + at, at, S * (d.x - d.y), S * (d.x + d.y));
+}
+
+/* Where a ray in the plan (plateRay) leaves a tiled floor, metres along it; false if the core is in its way. */
+bool plateSeesOut(OtPlate p, int face, vec4 ray, out float t) {
+    vec2 size = vec2((face & 1) == 0 ? ivec2(p.a16, p.b16) : ivec2(p.b16, p.a16)) / 16.0, v = ray.zw;
+    v = mix(v, vec2(1e-5), lessThan(abs(v), vec2(1e-5)));
+    vec2 inv = 1.0 / v, far_ = max(-ray.xy * inv, (size - ray.xy) * inv);
+    t = min(far_.x, far_.y);
+    if (p.cut16 > 0) {   // out by a cut corner
+        float cut = float(p.cut16) / 16.0;
+        for (int i = 0; i < 4; ++i) {
+            vec2 q = vec2((i & 1) != 0 ? size.x - ray.x : ray.x, (i & 2) != 0 ? size.y - ray.y : ray.y);
+            float s = ((i & 1) != 0 ? -v.x : v.x) + ((i & 2) != 0 ? -v.y : v.y);
+            if (s < -1e-5) t = min(t, max((cut - q.x - q.y) / s, 0.0));
+        }
+    }
+    float R = float(otRing16(p.cls)) / 16.0;
+    vec2 a = (vec2(R) - ray.xy) * inv, b = (size - R - ray.xy) * inv, lo = min(a, b), hi = max(a, b);
+    return max(lo.x, lo.y) >= min(min(hi.x, hi.y), t);
+}
+
+/* The module a floor not made of tiles shows behind a face with this plate (half metres), or -1. A share of the floors
  * are open plan, the same on every face. Each takes a module that suits the plate behind the face
  * (pick), in the floor's light state where one does. */
 int impostorModule(uint seed, int section, int floorIdx, uint plate) {
-    if (int(interiors.info.x) <= 0) return -1;
+    if (!impostorFloor(seed, section, floorIdx)) return -1;
     uint h = hash3i(seed ^ 0x1A7Eu, section, floorIdx, 0);
-    if (hfloat(h) >= interiors.info.y) return -1;
     int metres = clamp(int(plate >> 1u), 0, 63);
     uint mask = interiors.pick[metres >> 2][metres & 3];
     if (mask == 0u) return -1;
@@ -52,10 +129,10 @@ int impostorModule(uint seed, int section, int floorIdx, uint plate) {
  * Whatever stands in the way on the floor is found later, by the march: then the sample is simply covered.
  * rel: the eye's ray to here. u: metres along the face. vAbs: height over the building's base. */
 bool impostorSeesOut(uint seed, uvec4 prm, uint aux, uint pack, vec3 rel, vec3 n, float u, float vAbs, float margin) {
-    uint plate = pack >> 24, groundMode = (prm.z >> 1) & 3u;
+    uint code = pack >> 24, groundMode = (prm.z >> 1) & 3u;
     int type = int((prm.z >> 3) & 3u);
     float dist = length(rel);
-    if (plate == 0u || dist >= interiors.windows.x || (type != 1 && type != 2)) return false;
+    if (code == 0u || dist >= interiors.windows.x || (type != 1 && type != 2)) return false;
     float floorH = facadeFloorH(seed), groundH = facadeGroundH(seed) * (groundMode == 2u ? 2.0 : 1.0);
     float relV = vAbs - SIDEWALK_HEIGHT - groundH, floorIdx = floor(relV / floorH), fv = relV / floorH - floorIdx;
     if (floorIdx < 0.0) return false;
@@ -69,11 +146,20 @@ bool impostorSeesOut(uint seed, uvec4 prm, uint aux, uint pack, vec3 rel, vec3 n
     float winW = type == 1 ? 0.94 : 1.0, winH = type == 1 ? 0.86 : mix(0.4, 0.55, hf(sh, 9u));
     float fu = fract(u / bayW), sill = (1.0 - winH) * 0.42;
     if (abs(fu - 0.5) > winW * 0.5 || fv < sill || fv > sill + winH) return false;
-    int m = impostorModule(seed, int(prm.y), int(floorIdx), plate);
-    if (m < 0) return false;
     // where a ray going this way leaves, in the face's metres, and what height it's at by then
     vec3 T = vec3(n.z, 0.0, -n.x), w = rel / max(dist, 1e-4);
     vec3 d = vec3(dot(w, T), w.y, max(-dot(w, n), 1e-3));
+    OtFace pf = plateFace(pack, aux);
+    OtPlate op;
+    if (tiledPlate(seed, int(prm.y), code, pf, op)) {
+        float t;
+        if (!impostorFloor(seed, int(prm.y), int(floorIdx)) || !plateSeesOut(op, pf.face, plateRay(pf, u, d.xz), t)) return false;
+        float y = fv * floorH + d.y * t, ceilH = interiors.tileRoom.y * floorH / interiors.tileRoom.x;
+        return y > margin && y < ceilH - margin && fv * floorH < ceilH - margin;
+    }
+    uint plate = plateDepth(code, pf);
+    int m = impostorModule(seed, int(prm.y), int(floorIdx), plate);
+    if (m < 0) return false;
     uint corners = (aux >> 24) & 15u;
     float sideX = d.x > 0.0 ? ((corners & 2u) != 0u ? faceW - u : 1e6) : ((corners & 1u) != 0u ? u : 1e6);
     float zSide = sideX / max(abs(d.x), 1e-5) * d.z;

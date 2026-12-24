@@ -1,4 +1,5 @@
 #include "floor_tiles.h"
+#include "floor_plate.h"
 #include "hash.h"
 #include <math.h>
 #include <stdio.h>
@@ -118,43 +119,28 @@ int     office_tile_state(const OtPiece *q, int state) { return otTileState(*q, 
 OtTile  office_tile_at(const OtPlate *p, int floorIdx, int face, int uq) { return otTileAt(*p, floorIdx, face, uq); }
 int     office_ring16(int cls) { return otRing16(cls); }
 
+float office_corner_box(float ring) {
+    int c = 0;
+    while (c < OT_CLASSES - 1 && ring > (float)otRing16(c) / 16.0f + 0.01f) c++;
+    return ring + (float)otFlex16(c) / 32.0f;
+}
+
+OtFace office_face(int own, int next, int prev, bool square, bool diag, int k) { return otFace(own, next, prev, square, diag, k); }
+
 OtPlate office_plate(uint32_t seed, int section, const float *x, const float *z, int n, OfficePlace *place) {
     OtPlate none;
     memset(&none, 0, sizeof(none));
     none.seed = seed; none.section = section;
     none.cls = -1; none.reject = OT_R_SHAPE;
     memset(place, 0, sizeof(*place));
-    if (n != 4 && n != 8) return none;
-    float ex[8], ez[8], len[8];
-    for (int k = 0; k < n; ++k) {
-        int j = (k + 1) % n;
-        ex[k] = x[j] - x[k]; ez[k] = z[j] - z[k];
-        len[k] = sqrtf(ex[k] * ex[k] + ez[k] * ez[k]);
-        if (len[k] < 0.05f) return none;
-        ex[k] /= len[k]; ez[k] /= len[k];
-    }
-    /* each face turns towards the building by the same angle, the way the next face of a rectangle runs: along
-     * its inward normal (ez, -ex) */
-    const float want = n == 4 ? 0.0f : 0.70710678f;
-    for (int k = 0; k < n; ++k) {
-        int j = (k + 1) % n;
-        if (fabsf(ex[k] * ex[j] + ez[k] * ez[j] - want) > 0.02f || ex[j] * ez[k] - ez[j] * ex[k] < 0.2f) return none;
-    }
-    int f0 = 0, step = n / 4;
-    if (n == 8) {
-        /* the cuts: the shorter four, all alike */
-        float even = len[0] + len[2] + len[4] + len[6], odd = len[1] + len[3] + len[5] + len[7];
-        f0 = even >= odd ? 0 : 1;
-        for (int k = 0; k < 4; ++k) if (fabsf(len[(f0 + 1 + 2 * k) & 7] - len[(f0 + 1) & 7]) > 0.05f) return none;
-    }
-    const float cut = n == 8 ? len[(f0 + 1) & 7] * 0.70710678f : 0.0f;
-    if (fabsf(len[f0] - len[(f0 + 2 * step) % n]) > 0.05f || fabsf(len[(f0 + step) % n] - len[(f0 + 3 * step) % n]) > 0.05f) return none;
-    place->face0 = f0;
-    place->ex = ex[f0]; place->ez = ez[f0];
-    place->nx = ez[f0]; place->nz = -ex[f0];
-    place->ox = x[f0] - ex[f0] * cut; place->oz = z[f0] - ez[f0] * cut;
-    const float a = len[f0] + 2.0f * cut, b = len[(f0 + step) % n] + 2.0f * cut;
-    return otPlan(seed, section, (int)(a * 16.0f + 0.5f), (int)(b * 16.0f + 0.5f), (int)(cut * 16.0f + 0.5f));
+    OfficeRect r;
+    if (!office_rect_outline(x, z, n, &r)) return none;
+    place->face0 = r.f0;
+    place->ex = r.ex; place->ez = r.ez;
+    place->nx = r.ez; place->nz = -r.ex;
+    place->ox = x[r.f0] - r.ex * r.cut; place->oz = z[r.f0] - r.ez * r.cut;
+    const int cut16 = r.diag ? otCut16(r.diag) : 0;
+    return otPlan(seed, section, r.own[0] + 2 * cut16, r.own[1] + 2 * cut16, cut16);
 }
 
 /* --------------------------------------------------------------- a floor --- */

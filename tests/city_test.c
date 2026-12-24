@@ -1538,6 +1538,8 @@ int main(int argc, char **argv) {
     CHECK(maxVerts <= (uint32_t)(MAX_CHUNK_PAGES * PAGE_VERTS), "chunk exceeds page budget");
     CHECK(maxLights <= (uint32_t)LIGHT_PAGE_RECS, "chunk light table exceeds its page");
 
+    test_plates(1010.0, 300.0, 180.0);   /* EI1c: round the explorable interiors' first tower */
+
     /* 2. Reverse order, interleaved with unrelated generation, must match. */
     for (int i = N_CHUNKS - 1; i >= 0; --i) {
         chunk_checksum(g_cx[i] + 7, g_cz[i] - 3, NULL, NULL, NULL, NULL, NULL, NULL);

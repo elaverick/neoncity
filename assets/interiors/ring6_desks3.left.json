@@ -1,0 +1,32 @@
+{
+  // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
+  "version": 3,
+  "baker": "im7-near-1",
+  "input_hash": "6f9f0536403c4847",
+  "module": "ring6_desks3.left",
+  "type": "tile",
+  "family": "office",
+  "light_state": "after_hours",
+  "side": "left",          // of a ring tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
+  "floor": { "style": "lanes", "core": "back", "seed": 21022, "attempts": 1, "layout": "f1023e6128f48a97" },     // the generator's inputs (src/office/floor_gen.c)
+  "size": [6.500, 3.900, 9.375],        // W, H, D in metres
+  "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
+  "bays": 1,
+  "bay_width": 6.500,
+  "opening": [0.050, 3.250],     // sill, head
+  // the view grid as shaders/city/impostor.glsl reads it (ImpViews.range), and each row's elevation in degrees
+  "views": { "kind": "slope", "n": [3, 5], "range": [0.610865, -2.274734, 2.274734, 0.120000], "rows": [-30.00, -9.53, 0.00, 9.53, 30.00] },
+  "layers": 3,
+  "last_slot": false,
+  // how the facade marches it (impMarch, IM1's choice)
+  "march": { "max_steps": 64, "texels_a_step": 1.0, "bisections": 6, "guess_weight": 0.15, "off_grid_weight": 0.10 },
+  "grid": { "origin": [0.0000, -1.0000], "texels_per_metre": 16.000, "size": [108, 85], "wrap_x": true },
+  "bake_scale": 0.375,
+  "ext_max": 2.000,
+  "bay_means": {
+    "lint": [[0.02247, 0.01312, 0.00667]],
+    "ext": [[0.00370, 0.00162, 0.00889, 0.00000]]
+  },
+  "files": { "lint": "ring6_desks3.left.lint.ktx2", "albedo": "ring6_desks3.left.albedo.ktx2", "ext": "ring6_desks3.left.ext.ktx2", "depth": "ring6_desks3.left.depth.ktx2", "flags": "ring6_desks3.left.flags.ktx2" }
+}

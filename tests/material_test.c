@@ -253,10 +253,17 @@ static void test_adverts(const char *assets) {
  * layers); its depth blocks are the 8-level kind the baker writes, and its
  * radiance is finite. */
 static void test_interiors(const char *assets) {
-    char path[1100], err[1400], names[INTERIOR_MAX_MODULES][64];
-    int n = 0;
+    static char catalogued[INTERIOR_MAX_NAMES][64], names[INTERIOR_MAX_MODULES][64];
+    char path[1100], err[1400];
+    int kinds[INTERIOR_MAX_NAMES], nc = 0, n = 0;
     snprintf(path, sizeof(path), "%s/interiors/catalogue.json", assets);
-    if (!interior_catalogue_load(path, names, INTERIOR_MAX_MODULES, &n, err, sizeof(err))) { CHECK(0, "interiors: %s", err); return; }
+    if (!interior_catalogue_load(path, catalogued, kinds, INTERIOR_MAX_NAMES, &nc, err, sizeof(err))) { CHECK(0, "interiors: %s", err); return; }
+    for (int i = 0; i < nc; ++i)   /* a tile's sides are a set of files each */
+        for (int s = 0; s < INTERIOR_SIDES; ++s) {
+            if (!interior_has_side(kinds[i], s)) continue;
+            CHECK(n < INTERIOR_MAX_MODULES, "interiors: more modules than the engine's table holds");
+            if (n < INTERIOR_MAX_MODULES) snprintf(names[n++], sizeof(names[0]), "%.50s%s", catalogued[i], INTERIOR_SIDE_SUFFIX[s]);
+        }
     double mb = 0.0, nearMb = 0.0;
     int nears = 0;
     for (int t = 0; t < 2 * n; ++t) {

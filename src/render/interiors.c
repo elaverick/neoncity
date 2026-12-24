@@ -1,5 +1,6 @@
 #include "interiors.h"
 #include "assets.h"
+#include "floor_tiles.h"
 #include "thread.h"
 #include <time.h>
 
@@ -347,6 +348,39 @@ void interiors_end_frame(VkCommandBuffer cmd) {
     vkCmdPipelineBarrier2(cmd, &di);
 }
 
+/* The tile rules' table, for floors assembled from tiles, and the ring classes whose every piece has its sides loaded. */
+static void tile_table(InteriorTable *tab, const char *assets, const char (*names)[64], const int *kinds, const int (*place)[INTERIOR_SIDES], int named) {
+    for (int m = 0; m < INTERIOR_MAX_NAMES; ++m) for (int k = 0; k < 4; ++k) tab->tileSide[m][k] = -1;
+    int n = 0;
+    if (!floor_tiles_load(assets)) return;   /* it says why */
+    const OtPiece *piece = floor_tiles_pieces(&n);
+    const int *slot = floor_tiles_slots();
+    if (n > INTERIOR_MAX_PIECES) { fprintf(stderr, "Interiors: %d tile pieces, more than %d; no tiled floors\n", n, INTERIOR_MAX_PIECES); return; }
+    memcpy(tab->tilePiece, piece, sizeof(OtPiece) * (size_t)n);
+    memcpy(tab->tileSlot, slot, sizeof(int) * OT_SLOTS * 2);
+    for (int c = 0; c < FLOOR_CATALOGUE_COUNT; ++c)
+        for (int i = 0; i < named; ++i)
+            if (kinds[i] != INTERIOR_WHOLE && !strcmp(names[i], FLOOR_CATALOGUE[c].name))
+                for (int s = 0; s < INTERIOR_SIDES; ++s) tab->tileSide[c][s] = place[i][s];
+    for (int c = 0; c < OT_CLASSES; ++c) {
+        bool whole = true;
+        for (int s = c * OT_CLASS_SLOTS; s < (c + 1) * OT_CLASS_SLOTS; ++s)
+            for (int i = slot[s * 2]; i < slot[s * 2] + slot[s * 2 + 1]; ++i) {
+                const int *side = tab->tileSide[piece[i].module];
+                whole = whole && side[INTERIOR_FRONT] >= 0 && side[INTERIOR_LEFT] >= 0 && (s % OT_CLASS_SLOTS == OT_SLOT_CORNER || side[INTERIOR_RIGHT] >= 0);
+                if (side[INTERIOR_FRONT] < 0) continue;
+                tab->tileRoom[0] = tab->mod[side[INTERIOR_FRONT]].size[1];   /* every tile's the same */
+                tab->tileRoom[1] = tab->mod[side[INTERIOR_FRONT]].size[3];
+            }
+        if (whole) tab->tiles[0] |= 1u << c;
+    }
+    const char *tiles = getenv("NEONCITY_TILES");   /* to compare: 0 draws every floor as one module a face */
+    if (tiles && atoi(tiles) == 0) tab->tiles[0] = 0;
+    printf("Interiors: tiled floors with rings of");
+    for (int c = 0; c < OT_CLASSES; ++c) if (tab->tiles[0] & (1u << c)) printf(" %.1f m", (float)office_ring16(c) / 16.0f);
+    printf(tab->tiles[0] ? "\n" : " no depth\n");
+}
+
 /* Which modules suit a floor plate of each depth, in whole metres (interior_plate_mask), and each light state's. */
 static void pick_modules(InteriorTable *tab, const InteriorModule *mods, int n) {
     for (int d = 0; d < INTERIOR_PLATE_METRES; ++d) tab->pick[d] = interior_plate_mask(mods, n, d);
@@ -398,24 +432,29 @@ Interiors *interiors_create(VkCore *vk) {
         FILE *fp = fopen(path, "rb");
         if (fp) { fclose(fp); break; }
     }
-    char names[INTERIOR_MAX_MODULES][64];
-    int named = 0;
+    static char names[INTERIOR_MAX_NAMES][64];
+    int kinds[INTERIOR_MAX_NAMES], place[INTERIOR_MAX_NAMES][INTERIOR_SIDES], named = 0, whole = 0, files = 0;
+    memset(place, -1, sizeof(place));
     InteriorModule *mods = (InteriorModule *)calloc(INTERIOR_MAX_MODULES, sizeof(InteriorModule));
     if (!vk->adverts) fprintf(stderr, "Interiors: the GPU lacks BC textures or non-uniform texture indexing; no impostors\n");
-    else if (!interior_catalogue_load(path, names, INTERIOR_MAX_MODULES, &named, err, sizeof(err)))
+    else if (!interior_catalogue_load(path, names, kinds, INTERIOR_MAX_NAMES, &named, err, sizeof(err)))
         fprintf(stderr, "Interiors: %s; no impostors\n", err);
     const char *slash = strrchr(path, '/');
     int dirLen = slash ? (int)(slash - path) : 0;
     int nears = 0;
-    for (int i = 0; i < named; ++i) {
+    for (int n = 0; n < named * (1 + INTERIOR_SIDES); ++n) {   /* the whole modules, then the tiles' sides */
+        const int i = n < named ? n : (n - named) / INTERIOR_SIDES, side = n < named ? INTERIOR_FRONT : (n - named) % INTERIOR_SIDES;
+        if ((n < named) != (kinds[i] == INTERIOR_WHOLE) || !interior_has_side(kinds[i], side)) continue;
+        files++;
+        if (in->count >= (n < named ? INTERIOR_MAX_WHOLE : INTERIOR_MAX_MODULES)) { fprintf(stderr, "Interior module %s%s: more than the table holds; left out\n", names[i], INTERIOR_SIDE_SUFFIX[side]); continue; }
         char mpath[1200];
-        snprintf(mpath, sizeof(mpath), "%.*s/%s.json", dirLen, path, names[i]);
+        snprintf(mpath, sizeof(mpath), "%.*s/%s%s.json", dirLen, path, names[i], INTERIOR_SIDE_SUFFIX[side]);
         InteriorModule m;
         InteriorImage imgs[INTERIOR_CHANNELS] = { 0 };
         bool ok = interior_module_load(mpath, &m, err, sizeof(err));
         for (int c = 0; c < INTERIOR_CHANNELS && ok; ++c) ok = interior_image_load(&m, c, &imgs[c], err, sizeof(err));
         if (!ok) {
-            fprintf(stderr, "Interior module %s: %s; left out\n", names[i], err);
+            fprintf(stderr, "Interior module %s%s: %s; left out\n", names[i], INTERIOR_SIDE_SUFFIX[side], err);
             for (int c = 0; c < INTERIOR_CHANNELS; ++c) interior_image_free(&imgs[c]);
             continue;
         }
@@ -442,14 +481,21 @@ Interiors *interiors_create(VkCore *vk) {
         }
         fill_gpu(&tab->mod[slot], &m);
         mods[slot] = m;
+        place[i][side] = slot;
         in->count++;
-        snprintf(in->nearPath[slot], sizeof(in->nearPath[slot]), "%.*s/%s.near.json", dirLen, path, names[i]);
+        if (n < named) whole++;
+        snprintf(in->nearPath[slot], sizeof(in->nearPath[slot]), "%.*s/%s%s.near.json", dirLen, path, names[i], INTERIOR_SIDE_SUFFIX[side]);
         FILE *nf = fopen(in->nearPath[slot], "rb");
         if (nf) { fclose(nf); nears++; }
         else in->nearPath[slot][0] = 0;
     }
-    tab->info[0] = (float)in->count;
-    pick_modules(tab, mods, in->count);
+    tab->info[0] = (float)whole;
+    pick_modules(tab, mods, whole);
+    if (dirLen > (int)strlen("/interiors")) {
+        char assets[1100];
+        snprintf(assets, sizeof(assets), "%.*s", dirLen - (int)strlen("/interiors"), path);
+        if (named) tile_table(tab, assets, names, kinds, place, named);
+    }
     free(mods);
     tab->info[2] = 18.0f;   /* how near a hit's colour is filtered, metres (docs/interior-impostors.md, section 18) */
     tab->info[3] = NEAR_WHOLE_METRES;
@@ -492,7 +538,7 @@ Interiors *interiors_create(VkCore *vk) {
 
     timespec_get(&t1, TIME_UTC);
     if (named)
-        printf("Interiors: %d/%d modules loaded (%.1f MB), %d with a near tier, in %.0f ms\n", in->count, named, (double)bytes / (1024.0 * 1024.0), nears,
+        printf("Interiors: %d/%d modules loaded (%.1f MB), %d with a near tier, in %.0f ms\n", in->count, files, (double)bytes / (1024.0 * 1024.0), nears,
                (double)(t1.tv_sec - t0.tv_sec) * 1e3 + (double)(t1.tv_nsec - t0.tv_nsec) * 1e-6);
     return in;
 }

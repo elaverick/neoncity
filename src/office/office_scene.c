@@ -41,6 +41,15 @@ uint64_t scene_hash(const Scene *s) {
     return h;
 }
 
+bool scene_side(Scene *s, int side) {
+    const bool corner = s->tile == FT_CORNER;
+    if (s->tile == FT_NONE || side < 0 || side >= SIDE_COUNT || (corner && side == SIDE_RIGHT)) return false;
+    s->side = side;
+    s->sideW = corner ? s->box : side == SIDE_FRONT ? s->W : s->D;
+    s->sideD = corner ? s->box : side == SIDE_FRONT ? s->D : s->W;
+    return true;
+}
+
 void scene_free(Scene *s) {
     for (int i = 0; i < s->nimages; ++i) free(s->images[i].bytes);
     free(s->images); free(s->attrs);

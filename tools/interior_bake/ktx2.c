@@ -206,8 +206,10 @@ bool bake_write(const char *dir, const Scene *s, const Capture *c, const ImpConf
         view_dir(&c->views, v, d);
         if (d[2] > best) { best = d[2]; front = v; }
     }
-    const float bayW = s->bayW;
-    int bays = s->bays;
+    /* a tile's side: what it is captured across, in bays only where they are the facade's */
+    const float W = s->tile ? s->sideW : s->W, D = s->tile ? s->sideD : s->D;
+    const int bays = !s->tile || (s->side == SIDE_FRONT && s->tile != FT_CORNER) ? s->bays : s->tile == FT_CORNER ? 2 : 1;
+    const float bayW = s->tile && bays != s->bays ? W / (float)bays : s->bayW;
     snprintf(path, sizeof(path), "%s/%s.json", dir, s->name);
     FILE *f = fopen(path, "w");
     if (!f) { fprintf(stderr, "can't write %s\n", path); return false; }
@@ -217,12 +219,14 @@ bool bake_write(const char *dir, const Scene *s, const Capture *c, const ImpConf
     fprintf(f, "  \"version\": %d,\n  \"baker\": \"%s\",\n", BAKE_FORMAT_VERSION, BAKER_VERSION);
     if (s->inputHash) fprintf(f, "  \"input_hash\": \"%016llx\",\n", (unsigned long long)s->inputHash);
     fprintf(f, "  \"module\": \"%s\",\n", s->name);
-    fprintf(f, "  \"type\": \"%s\",\n  \"family\": \"office\",\n  \"light_state\": \"%s\",\n", types[s->type], tc ? LIGHT_STATE_NAMES[s->state] : "im1_direct");
+    fprintf(f, "  \"type\": \"%s\",\n  \"family\": \"office\",\n  \"light_state\": \"%s\",\n", s->tile ? "tile" : types[s->type], tc ? LIGHT_STATE_NAMES[s->state] : "im1_direct");
+    static const char *sides[] = { "front", "left", "right" };
+    if (s->tile) fprintf(f, "  \"side\": \"%s\",          // of a ring tile (docs/explorable-interiors-target.md): size is across it and behind it\n", sides[s->side]);
     if (tc)
         fprintf(f, "  \"trace\": { \"samples\": %d, \"bounces\": %d, \"clamp\": %.1f, \"seed\": %u },\n",
                 tc->spp, tc->bounces, tc->clamp, tc->seed);
     if (s->floorInfo[0]) fprintf(f, "  \"floor\": { %s },     // the generator's inputs (src/office/floor_gen.c)\n", s->floorInfo);
-    fprintf(f, "  \"size\": [%.3f, %.3f, %.3f],        // W, H, D in metres\n", s->W, s->H, s->D);
+    fprintf(f, "  \"size\": [%.3f, %.3f, %.3f],        // W, H, D in metres\n", W, s->H, D);
     fprintf(f, "  \"ceiling\": %.3f,                     // the slab's underside above the floor (y = 0)\n", s->ceilY);
     fprintf(f, "  \"bays\": %d,\n  \"bay_width\": %.3f,\n  \"opening\": [%.3f, %.3f],     // sill, head\n", bays, bayW, s->sill, s->head);
     static const char *kinds[] = { "azel", "hemioct", "slope" };

@@ -1,5 +1,6 @@
 #include "kit.h"
 #include "floor_gen.h"
+#include "floor_tiles.h"
 #include "furniture.h"
 #include "plant.h"
 
@@ -448,6 +449,9 @@ bool floor_scene_build(Scene *s, const char *name, int state, const char *assets
     s->bays = en->p.bays;
     s->bayW = en->p.bayW;
     if (en->p.corner) { s->period = 0.0f; s->xmin = 0.0f; }
+    s->tile = en->p.tile;
+    if (en->p.tile == FT_CORNER) s->box = office_corner_box(D - 0.5f);
+    scene_side(s, SIDE_FRONT);
     s->view[0] = P->view.x; s->view[1] = P->view.z; s->view[2] = P->viewYaw;
     snprintf(s->floorInfo, sizeof(s->floorInfo), "\"style\": \"%s\", \"core\": \"%s\", \"seed\": %u, \"attempts\": %d, \"layout\": \"%016llx\"",
              FLOOR_STYLE_NAMES[en->p.style], FLOOR_CORE_NAMES[en->p.core], en->p.seed, P->attempts, (unsigned long long)floor_hash(P));
@@ -466,6 +470,11 @@ bool floor_scene_build(Scene *s, const char *name, int state, const char *assets
     if (en->p.corner) {   /* the side glass */
         for (float z = 0.0f; z < P->zMax; z += 1.5f) box(s, k.mullion, 0, 0.02f, 0.0f, z - 0.03f, 0.12f, s->ceilY, z + 0.03f);
         box(s, k.mullion, 0, 0.02f, 0.0f, 0.0f, 0.12f, 0.08f, P->zMax);
+    }
+    if (en->p.tile) {   /* and a tile's own, which is seen from within the floor: past a corner, along the ring */
+        float step = en->p.corner ? 1.5f : en->p.bayW * 0.5f, end = en->p.corner ? P->xMax : W;
+        for (float x = 0.0f; x < end - 0.01f; x += step) box(s, k.mullion, 0, x - 0.03f, 0.0f, 0.02f, x + 0.03f, s->ceilY, 0.12f);
+        box(s, k.mullion, 0, x0, 0.0f, 0.02f, en->p.corner ? P->xMax : x1, 0.08f, 0.12f);
     }
     float pendantY = fminf(2.62f, P->ceil - 0.78f), trofferY = P->ceil - 0.6f;
     for (int i = 0; i < P->nitem; ++i) {

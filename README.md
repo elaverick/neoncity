@@ -1359,7 +1359,10 @@ game never runs the baker.
 
 Whole floors are assembled from those modules placed as tiles (`src/office/floor_tiles.c`), by rules the CPU and
 the shaders share (`src/office/tile_rules.h`): a ring of office round a core, the same from every side of the
-building. The shader doesn't draw them yet. See `docs/explorable-interiors-target.md`, "The tiled floor".
+building. The facades draw those whose ring is 6 m deep: each tile is baked from every side it is seen by (`<tile>`,
+`<tile>.left`, `<tile>.right`), and a ray goes on from tile to tile to the far glass (`tilesTrace`,
+`shaders/city/impostors.glsl`). `NEONCITY_TILES=0` draws them the old way, to compare. See
+`docs/explorable-interiors-target.md`, "The tiled floor" and "Drawn from tiles".
 
 `assets/interiors/catalogue.json` is the list of modules and what each is made from: bays, bay width,
 depth, floor height, core, style, light state and seed. It is the only hand-written file in that folder.

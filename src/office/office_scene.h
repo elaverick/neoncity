@@ -16,6 +16,9 @@
  * its bounds, not at the far side of the building. */
 enum { BF_GLASS = 1, BF_OPEN = 2, BF_EMITTER = 4, BF_LEAKY = 8 };
 enum { MOD_THROUGH = 0, MOD_CORE, MOD_CORNER };
+/* The sides a ring tile is looked into by: its glass (z = 0), and its ends at x = 0 and x = W, by which a ray comes
+ * in from the tile beside it. A corner has two: the glass at z = 0 and at x = 0. */
+enum { SIDE_FRONT = 0, SIDE_LEFT, SIDE_RIGHT, SIDE_COUNT };
 
 typedef struct BakeMesh { uint32_t firstIndex, indexCount, baseVertex, vertexCount; float mn[3], mx[3]; uint32_t attrs; } BakeMesh;   /* attrs: it has normals and UVs */
 /* albedo[3]: roughness; emission[3]: metallic; surface: a dielectric's F0 (0: no specular lobe), clearcoat, its roughness, GROUP_*;
@@ -48,6 +51,10 @@ typedef struct Scene {
     int   bays;              /* the module's width in facade bays */
     float bayW;              /* metres */
     float view[3];           /* a generated floor's place for a still: x, z, yaw (degrees) */
+    int   tile;              /* FT_* (floor_gen.h): a tile of a ring, captured side by side with its neighbours left out */
+    float box;               /* a corner tile's extent along each face, the widest aisle beyond its square included */
+    int   side;              /* SIDE_*: which way a capture of a tile looks (scene_side), and what it looks into: */
+    float sideW, sideD;      /* the width of that side, and the depth behind it */
     char  floorInfo[160];    /* a generated floor's inputs, for its sidecar */
     uint64_t inputHash;      /* for its sidecar (scene_input_hash; 0: none) */
 
@@ -64,6 +71,8 @@ typedef struct Scene {
 } Scene;
 
 void scene_free(Scene *s);
+/* Turns a ring tile's captures to a side. False if the tile isn't looked into that way. */
+bool scene_side(Scene *s, int side);
 /* A hash of the geometry and materials a bake sees. */
 uint64_t scene_hash(const Scene *s);
 /* Scenes built by hand (test.c): an empty scene with the unit cube, a material, and a box of it. */

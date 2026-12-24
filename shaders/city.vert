@@ -224,7 +224,7 @@ void main() {
     }
     vChunk = uint(gl_InstanceIndex);
     vFacePack = uint(max(inUV.y, 0.0) + 0.5);
-    if (inParams.x == MAT_FACADE) vFacePack |= uint(inNrm.w * 127.0 + 0.5) << 24;   // facade_mat (src/city/mesh_building.c)
+    if (inParams.x == MAT_FACADE) vFacePack |= uint(int(round(inNrm.w * 127.0)) & 255) << 24;   // facade_mat (src/city/mesh_building.c)
     // HM6d1: a house's tag face (src/gen/home_shell.c wall_tags) carries its square's corner where its base would be: handed
     // on here, its base found again from uv (metres over its unit's garden: house_surf.h)
     if (inParams.x == MAT_HOUSE && (inParams.y & (HOUSE_SURF_STAIN | HOUSE_SURF_STREET)) == (HOUSE_SURF_STAIN | HOUSE_SURF_STREET)) {

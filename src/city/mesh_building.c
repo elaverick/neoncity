@@ -1,4 +1,5 @@
 #include "city_internal.h"
+#include "floor_plate.h"
 
 /* ===========================================================================
  * Buildings: emitting a validated building graph (src/gen/building.c) in the
@@ -136,16 +137,33 @@ int envelope_spans(const BGraph *g, const Behind *bh, const BLoop *l, int li, in
  *          a real interior behind the ground floor << 7, w palette | shop level << 3 |
  *          a room or core behind this stretch of the ground floor << 6, an arcology's
  *          market block (lightboxes in the glass) << 7 (both set by emit_walls)
- *   nrm.w  the floor plate's depth behind this face, half metres, where its upper floors may be
- *          open plan (interior impostors: office towers behind full-height glass), else 0 */
+ *   nrm.w  where its upper floors may be open plan (interior impostors: office towers behind full-height
+ *          glass), the floor plate's depth behind this face, half metres; else 0. On a rectangular plate, its
+ *          corners square or cut alike, whose floors are assembled from tiles, instead -1 - (the core's place,
+ *          0..62: 0 in the middle, the only one yet | 64 on a cut corner's face): the three widths then give the
+ *          whole plate, the same from every face (plate_code; tile_rules.h: otFace) */
 int open_plan_section(const BGraph *g, const BSection *s) {
     int a = g->archetype;
     return (a == ARCH_OFFICE || a == ARCH_SKYSCRAPER || a == ARCH_PROJECTION || a == ARCH_TWIN || a == ARCH_GATEWAY) &&
            bsec_facade(s) && (s->win == WIN_CURTAIN || s->win == WIN_RIBBON);
 }
 
-static Mat facade_mat(const Building *b, const BGraph *g, int si, const FaceKey *fk, const BLoop *l, int k, int real, float *packW) {
+/* What a face of an open-plan section carries of the plate behind it (nrm.w, and its widths fk, where the plate is
+ * tiled): 0 to 127 the depth, negative a tiled plate's. */
+int plate_code(const BSection *s, const BLoop *l, int k, FaceKey *fk) {
+    uint32_t w[3];
+    bool diag;
+    if (l == &s->foot.outer && s->foot.hole.n == 0 && office_facade(l->x, l->z, l->n, k, w, &diag)) {
+        fk->len = (float)w[0] / 16.0f; fk->nextLen = (float)w[1] / 16.0f; fk->prevLen = (float)w[2] / 16.0f;
+        return -1 - (diag ? 64 : 0);
+    }
+    return (int)clampf(bfoot_depth_across(&s->foot, l, k) * 2.0f + 0.5f, 0.0f, 127.0f);
+}
+
+static Mat facade_mat(const Building *b, const BGraph *g, int si, const FaceKey *face, const BLoop *l, int k, int real, float *packW) {
     const BSection *s = &g->sec[si];
+    FaceKey own = *face, *fk = &own;
+    const int plate = open_plan_section(g, s) ? plate_code(s, l, k, fk) : 0;
     int shop = bgen_industrial(g) ? 0 : b->shop;   /* a plant's buildings have no shopfronts */
     Mat mt = mat(MAT_FACADE, g->seed, (uint8_t)si,
                  (uint8_t)((bsec_grounded(s) ? 1 : 0) | (g->groundMode << 1) | (s->win << 3) | (s->bands ? 32 : 0) |
@@ -154,7 +172,7 @@ static Mat facade_mat(const Building *b, const BGraph *g, int si, const FaceKey 
     mt.aux = w16(fk->prevLen) | (uint32_t)fk->face << 12 | (uint32_t)fk->next << 18 |
              (uint32_t)(fk->startConvex | fk->endConvex << 1 | fk->start90 << 2 | fk->end90 << 3) << 24 |
              (uint32_t)(s->plant & 15) << 28;
-    if (open_plan_section(g, s)) mt.w = (int8_t)clampf(bfoot_depth_across(&s->foot, l, k) * 2.0f + 0.5f, 0.0f, 127.0f);
+    mt.w = (int8_t)plate;
     *packW = (float)(w16(fk->len) | w16(fk->nextLen) << 12);
     return mt;
 }
