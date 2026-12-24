@@ -88,17 +88,19 @@ struct ImpPick {
 
 /* The office floors behind a facade, as its vertices have them: tiled, a plan of its plate that every face shares. */
 struct ImpPlate {
-    bool    tiled;
+    bool    tiled;   // its floors are drawn from the plan p
+    bool    fine;    // the facade's bays are narrow ones (facadeBayW)
     uint    depth;  // the plate's behind this face, half metres
     OtFace  face;
     OtPlate p;
 };
 
-ImpPlate impostorPlate(uint seed, int section, uint code, OtFace f) {
+ImpPlate impostorPlate(uint seed, int section, uint code, OtFace f, bool fine) {
     ImpPlate P;
     P.face = f;
+    P.fine = fine;
     P.depth = plateDepth(code, f);
-    P.tiled = tiledPlate(seed, section, code, f, P.p);
+    P.tiled = facadePlan(seed, section, code, f, P.p) && tilesDrawn(P.p);
     return P;
 }
 
@@ -303,7 +305,7 @@ bool tileColourAt(int k, vec3 X, bool above, float H, out vec3 c) {
 /* What the eye sees of a tiled floor through the glass at u along the facade, y above the floor, along d (the
  * facade's frame, as impostorTrace has it): tile after tile until everything is stopped or the ray is out by another
  * face. The core's walls are the tiles' own. gImpOut, slabC, realWindow and eyeDist are as impostorTrace's. */
-vec3 tilesTrace(ImpPlate plate, int floorIdx, float u, float y, vec3 d, float floorH, vec3 worldDir, float eyeY, float eyeDist, vec3 slabC, bool realWindow) {
+vec3 tilesTrace(uint seed, ImpPlate plate, int floorIdx, float u, float y, vec3 d, float floorH, vec3 worldDir, float eyeY, float eyeDist, vec3 slabC, bool realWindow) {
     gImpOut = 0.0;
     OtPlate P = plate.p;
     float sy = interiors.tileRoom.x / floorH, H = interiors.tileRoom.y, yy = y * sy, dy = d.y * sy;
@@ -311,7 +313,7 @@ vec3 tilesTrace(ImpPlate plate, int floorIdx, float u, float y, vec3 d, float fl
     vec4 ray = plateRay(plate.face, u, vec2(d.x, max(d.z, 1e-3)));
     vec2 q = ray.xy, v = ray.zw;
     int face = plate.face.face;
-    float ring = float(otRing16(P.cls)) / 16.0, cut = float(P.cut16) / 16.0;
+    float cut = float(P.cut16) / 16.0;
     float whole = interiors.info.w, reach = interiors.info.z, dist = eyeDist;   // dist: the eye's from where the ray enters each tile
     float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     vec3 sum = vec3(0.0);
@@ -320,13 +322,14 @@ vec3 tilesTrace(ImpPlate plate, int floorIdx, float u, float y, vec3 d, float fl
     float tSlab = d.y > 1e-6 ? (H - yy) / dy : d.y < -1e-6 ? -yy / dy : 1e9;   // ... and at the ceiling or the floor
     [[loop]] for (int i = 0; i < TILE_MAX; ++i) {
         float nearK = 1.0 - smoothstep(whole, whole * 1.5, dist), filt = reach > 0.0 ? 1.0 - smoothstep(reach * 0.75, reach, dist) : 0.0;
-        bool even = (face & 1) == 0;
-        float len = float(even ? P.a16 : P.b16) / 16.0, wide = float(even ? P.b16 : P.a16) / 16.0;
+        float len = float(otLen16(P, face)) / 16.0, wide = float(otLen16(P, face + 1)) / 16.0, ring = float(otRing16(otClass(P, face))) / 16.0;
         vec2 at = q + v * (1e-3 / max(max(abs(v.x), abs(v.y)), 1e-3));   // just past the line it stands on
         OtTile t = otTileAt(P, floorIdx, face, int(clamp(at.x, 0.0, len) * 256.0));
         bool corner = t.kind == OT_CORNER, atEnd = corner && t.lo > 0.0;
         // where the ray leaves the tile: along the face, or out by the glass; an edge tile's wall stops it, and a corner's runs on into the next face's arm
-        float far_ = corner ? float(2 * otRing16(P.cls) + (even ? P.eb : P.ea)) / 32.0 : ring + 0.45;
+        int beside = (atEnd ? face + 1 : face + 3) & 3;   // a corner's other face
+        float far_ = ring + 0.45;
+        if (corner) { OtRun r = otRun(P, beside); far_ = atEnd ? float(r.from) / 256.0 : wide - float(r.to) / 256.0; }
         float tu = v.x > 1e-6 ? (t.hi - q.x) / v.x : v.x < -1e-6 ? (t.lo - q.x) / v.x : 1e9;
         float tz = v.y > 1e-6 ? (far_ - q.y) / v.y : v.y < -1e-6 ? -q.y / v.y : 1e9;
         float t1 = max(min(tu, tz), 0.0);
@@ -401,17 +404,39 @@ vec3 tilesTrace(ImpPlate plate, int floorIdx, float u, float y, vec3 d, float fl
             hits += wj;
         }
         bool slab = tSlab <= t1, wall = !slab && !corner && !out_ && tz <= tu;
+        bool flank = P.wall != 0 && corner && !slab && !out_ && otWall(P, tz <= tu ? beside : face);   // the core stands beside the tile, up to the glass
+        int plainK = -1;   // a plane every view missed, or no tile's bake has: the module to colour it from, and the point of that
+        vec3 plainX = vec3(0.0);
         if (hits > 0.0) {
             if (slab || wall) all_ = hits;   // nothing gets past the floor, the ceiling or the core, whichever views saw it
             sum += T * c / all_;
             T *= 1.0 - hits / all_;
-        } else [[dont_flatten]] if (slab || wall) {
-            vec3 X = oF + wF * (slab ? max(tSlab, 0.0) : (ring - oF.z) / max(wF.z, 1e-3));
+        } else if (slab || wall) {
+            plainK = near_ >= 0 ? near_ : sides.x;
+            plainX = oF + wF * (slab ? max(tSlab, 0.0) : (ring - oF.z) / max(wF.z, 1e-3));
+        }
+        bool shut = flank;
+        [[dont_flatten]] if (P.wall != 0 && !slab && (flank || out_)) {
+            // the core's flank, across the tile from the glass it stands against; or black glass, from inside. No tile has
+            // either, so they are the wall of a stretch of the same ring
+            vec2 x = q + v * t1;
+            float run = tz <= tu ? (atEnd ? x.x - t.lo : x.x) : x.y;
+            if (out_ && !(corner && cut > 0.0 && (atEnd ? len - x.x : x.x) + x.y < cut + 0.01)) {
+                bool here = tz < tu && v.y < 0.0;
+                run = here ? x.x : atEnd ? x.y : wide - x.y;
+                shut = coreGlassAt(P, here ? face : beside, run, seed, plate.fine);
+            }
+            if (shut) {
+                plainK = interiors.tileSide[otPiece(otSlotFirst(otClass(P, face) * OT_CLASS_SLOTS + OT_SLOT_EDGE + 1)).module].x;
+                plainX = vec3(run, yy + dy * t1, ring);
+            }
+        }
+        [[dont_flatten]] if (plainK >= 0 && T >= 0.05) {
             gImpShownE = 0.0;
-            if (tileColourAt(near_ >= 0 ? near_ : sides.x, X, slab && dy > 0.0, H, c)) { sum += T * c; T = 0.0; }
+            if (tileColourAt(plainK, plainX, slab && dy > 0.0, H, c)) { sum += T * c; T = 0.0; }
         }
         yy += dy * t1; inside -= t1; tSlab -= t1; dist += t1;
-        if (T < 0.05 || yy < 0.0 || yy > H) break;
+        if (shut || T < 0.05 || yy < 0.0 || yy > H) break;
         if (out_) { leaves = T; T = 0.0; break; }
         q += v * t1;
         if (corner && tz <= tu) {   // on into the arm along the other face, in that face's frame

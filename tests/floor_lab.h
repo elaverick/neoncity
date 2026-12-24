@@ -12,6 +12,7 @@ typedef struct LabPlate {
     float    floorH;
     int      plant;          /* every so many floors is a plant's (the shader's plantCode), 0 none */
     char     name[48];
+    int      core;           /* where its core stands (BSection.core) */
 } LabPlate;
 
 /* Plans and validates the first `each` floors of every plate that show impostors (0: all), by the share the shader draws,

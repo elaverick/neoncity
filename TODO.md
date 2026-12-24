@@ -868,6 +868,9 @@ target is `docs/reference/office_night.png`.
 - **Screens hardly show from outside** (IM9a): small, often facing away, and their light is faint. Brighter ones would change the approved look.
 - **No drops or running water on any building's glass,** impostor or not.
 - **No time of night:** window light is fixed per building, so floors can't go dark as the night goes on.
+- **The sky behind a real window has no clouds** (seen 2026-12-24, floor 33 of `e3afbe60` at noon): bright blue under an
+  overcast, black by night. The clouds are composited by `depthResolve`, which takes the pane's sample 0, so they stop at
+  the pane, as smoke and flames probably do (next).
 - **Check smoke and flames behind real windows.** They depend on `depthResolve`, which takes the pane's sample 0, so they probably stop at the pane.
 - **Reflections on side windows get masked out** where you can see through the window to the other side (real windows, IM10).
 - **Leftovers:** no mips; the city pass is about +1 ms at a share of 0.4, twice the 0.5 ms target; off the tiled floors ("Explorable interiors" below) corners aren't drawn as such, so a desk can be cut by the side glass; a long L-shaped face has one plate depth; the base tier keeps the old BC6H fit until it is next baked; the floor's
@@ -879,20 +882,26 @@ target is `docs/reference/office_night.png`.
 Office floors you can visit by lift, tiled from the impostors' modules so they are the same from every side. Design:
 `docs/Neoncity-Explorable-Interiors-Roadmap.md`; the first tower, the budgets and the tiled floor:
 `docs/explorable-interiors-target.md`.
-- **Cores off the middle** (the user, 2026-12-23; EI1c2): some towers' cores off-centre, against a face or in a corner, with
-  blank black glass on the side, or the two sides, the core stands against.
+- **Cores off the middle** are in (EI1c2a): off it, against a face or in a corner, with black glass there. Left:
+  - The lobbies don't know them yet (EI2): `BSection.core` says where a section's core stands, the lobby's planner still puts
+    its own under the tower's middle. One stacked section in six has part of its core past the one below (`building_lab`).
+  - Corner cores are rare (3% of tiled plates), because the rings stop at 8 m and a corner core then takes 25% of a plate or more.
+  - A tower whose rings aren't baked yet has its black glass already, but its other faces still show one module a face,
+    planned with no core there.
 - **Glass lifts** (the user, 2026-12-23: definitely wanted, after the lifts work, EI5a): glass panels in place of that black
   glass, so you can see the lift cars moving behind them.
-- **Tiled floors so far:** plates with a 6 m ring and no open stretch (EI1c1). Left: the 4.5 and 8 m rings, the open
-  stretches seen from both glasses and the light states (all baked after hours; EI1c2).
+- **Tiled floors so far:** plates whose rings are all 6 m, with no open stretch (EI1c1): 163 of the 853 tiled plates downtown.
+  Left (EI1c2b): the 4.5 and 8 m rings and the uneven corners between them, the open stretches seen from both glasses,
+  and the light states (all baked after hours).
 - **The backs of a corner tile's walls** (EI1c1): a corner is baked from its two glass sides only, so a ray crossing it from
   the ring on its way out sees a wall's back as a broken ghost of its front (floor 21's lounge wall from the next corner).
-  Bake corners from their two inner sides too, as the edge tiles' ends are, with the other rings (EI1c2).
+  Bake corners from their two inner sides too, as the edge tiles' ends are, with the other rings (EI1c2b).
 - **Tiled floors' cost** (EI1c1): 0.3 ms more on the city pass than one module a face (0.46 at most), which takes the worst
   view out from a floor to 6.0 ms, all of its budget, before the other rings are drawn. To try: one view instead of three
-  past the first tile, or wherever a texel is smaller than a pixel. The modules now take 410 MB on the GPU.
-- **Thin, round, L, T and U plates have no tiles** (about a fifth of impostor floors downtown, EI1b): a ring thinner than
-  4.5 m would take most of the thin ones.
+  past the first tile, or wherever a texel is smaller than a pixel. The modules now take 410 MB on the GPU. (Measured again
+  2026-12-24: 6.3 ms, with or without the cores' places; the day's runs all read higher.)
+- **Round, L, T and U plates have no tiles, nor the thinnest** (6% of impostor floors downtown each; EI1c3). A core against a
+  face took half the thin ones: what is left is under 9 m deep, or under 11.8 m both ways.
 
 ## Interior mapping rework (later)
 The interior-mapped rooms read cartoony beside the baked office impostors (the user, 2026-12-06): flat furniture cards in

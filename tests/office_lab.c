@@ -5,6 +5,7 @@
  * glass at the bottom: zones, solids, what can be walked to, and the lights on in each state. */
 #include "floor_gen.h"
 #include "floor_lab.h"
+#include "floor_plate.h"
 #include "plant.h"
 #include <math.h>
 #include <stdio.h>
@@ -238,8 +239,8 @@ int office_mode(int argc, char **argv) {
 }
 
 /* interior_lab floors [plates] [floors each] [out_dir] [svgs]: whole floors assembled from the catalogue's modules as
- * tiles (src/office/floor_tiles.c), over made-up plates: rectangles 11 to 34 m deep and up to 52 m long, three in ten
- * with their corners cut. The city's own towers: city_test --floors. */
+ * tiles (src/office/floor_tiles.c), over made-up plates: rectangles 9 to 34 m deep and up to 52 m long, three in ten
+ * with their corners cut, half with the core in the middle and half anywhere else it fits. The city's own towers: city_test --floors. */
 int floors_mode(int argc, char **argv) {
     int n = argc > 2 ? atoi(argv[2]) : 1000, each = argc > 3 ? atoi(argv[3]) : 4;
     LabPlate *L = calloc((size_t)(n > 0 ? n : 1), sizeof(LabPlate));
@@ -247,13 +248,14 @@ int floors_mode(int argc, char **argv) {
     uint32_t r = 0x7E11A5EDu;
     for (int i = 0; i < n; ++i) {
         LabPlate *p = &L[i];
-        float w = 11.0f + (float)(next_u(&r) % 2300u) * 0.01f, l = w + (float)(next_u(&r) % 1800u) * 0.01f, cut = 0.0f, yaw = (float)(next_u(&r) % 628u) * 0.01f;
+        float w = 9.0f + (float)(next_u(&r) % 2500u) * 0.01f, l = w + (float)(next_u(&r) % 1800u) * 0.01f, cut = 0.0f, yaw = (float)(next_u(&r) % 628u) * 0.01f;
         if (next_u(&r) % 2u) { float t = w; w = l; l = t; }
         if (next_u(&r) % 10u < 3u) cut = fminf(w, l) * (0.10f + (float)(next_u(&r) % 900u) * 0.0001f);
         p->seed = next_u(&r);
         p->section = (int)(next_u(&r) % 5u);
         p->floor0 = 3; p->floor1 = 43; p->floorH = 3.7f;
         snprintf(p->name, sizeof(p->name), "plate%d", i);
+        const int first = (int)(next_u(&r) % (OFFICE_CORE_SCHEMES * 4u)), off = next_u(&r) % 2u;
         /* round it with the inside on the generator's side: face 0 along +x, then towards -z */
         float px[8], pz[8];
         if (cut > 0.0f) {
@@ -269,6 +271,20 @@ int floors_mode(int argc, char **argv) {
         for (int k = 0; k < p->n; ++k) {
             float x = px[(k + start) % p->n], z = pz[(k + start) % p->n];
             p->x[k] = cosf(yaw) * x - sinf(yaw) * z; p->z[k] = sinf(yaw) * x + cosf(yaw) * z;
+        }
+        /* its core: the first place from a random one on that leaves it a size a core has, as the city's (building_core.c) */
+        OfficeRect o;
+        int q[4];
+        if (!office_rect_outline(p->x, p->z, p->n, &o)) continue;
+        const int c16 = o.diag ? office_cut16(o.diag) : 0, a16 = o.own[0] + 2 * c16, b16 = o.own[1] + 2 * c16;
+        if (!off && office_core_rect(a16, b16, c16, 0, q, NULL)) continue;
+        for (int t = 0; t < OFFICE_CORE_SCHEMES * 4; ++t) {
+            const int core = (first + t) % (OFFICE_CORE_SCHEMES * 4);
+            if (core < 4 || !office_core_rect(a16, b16, c16, core, q, NULL)) continue;
+            const float share = (float)(q[2] - q[0]) * (float)(q[3] - q[1]) / ((float)a16 * (float)b16);
+            if (share < 0.05f || share > 0.36f) continue;
+            p->core = core;
+            break;
         }
     }
     int failures = floor_lab_run(L, n, each, argc > 4 ? argv[4] : NULL, argc > 5 ? atoi(argv[5]) : 0);

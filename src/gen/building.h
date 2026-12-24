@@ -86,6 +86,8 @@ typedef struct BSection {
      * that braces it (braced_by: 1 + its section, 0 none), a gasholder's guide posts */
     uint8_t unit, head, paint, braceBy, posts;
     float   fill;                 /* a gasholder's lifts, raised 0..1 */
+    uint8_t core;                 /* an office tower's: where its lifts stand on its plate (OT_CORE_* in src/office/tile_rules.h; 0
+                                   * the middle), the same on all its floors (building_core.c) */
 } BSection;
 
 /* The ground floor in a building's own frame, whose y = 0 is the street: the
@@ -147,6 +149,11 @@ void bloop_circle(const BLoop *l, float *cx, float *cz, float *r);
 static inline int bgen_industrial(const BGraph *g) { return g->archetype == ARCH_PLANT || g->archetype == ARCH_SUBSTATION; }
 /* A section with walls and windows: everything but a plant's units and decks. */
 static inline int bsec_facade(const BSection *s) { return s->type != SEC_UNIT && s->type != SEC_DECK; }
+/* A section whose upper floors are open plan behind full-height glass: the towers whose floors show interior impostors. */
+static inline int bsec_open_plan(const BGraph *g, const BSection *s) {
+    return (g->archetype == ARCH_OFFICE || g->archetype == ARCH_SKYSCRAPER || g->archetype == ARCH_PROJECTION || g->archetype == ARCH_TWIN || g->archetype == ARCH_GATEWAY) &&
+           bsec_facade(s) && (s->win == WIN_CURTAIN || s->win == WIN_RIBBON);
+}
 /* A plant unit you can walk through or under: a lattice or a frame on legs. */
 static inline int bsec_open(const BSection *s) {
     return s->type == SEC_UNIT && (s->unit == IU_FRAME || s->unit == IU_RACK || s->unit == IU_GANTRY || s->unit == IU_FLARE);
@@ -156,6 +163,12 @@ static inline int bsec_open(const BSection *s) {
 typedef struct BLog { char *buf; int cap, len; } BLog;
 
 void        bgen_build(const Building *b, BGraph *g, BLog *log);
+/* The office towers' cores (building_core.c): sets every open-plan section's BSection.core; bgen_build's last step. */
+void        bgen_place_cores(BGraph *g, const Building *b);
+/* The sides of the building (SIDE_*) section s's core stands against, whose glass is black. */
+int         bsec_core_sides(const BGraph *g, const BSection *s);
+/* How much of section i's core stands over section j's (0 to 1; -1 where either has none, or they are turned apart). */
+float       bsec_core_seat(const BGraph *g, int i, int j);
 int         bgen_validate(const BGraph *g, const Building *b, BLog *log);
 const char *bgen_archetype_name(int a);
 const char *bgen_district_name(int d);

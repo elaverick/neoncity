@@ -582,6 +582,7 @@ void bgen_build(const Building *b, BGraph *g, BLog *log) {
         }
         if (bgen_validate(g, b, log)) {
             g->attempts = attempt + 1;
+            bgen_place_cores(g, b);
             blog_printf(log, " accepted: %d sections, %d supports, %d doors\n", g->nsec, g->nsup, g->ndoor);
             return;
         }
@@ -593,5 +594,6 @@ void bgen_build(const Building *b, BGraph *g, BLog *log) {
     choose_roofs(&c);
     g->attempts = MAX_ATTEMPTS;
     g->simplified = 1;
+    bgen_place_cores(g, b);
     blog_printf(log, " simplified to a plain block\n");
 }

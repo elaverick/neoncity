@@ -16,6 +16,7 @@ static void tower_fill(CityTower *t, const Building *b, const BGraph *g, int si)
     t->archetype = g->archetype;
     t->section = si;
     t->plant = s->plant & 15;
+    t->core = s->core;
     t->ox = b->ox; t->oz = b->oz; t->c = b->c; t->s = b->s;
     t->base = building_base(b);
     t->floorH = city_floor_height(g->seed);   /* the shader's facadeFloorH, not the graph's own */

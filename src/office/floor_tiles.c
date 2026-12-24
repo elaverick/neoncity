@@ -27,6 +27,7 @@ static float maxf_(float a, float b) { return a > b ? a : b; }
 /* -------------------------------------------------------------- the table --- */
 
 static bool through_ranges(const FloorPlan *P, OtPiece *q);
+static bool corner_shut(const FloorPlan *P, int end);
 
 /* A repeating module is cut into tiles where nothing stands: down the middle of the lane beside each column line. */
 static float lane_x(const FloorPlan *P, int i) { return P->colX[i % P->ncolX] + (float)(i / P->ncolX) * P->W + P->lane * 0.75f; }
@@ -35,7 +36,7 @@ static bool piece_put(int slot, OtPiece q) {
     if (g_pieces >= (int)(sizeof(g_piece) / sizeof(g_piece[0]))) return false;
     /* in slot order; a corner's by its cut, deepest first (otCorner counts on it) */
     int at = g_slot[slot * 2] + g_slot[slot * 2 + 1];
-    if (slot != OT_SLOT_THROUGH && slot % OT_CLASS_SLOTS == OT_SLOT_CORNER)
+    if (slot == OT_SLOT_UNEVEN || (slot < OT_SLOT_THROUGH && slot % OT_CLASS_SLOTS == OT_SLOT_CORNER))
         while (at > g_slot[slot * 2] && g_piece[at - 1].cut16 < q.cut16) at--;
     memmove(g_piece + at + 1, g_piece + at, sizeof(OtPiece) * (size_t)(g_pieces - at));
     g_piece[at] = q;
@@ -72,11 +73,14 @@ bool floor_tiles_load(const char *assets) {
         q.states = 1 << e->state;
         q.w = P->W;
         q.depth16 = (int)(p->D * 16.0f + 0.5f);
-        for (int k = 0; k < P->nitem; ++k) q.desks += P->item[k].kind == FI_DESK && (!p->corner || (P->item[k].ox < P->W && P->item[k].oz < P->W));
+        for (int k = 0; k < P->nitem; ++k) q.desks += P->item[k].kind == FI_DESK && (!p->corner || (P->item[k].ox < P->W && P->item[k].oz < ring));
         bool put = true;
         if (p->tile == FT_CORNER) {
             q.cut16 = (int)(p->cut * 16.0f + 0.5f);
-            put = piece_put(cls * OT_CLASS_SLOTS + OT_SLOT_CORNER, q);
+            const bool uneven = p->wide > 0.0f;
+            if (!corner_shut(P, 2) || (uneven && !corner_shut(P, 1))) { fprintf(stderr, "tiles: %s can't stand beside the core\n", e->name); return false; }
+            if (uneven && (cls != 0 || fabsf(p->wide - (float)otRing16(2) / 16.0f) > 0.01f)) { fprintf(stderr, "tiles: %s: an uneven corner is 8 m along its glass and 4.5 in\n", e->name); return false; }
+            put = piece_put(uneven ? OT_SLOT_UNEVEN : cls * OT_CLASS_SLOTS + OT_SLOT_CORNER, q);
         } else if (p->tile == FT_HALL) {
             if (p->bays > 2) { fprintf(stderr, "tiles: %s: a hall is 1 or 2 bays\n", e->name); return false; }
             put = piece_put(cls * OT_CLASS_SLOTS + (p->bays == 2 ? OT_SLOT_HALL2 : OT_SLOT_HALL1), q);
@@ -102,6 +106,11 @@ bool floor_tiles_load(const char *assets) {
             fprintf(stderr, "tiles: the catalogue has no %s %.1f m deep\n", SLOT_NAMES[s % OT_CLASS_SLOTS], (float)otRing16(s / OT_CLASS_SLOTS) / 16.0f);
             return false;
         }
+    if (!g_slot[OT_SLOT_UNEVEN * 2 + 1]) { fprintf(stderr, "tiles: the catalogue has no corner 8 m by 4.5\n"); return false; }
+    for (int c = 0; c <= OT_CLASSES; ++c) {   /* the deepest cut first: what otShape counts on */
+        const int slot = c < OT_CLASSES ? c * OT_CLASS_SLOTS + OT_SLOT_CORNER : OT_SLOT_UNEVEN, clear = otClear16(c < OT_CLASSES ? c : 0);
+        if (g_piece[g_slot[slot * 2]].cut16 < clear) { fprintf(stderr, "tiles: no corner of slot %d is clear of a cut of %.1f m\n", slot, (float)clear / 16.0f); return false; }
+    }
     loaded = true;
     return true;
 }
@@ -112,12 +121,14 @@ const int *floor_tiles_slots(void) { return g_slot; }
 
 /* -------------------------------------------------------------- the rules --- */
 
-OtPlate office_plan(uint32_t seed, int section, int a16, int b16, int cut16) { return otPlan(seed, section, a16, b16, cut16); }
+OtPlate office_plan(uint32_t seed, int section, int a16, int b16, int cut16, int core) { return otPlan(seed, section, a16, b16, cut16, core); }
 bool    office_open(const OtPlate *p, int floorIdx) { return otOpen(*p, floorIdx); }
 int     office_state(const OtPlate *p, int floorIdx, uint32_t c0, uint32_t c1, uint32_t c2) { return otState(*p, floorIdx, c0, c1, c2); }
 int     office_tile_state(const OtPiece *q, int state) { return otTileState(*q, state); }
 OtTile  office_tile_at(const OtPlate *p, int floorIdx, int face, int uq) { return otTileAt(*p, floorIdx, face, uq); }
 int     office_ring16(int cls) { return otRing16(cls); }
+OtRun   office_run(const OtPlate *p, int face) { return otRun(*p, face); }
+int     office_class(const OtPlate *p, int face) { return otClass(*p, face); }
 
 float office_corner_box(float ring) {
     int c = 0;
@@ -127,7 +138,7 @@ float office_corner_box(float ring) {
 
 OtFace office_face(int own, int next, int prev, bool square, bool diag, int k) { return otFace(own, next, prev, square, diag, k); }
 
-OtPlate office_plate(uint32_t seed, int section, const float *x, const float *z, int n, OfficePlace *place) {
+OtPlate office_plate(uint32_t seed, int section, const float *x, const float *z, int n, int core, OfficePlace *place) {
     OtPlate none;
     memset(&none, 0, sizeof(none));
     none.seed = seed; none.section = section;
@@ -140,7 +151,7 @@ OtPlate office_plate(uint32_t seed, int section, const float *x, const float *z,
     place->nx = r.ez; place->nz = -r.ex;
     place->ox = x[r.f0] - r.ex * r.cut; place->oz = z[r.f0] - r.ez * r.cut;
     const int cut16 = r.diag ? otCut16(r.diag) : 0;
-    return otPlan(seed, section, r.own[0] + 2 * cut16, r.own[1] + 2 * cut16, cut16);
+    return otPlan(seed, section, r.own[0] + 2 * cut16, r.own[1] + 2 * cut16, cut16, core);
 }
 
 /* --------------------------------------------------------------- a floor --- */
@@ -183,43 +194,45 @@ void office_floor(const OtPlate *p, int floorIdx, int state, OfficeFloor *f) {
     f->state = state;
     f->open = otOpen(*p, floorIdx);
     f->a = (float)p->a16 / 16.0f; f->b = (float)p->b16 / 16.0f;
-    f->d = (float)otRing16(p->cls) / 16.0f; f->cut = (float)p->cut16 / 16.0f;
-    for (int v = 0; v < 4; ++v) tile_put(f, otCorner(*p, floorIdx, v, false), v, state);
+    f->cut = (float)p->cut16 / 16.0f;
+    for (int face = 0; face < 4; ++face) f->d[face] = (float)otRing16(otClass(*p, face)) / 16.0f;
+    for (int v = 0; v < 4; ++v)   /* none where the core fills the corner */
+        if (!otWall(*p, v) || !otWall(*p, v + 3)) tile_put(f, otCorner(*p, floorIdx, v, false), v, state);
     float t0 = 0.0f, t1 = 0.0f;
     for (int face = 0; face < 4; ++face) {
-        const bool even = (face & 1) == 0;
-        const int k = even ? p->ka : p->kb, lenq = (even ? p->a16 : p->b16) * 16, cq = (2 * otRing16(p->cls) + (even ? p->ea : p->eb)) * 8;
-        for (int bay = 0; bay < k;) {
-            int uq = cq + (int)(((float)bay + 0.5f) * (float)(lenq - 2 * cq) / (float)k);
+        const OtRun r = otRun(*p, face);
+        for (int bay = 0; bay < r.k;) {
+            int uq = r.from + (int)(((float)bay + 0.5f) * (float)(r.to - r.from) / (float)r.k);
             OtTile t = otTileAt(*p, floorIdx, face, uq);
             if (t.seen != OT_SEEN_BACK) tile_put(f, t, face, state);
             if (t.kind == OT_THROUGH && t.seen == OT_SEEN_FRONT) { t0 = t.lo; t1 = t.hi; }
             if (t.kind == OT_HALL) {
-                float o[2], e[2], n[2], u = (t.lo + t.hi) * 0.5f, z = f->d - 0.6f;
+                float o[2], e[2], n[2], u = (t.lo + t.hi) * 0.5f, z = f->d[face] - 0.6f;
                 face_axes(f, face, o, e, n);
                 f->hallX = o[0] + e[0] * u + n[0] * z; f->hallZ = o[1] + e[1] * u + n[1] * z;
             }
             bay = t.at + t.bays;
         }
     }
-    /* what stands inside the ring: the core, and beside an open stretch the wall that ends it. The face the
-     * stretch is measured along runs +x or +z, both from the origin. */
-    const float d = f->d, len = p->longf ? f->b : f->a, wide = p->longf ? f->a : f->b;
-    float lo[2] = { d, 0.0f }, hi[2] = { len - d, 0.0f };
+    /* what stands inside the ring: the core, on to the glass where it stands against a face; and beside an open
+     * stretch the wall that ends it. The face the stretch is measured along runs +x or +z, both from the origin. */
+    const float x0 = (float)otIn16(*p, 3) / 16.0f, x1 = f->a - (float)otIn16(*p, 1) / 16.0f;
+    const float z0 = (float)otIn16(*p, 0) / 16.0f, z1 = f->b - (float)otIn16(*p, 2) / 16.0f;
+    float lo[2] = { p->longf ? z0 : x0, 0.0f }, hi[2] = { p->longf ? z1 : x1, 0.0f };
     int n = 1;
     bool core0 = true;
     if (f->open) {
         n = 2;
         core0 = p->tSide == 1;
-        hi[0] = t0; lo[1] = t1; hi[1] = len - d;
-        if (core0) lo[1] = minf_(lo[1], len - d - 0.1f); else hi[0] = maxf_(hi[0], d + 0.1f);   /* no thinner than a partition */
+        hi[1] = hi[0]; hi[0] = t0; lo[1] = t1;
+        if (core0) lo[1] = minf_(lo[1], hi[1] - 0.1f); else hi[0] = maxf_(hi[0], lo[0] + 0.1f);   /* no thinner than a partition */
         /* on face 1, u runs +z from (a, 0): the same way */
     }
     for (int i = 0; i < n; ++i) {
         OfficeBlock *b = &f->block[f->nblock++];
         b->core = i == 0 ? core0 : !core0;
-        b->x0 = p->longf ? d : lo[i]; b->x1 = p->longf ? wide - d : hi[i];
-        b->z0 = p->longf ? lo[i] : d; b->z1 = p->longf ? hi[i] : wide - d;
+        b->x0 = p->longf ? x0 : lo[i]; b->x1 = p->longf ? x1 : hi[i];
+        b->z0 = p->longf ? lo[i] : z0; b->z1 = p->longf ? hi[i] : z1;
     }
 }
 
@@ -246,7 +259,7 @@ bool office_item_on(const OfficeTile *t, const FloorItem *it, float *shift) {
     const FloorPlan *P = g_plan[q->module];
     *shift = 0.0f;
     const float cx = (it->x0 + it->x1) * 0.5f, cz = (it->z0 + it->z1) * 0.5f;
-    if (P->p.corner) return it->kind != FI_CORE && cx < P->W && cz < P->W;
+    if (P->p.corner) return it->kind != FI_CORE && cx < P->W && cz < P->p.D - 0.5f;
     if (it->kind == FI_CORE && P->p.core == FLOOR_CORE_BACK) return false;
     *shift = -P->W * floorf((cx - q->x0) / P->W);
     return cx + *shift < q->x0 + q->w;
@@ -265,10 +278,10 @@ bool office_owns(const OfficeFloor *f, const OfficeTile *t, float x, float z) {
     to_face(f, t->face, x, z, &u, &in);
     if (t->t.kind == OT_CORNER) {
         const int before = (t->face + 3) & 3;
-        const float back = (float)(2 * otRing16(f->p.cls) + ((before & 1) == 0 ? f->p.ea : f->p.eb)) / 32.0f;
-        return (u < t->t.hi && in < f->d) || (u < f->d && in < back);
+        const float back = (float)(otLen16(f->p, before) * 16 - otRun(f->p, before).to) / 256.0f;
+        return (u < t->t.hi && in < f->d[t->face]) || (u < f->d[before] && in < back);
     }
-    return u >= t->t.lo && u < t->t.hi && (t->t.kind == OT_THROUGH || in < f->d);
+    return u >= t->t.lo && u < t->t.hi && (t->t.kind == OT_THROUGH || in < f->d[t->face]);
 }
 
 /* ------------------------------------------------------------- validation --- */
@@ -412,6 +425,31 @@ static bool through_ranges(const FloorPlan *P, OtPiece *q) {
     return true;
 }
 
+/* Can a corner tile's seats and rooms still be reached with the core standing against the glass beside it, across its end at
+ * x = W (end 1) or its z's (2)? */
+static bool corner_shut(const FloorPlan *P, int end) {
+    const float W = P->W, D = P->p.D - 0.5f, x1 = end == 1 ? W : W + 1.0f, z1 = end == 2 ? D : D + 1.0f;   /* a metre more floor past the open one */
+    Raster R = { NULL, (int)floorf((W + 1.0f) / CELL), (int)floorf((D + 1.0f) / CELL) };
+    R.c = malloc((size_t)R.nx * R.nz);
+    bool ok = R.c != NULL;
+    for (int pass = 0; pass < 2 && ok; ++pass) {
+        const float r = pass ? REACH_R + 0.01f : WALK_R;
+        for (int j = 0; j < R.nz; ++j)
+            for (int i = 0; i < R.nx; ++i) {
+                float x = ((float)i + 0.5f) * CELL, z = ((float)j + 0.5f) * CELL;
+                R.c[(size_t)j * R.nx + i] = x < r || z < r || x > x1 - r || z > z1 - r || (x > W - r && z > D - r) || x + z < P->p.cut + r * 1.41421356f;
+            }
+        for (int k = 0; k < P->nsolid; ++k)
+            if (P->item[P->solid[k].item].kind != FI_CORE && P->solid[k].x0 < W && P->solid[k].z0 < D) raster_rect(&R, &P->solid[k], r);
+        ok = raster_flood(&R, W - 0.6f, D - 0.6f) > 0;
+        const FloorPoint *at = pass ? P->reach : P->walk;
+        for (int i = 0; i < (pass ? P->nreach : P->nwalk) && ok; ++i)
+            if (at[i].x <= W && at[i].z <= D) ok = raster_near(&R, at[i].x, at[i].z, pass ? REACH_NEAR - 0.05f : 0.30f);
+    }
+    free(R.c);
+    return ok;
+}
+
 int office_desks(const OfficeFloor *f) {
     int n = 0;
     float s;
@@ -464,7 +502,7 @@ bool office_validate(const OfficeFloor *f, int *tag, char *why, int whySize, uin
                 /* through the glass straight in front of the point, unless a corner's arm there is another tile's glass */
                 OtTile q = otTileAt(f->p, f->floorIdx, face, (int)(u * 256.0f));
                 if (u - q.lo < 0.01f || q.hi - u < 0.01f) continue;   /* on the line between two */
-                if (T->t.kind == OT_CORNER && in >= f->d) continue;
+                if (T->t.kind == OT_CORNER && in >= f->d[face]) continue;
                 if (q.key != T->t.key || q.piece != T->t.piece) FAIL(OV_FACES, "face %d finds tile %d at (%.2f, %.2f), not %d", face, q.key, x, z, T->t.key);
                 office_to_plate(T, q.ox + q.xu * u + q.xz * in, q.oz + q.zu * u + q.zz * in, &bx, &bz);
                 if (fabsf(bx - x) > 0.01f || fabsf(bz - z) > 0.01f) FAIL(OV_FACES, "face %d puts (%.2f, %.2f) of tile %d at (%.2f, %.2f)", face, x, z, T->t.key, bx, bz);
@@ -509,7 +547,7 @@ bool office_validate(const OfficeFloor *f, int *tag, char *why, int whySize, uin
         int missed = 0, walks = 0;
         for (int i = 0; i < P->nwalk; ++i) {
             float mx = P->walk[i].x, mz = P->walk[i].z, x, z;
-            if (P->p.corner) { if (mx > P->W || mz > P->W) continue; }
+            if (P->p.corner) { if (mx > P->W || mz > P->p.D - 0.5f) continue; }
             else { mx -= P->W * floorf((mx - q->x0) / P->W); if (mx > q->x0 + q->w) continue; }
             office_to_plate(T, mx, mz, &x, &z);
             walks++;
@@ -531,7 +569,7 @@ bool office_validate(const OfficeFloor *f, int *tag, char *why, int whySize, uin
         const OtPiece *q = &g_piece[T->t.piece];
         for (int i = 0; i < P->nreach; ++i) {
             float mx = P->reach[i].x, mz = P->reach[i].z, x, z;
-            if (P->p.corner) { if (mx > P->W || mz > P->W) continue; }
+            if (P->p.corner) { if (mx > P->W || mz > P->p.D - 0.5f) continue; }
             else { mx -= P->W * floorf((mx - q->x0) / P->W); if (mx > q->x0 + q->w) continue; }
             office_to_plate(T, mx, mz, &x, &z);
             if (!raster_near(&R, x, z, REACH_NEAR)) FAIL(OV_REACH, "no way from the lifts to (%.1f, %.1f) in tile %d (%s)", x, z, t, FLOOR_CATALOGUE[q->module].name);

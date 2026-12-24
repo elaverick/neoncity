@@ -397,21 +397,24 @@ static void build_services(Scene *s, const Kit *k, const FloorPlan *P, float x0,
 /* A ring tile's: a main duct and a tray along the corridor and pipes along the glass, at the same place in every tile
  * of its depth and turning with a corner; and a branch duct from the main one to the glass between an edge tile's bays. */
 static void build_ring_services(Scene *s, const Kit *k, const FloorPlan *P) {
-    float c = s->ceilY, db = P->ductBottom, dt = fminf(db + 0.45f, c - 0.02f), t = P->trunk, tr = t - 0.75f, x1 = P->p.corner ? P->xMax : P->W + 0.5f;
+    float c = s->ceilY, db = P->ductBottom, dt = fminf(db + 0.45f, c - 0.02f);
     for (int along = 0; along < (P->p.corner ? 2 : 1); ++along) {   /* 0: along x; 1: a corner's other arm, along z */
 #define RUN(M, A0, Y0, B0, A1, Y1, B1) do { if (along) box(s, (M), 0, (B0), (Y0), (A0), (B1), (Y1), (A1)); else box(s, (M), 0, (A0), (Y0), (B0), (A1), (Y1), (B1)); } while (0)
-        float a0 = P->p.corner ? t : -0.5f;
+        /* t: how far in the duct is; a0: where the other arm's crosses it */
+        const float t = along ? P->trunkX : P->trunk, tr = t - 0.75f, deep = along ? P->W + 0.5f : P->p.D, x1 = !P->p.corner ? P->W + 0.5f : along ? P->zMax : P->xMax;
+        const float a0 = !P->p.corner ? -0.5f : along ? P->trunk : P->trunkX;
         RUN(k->duct, a0 - (P->p.corner ? 0.35f : 0.0f), db, t - 0.35f, x1, dt, t + 0.35f);
-        for (float a = P->p.corner ? t + 1.0f : P->p.bayW * 0.25f; a < (P->p.corner ? x1 : P->W); a += P->p.bayW * 0.5f) {   /* its joints, and the rods that hold it */
+        for (float a = P->p.corner ? a0 + 1.0f : P->p.bayW * 0.25f; a < (P->p.corner ? x1 : P->W); a += P->p.bayW * 0.5f) {   /* its joints, and the rods that hold it */
             RUN(k->duct, a - 0.02f, db - 0.015f, t - 0.365f, a + 0.02f, dt + 0.015f, t + 0.365f);
             RUN(k->wire, a + 0.1f, db - 0.03f, t - 0.39f, a + 0.12f, db - 0.01f, t + 0.39f);
             for (int side = -1; side <= 1; side += 2)
                 RUN(k->wire, a + 0.105f, db - 0.03f, t + 0.38f * (float)side - 0.005f, a + 0.115f, c, t + 0.38f * (float)side + 0.005f);
         }
-        RUN(k->tray, P->p.corner ? tr - 0.18f : -0.5f, c - 0.42f, tr - 0.18f, x1, c - 0.36f, tr + 0.18f);
-        for (float b = 1.2f; b < P->p.D - 1.0f; b += 2.4f) RUN(k->pipe, P->p.corner ? b - 0.02f : -0.5f, c - 0.15f, b - 0.02f, x1, c - 0.11f, b + 0.02f);
+        RUN(k->tray, P->p.corner ? a0 - 0.75f - 0.18f : -0.5f, c - 0.42f, tr - 0.18f, x1, c - 0.36f, tr + 0.18f);
+        for (float b = 1.2f; b < deep - 1.0f; b += 2.4f) RUN(k->pipe, P->p.corner ? b - 0.02f : -0.5f, c - 0.15f, b - 0.02f, x1, c - 0.11f, b + 0.02f);
 #undef RUN
     }
+    const float t = P->trunk;
     for (int i = 0; i < P->nduct; ++i) {
         float dx = P->ductX[i];
         box(s, k->duct, 0, dx - 0.25f, db + 0.08f, 0.5f, dx + 0.25f, dt, t - 0.3f);

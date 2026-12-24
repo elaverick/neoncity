@@ -17,3 +17,9 @@ bool office_rect_outline(const float *x, const float *z, int n, OfficeRect *r);
 /* What face k of such an outline carries for otFace: its own, the next and the previous width in 1/16 m, the same for
  * faces that are alike, and whether it is a cut corner's. */
 bool office_facade(const float *x, const float *z, int n, int k, uint32_t w[3], bool *diag);
+/* Where a plate's core stands (core: tile_rules.h's OT_CORE_* scheme * 4 + face), its rect in the plate's frame (x0, z0,
+ * x1, z1, 1/16 m; x along face 0 from its start, its corner's cut away, z in). False if the plate can't hold it there.
+ * wall (may be NULL): the faces it stands against, a bit each. */
+bool office_core_rect(int a16, int b16, int cut16, int core, int r[4], int *wall);
+int  office_cut16(int diag16);   /* how far a cut corner's face reaches along each full one (OfficeRect.diag) */
+#define OFFICE_CORE_SCHEMES 13   /* = OT_CORE_SCHEMES */

@@ -1,5 +1,7 @@
 #include "floor_plate.h"
 #include <math.h>
+#define OT_SHAPE_ONLY
+#include "tile_rules.h"
 
 /* A section's outline as an office floor's plate: see floor_plate.h. */
 
@@ -45,5 +47,18 @@ bool office_facade(const float *x, const float *z, int n, int k, uint32_t w[3], 
     w[0] = (uint32_t)(*diag ? r.diag : mine);
     w[1] = (uint32_t)(n == 8 && !*diag ? r.diag : other);
     w[2] = (uint32_t)(*diag ? mine : other);
+    return true;
+}
+
+_Static_assert(OFFICE_CORE_SCHEMES == OT_CORE_SCHEMES, "the schemes a core's place is chosen from");
+
+int office_cut16(int diag16) { return otCut16(diag16); }
+
+bool office_core_rect(int a16, int b16, int cut16, int core, int r[4], int *wall) {
+    OtPlate p = otShape(0, 0, a16, b16, cut16, core);
+    if (p.cls < 0) return false;
+    r[0] = otIn16(p, 3); r[1] = otIn16(p, 0);
+    r[2] = a16 - otIn16(p, 1); r[3] = b16 - otIn16(p, 2);
+    if (wall) *wall = p.wall;
     return true;
 }

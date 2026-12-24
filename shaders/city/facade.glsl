@@ -45,6 +45,32 @@ vec4 facadeGraffiti(vec2 q, vec2 qx, vec2 qy, uint key, float groundH, float flo
     return graffitiPaint(acc);
 }
 
+/* The glass over a tower's core, where it stands against a face (src/office/tile_rules.h: OT_CORE_FACE and on), on every floor
+ * of the section: back-painted black, floor to floor, nothing behind it. Panels a bay wide (or the ribbon's lights) and
+ * half a floor high between slim metal caps, no two quite flat or quite alike. diff, spec: the light on the wall; fy: floors
+ * up; key: the face's. */
+vec3 coreGlassShade(vec3 p, vec3 n, vec3 V, vec3 T, vec3 diff, vec3 spec, float u, float vAbs, float fy, float bayW, float floorH, float dU, float dV, int type, uint seed, uint key) {
+    float w = type == 2 ? 1.25 : bayW > 2.6 ? bayW * 0.5 : bayW, h = floorH * 0.5;
+    vec2 at = vec2(u / w, fy * 2.0), fw = vec2(dU / w, dV / h);
+    uint ph = hash3i(key, int(floor(at.x)), int(floor(at.y)), 0);
+    float lod = smoothstep(0.1, 0.4, max(fw.x, fw.y));
+    vec2 half_ = vec2(0.025 / w, 0.018 / h);   // the caps: 50 mm upright, 36 along
+    float cap = max(filteredPulse(at.x + 0.5, 0.5 - half_.x, 0.5 + half_.x, fw.x * 1.2), filteredPulse(at.y + 0.5, 0.5 - half_.y, 0.5 + half_.y, fw.y * 1.2));
+    vec3 paneN = normalize(n + (T * (hf(ph, 1u) - 0.5) + vec3(0.0, hf(ph, 2u) - 0.5, 0.0)) * 0.05 * (1.0 - lod));
+    // rain runs the soot down it in streaks, duller than the glass
+    float soot = smoothstep(0.45, 0.95, vnoise(vec2(u * 1.7, vAbs * 0.05), seed & 0xFFFFu)) * 0.5 + 0.15;
+    vec3 paint = mix(vec3(0.012, 0.013, 0.015) * mix(0.8, 1.25, mix(hf(ph, 3u), 0.5, lod)), vec3(0.034, 0.032, 0.029), soot * 0.6);
+    float F = (0.08 + glassFresnel(n, V) * 0.9) * (1.0 - 0.35 * soot);   // as the city's glass walls (shadeFacade)
+    if (type == 1) {   // the relief's piers and beams stand in the way of the sky at its edges, as over the windows
+        float fu = fract(u / bayW), fv = fract(fy);
+        F *= mix(0.4, 1.0, smoothstep(0.1, 0.9, min(fu, 1.0 - fu) * bayW) * smoothstep(0.0, 0.7, min(fv, 1.0 - fv) * floorH - 0.2));
+    }
+    vec3 sky = envReflection(reflect(-V, paneN));
+    vec3 col = paint * diff + spec * 0.5 + sky * F + paneSheen(p, paneN, V);
+    glassRefl(n, F * (1.0 - cap));
+    return mix(col, vec3(0.085, 0.082, 0.076) * diff + spec + sky * 0.05, cap);
+}
+
 vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
     vec3 V = -normalize(rel);
     // Facade data (facade_mat in src/city/mesh_building.c):
@@ -316,9 +342,14 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
     ImpPick imp;
     ImpPlate impPlate;
     imp.m = -1; imp.tiled = false;
+    bool blank = false;      // the core stands behind it: black glass
     if (plate != 0u && !plantFloor && floorIdx >= 0.0) {
-        impPlate = impostorPlate(seed, section, plate, plateFace(vFacePack, vAux));
-        imp = impostorPick(seed, section, int(floorIdx), faceDir, int(bayIdx), bayW, floorH, impPlate);
+        OtFace pf = plateFace(vFacePack, vAux);
+        blank = coreGlass(seed, section, plate, pf, u, fine);
+        if (!blank && impostorFloor(seed, section, int(floorIdx))) {   // two floors in five: the others need no plan
+            impPlate = impostorPlate(seed, section, plate, pf, fine);
+            imp = impostorPick(seed, section, int(floorIdx), faceDir, int(bayIdx), bayW, floorH, impPlate);
+        }
     }
     if (imp.m >= 0) {
         if (imp.tiled) {   // one floor from every side: its lights are too
@@ -338,12 +369,13 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
 
     // wall surface
     vec3 wspec;
-    float wallShin = glassWall ? 80.0 : 12.0;
-    float wallSpecK = glassWall ? 0.4 : 0.05 * grainSpec(wallG);
+    float wallShin = glassWall || blank ? 80.0 : 12.0;
+    float wallSpecK = glassWall || blank ? 0.4 : 0.05 * grainSpec(wallG);
     reliefLightsOn();   // the wall's corrugations shadow their own lights (pbrGrainRelief)
-    vec3 wdiff = wallLighting(p, wallG.n, V, wallShin, wallSpecK, vAbs, wspec);   // the wall's relief (flat on glass)
+    vec3 wdiff = wallLighting(p, blank ? n : wallG.n, V, wallShin, wallSpecK, vAbs, wspec);   // the wall's relief (flat on glass)
     vec3 wallSun = gSunDiff;   // the daylight's sun side on it (addDaySun): not the lamps'
     reliefLightsOff();
+    if (blank) return coreGlassShade(p, n, V, T, wdiff, wspec, u, vAbs, fy, bayW, floorH, dU, dV, type, seed, hash3i(seed ^ 0xC09Eu, section, faceDir, 0));
     // a dark room has only what reaches its window: the lamps, neon and city glow on the facade, through the glass
     gWinE = (wdiff + (mix(CLOUD_DECK, vec3(0.03, 0.035, 0.045), 0.5) + dayOvercast(gSkyCover)) * 0.45) * glassT;   // the window's view: overcast and facades across
     if (imp.m >= 0) {
@@ -435,7 +467,7 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
             float sideX = d.x > 0.0 ? ((corners & 2u) != 0u ? faceW - u : 1e6) : ((corners & 1u) != 0u ? u : 1e6);
             float zSide = sideX / max(abs(d.x), 1e-5) * d.z;
             vec3 slabC = vec3(0.012, 0.012, 0.014) * wdiff * 2.0;
-            if (imp.tiled) inner = tilesTrace(impPlate, int(floorIdx), u, fv * floorH, d, floorH, -V, vAbs, length(rel), slabC, realWindow);
+            if (imp.tiled) inner = tilesTrace(seed, impPlate, int(floorIdx), u, fv * floorH, d, floorH, -V, vAbs, length(rel), slabC, realWindow);
             else inner = impostorTrace(imp, u, fv * floorH, d, -V, vAbs, length(rel), zSide, slabC, realWindow);
             through = gImpOut;
         } else {
@@ -521,7 +553,7 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
  * shadows, and the rooms behind the glass, on the faces of the reveal looking across it. */
 
 // The mean light through the window in bay `bay` of floor floorIdx of this face: as shadeFacade picks its rooms.
-vec3 trimWindowLight(uint seed, int section, int faceDir, int nextFace, bool endShare, int bay, int nBays, int floorIdx, float bayW, float floorH, uint plate, OtFace face) {
+vec3 trimWindowLight(uint seed, int section, int faceDir, int nextFace, bool endShare, int bay, int nBays, int floorIdx, float bayW, float floorH, uint plate, OtFace face, bool fine) {
     uint sh = styleHash(seed);
     ivec2 rk = cornerKey(faceDir, nextFace, endShare, bay, nBays - 1);
     float litFrac = cityLitFrac(0.16 + 0.42 * hf(sh, 6u), hf(sh, 8u));   // by the hour (DN7)
@@ -529,7 +561,10 @@ vec3 trimWindowLight(uint seed, int section, int faceDir, int nextFace, bool end
     float litChance = litFrac * (0.25 + 1.5 * hfloat(floorHash));
     uint roomHash = hash3i(seed ^ (uint(rk.x) * 0x9E3779B1u), rk.y, floorIdx, section);
     if (plate != 0u) {
-        ImpPick imp = impostorPick(seed, section, floorIdx, faceDir, bay, bayW, floorH, impostorPlate(seed, section, plate, face));
+        if (coreGlass(seed, section, plate, face, (float(bay) + 0.5) * bayW, fine)) return vec3(0.0);
+        ImpPick imp;
+        imp.m = -1;
+        if (impostorFloor(seed, section, floorIdx)) imp = impostorPick(seed, section, floorIdx, faceDir, bay, bayW, floorH, impostorPlate(seed, section, plate, face, fine));
         if (imp.m >= 0) {
             if (imp.tiled) {
                 floorHash = tiledFloorHash(seed, section, floorIdx);
@@ -570,8 +605,8 @@ vec3 shadeTrim(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
 
     float faceW = float(vFacePack & 4095u) / 16.0, u = uv.x;
     // the plate, as a facade carries it: src/city/mesh_relief.c
-    uint plate = (prm.z & 32u) != 0u ? ((prm.z & 64u) != 0u ? 191u : 255u) : vAux & 127u;
-    int section = int(prm.y), faceDir = int((vAux >> 12) & 63u), nextFace = int((vAux >> 18) & 63u);
+    uint plate = (prm.z & 32u) != 0u ? 255u - ((prm.z & 64u) | (prm.z >> 7) << 5 | (prm.w >> 6) << 3 | prm.y >> 5) : vAux & 127u;
+    int section = int(prm.y & 31u), faceDir = int((vAux >> 12) & 63u), nextFace = int((vAux >> 18) & 63u);
     bool endShare = ((vAux >> 24) & 2u) != 0u;
     float floorH = facadeFloorH(seed), groundH = facadeGroundH(seed) * (groundMode == 2u ? 2.0 : 1.0);
     float relV = vAbs - SIDEWALK_HEIGHT - groundH;
@@ -620,7 +655,7 @@ vec3 shadeTrim(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
         float nBays = max(1.0, floor(faceW / baseBay + 0.5)), bayW = faceW / nBays, floorIdx = floor(relV / floorH);
         vec3 glow = floorIdx < 0.0 ? (groundMode != 0u ? LOBBY_SPILL * 0.4 : vec3(0.0))
                                    : trimWindowLight(seed, section, faceDir, nextFace, endShare, clamp(int(floor(u / bayW)), 0, int(nBays) - 1), int(nBays), int(floorIdx), bayW, floorH, plate,
-                                                     plateFace(vFacePack & 4095u, (vFacePack >> 12) & 4095u, vAux & 4095u, plate, (vAux >> 24) & 15u, faceDir));
+                                                     plateFace(vFacePack & 4095u, (vFacePack >> 12) & 4095u, vAux & 4095u, plate, (vAux >> 24) & 15u, faceDir), (prm.z & 16u) != 0u);
         col += alb * glow * exp(-z / 0.3) * 3.0 * (1.0 - lod);
     }
     return col;

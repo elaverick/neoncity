@@ -374,6 +374,10 @@ static void tile_table(InteriorTable *tab, const char *assets, const char (*name
             }
         if (whole) tab->tiles[0] |= 1u << c;
     }
+    bool uneven = slot[OT_SLOT_UNEVEN * 2 + 1] > 0;   /* and the corners where a deep ring meets a shallow one */
+    for (int i = slot[OT_SLOT_UNEVEN * 2]; i < slot[OT_SLOT_UNEVEN * 2] + slot[OT_SLOT_UNEVEN * 2 + 1]; ++i)
+        uneven = uneven && tab->tileSide[piece[i].module][INTERIOR_FRONT] >= 0 && tab->tileSide[piece[i].module][INTERIOR_LEFT] >= 0;
+    if (uneven) tab->tiles[0] |= 1u << OT_CLASSES;
     const char *tiles = getenv("NEONCITY_TILES");   /* to compare: 0 draws every floor as one module a face */
     if (tiles && atoi(tiles) == 0) tab->tiles[0] = 0;
     printf("Interiors: tiled floors with rings of");

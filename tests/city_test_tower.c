@@ -71,6 +71,7 @@ static void tw_print(const CityTower *t) {
            t->seed, t->section, t->archetype < 5 ? ARCH[t->archetype] : "?", t->ox, t->oz, t->base, w1 - w0, d1 - d0, t->n,
            tw_faces_drawn(t), city_tower_corners(t), t->floor0, t->floor1 - 1, t->floorH, t->y1, imp);
     if (imp) printf(" (%d .. %d)", first, last);
+    printf("; core at %d", t->core);
     printf("\n         outline (frame):");
     for (int k = 0; k < t->n; ++k) printf(" (%.2f, %.2f)", t->x[k], t->z[k]);
     printf(" c %.3f s %.3f", t->c, t->s);
@@ -95,6 +96,7 @@ static void lab_plate(const CityTower *t, LabPlate *p) {
     memset(p, 0, sizeof(*p));
     p->seed = t->seed; p->section = t->section; p->n = t->n < 16 ? t->n : 0;
     for (int k = 0; k < p->n; ++k) { p->x[k] = t->x[k]; p->z[k] = t->z[k]; }
+    p->core = t->core;
     p->floor0 = t->floor0; p->floor1 = t->floor1; p->floorH = t->floorH; p->plant = t->plant;
     snprintf(p->name, sizeof(p->name), "%08x_%d", t->seed, t->section);
 }
@@ -197,7 +199,7 @@ static void test_plates(double x, double z, double r) {
                 const bool trim = v->params[0] == MAT_TRIM && (v->params[2] & 3) != 3 && (v->params[2] & 32);
                 if (!trim && !(v->params[0] == MAT_FACADE && v->nrm[3] < 0)) continue;
                 int ti = -1;
-                for (int t = 0; t < n && ti < 0; ++t) if (all[t].seed == v->seed && all[t].section == v->params[1]) ti = t;
+                for (int t = 0; t < n && ti < 0; ++t) if (all[t].seed == v->seed && all[t].section == (trim ? v->params[1] & 31 : v->params[1])) ti = t;
                 if (ti < 0) continue;   /* beyond r */
                 const CityTower *t = &all[ti];
                 const uint32_t pack = (uint32_t)(v->uv[1] + 0.5f), corners = (v->aux >> 24) & 15u;
@@ -205,9 +207,11 @@ static void test_plates(double x, double z, double r) {
                 const int k = (int)((v->aux >> 12) & 63u);
                 OtFace f = office_face((int)(pack & 4095u), (int)(pack >> 12 & 4095u), (int)(v->aux & 4095u), (corners & 12u) == 12u, diag, k);
                 OfficePlace pl;
-                OtPlate p = office_plate(t->seed, t->section, t->x, t->z, t->n, &pl);
+                OtPlate p = office_plate(t->seed, t->section, t->x, t->z, t->n, t->core, &pl);
                 CHECK(p.reject != OT_R_SHAPE && f.a16 == p.a16 && f.b16 == p.b16 && f.cut16 == p.cut16,
                       "tower %08x/%d face %d carries a plate %d x %d cut %d, not %d x %d cut %d", t->seed, t->section, k, f.a16, f.b16, f.cut16, p.a16, p.b16, p.cut16);
+                const int core = trim ? v->params[1] >> 5 | (v->params[3] >> 6) << 3 | (v->params[2] >> 7) << 5 : (-1 - v->nrm[3]) & 63;
+                CHECK(core == t->core, "tower %08x/%d face %d says its core stands at %d, not %d", t->seed, t->section, k, core, t->core);
                 if (trim) { relief++; continue; }
                 /* u along the facade, as plateRay places it on the plate, against where the vertex stands */
                 static const float E[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
@@ -228,7 +232,7 @@ static void test_plates(double x, double z, double r) {
         }
     for (int t = 0; t < n; ++t) {
         OfficePlace pl;
-        OtPlate p = office_plate(all[t].seed, all[t].section, all[t].x, all[t].z, all[t].n, &pl);
+        OtPlate p = office_plate(all[t].seed, all[t].section, all[t].x, all[t].z, all[t].n, all[t].core, &pl);
         if (p.reject == OT_R_SHAPE) { CHECK(!faces[t], "tower %08x/%d is no rectangle, but its facades say so", all[t].seed, all[t].section); continue; }
         if (!faces[t]) continue;   /* in no chunk built, or with a courtyard */
         tiled++;

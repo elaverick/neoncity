@@ -13,7 +13,8 @@
   // "hall" by their bays, "corner" a square of the ring's depth a side ("bays" isn't read), clear of a corner cut
   // off "cut" metres along each face. Every ring needs a hall of 1 and of 2 bays, edges of 1, 2 and 3, some with
   // desks, and corners with desks, cut and not (src/office/floor_tiles.c says what's missing). The 6 m ring is drawn (EI1c1);
-  // the others wait for EI1c2.
+  // the others wait for EI1c2b. "wide": a corner where an 8 m ring meets a 4.5 m one, that long along its glass
+  // (a core off the middle leaves those: src/office/tile_rules.h, OT_CORE_*).
   "modules": [
     { "name": "through8_lounge"  , "bays": 3, "bay_width": 3.6, "depth":  8.0, "floor_height": 3.9, "core": "none"  , "style": "exec"  , "light_state": "after_hours", "seed": 20897 },
     { "name": "through12_collab" , "bays": 4, "bay_width": 3.0, "depth": 12.0, "floor_height": 4.0, "core": "none"  , "style": "collab", "light_state": "screens"    , "seed": 20898 },
@@ -67,6 +68,9 @@
     { "name": "ring8_corner_desks" , "bays": 1, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21038, "tile": "corner", "cut": 5.6, "drawn": false },
     { "name": "ring8_corner_lounge", "bays": 1, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21039, "tile": "corner", "cut": 5.6, "drawn": false },
     { "name": "ring8_corner_room"  , "bays": 1, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "collab", "light_state": "after_hours", "seed": 21040, "tile": "corner", "cut": 0.0, "drawn": false },
-    { "name": "ring8_corner_bench" , "bays": 1, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21041, "tile": "corner", "cut": 0.0, "drawn": false }
+    { "name": "ring8_corner_bench" , "bays": 1, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21041, "tile": "corner", "cut": 0.0, "drawn": false },
+    { "name": "uneven_corner_desks" , "bays": 1, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21042, "tile": "corner", "cut": 3.1, "wide": 8.0, "drawn": false },
+    { "name": "uneven_corner_lounge", "bays": 1, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21043, "tile": "corner", "cut": 3.1, "wide": 8.0, "drawn": false },
+    { "name": "uneven_corner_room"  , "bays": 1, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "collab", "light_state": "after_hours", "seed": 21044, "tile": "corner", "cut": 0.0, "wide": 8.0, "drawn": false }
   ]
 }

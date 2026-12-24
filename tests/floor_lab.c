@@ -12,6 +12,8 @@
 
 static const char *const REJECT_NAMES[OT_REJECTS] = { "tiled", "neither a rectangle nor one with its corners cut alike", "too thin for a core", "cut too deep", "too long" };
 static const char *const KIND_NAMES[4] = { "edge", "hall", "corner", "through" };
+static const char *const SCHEME_NAMES[OT_CORE_SCHEMES] = { "in the middle", "off the middle", "off it both ways", "on a face, 4.5 m rings", "on a face, 6 m", "on a face, 8 m", "on a face, 8 m across",
+                                                           "on a face, 8 m beside", "in a corner, 4.5 m rings", "in a corner, 6 m", "in a corner, 8 m", "in a corner, 8 and 4.5 m", "in a corner, 4.5 and 8 m" };
 
 /* ---------------------------------------------------------------- drawing --- */
 
@@ -135,13 +137,13 @@ static void svg_floor(const char *path, const OfficeFloor *f, const char *title)
     static const char *const CLS[4] = { "t-edge", "t-hall", "t-corner", "t-through" };
     for (int t = 0; t < f->ntile; ++t) {   /* the tiles' ground, a corner's two arms */
         const OfficeTile *T = &f->tile[t];
-        float d = f->d, x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+        float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
         for (float z = 0.05f; z < b; z += 0.1f)
             for (float x = 0.05f; x < a; x += 0.1f)
                 if (office_owns(f, T, x, z)) { x0 = fminf(x0, x - 0.05f); x1 = fmaxf(x1, x + 0.05f); z0 = fminf(z0, z - 0.05f); z1 = fmaxf(z1, z + 0.05f); }
         if (T->t.kind == OT_CORNER) {
             bool left = x0 < 0.2f, low = z0 < 0.2f;
-            FloorRect p = { x0, low ? z0 : b - d, x1, low ? d : z1, 0 }, q = { left ? x0 : a - d, z0, left ? d : x1, z1, 0 };
+            FloorRect p = { x0, low ? z0 : b - f->d[2], x1, low ? f->d[0] : z1, 0 }, q = { left ? x0 : a - f->d[1], z0, left ? f->d[3] : x1, z1, 0 };
             fprintf(o, "<g class=\"%s\" data-tile=\"%d\">", CLS[OT_CORNER], T->t.key);
             R("ground", p); R("ground", q);
             fprintf(o, "</g>\n");
@@ -154,7 +156,11 @@ static void svg_floor(const char *path, const OfficeFloor *f, const char *title)
     }
     for (int i = 0; i < f->nblock; ++i) {
         FloorRect r = { f->block[i].x0, f->block[i].z0, f->block[i].x1, f->block[i].z1, 0 };
+        const bool shut = c > 0.0f && f->block[i].core && f->p.wall;   /* in a cut corner it ends at the cut */
+        if (shut) fprintf(o, "<clipPath id=\"c%s%d\"><path d=\"M%.2f 0H%.2fL%.2f %.2fV%.2fL%.2f %.2fH%.2fL0 %.2fV%.2fZ\"/></clipPath><g clip-path=\"url(#c%s%d)\">", title, f->floorIdx,
+                          c, a - c, a, c, b - c, a - c, b, c, b - c, c, title, f->floorIdx);
         R(f->block[i].core ? "core" : "block", r);
+        if (shut) fprintf(o, "</g>\n");
     }
     for (int t = 0; t < f->ntile; ++t) {
         const OfficeTile *T = &f->tile[t];
@@ -197,11 +203,19 @@ static void svg_floor(const char *path, const OfficeFloor *f, const char *title)
             }
         }
         float mx = 0.0f, mz = 0.0f;   /* its name, over its middle */
-        if (T->t.kind == OT_CORNER) office_to_plate(T, f->d * 0.5f, f->d * 0.5f, &mx, &mz);
-        else office_to_plate(T, pc[T->t.piece].x0 + pc[T->t.piece].w * 0.5f, T->t.kind == OT_THROUGH ? P->p.D * 0.5f : f->d * 0.5f, &mx, &mz);
+        if (T->t.kind == OT_CORNER) office_to_plate(T, P->W * 0.5f, (P->p.D - 0.5f) * 0.5f, &mx, &mz);
+        else office_to_plate(T, pc[T->t.piece].x0 + pc[T->t.piece].w * 0.5f, T->t.kind == OT_THROUGH ? P->p.D * 0.5f : f->d[T->face] * 0.5f, &mx, &mz);
         fprintf(o, "<text class=\"name\" x=\"%.2f\" y=\"%.2f\">%s%s</text>\n", mx, b - mz, FLOOR_CATALOGUE[pc[T->t.piece].module].name, T->t.mirror ? " \xE2\x87\x84" : "");
     }
-    fprintf(o, "<path class=\"glass\" d=\"M%.2f 0H%.2fL%.2f %.2fV%.2fL%.2f %.2fH%.2fL0 %.2fV%.2fZ\"/>\n</svg>\n", c, a - c, a, c, b - c, a - c, b, c, b - c, c);
+    fprintf(o, "<path class=\"glass\" d=\"M%.2f 0H%.2fL%.2f %.2fV%.2fL%.2f %.2fH%.2fL0 %.2fV%.2fZ\"/>\n", c, a - c, a, c, b - c, a - c, b, c, b - c, c);
+    for (int face = 0; face < 4; ++face) {   /* the glass the core blacks out */
+        if (!(f->p.wall >> face & 1)) continue;
+        static const float E[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+        const OtRun r = office_run(&f->p, face);
+        const float len = face & 1 ? b : a, ox = face == 1 || face == 2 ? a : 0.0f, oz = face >= 2 ? b : 0.0f, u0 = fmaxf((float)r.from / 256.0f, c), u1 = fminf((float)r.to / 256.0f, len - c);
+        fprintf(o, "<path class=\"black\" d=\"M%.2f %.2fL%.2f %.2f\"/>\n", ox + E[face][0] * u0, b - (oz + E[face][1] * u0), ox + E[face][0] * u1, b - (oz + E[face][1] * u1));
+    }
+    fprintf(o, "</svg>\n");
 #undef R
     fclose(o);
 }
@@ -225,6 +239,7 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
     clock_t load0 = clock();
     if (!floor_tiles_load(NEONCITY_ASSETS)) return 1;
     printf("the modules planned and their table built in %.0f ms\n", 1000.0 * (double)(clock() - load0) / CLOCKS_PER_SEC);
+    int schemes[OT_CORE_SCHEMES][3] = { { 0 } };   /* plates, floors, and the floors that are sound */
     int np, failures = 0, plates[OT_REJECTS] = { 0 }, lost[OT_REJECTS] = { 0 }, cls[OT_CLASSES] = { 0 }, valid[OV_COUNT] = { 0 }, floors = 0, open = 0, couldOpen = 0, shownBad = 0, kinds[4] = { 0 };
     const OtPiece *pc = floor_tiles_pieces(&np);
     int *used = calloc((size_t)np, sizeof(int));
@@ -240,13 +255,18 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
     for (int i = 0; i < n; ++i) {
         const LabPlate *L = &plate[i];
         OfficePlace place;
-        OtPlate p = office_plate(L->seed, L->section, L->x, L->z, L->n, &place);
+        OtPlate p = office_plate(L->seed, L->section, L->x, L->z, L->n, L->core, &place);
         plates[p.reject]++;
         if (p.cls < 0) {
             for (int k = L->floor0; k < L->floor1; ++k) lost[p.reject] += shows(L, k);
             continue;
         }
-        cls[p.cls]++;
+        for (int c = 0; c < OT_CLASSES; ++c) {   /* the rings it needs baked */
+            int has = 0;
+            for (int g = 0; g < 4; ++g) has |= office_class(&p, g) == c;
+            cls[c] += has;
+        }
+        schemes[p.core >> 2][0]++;
         couldOpen += p.tBays > 0;
         int nshown[4] = { 0 }, done = 0, first = -1;
         for (int k = L->floor0; k < L->floor1 && (each <= 0 || done < each); ++k) {
@@ -262,11 +282,13 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
             tCheck += (double)(t2 - t1) / CLOCKS_PER_SEC;
             if ((double)(t2 - t0) / CLOCKS_PER_SEC > worst) worst = (double)(t2 - t0) / CLOCKS_PER_SEC;
             valid[tag]++;
+            schemes[p.core >> 2][1]++;
+            schemes[p.core >> 2][2] += ok;
             floors++;
             done++;
             if (first < 0) first = k;
             if (!ok && shownBad++ < 12)
-                printf("  rejected: %s floor %d (%.1f x %.1f m, ring %.1f, cut %.1f%s): %s\n", L->name, k, f->a, f->b, f->d, f->cut, f->open ? ", open" : "", why);
+                printf("  rejected: %s floor %d (%.1f x %.1f m, core %s %d, ring %.1f, cut %.1f%s): %s\n", L->name, k, f->a, f->b, SCHEME_NAMES[p.core >> 2], p.core & 3, f->d[(p.core + 2) & 3], f->cut, f->open ? ", open" : "", why);
             if (!ok && outDir && shownBad <= 12) draw_bad(outDir, f, shownBad);
             office_floor(&p, k, f->state, g);
             if (memcmp(f, g, sizeof(*f))) { printf("FAIL: %s floor %d differs when laid out again\n", L->name, k); failures++; }
@@ -281,6 +303,7 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
                 int lenq = ((face & 1) ? p.b16 : p.a16) * 16;
                 for (int uq = 8; uq < lenq && nshown[face] < SHOWN;) {
                     OtTile t = office_tile_at(&p, k, face, uq);
+                    if (t.kind == OT_SOLID) { uq = (int)(t.hi * 256.0f) + 8; continue; }
                     Shown *s = &shown[face * SHOWN + nshown[face]++];
                     if (t.kind == OT_HALL) nshown[face]--;   /* the lifts are where they are on every floor */
                     s->id = t.piece * 16 + t.seen * 2 + t.mirror;
@@ -339,7 +362,9 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
     printf("%d plates:", n);
     printf(" %d tiled", plates[0]);
     for (int r = 1; r < OT_REJECTS; ++r) if (plates[r]) printf("; %d %s (%d floors left as they are)", plates[r], REJECT_NAMES[r], lost[r]);
-    printf("\n  rings of 4.5, 6 and 8 m: %d, %d, %d; %d have a stretch some floors open\n", cls[0], cls[1], cls[2], couldOpen);
+    printf("\n  with rings of 4.5, 6 and 8 m: %d, %d, %d; %d have a stretch some floors open\n", cls[0], cls[1], cls[2], couldOpen);
+    for (int q = 0; q < OT_CORE_SCHEMES; ++q)
+        if (schemes[q][0]) printf("  the core %-26s %4d plates, %5d floors, %d unsound\n", SCHEME_NAMES[q], schemes[q][0], schemes[q][1], schemes[q][1] - schemes[q][2]);
     printf("%d floors: %d valid (%.2f%%)", floors, valid[OV_OK], 100.0 * valid[OV_OK] / nf);
     for (int t = 1; t < OV_COUNT; ++t) if (valid[t]) printf("; %s %d", OFFICE_VALID_NAMES[t], valid[t]);
     printf("; %d open from glass to glass\n", open);
@@ -370,7 +395,7 @@ int floor_lab_plan(const LabPlate *L, int k, const char *path) {
     static const char *const SEEN[3] = { "", ", from its other side", ", from its far side" };
     if (!floor_tiles_load(NEONCITY_ASSETS)) return 0;
     OfficePlace place;
-    OtPlate p = office_plate(L->seed, L->section, L->x, L->z, L->n, &place);
+    OtPlate p = office_plate(L->seed, L->section, L->x, L->z, L->n, L->core, &place);
     if (p.cls < 0) { printf("no tiles: %s\n", REJECT_NAMES[p.reject]); return 0; }
     OfficeFloor *f = malloc(sizeof(OfficeFloor));
     if (!f) return 0;
@@ -379,7 +404,8 @@ int floor_lab_plan(const LabPlate *L, int k, const char *path) {
     int tag, np;
     office_validate(f, &tag, why, sizeof(why), NULL);
     const OtPiece *pc = floor_tiles_pieces(&np);
-    printf("floor %d: %.2f x %.2f m, corners cut %.2f, ring %.1f m, core %.1f x %.1f m, %d tiles, %d desks%s: %s\n", k, f->a, f->b, f->cut, f->d,
+    printf("floor %d: %.2f x %.2f m, corners cut %.2f, core %s (%d), rings %.1f %.1f %.1f %.1f m, core %.1f x %.1f m, %d tiles, %d desks%s: %s\n", k, f->a, f->b, f->cut,
+           SCHEME_NAMES[p.core >> 2], p.core, f->d[0], f->d[1], f->d[2], f->d[3],
            f->block[f->nblock > 1 && !f->block[0].core].x1 - f->block[f->nblock > 1 && !f->block[0].core].x0,
            f->block[f->nblock > 1 && !f->block[0].core].z1 - f->block[f->nblock > 1 && !f->block[0].core].z0, f->ntile, office_desks(f), f->open ? ", open from glass to glass" : "", why);
     for (int face = 0; face < 4; ++face) {
@@ -387,12 +413,13 @@ int floor_lab_plan(const LabPlate *L, int k, const char *path) {
         printf("  face %d (the outline's %d):", face, (place.face0 + face * (L->n / 4)) % L->n);
         for (int uq = 8; uq < lenq;) {
             OtTile t = office_tile_at(&p, k, face, uq);
-            printf(" [%.2f-%.2f %s%s%s, tile %d]", t.lo, t.hi, FLOOR_CATALOGUE[pc[t.piece].module].name, t.mirror ? " mirrored" : "", SEEN[t.seen], t.key);
+            if (t.kind == OT_SOLID) printf(" [%.2f-%.2f the core]", t.lo, t.hi);
+            else printf(" [%.2f-%.2f %s%s%s, tile %d]", t.lo, t.hi, FLOOR_CATALOGUE[pc[t.piece].module].name, t.mirror ? " mirrored" : "", SEEN[t.seen], t.key);
             uq = (int)(t.hi * 256.0f) + 8;
         }
         printf("\n");
     }
-    if (path) { char title[80]; snprintf(title, sizeof(title), "%s floor %d", L->name, k); svg_floor(path, f, title); }
+    if (path) { char title[80]; snprintf(title, sizeof(title), "%s_floor_%d", L->name, k); svg_floor(path, f, title); }
     free(f);
     return 1;
 }

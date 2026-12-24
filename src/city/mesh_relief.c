@@ -20,7 +20,8 @@
  *
  * MAT_TRIM vertices (shadeTrim in shaders/city/facade.glsl):
  *   params y section, z kind | ground mode << 2 | fine bays << 4 | a tiled plate << 5 | a cut corner's face << 6,
- *          w palette | which way the face looks << 3 (TF_*)
+ *          w palette | which way the face looks << 3 (TF_*); a tiled plate's core's place (BSection.core) in what
+ *          is left of them: its low three bits in y's top, the next two in w's, the last in z's
  *   piers, beams and copings:
  *     uv     as a facade's: metres along the face, the faces' widths (facade_mat)
  *     aux    as a facade's; but where the plate isn't tiled, its depth (half metres) for the previous face's width
@@ -194,9 +195,11 @@ static void emit_face_relief(Mesh *m, const BGraph *g, int si, const BLoop *l, i
                    (uint32_t)(fk.startConvex | fk.endConvex << 1 | fk.start90 << 2 | fk.end90 << 3) << 24 |
                    (uint32_t)(s->plant & 15) << 28;
     float pw = (float)(((uint32_t)clampf(fk.len * 16.0f + 0.5f, 0.0f, 4095.0f)) | ((uint32_t)clampf(fk.nextLen * 16.0f + 0.5f, 0.0f, 4095.0f)) << 12);
-    uint8_t gm = (uint8_t)(g->groundMode << 2 | (g->fine ? 16 : 0) | (plate < 0 ? 32 : 0) | (plate < -64 ? 64 : 0));
-    Mat pier = mat(MAT_TRIM, g->seed, (uint8_t)si, TRIM_PIER | gm, s->palette), beam = mat(MAT_TRIM, g->seed, (uint8_t)si, TRIM_BEAM | gm, s->palette);
-    Mat coping = mat(MAT_TRIM, g->seed, (uint8_t)si, TRIM_COPING | gm, s->palette), mull = mat(MAT_TRIM, g->seed, (uint8_t)si, TRIM_MULLION | gm, s->palette);
+    const int core = plate < 0 ? s->core : 0;
+    const uint8_t sec = (uint8_t)(si | (core & 7) << 5), pal = (uint8_t)(s->palette | (core >> 3 & 3) << 6);
+    uint8_t gm = (uint8_t)(g->groundMode << 2 | (g->fine ? 16 : 0) | (plate < 0 ? 32 : 0) | (plate < -64 ? 64 : 0) | (core >> 5) << 7);
+    Mat pier = mat(MAT_TRIM, g->seed, sec, TRIM_PIER | gm, pal), beam = mat(MAT_TRIM, g->seed, sec, TRIM_BEAM | gm, pal);
+    Mat coping = mat(MAT_TRIM, g->seed, sec, TRIM_COPING | gm, pal), mull = mat(MAT_TRIM, g->seed, sec, TRIM_MULLION | gm, pal);
     pier.aux = beam.aux = coping.aux = aux;
     Xf sv = xf_save(m);
     enter_face(m, l, k);

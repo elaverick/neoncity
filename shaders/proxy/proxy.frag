@@ -25,7 +25,9 @@ layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outRefl;   // nothing for the screen-space reflections (city.frag)
 
 // PX_* (src/city/city.h)
-const uint PX_BANDS = 1u << 9, PX_FINE = 1u << 10, PX_LEDTOP = 1u << 11, PX_PLAIN = 1u << 30, PX_HOUSE = 1u << 31;
+const uint PX_FINE = 1u << 10, PX_LEDTOP = 1u << 11, PX_HOUSE = 1u << 31;
+// what proxy.vert makes of a box's PX_BLANK for this side: black glass over the tower's core, on to the side's start, to its end; all painted steel
+const uint SIDE_BLACK = 1u << 9, SIDE_TO_START = 1u << 12, SIDE_TO_END = 1u << 29, PX_PLAIN = 1u << 30;
 
 #include "city/house_palette.glsl"
 
@@ -151,6 +153,14 @@ vec3 shadeProxy(vec3 n, vec3 V) {
         }
         vec3 winMid = room * glassT * (1.0 - F) + refl * F;
         col = mix(mix(wallLit, winMid, cov), mix(wallLit, avgWin, winW * winH), farT);
+    }
+
+    // where the core stands against this side its glass is black (coreGlassShade in shaders/city/facade.glsl); about how
+    // far in from the sides either way its rings stand
+    if ((info & SIDE_BLACK) != 0u && relV >= 0.0) {
+        float ring = min(6.0, vSize.x * 0.35);
+        float black = boxCover(u, (info & SIDE_TO_START) != 0u ? 0.0 : ring, (info & SIDE_TO_END) != 0u ? vSize.x : vSize.x - ring, dU);
+        col = mix(col, vec3(0.016) * wdiff + refl * F, black);
     }
 
     // the LED strip under the top edge (emit_face_trims), steady or chasing

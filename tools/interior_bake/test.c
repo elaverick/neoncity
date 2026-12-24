@@ -348,7 +348,7 @@ static void test_floors(void) {
 }
 
 /* tiles_test.comp: Case and Answer */
-typedef struct TileCase { uint32_t seed; int32_t section, a16, b16, cut16, floorIdx, face, uq; } TileCase;
+typedef struct TileCase { uint32_t seed; int32_t section, a16, b16, cut16, core, floorIdx, face, uq; } TileCase;
 typedef struct TileAnswer { OtPlate p; int32_t open, state, tileState, pad; OtTile t; } TileAnswer;
 
 static void test_tiles(Gpu *g) {
@@ -372,6 +372,7 @@ static void test_tiles(Gpu *g) {
         c.cut16 = NEXT() % 3u ? 0 : (int)(NEXT() % 90u);
         c.seed = NEXT();
         c.section = (int)(NEXT() % 6u); c.floorIdx = (int)(NEXT() % 120u);
+        c.core = NEXT() % 3u ? (int)(NEXT() % (OT_CORE_SCHEMES * 4)) : 0;   /* two in three somewhere but the middle */
         for (int face = 0; face < 4; ++face) {
             c.face = face;
             c.uq = (int)(NEXT() % (uint32_t)((face & 1 ? c.b16 : c.a16) * 16));
@@ -380,18 +381,19 @@ static void test_tiles(Gpu *g) {
     }
 #undef NEXT
     gpu_tiles(g, table, tb, cases, sizeof(TileCase) * N, gpu, sizeof(TileAnswer) * N, N);
-    int wrong = 0, tiled = 0, kinds[4] = { 0 };
+    int wrong = 0, tiled = 0, kinds[5] = { 0 }, moved = 0;
     double off = 0.0;
     for (int i = 0; i < N; ++i) {
         const TileCase *c = &cases[i];
         TileAnswer a;
         memset(&a, 0, sizeof(a));
-        a.p = office_plan(c->seed, c->section, c->a16, c->b16, c->cut16);
+        a.p = office_plan(c->seed, c->section, c->a16, c->b16, c->cut16, c->core);
         if (a.p.cls >= 0) {
+            moved += c->core >= 4;
             a.open = office_open(&a.p, c->floorIdx);
             a.state = office_state(&a.p, c->floorIdx, 9227468u, 12582912u, 14596178u);
             a.t = office_tile_at(&a.p, c->floorIdx, c->face, c->uq);
-            a.tileState = office_tile_state(&pieces[a.t.piece], a.state);
+            if (a.t.kind != OT_SOLID) a.tileState = office_tile_state(&pieces[a.t.piece], a.state);
             tiled++;
             kinds[a.t.kind]++;
         }
@@ -405,12 +407,13 @@ static void test_tiles(Gpu *g) {
         }
         off = fmax(off, fmax(fabs((double)a.t.lo - b->t.lo), fabs((double)a.t.hi - b->t.hi)));
         if (!same && wrong++ < 4)
-            printf("    plate %u/%d %d x %d cut %d floor %d face %d at %d: class %d and %d, tile %d and %d, module %d and %d\n", c->seed, c->section, c->a16, c->b16, c->cut16,
-                   c->floorIdx, c->face, c->uq, a.p.cls, b->p.cls, a.t.key, b->t.key, a.t.piece, b->t.piece);
+            printf("    plate %u/%d %d x %d cut %d core %d floor %d face %d at %d: class %d and %d, tile %d and %d, module %d and %d\n", c->seed, c->section, c->a16, c->b16, c->cut16,
+                   c->core, c->floorIdx, c->face, c->uq, a.p.cls, b->p.cls, a.t.key, b->t.key, a.t.piece, b->t.piece);
     }
-    char what[200];
-    snprintf(what, sizeof(what), "%d places on %d floors (%d tiled: %d edge, %d hall, %d corner, %d through): %d chosen otherwise by the GPU", N, FLOORS, tiled, kinds[0], kinds[1], kinds[2], kinds[3], wrong);
-    check(!wrong && kinds[0] && kinds[1] && kinds[2] && kinds[3], what);
+    char what[300];
+    snprintf(what, sizeof(what), "%d places on %d floors (%d tiled, %d with the core off the middle: %d edge, %d hall, %d corner, %d through, %d the core against the glass): %d chosen otherwise by the GPU", N, FLOORS, tiled, moved,
+             kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], wrong);
+    check(!wrong && kinds[0] && kinds[1] && kinds[2] && kinds[3] && kinds[4], what);
     snprintf(what, sizeof(what), "and each lands in its module within %.3f mm of where the CPU puts it", off * 1000.0);
     check(off < 0.0005, what);
     free(table); free(cases); free(gpu);

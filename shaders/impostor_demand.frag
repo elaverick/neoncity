@@ -31,12 +31,12 @@ void main() {
     if (vParams.x != MAT_FACADE || code == 0u || ((px.x | px.y) & 3) != 0 || length(vRel) > interiors.info.w * 2.5) return;
     float groundH = facadeGroundH(vSeed) * (((vParams.z >> 1) & 3u) == 2u ? 2.0 : 1.0);
     float floorIdx = floor((vLocal.y - vBase - SIDEWALK_HEIGHT - groundH) / facadeFloorH(vSeed));
-    if (floorIdx < 0.0) return;
+    if (floorIdx < 0.0 || !impostorFloor(vSeed, int(vParams.y), int(floorIdx))) return;
     OtFace f = plateFace(vFacePack, vAux);
+    if (coreGlass(vSeed, int(vParams.y), code, f, vUV.x, (vParams.z & 64u) != 0u)) return;
     OtPlate p;
     int m = -1;
-    if (tiledPlate(vSeed, int(vParams.y), code, f, p)) {   // the side of the tile it looks in by
-        if (!impostorFloor(vSeed, int(vParams.y), int(floorIdx))) return;
+    if (facadePlan(vSeed, int(vParams.y), code, f, p) && tilesDrawn(p)) {   // the side of the tile it looks in by
         OtTile t = otTileAt(p, int(floorIdx), f.face, int(plateRay(f, vUV.x, vec2(0.0)).x * 256.0));
         m = interiors.tileSide[otPiece(t.piece).module][t.seen == OT_SEEN_SIDE ? 1 : 0];
     } else {

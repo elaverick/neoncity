@@ -114,7 +114,8 @@ Scope:
     the baked modules as tiles**: each face's long runs split into tiles a
     few bays wide, each a module picked by one deterministic function of
     the tower, floor, face and tile; a corner module at each corner; the
-    core in the middle, every tile's back edge meeting its corridor. The
+    core where that tower's stands (in the middle, off it, against a face
+    or in a corner), every tile's back edge meeting its corridor. The
     same function drives the impostor shader and the explorable floor, so
     both show the same tiles.
 -   **Consistent from every side.** Each point of the floor belongs to one

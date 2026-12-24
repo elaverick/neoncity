@@ -140,12 +140,10 @@ int envelope_spans(const BGraph *g, const Behind *bh, const BLoop *l, int li, in
  *   nrm.w  where its upper floors may be open plan (interior impostors: office towers behind full-height
  *          glass), the floor plate's depth behind this face, half metres; else 0. On a rectangular plate, its
  *          corners square or cut alike, whose floors are assembled from tiles, instead -1 - (the core's place,
- *          0..62: 0 in the middle, the only one yet | 64 on a cut corner's face): the three widths then give the
+ *          0..62: BSection.core | 64 on a cut corner's face): the three widths then give the
  *          whole plate, the same from every face (plate_code; tile_rules.h: otFace) */
 int open_plan_section(const BGraph *g, const BSection *s) {
-    int a = g->archetype;
-    return (a == ARCH_OFFICE || a == ARCH_SKYSCRAPER || a == ARCH_PROJECTION || a == ARCH_TWIN || a == ARCH_GATEWAY) &&
-           bsec_facade(s) && (s->win == WIN_CURTAIN || s->win == WIN_RIBBON);
+    return bsec_open_plan(g, s);
 }
 
 /* What a face of an open-plan section carries of the plate behind it (nrm.w, and its widths fk, where the plate is
@@ -155,7 +153,7 @@ int plate_code(const BSection *s, const BLoop *l, int k, FaceKey *fk) {
     bool diag;
     if (l == &s->foot.outer && s->foot.hole.n == 0 && office_facade(l->x, l->z, l->n, k, w, &diag)) {
         fk->len = (float)w[0] / 16.0f; fk->nextLen = (float)w[1] / 16.0f; fk->prevLen = (float)w[2] / 16.0f;
-        return -1 - (diag ? 64 : 0);
+        return -1 - ((diag ? 64 : 0) | s->core);
     }
     return (int)clampf(bfoot_depth_across(&s->foot, l, k) * 2.0f + 0.5f, 0.0f, 127.0f);
 }

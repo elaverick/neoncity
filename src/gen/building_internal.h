@@ -11,6 +11,7 @@
  *   building.c             names, districts, roofs and doors, validation, the driver (bgen_build)
  *   building_poly.c        simple polygons: area, containment, distance, triangulation
  *   building_archetypes.c  the footprint grammar and the building grammar's archetypes
+ *   building_core.c        where the office towers' cores stand
  *   building_industry.c    industrial plants and electrical substations: their grammar and rules */
 
 /* ---------------------------------------------------------------------------

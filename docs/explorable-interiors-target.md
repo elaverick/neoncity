@@ -92,26 +92,49 @@ Memory and collision:
 
 ## The tiled floor
 
-EI1b (2026-12-23). A tower's impostor floor is assembled from the catalogue's modules placed as tiles, by rules the
-CPU and the GPU share. Every point of the floor belongs to one tile, so it is the same floor from any side of the
-building. The facades draw it on plates with a 6 m ring ("Drawn from tiles" below); EI4a gives it to the explorable floor.
+EI1b (2026-12-23), the cores' places EI1c2a (2026-12-24). A tower's impostor floor is assembled from the catalogue's
+modules placed as tiles, by rules the CPU and the GPU share. Every point of the floor belongs to one tile, so it is the same floor from any side of the
+building. The facades draw it on plates whose rings are all 6 m ("Drawn from tiles" below); EI4a gives it to the explorable
+floor.
 
-**The plan of a floor.** A ring of office round a core. The ring is 4.5, 6 or 8 m deep (the deepest that leaves the core
-at least 2.8, 3.6 or 4.6 m), which is exactly the depth its modules are made at; the core takes what is left, so nothing
-is stretched into the building. The target tower's plate, 20.2 x 18.3 m, gets the 6 m ring and a core of 8.2 x 6.3 m, the
+**The plan of a floor.** A ring of office round a core. Behind each face the ring is 4.5, 6 or 8 m deep, which is exactly
+the depth its modules are made at; the core takes what is left, so nothing is stretched into the building. Where the core
+is in the middle the ring is the same all round, the deepest that leaves the core at least 2.8, 3.6 or 4.6 m. The target tower's plate, 20.2 x 18.3 m, gets the 6 m ring and a core of 8.2 x 6.3 m, the
 same on every floor.
 
 | Tile | Where | Seen through |
 |---|---|---|
-| corner | a square of the ring at each corner; it stays clear of a cut corner | both its faces: one module, from its z = 0 or its x = 0 |
+| corner | at each corner the core leaves: a square of the ring, or 8 x 4.5 m where a deep side meets a shallow one; it stays clear of a cut corner | both its faces: one module, from its z = 0 or its x = 0 |
 | edge | 1, 2 or 3 bays of 3.1 m (3.6 in the 8 m ring) between the corners, the core's wall behind | its face |
 | hall | the edge tile the lifts open on, in the middle of a long face, at the same place on every floor | its face |
-| through | on plates long enough (about a third of those tiled), six floors in ten open 2 to 4 bays beside the core from glass to glass: one of the existing through modules | both long faces: one module, from its front or its back |
+| through | round a core in the middle, on plates long enough, six floors in ten open 2 to 4 bays beside the core from glass to glass: one of the existing through modules | both long faces: one module, from its front or its back |
 
-The core is always central across the plate's depth. Along its length it is central too, except on the plates long enough
-for an open stretch, where the lifts stand towards one end. Still to come (EI1c2, the user's call, 2026-12-23): cores
-off-centre across the depth, against one face or in a corner, picked per tower, with blank black glass on the side or
-sides the core stands against; later, glass there to see the lift cars through.
+**Where the core stands.** Picked once for a tower, the same on every floor of a section, and carried up and down through the
+sections stacked on it. `BSection.core` holds it: a scheme and a face.
+
+| Place | Rings | Downtown (plates tiled) |
+|---|---|---|
+| in the middle | one depth all round; along a plate long enough for an open stretch the lifts stand towards one end | 46% |
+| off the middle | 8 m on one side, 4.5 on the rest; or 8 m on two sides, 4.5 on the other two | 20% |
+| against a face | 4.5, 6 or 8 m on the other three; or 8 m across from it and 4.5 beside it; or the other way about | 32% |
+| in a corner, against two faces | 4.5, 6 or 8 m on the other two; or 8 on one and 4.5 on the other | 3% |
+
+- **The choice** (`src/gen/building_core.c`). The tallest section of a stack draws a place by the building's seed (46, 17, 26 and
+  11 in a hundred), then the scheme and face that leave the core nearest 19% of the plate (5 to 36%, no longer than 3.4
+  times its width). A face on a street or over the front door counts against it. If no such place fits, another is taken:
+  corners fit few plates, because the rings stop at 8 m, and most of those drawn end up elsewhere. The sections above and
+  below then take the place that keeps their core over, or under, that one's. Of 1,039 sections stacked on another
+  in the 1.5 km square round the spawn, 84% have their core wholly over the one below, and 96% of the cores' area is; EI2 settles the rest,
+  with the lobby's.
+- **Beside a core on a face** stand two corner tiles, whose one inner side is then the core's flank. They are turned so
+  the core shuts off their z end, where every corner tile's seats can still be reached (`floor_tiles.c` checks it). A floor
+  with a core on a face has fewer tiles, so all its corners but one have desks (in a corner: all).
+- **Its glass is black** (the user's call): blank back-painted panels, on every floor of the section, with no room, window or light
+  behind. Only the bays over the core's own stretch, not the whole side (the user, 2026-12-24, from both in the game: it
+  reads as a lift shaft, where a whole black side all but disappears at night). Later, glass there to see the lift cars through.
+- **The deep modules** (`core12_open`, `core12_collab`, `core16_lanes`) are left out. A front 12 or 16 m deep would fit about
+  a third of the plates, but it has no corner tiles: both its ends would be glass, each cut of each module baked from both
+  ends as a window, and the core would take the whole length of the side. The 8 m rings serve those plates.
 
 **What a face's length leaves over.** Whole bays first; up to 2.5 m more (3 in the 8 m ring) goes into the aisles beside
 the two corner tiles; the little left stretches the edge tiles along the wall, by -10% to +8%.
@@ -125,18 +148,21 @@ nothing stands. How far each can be stretched and still be walked round is measu
 mirror; no two running are alike, and every other tile is one with desks. Each floor has one light state, and each tile the
 floor's if its module is baked in it, else the module's own.
 
-**Which plates.** Rectangles, and rectangles with all four corners cut alike. Round towers, L, T and U plates, and plates
-under 11.8 m deep have no tiles.
+**Which plates.** Rectangles, and rectangles with all four corners cut alike. Round towers, L, T and U plates have no tiles,
+nor do plates under 11.8 m deep, unless their core can stand against a face: that needs one ring and two corners across,
+9 m.
 
 - `src/office/tile_rules.h`: which tile lies where, one source compiled as C and as GLSL. All its choices are in whole
-  sixteenths of a metre. `interior_bake --test` (ctest `bake_test`) runs both over 10,000 floors: 40,000 places, none
-  chosen otherwise by the GPU, each within 0.01 mm.
+  sixteenths of a metre. `interior_bake --test` (ctest `bake_test`) runs both over 10,000 floors, two in three with the core
+  off the middle: 40,000 places, none chosen otherwise by the GPU, each within 0.01 mm.
+- `src/gen/building_core.c`: where each section's core stands. `building_lab` prints the mix and how the stacks line up.
 - `src/office/floor_tiles.c`: plans the modules (0.3 s, once), builds the rules' table, reads an outline as a plate, lays a
   floor out (a few microseconds, against the 100 ms budgeted) and checks it (`office_validate`): each point one tile's and
   the same place in it from every face that sees it; no two tiles' things overlapping; 0.8 m aisles all round; every seat,
   door and room reached from the lifts; a desk for each 60 m2 at least.
-- `assets/interiors/catalogue.json`: 41 ring tiles beside the 12 modules drawn today, planned by the same generator
-  (`FloorParams.tile`). The 6 m ring's are baked and drawn; the others are `"drawn": false` until EI1c2 bakes them. They replace the two corner modules of IM5, which had
+- `assets/interiors/catalogue.json`: 44 ring tiles beside the 12 modules drawn today, planned by the same generator
+  (`FloorParams.tile`), three of them the uneven corners (`"wide"`). The 6 m ring's are baked and drawn; the others are
+  `"drawn": false` until EI1c2b bakes them. They replace the two corner modules of IM5, which had
   the core's wall running out to the side glass.
 - `interior_lab floors [plates] [floors each] [out_dir] [svgs]` (ctest `office_tiles`): made-up plates.
   `city_test --floors [towers] [out_dir] [svgs]`: the city's own. `city_test --tower X Z plan DIR FLOOR...`: one tower's
@@ -146,22 +172,22 @@ under 11.8 m deep have no tiles.
 
 | | |
 |---|---|
-| Floors tiled | 5,767 (81%), every one valid |
-| Left without tiles | 886 (12.5%) too thin for a core, 432 (6%) not a rectangle, 2 with their corners cut too deep |
-| A floor | 9 tiles, 18 desks, 17 m2 of ring a desk; the core 16% of the plate; 1,051 floors open from glass to glass |
-| The same picture again on the same face of a tower | half the tiles have none within 24 m; a fifth have one within 8 m, two floors up or down |
+| Floors tiled | 6,235 (88%; 81% before cores could stand against a face), every one valid |
+| Left without tiles | 420 (6%) too thin, 432 (6%) not a rectangle |
+| A floor | 8 tiles, 17 desks, 17 m2 of ring a desk; the core 19% of the plate; 620 floors open from glass to glass |
+| Rings (a plate may have two) | 4.5 m on 552 plates, 6 m on 163, 8 m on 407 |
+| The same picture again on the same face of a tower | half the tiles have none within 20 m; a quarter have one within 8 m, two floors up or down |
 
 ## Drawn from tiles
 
-EI1c1 (2026-12-23). On a rectangular plate with a 6 m ring, its corners square or cut alike, every facade draws the same
+EI1c1 (2026-12-23). On a rectangular plate whose rings are all 6 m, its corners square or cut alike, every facade draws the same
 floor: the same desks in the same places from any side, seen on through the corner and down the next side of the ring to
 the far glass, with the live city beyond it. The 4.5 and 8 m rings and the plates with an open stretch keep one module a
-face until EI1c2, the other shapes until EI1c3.
+face until EI1c2b, the other shapes until EI1c3.
 
 **The plate, from any facade.** Its vertices already carried their own width, the next face's and the previous one's.
 `office_facade` (`src/office/floor_plate.c`) makes those three the plate's own, in whole sixteenths of a metre and the
-same on every face, and a negative `nrm.w` says so. Its other bits say which faces are cut corners', and leave 63 values
-for where the core stands (EI1c2). The shader gets the plate back with `otFace` and plans the floor with `otPlan`, both in
+same on every face, and a negative `nrm.w` says so. Its other bits say which faces are cut corners' and where the core stands. The shader gets the plate back with `otFace` and plans the floor with `otPlan`, both in
 `tile_rules.h`. The relief on a curtain wall carries the same, so the light on its piers is from the same floor. The test:
 `city_test` builds the city round the first tower and reads every such vertex back as the shader does; 144 tower sections
 (30 with cut corners) agree with their outlines from every face.
@@ -186,11 +212,14 @@ out by another face:
 - Each tile is read by the side most nearly square on to the ray, if the ray's line crosses that side at a height the bake
   has. A near-level ray on its way out to the far glass reads that side's bake backwards: the far corner's furniture is
   coloured as from its glass, 13 m or more away.
+- Where the core stands against a face, no tile has its flank beside the corner tiles, nor what backs the black glass. A ray that
+  gets that far sees the wall of a stretch of the same ring (`coreWallAt`), doors, pictures and all.
 - The core's walls and lifts are in the tiles. The floor, the ceiling and the core are known planes, so nothing leaks past
   them, whichever views miss. Where all of them miss (more furniture stands in front of the spot, as they look, than a
   texel's three layers hold), its colour comes from a view of the tile's front that looks over it (`tileColourAt`).
-- The glass is a real window if the ray misses the core and leaves before it meets a slab (`plateSeesOut`), the same test
-  in the prepass and the scene.
+- The glass is a real window if the ray misses the core and leaves before it meets a slab, by glass that isn't black
+  (`plateSeesOut`), the same test in the prepass and the scene.
+- The black glass itself (`coreGlassAt`, `coreGlassShade`) is the facades' on every floor, tiled or not, and the far proxies' too.
 - The floor's lights and screens go by the floor alone, not the face, so no side finds it dark that another finds lit.
 
 `NEONCITY_TILES=0` draws every floor the old way, to compare.
@@ -209,6 +238,11 @@ The last is the whole of the budget above for the city through the glass, with o
 7.9 ms. The modules take 410 MB on the GPU (185 before), in 0.43 s at the start, and near tiers 34-38 MB each while they are
 resident. The 6 m ring's 56 bakes (14 tiles, their sides, two tiers) took 3 h 49 min on the RTX 4080 SUPER and 561 MB of
 LFS.
+
+**The cores' places cost nothing measurable** (EI1c2a, 2026-12-24): four of these views taken by turns with the build before,
+three times each, came to 0.04 ms less on average, while the same build varied by up to 0.5 ms from run to run. Both builds
+read about 0.3 ms higher that day than the table (the worst view out 6.3 ms, against its 6.0), so compare builds side by side,
+never with these figures.
 
 ## Before: the impostors today
 

@@ -57,6 +57,29 @@ static void count_plates(const BGraph *g, double n[ARCH_COUNT][PLATE_BINS]) {
     }
 }
 
+/* Where the office towers' cores stand (building_core.c), by scheme (tile_rules.h: OT_CORE_*), and how squarely each stands
+ * over the one below it. */
+enum { CORE_SCHEMES = 13 };
+static struct { int by[CORE_SCHEMES], blank, street, stacks, seated, most, apart; double seat; } g_cores;
+static void count_cores(const BGraph *g, const Building *b) {
+    for (int i = 0; i < g->nsec; ++i) {
+        const BSection *s = &g->sec[i];
+        if (!bsec_open_plan(g, s)) { g_cores.apart += s->core != 0; continue; }
+        g_cores.by[s->core >> 2]++;
+        const int sides = bsec_core_sides(g, s);
+        g_cores.blank += sides != 0;
+        g_cores.street += (sides & b->frontage) != 0;
+        for (int k = 0; k < s->nbelow; ++k) {
+            const float seat = bsec_core_seat(g, i, s->below[k]);
+            if (seat < 0.0f) continue;
+            g_cores.stacks++;
+            g_cores.seat += seat;
+            g_cores.seated += seat > 0.98f;
+            g_cores.most += seat > 0.75f;
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     int industry = argc > 1 && !strcmp(argv[1], "industry");
     int plates = argc > 1 && !strcmp(argv[1], "plates");
@@ -106,6 +129,7 @@ int main(int argc, char **argv) {
                     counts[g->district][g->archetype]++;
                     attempts += g->attempts;
                     if (plates) count_plates(g, plateN);
+                    count_cores(g, b);
                     if (g->attempts > 1) retried++;
                     if (g->simplified) simplified++;
                     ground[g->groundMode]++;
@@ -194,6 +218,10 @@ int main(int argc, char **argv) {
         }
         return 0;
     }
+    printf("office towers' cores: %d in the middle, %d off it, %d against a face, %d in a corner; %d sections with black sides, on a street for %d\n", g_cores.by[0], g_cores.by[1] + g_cores.by[2],
+           g_cores.by[3] + g_cores.by[4] + g_cores.by[5] + g_cores.by[6] + g_cores.by[7], g_cores.by[8] + g_cores.by[9] + g_cores.by[10] + g_cores.by[11] + g_cores.by[12], g_cores.blank, g_cores.street);
+    printf("  of %d stacked on another's: %d wholly over it, %d by three quarters or more, %.0f%% on average\n", g_cores.stacks, g_cores.seated, g_cores.most, g_cores.stacks ? 100.0 * g_cores.seat / g_cores.stacks : 0.0);
+    if (g_cores.apart) { printf("FAIL: %d sections with no office floors have a core placed\n", g_cores.apart); failures++; }
     printf("%-22s", "");
     for (int d = 0; d < DIST_COUNT; ++d) printf("%11s", bgen_district_name(d));
     printf("\n");

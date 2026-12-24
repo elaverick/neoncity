@@ -56,9 +56,8 @@ static int building_boxes(const Building *b, const BGraph *g, int k, double ox, 
             x0 = minf(x0, l->x[v]); x1 = maxf(x1, l->x[v]);
             z0 = minf(z0, l->z[v]); z1 = maxf(z1, l->z[v]);
         }
-        int top = 1;
-        for (int j = 0; j < g->nsec && top; ++j)
-            for (int q = 0; q < g->sec[j].nbelow; ++q) top &= g->sec[j].below[q] != i;
+        const int blank = bsec_core_sides(g, s), ew = blank & (SIDE_W | SIDE_E), sn = blank & (SIDE_S | SIDE_N);
+        const uint32_t sides = !bsec_facade(s) ? PX_PLAIN : ew && sn ? 5u + (ew == SIDE_E) + 2u * (sn == SIDE_N) : ew ? 1u + (ew == SIDE_E) : sn ? 3u + (sn == SIDE_N) : 0u;
         int grounded = bsec_grounded(s);
         DVec2 c = to_world(b, 0.5 * (x0 + x1), 0.5 * (z0 + z1));
         Pending *p = &out[n++];
@@ -73,10 +72,8 @@ static int building_boxes(const Building *b, const BGraph *g, int k, double ox, 
         p->b.seed = b->seed;
         uint32_t floor0 = (uint32_t)clampf(s->y0 * 2.0f + 0.5f, 0.0f, 2047.0f);
         p->b.info = (uint32_t)k << PX_CHUNK_SHIFT | (uint32_t)(s->win & 3u) << PX_WIN_SHIFT |
-                    (uint32_t)(s->palette & 7u) << PX_PALETTE_SHIFT | (s->bands ? PX_BANDS : 0u) |
-                    (g->fine ? PX_FINE : 0u) | (s->ledTop ? PX_LEDTOP : 0u) | (top ? PX_TOP : 0u) |
-                    (uint32_t)i << PX_SECTION_SHIFT | floor0 << PX_FLOOR_SHIFT |
-                    (g->archetype == ARCH_ARCOLOGY ? PX_ARCOLOGY : 0u) | (bsec_facade(s) ? 0u : PX_PLAIN);
+                    (uint32_t)(s->palette & 7u) << PX_PALETTE_SHIFT | (g->fine ? PX_FINE : 0u) | (s->ledTop ? PX_LEDTOP : 0u) |
+                    (uint32_t)i << PX_SECTION_SHIFT | floor0 << PX_FLOOR_SHIFT | PX_BLANK(sides);
     }
     return n;
 }

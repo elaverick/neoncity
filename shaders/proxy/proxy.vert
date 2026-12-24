@@ -117,6 +117,8 @@ void main() {
 
     vec3 p, n;
     float u, w;
+    // PX_BLANK (src/city/city.h): this side's share of it, as proxy.frag reads it
+    uint blank = (b.info >> 9 & 1u) | (b.info >> 12 & 1u) << 1 | (b.info >> 29 & 3u) << 2, side = blank == 15u ? 1u << 30 : 0u;
     if (face < 4) {
         // sides: -x, +x, -z, +z. Along a face is T = (n.z, -n.x), as on the facades.
         vec2 nl = face == 0 ? vec2(-1, 0) : face == 1 ? vec2(1, 0) : face == 2 ? vec2(0, -1) : vec2(0, 1);
@@ -128,6 +130,11 @@ void main() {
         n = vec3(ax * nl.x + az * nl.y, 0.0).xzy;
         u = q.x * 2.0 * ht;
         w = 2.0 * ht;
+        if (blank >= 1u && blank <= 4u && face == int(blank) - 1) side = 1u << 9;
+        if (blank >= 5u && blank <= 8u) {
+            vec2 to = vec2((blank - 5u & 1u) != 0u ? 1.0 : -1.0, (blank - 5u & 2u) != 0u ? 1.0 : -1.0);   // the corner it stands in
+            if (dot(nl, to) > 0.0) side = 1u << 9 | (dot(tl, to) > 0.0 ? 1u << 29 : 1u << 12);
+        }
     } else {
         // the top, as emit_flat winds a floor facing up
         vec2 o = h * TOP[k % 6];
@@ -141,7 +148,7 @@ void main() {
     vFace = vec2(u, p.y - base);
     vNrm = planetTilt(p.xz, n);
     vSeed = b.seed;
-    vInfo = b.info;
+    vInfo = (b.info & ~(1u << 9 | 1u << 12 | 3u << 29)) | side;
     vSize = vec2(w, b.y.y - base);
     gl_Position = frame.viewProj * vec4(vRel, 1.0);
 }

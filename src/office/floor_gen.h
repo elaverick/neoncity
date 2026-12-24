@@ -43,7 +43,7 @@ extern const char *const FLOOR_CORE_NAMES[3];
 enum { FT_NONE = 0,   /* a module that repeats along x (or, corner, IM5's corner of a deep floor) */
        FT_EDGE,       /* a stretch of the ring, the core's wall behind it */
        FT_HALL,       /* the same, with the lifts in that wall and little else */
-       FT_CORNER,     /* a corner of the ring: glass along x = 0 and z = 0, a square of floor D - 0.5 a side */
+       FT_CORNER,     /* a corner of the ring: glass along x = 0 and z = 0, a square of floor D - 0.5 a side, or wide by that */
        FT_COUNT };
 extern const char *const FLOOR_TILE_NAMES[FT_COUNT];
 
@@ -58,6 +58,7 @@ typedef struct FloorParams {
     uint32_t seed;
     int      tile;        /* FT_* */
     float    cut;         /* a corner tile's: it keeps clear of a corner cut off this far along each face */
+    float    wide;        /* a corner tile's where a deep ring meets a shallow one: its length along z = 0 (0: a square) */
 } FloorParams;
 
 enum { FI_COLUMN = 0, FI_CORE, FI_DOOR, FI_DESK, FI_PANEL, FI_PENDANT, FI_TROFFER, FI_ROOM, FI_LOUNGE, FI_WALL, FI_ART, FI_FILING, FI_PRINTER, FI_PLANT, FI_LIFT, FI_SOFA, FI_COUNT };
@@ -126,6 +127,7 @@ typedef struct FloorPlan {
     FloorPoint view;             /* a place near the glass for a still, looking in */
     float      viewYaw;          /* degrees */
     float      trunk;            /* a ring tile's main duct and tray run along the corridor, the duct's middle this far in (0: none) */
+    float      trunkX;           /* a corner's other corridor's, along z */
 } FloorPlan;
 
 typedef struct FloorEntry { char name[24]; FloorParams p; int state; bool drawn; } FloorEntry;

@@ -364,6 +364,7 @@ int      city_block_buildings(const Block *bk, Building *out, int max);
 typedef struct CityTower {
     uint32_t seed;            /* the building's: with the section, which floors show impostors (impostorModule) */
     int      archetype, section, plant;   /* ARCH_*, its section in the graph, the section's plant code (no impostor on a plant floor) */
+    int      core;            /* where its core stands (BSection.core) */
     double   ox, oz;          /* the frame */
     float    c, s, base;      /* (base: world Y of the frame's 0) */
     float    floorH, groundH; /* groundH doubled for a double-height ground floor, as the shader's */
@@ -708,22 +709,21 @@ typedef struct ProxyBox {
 } ProxyBox;
 
 /* ProxyBox.info: which chunk of the tile owns it (x + PROXY_TILE_CHUNKS * z);
- * its section's window type, wall palette, bands and fine bays (as the facade's
- * vertex params: shaders/city/facade.glsl); whether its top is lit (ledTop) and
- * open (nothing stands on it); its section's index; the section's bottom above
- * the building's base, in half metres; whether it is an arcology's; whether it
- * is a plant's unit, without windows. */
+ * its section's window type, wall palette and fine bays (as the facade's
+ * vertex params: shaders/city/facade.glsl); whether its top is lit (ledTop);
+ * its section's index; the section's bottom above the building's base, in half
+ * metres; and which of its sides an office tower's core blacks out (PX_BLANK). */
 #define PX_CHUNK_SHIFT    0    /* 4 bits */
 #define PX_WIN_SHIFT      4    /* 2 */
 #define PX_PALETTE_SHIFT  6    /* 3 */
-#define PX_BANDS          (1u << 9)
 #define PX_FINE           (1u << 10)
 #define PX_LEDTOP         (1u << 11)
-#define PX_TOP            (1u << 12)
 #define PX_SECTION_SHIFT  13   /* 5 */
 #define PX_FLOOR_SHIFT    18   /* 11 */
-#define PX_ARCOLOGY       (1u << 29)
-#define PX_PLAIN          (1u << 30)   /* a plant's unit or deck: painted steel, no windows */
+/* A number in bits 9, 12, 29 and 30: 0 none, 1 to 4 the side (-x, +x, -z, +z), 5 to 8 two, 5 + (its +x side) + 2 (its +z
+ * side), or PX_PLAIN: a plant's unit or deck, painted steel without windows. */
+#define PX_BLANK(v)       (((v) & 1u) << 9 | ((v) >> 1 & 1u) << 12 | ((v) >> 2 & 3u) << 29)
+#define PX_PLAIN          15u
 
 /* A house row's prism (residential roadmap HM3b): the main volume of a row, a pair or a detached house as
  * walls to its eaves under a gabled or hipped roof, drawn by its own pass (shaders/proxy/proxy.vert built

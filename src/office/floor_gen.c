@@ -46,13 +46,14 @@ static const char *entry_read(const Json *e, FloorEntry *out) {
     if (core < 0 || style < 0 || state < 0) return "has an unknown \"core\", \"style\" or \"light_state\"";
     if ((corner && corner->type != JSON_BOOL) || (drawn && drawn->type != JSON_BOOL)) return "has a \"corner\" or \"drawn\" that isn't true or false";
     int tile = json_get(e, "tile") ? name_index(e, "tile", FLOOR_TILE_NAMES, FT_COUNT) : FT_NONE;
-    double cut = 0.0;
+    double cut = 0.0, wide = 0.0;
     if (tile < 0) return "has an unknown \"tile\"";
     if (json_get(e, "cut") && (!number_of(e, "cut", &cut) || cut < 0.0 || tile != FT_CORNER)) return "has a \"cut\" that isn't a corner tile's depth of cut";
+    if (json_get(e, "wide") && (!number_of(e, "wide", &wide) || wide <= 0.0 || tile != FT_CORNER)) return "has a \"wide\" that isn't a corner tile's length";
     if (tile != FT_NONE && core != FLOOR_CORE_BACK) return "is a tile without the core at its back";
     memset(out, 0, sizeof(*out));
     snprintf(out->name, sizeof(out->name), "%s", name->string);
-    out->p = (FloorParams){ (int)bays, (float)bayW, (float)depth, (float)height, core, (corner && corner->number != 0.0) || tile == FT_CORNER, style, (uint32_t)seed, tile, (float)cut };
+    out->p = (FloorParams){ (int)bays, (float)bayW, (float)depth, (float)height, core, (corner && corner->number != 0.0) || tile == FT_CORNER, style, (uint32_t)seed, tile, (float)cut, (float)wide };
     out->state = state;
     out->drawn = !drawn || drawn->number != 0.0;
     return NULL;
@@ -965,31 +966,37 @@ static void edge_fill(G *g, float x0, float x1, float ze) {
     }
 }
 
-/* A corner's square: a glass room in the corner, a lounge or a sofa looking out of it, or desks, clear of its cut. */
-static void corner_fill(G *g, float d) {
-    const float xe = d - SEAM, ze = d - CORR, cut = g->P->p.cut;
+/* A corner's floor, dx along the glass by dz in: a glass room in the corner, a lounge or a sofa looking out of it, or desks, clear of its cut. */
+static void corner_fill(G *g, float dx, float dz) {
+    const float xe = dx - SEAM, ze = dz - CORR, cut = g->P->p.cut;
     int style = g->P->p.style;
     if (style == FS_COLLAB) {
         g->glazed = 2;
         fill_room(g, 0.06f, 0.06f, minf_(xe, 6.5f), minf_(ze, 4.7f));
         g->glazed = 0;
     } else if (style == FS_EXEC && ze >= 4.5f) {
-        float w = minf_(xe - 0.9f, 4.7f), dz = minf_(ze - 0.9f, 3.6f);
-        fill_lounge(g, xe - w, ze - dz, xe, ze);
+        float w = minf_(xe - 0.9f, 4.7f), deep = minf_(ze - 0.9f, 3.6f);
+        fill_lounge(g, xe - w, ze - deep, xe, ze);
     } else if (style == FS_EXEC) {
         int zone = zone_add(g, FZ_LOUNGE, xe - 3.07f, ze - 0.95f, xe, ze);
         sofa_add(g, zone, xe - 1.95f, ze - 0.45f, 2, 1.0f);
         pendant_add(g, zone, xe - 1.95f, ze - 1.5f, 0);
+        if (dx > dz) {   /* a long one: another beside it */
+            const float x = xe - 3.07f - 0.8f - 1.12f;
+            zone = zone_add(g, FZ_LOUNGE, x - 1.12f, ze - 0.95f, x + 1.12f, ze);
+            sofa_add(g, zone, x, ze - 0.45f, 2, 0.0f);
+            pendant_add(g, zone, x, ze - 1.5f, 0);
+        }
     } else if (style == FS_LANES) {
         fill(g, P_ZRUN, 0.9f, 0.9f, xe, ze);
     } else {
         bool bench = ze >= 4.4f;
-        float dz = bench ? DESK_D * 2.0f + 0.04f : DESK_D + 0.06f, z0 = ze - dz;
+        float deep = bench ? DESK_D * 2.0f + 0.04f : DESK_D + 0.06f, z0 = ze - deep;
         fill(g, bench ? P_BENCH : P_SINGLE, maxf_(0.9f, cut + 0.15f - z0), z0, xe, ze);
         if (z0 - 0.9f >= DESK_D + 0.06f + 0.8f) fill(g, P_SINGLE, maxf_(0.9f, cut + 0.15f - 0.9f), 0.9f, xe, 0.9f + DESK_D + 0.06f);
     }
     /* by the glass, where the cut and what stands there leave room */
-    const float at[5][2] = { { 0.75f, 0.75f }, { xe - 0.4f, 0.75f }, { 0.75f, ze - 0.4f }, { cut * 0.5f + 0.75f, cut * 0.5f + 0.75f }, { d * 0.6f, 0.75f } };
+    const float at[5][2] = { { 0.75f, 0.75f }, { xe - 0.4f, 0.75f }, { 0.75f, ze - 0.4f }, { cut * 0.5f + 0.75f, cut * 0.5f + 0.75f }, { dx * 0.6f, 0.75f } };
     for (int i = 0; i < 5; ++i) if (at[i][0] + at[i][1] >= cut + 0.8f) spot_add(g, at[i][0], at[i][1]);
 }
 
@@ -1013,9 +1020,10 @@ static void plan_tile(FloorPlan *P, const FloorParams *p, uint32_t seed) {
     for (int i = 0; i < 4; ++i) (void)draw(g);
     const float d = p->D - 0.5f;   /* the ring's depth: its core wall is half a metre of the module's */
     const bool corner = p->tile == FT_CORNER;
-    P->W = corner ? d : (float)p->bays * p->bayW;
+    const float dx = p->wide > 0.0f ? p->wide : d;   /* a corner's length along z = 0 */
+    P->W = corner ? dx : (float)p->bays * p->bayW;
     P->ceil = p->H - 0.6f;
-    P->xMax = corner ? d + ARM : P->W;
+    P->xMax = corner ? dx + ARM : P->W;
     P->zMax = corner ? d + ARM : d;
     P->lane = corner || draw(g) < 0.5f ? -1.0f : 1.0f;   /* a corner room's door is at its inner end */
     float rs = draw(g);
@@ -1023,17 +1031,17 @@ static void plan_tile(FloorPlan *P, const FloorParams *p, uint32_t seed) {
     const float ze = d - CORR;
 
     if (corner) {
-        corner_fill(g, d);
-        fill(g, P_SINGLE, d + 2.0f, 0.9f, P->xMax - 1.0f, ze);
-        arm_fill(g, d + 2.0f, P->zMax - 1.0f, ze);
-        FloorItem *core = item_add(g, FI_CORE, zone_add(g, FZ_STORE, d, d - 1.5f, P->xMax, d), 0, d, d, P->xMax + 1.5f, P->zMax + 1.5f);
+        corner_fill(g, dx, d);
+        fill(g, P_SINGLE, dx + 2.0f, 0.9f, P->xMax - 1.0f, ze);
+        arm_fill(g, d + 2.0f, P->zMax - 1.0f, dx - CORR);
+        FloorItem *core = item_add(g, FI_CORE, zone_add(g, FZ_STORE, dx, d - 1.5f, P->xMax, d), 0, dx, d, P->xMax + 1.5f, P->zMax + 1.5f);
         core->variant = 1;
-        solid_add(g, d, d, P->xMax + 1.5f, P->zMax + 1.5f);
+        solid_add(g, dx, d, P->xMax + 1.5f, P->zMax + 1.5f);
         item_add(g, FI_CORE, -1, 3, P->xMax, -2.0f, P->xMax + 1.5f, d);
         solid_add(g, P->xMax, -2.0f, P->xMax + 1.5f, d);
-        item_add(g, FI_CORE, -1, 0, -2.0f, P->zMax, d, P->zMax + 1.5f);
-        solid_add(g, -2.0f, P->zMax, d, P->zMax + 1.5f);
-        for (float t = d - 0.6f; t < P->xMax - 0.6f; t += 0.75f) { walk_add(g, t, d - 0.6f); walk_add(g, d - 0.6f, t); }
+        item_add(g, FI_CORE, -1, 0, -2.0f, P->zMax, dx, P->zMax + 1.5f);
+        solid_add(g, -2.0f, P->zMax, dx, P->zMax + 1.5f);
+        for (float t = 0.0f; t < ARM; t += 0.75f) { walk_add(g, dx - 0.6f + t, d - 0.6f); walk_add(g, dx - 0.6f, d - 0.6f + t); }
     } else {
         int zone = zone_add(g, FZ_STORE, 0.0f, d - 1.8f, P->W, d);
         item_add(g, FI_CORE, zone, 0, -0.5f, d, P->W + 0.5f, d + 2.0f);
@@ -1081,15 +1089,21 @@ static void plan_tile(FloorPlan *P, const FloorParams *p, uint32_t seed) {
      * panels hung in rows short of them, three metres or so apart along the wall */
     P->ductBottom = maxf_(P->ceil - 0.95f, 2.45f);
     P->trunk = d - 0.65f;
+    P->trunkX = corner ? dx - 0.65f : 0.0f;
     if (!corner) for (int i = 1; i < p->bays; ++i) P->ductX[P->nduct++] = P->W * (float)i / (float)p->bays;
     int rows = (int)floorf((d - 1.1f) / 2.6f + 0.5f);
     float step = (d - 1.1f) / (float)rows;
     if (corner) {
-        float at[16];
-        int n = 0;
-        for (int i = 0; i < rows; ++i) at[n++] = ((float)i + 0.5f) * step;
-        for (float t = d + 1.6f; t < P->xMax - 0.7f && n < 16; t += 3.0f) at[n++] = t;
-        for (int j = 0; j < n; ++j) for (int i = 0; i < n; ++i) panel_add(g, at[i], at[j]);
+        float at[2][16];   /* along x, along z */
+        int n[2] = { 0, 0 };
+        for (int a = 0; a < 2; ++a) {
+            const float reach = a ? d : dx, end = a ? P->zMax : P->xMax;
+            const int across = a ? rows : (int)floorf((dx - 1.1f) / 2.6f + 0.5f);
+            const float by = a ? step : (dx - 1.1f) / (float)across;
+            for (int i = 0; i < across; ++i) at[a][n[a]++] = ((float)i + 0.5f) * by;
+            for (float t = reach + 1.6f; t < end - 0.7f && n[a] < 16; t += 3.0f) at[a][n[a]++] = t;
+        }
+        for (int j = 0; j < n[1]; ++j) for (int i = 0; i < n[0]; ++i) panel_add(g, at[0][i], at[1][j]);
     } else {
         for (int j = 0; j < rows; ++j) for (int i = 0; i < p->bays; ++i) panel_add(g, ((float)i + 0.5f) * P->W / (float)p->bays, ((float)j + 0.5f) * step);
     }
@@ -1101,7 +1115,7 @@ static void plan_tile(FloorPlan *P, const FloorParams *p, uint32_t seed) {
 
 /* What a tile owes the floors it goes into, beyond what any module does. */
 static bool tile_validate(const FloorPlan *P, char *why, int whySize) {
-    const float d = P->p.D - 0.5f;
+    const float d = P->p.D - 0.5f, dx = P->W;
     for (int i = 0; i < P->nsolid; ++i) {
         const FloorRect *s = &P->solid[i];
         const FloorItem *it = &P->item[s->item];
@@ -1110,9 +1124,9 @@ static bool tile_validate(const FloorPlan *P, char *why, int whySize) {
         if (P->p.tile != FT_CORNER) {
             if (s->x0 < SEAM - 0.09f || s->x1 > P->W - SEAM + 0.09f) bad = "stands in the aisle at the tile's end";
             else if (s->z1 > d - CORR + 0.04f) bad = "stands in the corridor";
-        } else if (s->x0 < d && s->z0 < d) {
-            if (s->x1 > d - SEAM + 0.04f && s->z1 > d - CORR + 0.04f) bad = "stands where the corridor turns";
-            else if (s->x1 > d - SEAM + 0.04f || s->z1 > d - SEAM + 0.04f) bad = "stands in the aisle at the corner's end";
+        } else if (s->x0 < dx && s->z0 < d) {
+            if (s->x1 > dx - SEAM + 0.04f && s->z1 > d - CORR + 0.04f) bad = "stands where the corridor turns";
+            else if (s->x1 > dx - SEAM + 0.04f || s->z1 > d - SEAM + 0.04f) bad = "stands in the aisle at the corner's end";
             else if (P->p.cut > 0.0f && s->x0 + s->z0 < P->p.cut + 0.12f) bad = "stands where the corner is cut";
         }
         if (bad) {
@@ -1266,7 +1280,7 @@ bool floor_validate(const FloorPlan *P, char *why, int whySize, uint8_t *reached
 
     /* a tile is walked into from its corridor, anything else from its first lane at the glass */
     const float in = P->p.D - 1.1f;
-    const float sx = P->p.tile ? (P->p.corner ? in : 0.0f) : P->ncolX ? P->colX[0] + P->lane * 0.75f : 1.0f, sz = P->p.tile ? in : 0.5f;
+    const float sx = P->p.tile ? (P->p.corner ? P->W - 0.6f : 0.0f) : P->ncolX ? P->colX[0] + P->lane * 0.75f : 1.0f, sz = P->p.tile ? in : 0.5f;
 
     /* the walkways: every lane and aisle at 0.8 m wide; every seat, door and front at 0.7 m */
     if (periodic || P->ncolX || P->p.tile) {
