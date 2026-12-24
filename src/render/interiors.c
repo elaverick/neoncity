@@ -31,6 +31,10 @@ typedef struct NearSlot {
     VkDeviceSize   bytes;     /* its images, on the GPU */
 } NearSlot;
 
+#define INTERIOR_BLOCKS     64
+#define INTERIOR_BLOCK_SIZE (64ull << 20)
+#define INTERIOR_BATCH      (256ull << 20)   /* the start's uploads go in batches, so that not every file is held at once */
+
 struct Interiors {
     VkCore   *vk;
     Image2D   images[INTERIOR_IMAGES];
@@ -38,6 +42,9 @@ struct Interiors {
     VkSampler sampler;
     Buffer    table;   /* InteriorTable */
     int       count;
+    VkDeviceMemory block[INTERIOR_BLOCKS];   /* what the base tiers' images stand in, one after another */
+    int            blocks;
+    VkDeviceSize   blockUsed;
 
     /* the near tier (see interiors.h) */
     Buffer          demand[MAX_FRAMES];   /* InteriorDemand */
@@ -81,8 +88,19 @@ static void barrier(VkCommandBuffer cmd, VkImage img, VkImageLayout from, VkImag
     vkCmdPipelineBarrier2(cmd, &di);
 }
 
-/* A 2D array image of one level and its view; returns its size in memory. */
-static VkDeviceSize make_image(VkCore *vk, Image2D *im, VkFormat fmt, uint32_t w, uint32_t h, uint32_t layers) {
+static VkDeviceMemory device_memory(VkCore *vk, VkDeviceSize size, uint32_t types) {
+    VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
+    ai.allocationSize = size;
+    for (uint32_t i = 0; i < vk->memProps.memoryTypeCount; ++i)
+        if ((types & (1u << i)) && (vk->memProps.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) { ai.memoryTypeIndex = i; break; }
+    VkDeviceMemory mem;
+    VK_CHECK(vkAllocateMemory(vk->device, &ai, NULL, &mem));
+    return mem;
+}
+
+/* A 2D array image of one level and its view; returns its size in memory. in: it stands in the blocks, for good; or NULL: in
+ * memory of its own. */
+static VkDeviceSize make_image(VkCore *vk, Interiors *in, Image2D *im, VkFormat fmt, uint32_t w, uint32_t h, uint32_t layers) {
     VkImageCreateInfo ci = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
     ci.imageType = VK_IMAGE_TYPE_2D;
     ci.format = fmt;
@@ -96,12 +114,19 @@ static VkDeviceSize make_image(VkCore *vk, Image2D *im, VkFormat fmt, uint32_t w
     VK_CHECK(vkCreateImage(vk->device, &ci, NULL, &im->img));
     VkMemoryRequirements req;
     vkGetImageMemoryRequirements(vk->device, im->img, &req);
-    VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
-    ai.allocationSize = req.size;
-    for (uint32_t i = 0; i < vk->memProps.memoryTypeCount; ++i)
-        if ((req.memoryTypeBits & (1u << i)) && (vk->memProps.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) { ai.memoryTypeIndex = i; break; }
-    VK_CHECK(vkAllocateMemory(vk->device, &ai, NULL, &im->mem));
-    VK_CHECK(vkBindImageMemory(vk->device, im->img, im->mem, 0));
+    if (in && req.size <= INTERIOR_BLOCK_SIZE) {   /* the images are all alike in kind, so one memory type holds them all */
+        VkDeviceSize at = (in->blockUsed + req.alignment - 1) / req.alignment * req.alignment;
+        if (!in->blocks || at + req.size > INTERIOR_BLOCK_SIZE) {
+            if (in->blocks == INTERIOR_BLOCKS) { fprintf(stderr, "Interiors: more than %d blocks of images\n", INTERIOR_BLOCKS); exit(1); }
+            in->block[in->blocks++] = device_memory(vk, INTERIOR_BLOCK_SIZE, req.memoryTypeBits);
+            at = 0;
+        }
+        in->blockUsed = at + req.size;
+        VK_CHECK(vkBindImageMemory(vk->device, im->img, in->block[in->blocks - 1], at));
+    } else {
+        im->mem = device_memory(vk, req.size, req.memoryTypeBits);
+        VK_CHECK(vkBindImageMemory(vk->device, im->img, im->mem, 0));
+    }
     VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
     vi.image = im->img;
     vi.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
@@ -117,7 +142,7 @@ static void destroy_image(VkCore *vk, Image2D *im) {
     if (!im->img) return;
     vkDestroyImageView(vk->device, im->view, NULL);
     vkDestroyImage(vk->device, im->img, NULL);
-    vkFreeMemory(vk->device, im->mem, NULL);
+    if (im->mem) vkFreeMemory(vk->device, im->mem, NULL);
     memset(im, 0, sizeof(*im));
 }
 
@@ -129,13 +154,27 @@ static void fill_gpu(InteriorGPU *g, const InteriorModule *m) {
     g->size[0] = m->size[0]; g->size[1] = m->size[1]; g->size[2] = m->size[2]; g->size[3] = m->ceiling;
     g->march[0] = (float)m->maxSteps; g->march[1] = m->texStep; g->march[2] = (float)m->bisections; g->march[3] = m->guessWeight;
     g->bays[0] = (float)m->bays; g->bays[1] = m->bayWidth; g->bays[2] = m->bakeScale; g->bays[3] = m->offGridWeight;
-    for (int b = 0; b < m->bays; ++b)
-        for (int k = 0; k < 4; ++k) {
-            if (k < 3) g->bayMean[b][k] = m->bayMean[b][k];
-            g->bayExt[b][k] = m->bayExt[b][k];
+    g->tier[0] = -1.0f; g->tier[1] = 0.0f; g->tier[2] = m->sideAt; g->tier[3] = m->extMax;
+    g->light[1] = 0; g->light[2] = m->state;
+    for (int s = 0; s < INTERIOR_STATES; ++s) {
+        int c = interior_state_channel(m, s);
+        g->light[1] |= (c < 0 ? 15 : c) << (4 * s);
+    }
+}
+
+/* Puts a module's bays' means in the pool, for one seen through its own glass. */
+static bool fill_bays(InteriorTable *tab, InteriorGPU *g, const InteriorModule *m, int *used) {
+    if (*used + m->bays > INTERIOR_BAY_POOL) return false;
+    g->light[0] = *used;
+    for (int b = 0; b < m->bays; ++b) {
+        InteriorBay *o = &tab->bay[(*used)++];
+        for (int s = 0; s < INTERIOR_STATE_SCREENS; ++s) {
+            int c = interior_state_channel(m, s);
+            for (int k = 0; k < 3 && c >= 0; ++k) o->lint[s][k] = c == INTERIOR_LINT ? m->bayMean[b][k] : m->bayState[c - INTERIOR_LINT_AFTER][b][k];
         }
-    g->bayMean[0][3] = m->extMax;
-    g->tier[0] = -1.0f;
+        for (int k = 0; k < 4; ++k) o->ext[k] = m->bayExt[b][k];
+    }
+    return true;
 }
 
 static double seconds(void) {
@@ -150,8 +189,10 @@ static bool near_read(Interiors *in, NearSlot *n) {
     if (!interior_module_load(in->nearPath[n->base], &n->mod, err, sizeof(err))) { fprintf(stderr, "Interior near tier: %s; left out\n", err); return false; }
     for (int c = 0; c < INTERIOR_CHANNELS; ++c) {
         InteriorImage im;
+        n->layers[c] = 0;
+        if (!interior_has_channel(&n->mod, c)) continue;
         if (!interior_image_load(&n->mod, c, &im, err, sizeof(err))) { fprintf(stderr, "Interior near tier: %s; left out\n", err); return false; }
-        n->bytes += make_image(in->vk, &n->images[c], (VkFormat)im.format, im.width, im.height, im.layers);
+        n->bytes += make_image(in->vk, NULL, &n->images[c], (VkFormat)im.format, im.width, im.height, im.layers);
         n->staging[c] = vk_buffer(in->vk, im.length, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         memcpy(n->staging[c].mapped, im.data + im.offset, (size_t)im.length);
         n->layers[c] = im.layers; n->width[c] = im.width; n->height[c] = im.height;
@@ -192,7 +233,7 @@ static void near_write_set(Interiors *in, int i, int slot, bool bind) {
     VkDescriptorImageInfo ii[INTERIOR_CHANNELS];
     for (int c = 0; c < INTERIOR_CHANNELS; ++c) {
         ii[c].sampler = in->sampler;
-        ii[c].imageView = bind ? in->near[i].images[c].view : in->placeholder.view;
+        ii[c].imageView = bind && in->near[i].images[c].img ? in->near[i].images[c].view : in->placeholder.view;
         ii[c].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     }
     VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
@@ -210,7 +251,7 @@ static void near_upload(NearSlot *n, VkCommandBuffer cmd) {
     const VkPipelineStageFlags2 XFER = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, FRAG = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
     if (n->state == NEAR_READY) {
         for (int c = 0; c < INTERIOR_CHANNELS; ++c)
-            barrier(cmd, n->images[c].img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, XFER, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            if (n->images[c].img) barrier(cmd, n->images[c].img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, XFER, VK_ACCESS_2_TRANSFER_WRITE_BIT);
         n->state = NEAR_COPYING;
         n->channel = 0;
         n->layer = 0;
@@ -218,6 +259,7 @@ static void near_upload(NearSlot *n, VkCommandBuffer cmd) {
     uint32_t budget = NEAR_UPLOAD_BYTES;
     while (n->channel < INTERIOR_CHANNELS && budget > 0) {
         int c = n->channel;
+        if (!n->layers[c]) { n->channel++; continue; }
         uint32_t count = budget / n->layerBytes[c];
         if (count == 0) { if (budget < NEAR_UPLOAD_BYTES) break; count = 1; }
         if (count > n->layers[c] - n->layer) count = n->layers[c] - n->layer;
@@ -236,7 +278,7 @@ static void near_upload(NearSlot *n, VkCommandBuffer cmd) {
     }
     if (n->channel == INTERIOR_CHANNELS) {
         for (int c = 0; c < INTERIOR_CHANNELS; ++c)
-            barrier(cmd, n->images[c].img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, XFER, VK_ACCESS_2_TRANSFER_WRITE_BIT, FRAG, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            if (n->images[c].img) barrier(cmd, n->images[c].img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, XFER, VK_ACCESS_2_TRANSFER_WRITE_BIT, FRAG, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
         n->state = NEAR_BINDING;
         n->bound = 0;
     }
@@ -277,7 +319,7 @@ void interiors_update(Interiors *in, VkCommandBuffer cmd, int slot) {
             n->bound |= 1u << slot;
             if (n->bound == (1u << MAX_FRAMES) - 1u) {
                 /* The upload's frame has finished by now: the last set to be written waited on its fence. */
-                for (int c = 0; c < INTERIOR_CHANNELS; ++c) { vk_buffer_destroy(in->vk, &n->staging[c]); memset(&n->staging[c], 0, sizeof(n->staging[c])); }
+                for (int c = 0; c < INTERIOR_CHANNELS; ++c) { if (n->staging[c].buf) vk_buffer_destroy(in->vk, &n->staging[c]); memset(&n->staging[c], 0, sizeof(n->staging[c])); }
                 fill_gpu(&tab->mod[place], &n->mod);
                 tab->mod[n->base].tier[1] = 0.0f;
                 tab->mod[n->base].tier[0] = (float)place;
@@ -348,6 +390,17 @@ void interiors_end_frame(VkCommandBuffer cmd) {
     vkCmdPipelineBarrier2(cmd, &di);
 }
 
+/* Has a tile every side it is looked into by, and its light in every state? */
+static bool tile_whole(const InteriorTable *tab, int catalogued, int kind) {
+    for (int s = 0; s < INTERIOR_SIDES; ++s) {
+        if (!interior_has_side(kind, s)) continue;
+        const int at = tab->tileSide[catalogued][s];
+        if (at < 0) return false;
+        for (int k = 0; k < INTERIOR_STATE_SCREENS; ++k) if (((tab->mod[at].light[1] >> (4 * k)) & 15) == 15) return false;
+    }
+    return true;
+}
+
 /* The tile rules' table, for floors assembled from tiles, and the ring classes whose every piece has its sides loaded. */
 static void tile_table(InteriorTable *tab, const char *assets, const char (*names)[64], const int *kinds, const int (*place)[INTERIOR_SIDES], int named) {
     for (int m = 0; m < INTERIOR_MAX_NAMES; ++m) for (int k = 0; k < 4; ++k) tab->tileSide[m][k] = -1;
@@ -358,37 +411,51 @@ static void tile_table(InteriorTable *tab, const char *assets, const char (*name
     if (n > INTERIOR_MAX_PIECES) { fprintf(stderr, "Interiors: %d tile pieces, more than %d; no tiled floors\n", n, INTERIOR_MAX_PIECES); return; }
     memcpy(tab->tilePiece, piece, sizeof(OtPiece) * (size_t)n);
     memcpy(tab->tileSlot, slot, sizeof(int) * OT_SLOTS * 2);
-    for (int c = 0; c < FLOOR_CATALOGUE_COUNT; ++c)
+    static int kind[FLOOR_CATALOGUE_MAX];
+    for (int c = 0; c < FLOOR_CATALOGUE_COUNT; ++c) {
+        kind[c] = INTERIOR_WHOLE;
         for (int i = 0; i < named; ++i)
-            if (kinds[i] != INTERIOR_WHOLE && !strcmp(names[i], FLOOR_CATALOGUE[c].name))
+            if (kinds[i] != INTERIOR_WHOLE && !strcmp(names[i], FLOOR_CATALOGUE[c].name)) {
+                kind[c] = kinds[i];
                 for (int s = 0; s < INTERIOR_SIDES; ++s) tab->tileSide[c][s] = place[i][s];
-    for (int c = 0; c < OT_CLASSES; ++c) {
-        bool whole = true;
-        for (int s = c * OT_CLASS_SLOTS; s < (c + 1) * OT_CLASS_SLOTS; ++s)
-            for (int i = slot[s * 2]; i < slot[s * 2] + slot[s * 2 + 1]; ++i) {
-                const int *side = tab->tileSide[piece[i].module];
-                whole = whole && side[INTERIOR_FRONT] >= 0 && side[INTERIOR_LEFT] >= 0 && (s % OT_CLASS_SLOTS == OT_SLOT_CORNER || side[INTERIOR_RIGHT] >= 0);
-                if (side[INTERIOR_FRONT] < 0) continue;
-                tab->tileRoom[0] = tab->mod[side[INTERIOR_FRONT]].size[1];   /* every tile's the same */
-                tab->tileRoom[1] = tab->mod[side[INTERIOR_FRONT]].size[3];
             }
-        if (whole) tab->tiles[0] |= 1u << c;
     }
-    bool uneven = slot[OT_SLOT_UNEVEN * 2 + 1] > 0;   /* and the corners where a deep ring meets a shallow one */
-    for (int i = slot[OT_SLOT_UNEVEN * 2]; i < slot[OT_SLOT_UNEVEN * 2] + slot[OT_SLOT_UNEVEN * 2 + 1]; ++i)
-        uneven = uneven && tab->tileSide[piece[i].module][INTERIOR_FRONT] >= 0 && tab->tileSide[piece[i].module][INTERIOR_LEFT] >= 0;
-    if (uneven) tab->tiles[0] |= 1u << OT_CLASSES;
+    uint32_t lacks = 0;   /* by class, then the uneven corners, then the through tiles */
+    for (int s = 0; s < OT_SLOTS; ++s) {
+        const int bit = s == OT_SLOT_UNEVEN ? OT_CLASSES : s == OT_SLOT_THROUGH ? OT_CLASSES + 1 : s / OT_CLASS_SLOTS;
+        if (!slot[s * 2 + 1]) lacks |= 1u << bit;
+        for (int i = slot[s * 2]; i < slot[s * 2] + slot[s * 2 + 1]; ++i) {
+            const int m = piece[i].module, front = tab->tileSide[m][INTERIOR_FRONT];
+            if (!tile_whole(tab, m, kind[m])) { lacks |= 1u << bit; continue; }
+            if (FLOOR_CATALOGUE[m].p.tile == FT_NONE) continue;
+            tab->tileRoom[0] = tab->mod[front].size[1];   /* every tile's the same but the modules drawn whole too, which are fitted to it */
+            tab->tileRoom[1] = tab->mod[front].size[3];
+        }
+    }
+    tab->tiles[0] = ~lacks & ((1u << (OT_CLASSES + 2)) - 1u);
     const char *tiles = getenv("NEONCITY_TILES");   /* to compare: 0 draws every floor as one module a face */
     if (tiles && atoi(tiles) == 0) tab->tiles[0] = 0;
     printf("Interiors: tiled floors with rings of");
     for (int c = 0; c < OT_CLASSES; ++c) if (tab->tiles[0] & (1u << c)) printf(" %.1f m", (float)office_ring16(c) / 16.0f);
-    printf(tab->tiles[0] ? "\n" : " no depth\n");
+    printf("%s%s%s\n", tab->tiles[0] & ((1u << OT_CLASSES) - 1u) ? "" : " no depth", tab->tiles[0] & (1u << OT_CLASSES) ? ", uneven" : "", tab->tiles[0] & (2u << OT_CLASSES) ? ", and open stretches" : "");
 }
 
 /* Which modules suit a floor plate of each depth, in whole metres (interior_plate_mask), and each light state's. */
 static void pick_modules(InteriorTable *tab, const InteriorModule *mods, int n) {
     for (int d = 0; d < INTERIOR_PLATE_METRES; ++d) tab->pick[d] = interior_plate_mask(mods, n, d);
     for (int i = 0; i < n; ++i) tab->states[mods[i].state] |= 1u << i;
+}
+
+/* Submits what cmd has recorded, waits for it, and lets its staging buffers go. */
+static void flush_uploads(VkCore *vk, VkCommandBuffer cmd, Buffer *staging, int *n) {
+    VK_CHECK(vkEndCommandBuffer(cmd));
+    VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
+    si.commandBufferCount = 1;
+    si.pCommandBuffers = &cmd;
+    VK_CHECK(vkQueueSubmit(vk->queue, 1, &si, VK_NULL_HANDLE));
+    VK_CHECK(vkQueueWaitIdle(vk->queue));
+    for (int i = 0; i < *n; ++i) vk_buffer_destroy(vk, &staging[i]);
+    *n = 0;
 }
 
 Interiors *interiors_create(VkCore *vk) {
@@ -399,7 +466,7 @@ Interiors *interiors_create(VkCore *vk) {
 
     VkCommandPool pool;
     VkCommandPoolCreateInfo cp = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
-    cp.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+    cp.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT | VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
     cp.queueFamilyIndex = vk->queueFamily;
     VK_CHECK(vkCreateCommandPool(vk->device, &cp, NULL, &pool));
     VkCommandBuffer cmd;
@@ -413,7 +480,7 @@ Interiors *interiors_create(VkCore *vk) {
     VK_CHECK(vkBeginCommandBuffer(cmd, &bi));
 
     const VkPipelineStageFlags2 XFER = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, FRAG = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
-    make_image(vk, &in->placeholder, VK_FORMAT_R8G8B8A8_UNORM, 1, 1, 1);
+    make_image(vk, NULL, &in->placeholder, VK_FORMAT_R8G8B8A8_UNORM, 1, 1, 1);
     barrier(cmd, in->placeholder.img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0,
             XFER, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     VkClearColorValue black = { { 0.0f, 0.0f, 0.0f, 1.0f } };
@@ -426,8 +493,9 @@ Interiors *interiors_create(VkCore *vk) {
                           VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     InteriorTable *tab = (InteriorTable *)in->table.mapped;
     memset(tab, 0, sizeof(*tab));
-    Buffer staging[INTERIOR_IMAGES] = { 0 };
-    VkDeviceSize bytes = 0;
+    Buffer staging[INTERIOR_CHANNELS * 64] = { 0 };
+    int nstaging = 0, bays = 0;
+    VkDeviceSize bytes = 0, batch = 0;
 
     char roots[2][1024], path[1100], err[1400];
     int nRoots = asset_roots(roots);
@@ -436,6 +504,8 @@ Interiors *interiors_create(VkCore *vk) {
         FILE *fp = fopen(path, "rb");
         if (fp) { fclose(fp); break; }
     }
+    const char *elsewhere = getenv("NEONCITY_INTERIORS");   /* to try bakes: the directory of another catalogue and its modules' files */
+    if (elsewhere) snprintf(path, sizeof(path), "%s/interiors/catalogue.json", elsewhere);
     static char names[INTERIOR_MAX_NAMES][64];
     int kinds[INTERIOR_MAX_NAMES], place[INTERIOR_MAX_NAMES][INTERIOR_SIDES], named = 0, whole = 0, files = 0;
     memset(place, -1, sizeof(place));
@@ -448,7 +518,7 @@ Interiors *interiors_create(VkCore *vk) {
     int nears = 0;
     for (int n = 0; n < named * (1 + INTERIOR_SIDES); ++n) {   /* the whole modules, then the tiles' sides */
         const int i = n < named ? n : (n - named) / INTERIOR_SIDES, side = n < named ? INTERIOR_FRONT : (n - named) % INTERIOR_SIDES;
-        if ((n < named) != (kinds[i] == INTERIOR_WHOLE) || !interior_has_side(kinds[i], side)) continue;
+        if ((n < named) != (interior_is_whole(kinds[i]) && side == INTERIOR_FRONT) || !interior_has_side(kinds[i], side)) continue;
         files++;
         if (in->count >= (n < named ? INTERIOR_MAX_WHOLE : INTERIOR_MAX_MODULES)) { fprintf(stderr, "Interior module %s%s: more than the table holds; left out\n", names[i], INTERIOR_SIDE_SUFFIX[side]); continue; }
         char mpath[1200];
@@ -456,20 +526,32 @@ Interiors *interiors_create(VkCore *vk) {
         InteriorModule m;
         InteriorImage imgs[INTERIOR_CHANNELS] = { 0 };
         bool ok = interior_module_load(mpath, &m, err, sizeof(err));
-        for (int c = 0; c < INTERIOR_CHANNELS && ok; ++c) ok = interior_image_load(&m, c, &imgs[c], err, sizeof(err));
+        for (int c = 0; c < INTERIOR_CHANNELS && ok; ++c) ok = !interior_has_channel(&m, c) || interior_image_load(&m, c, &imgs[c], err, sizeof(err));
         if (!ok) {
             fprintf(stderr, "Interior module %s%s: %s; left out\n", names[i], INTERIOR_SIDE_SUFFIX[side], err);
             for (int c = 0; c < INTERIOR_CHANNELS; ++c) interior_image_free(&imgs[c]);
             continue;
         }
         int slot = in->count;
+        /* the bays' means of what is seen through its own glass: every front, a corner's other one, a through tile's back */
+        if ((side == INTERIOR_FRONT || (side == INTERIOR_LEFT && kinds[i] == INTERIOR_CORNER_TILE) || (side == INTERIOR_BACK && kinds[i] == INTERIOR_WHOLE_THROUGH)) &&
+            !fill_bays(tab, &tab->mod[slot], &m, &bays)) fprintf(stderr, "Interiors: more bays than the pool holds; %s%s keeps no means\n", names[i], INTERIOR_SIDE_SUFFIX[side]);
+        if (nstaging + INTERIOR_CHANNELS > (int)(sizeof(staging) / sizeof(staging[0])) || batch > INTERIOR_BATCH) {
+            flush_uploads(vk, cmd, staging, &nstaging);
+            batch = 0;
+            VK_CHECK(vkResetCommandBuffer(cmd, 0));
+            VK_CHECK(vkBeginCommandBuffer(cmd, &bi));
+        }
         for (int c = 0; c < INTERIOR_CHANNELS; ++c) {
             const InteriorImage *im = &imgs[c];
+            if (!im->data) continue;
             int k = slot * INTERIOR_CHANNELS + c;
-            bytes += make_image(vk, &in->images[k], (VkFormat)im->format, im->width, im->height, im->layers);
-            staging[k] = vk_buffer(vk, im->length, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                                   VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-            memcpy(staging[k].mapped, im->data + im->offset, (size_t)im->length);
+            bytes += make_image(vk, in, &in->images[k], (VkFormat)im->format, im->width, im->height, im->layers);
+            Buffer *up = &staging[nstaging++];
+            *up = vk_buffer(vk, im->length, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            batch += im->length;
+            memcpy(up->mapped, im->data + im->offset, (size_t)im->length);
             VkBufferImageCopy bc = { 0 };
             bc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
             bc.imageSubresource.layerCount = im->layers;
@@ -478,7 +560,7 @@ Interiors *interiors_create(VkCore *vk) {
             bc.imageExtent.depth = 1;
             barrier(cmd, in->images[k].img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0,
                     XFER, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-            vkCmdCopyBufferToImage(cmd, staging[k].buf, in->images[k].img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
+            vkCmdCopyBufferToImage(cmd, up->buf, in->images[k].img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc);
             barrier(cmd, in->images[k].img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                     XFER, VK_ACCESS_2_TRANSFER_WRITE_BIT, FRAG, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
             interior_image_free(&imgs[c]);
@@ -503,6 +585,8 @@ Interiors *interiors_create(VkCore *vk) {
     free(mods);
     tab->info[2] = 18.0f;   /* how near a hit's colour is filtered, metres (docs/interior-impostors.md, section 18) */
     tab->info[3] = NEAR_WHOLE_METRES;
+    const char *lights = getenv("NEONCITY_OFFICE_STATE");   /* to look at tiled floors: 0 to 3, every one lit and in that light state */
+    if (lights) tab->tileRoom[2] = (float)(1 + (atoi(lights) & 3));
     /* a pane covering some of a pixel's samples needs samples; else floors keep the modelled view out */
     if (vk->msaa != VK_SAMPLE_COUNT_1_BIT) {
         const char *reach = getenv("NEONCITY_WINDOW_REACH");   /* to compare costs: metres, 0 for none */
@@ -510,14 +594,8 @@ Interiors *interiors_create(VkCore *vk) {
         tab->windows[1] = tab->windows[0] * 0.75f;
     }
 
-    VK_CHECK(vkEndCommandBuffer(cmd));
-    VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
-    si.commandBufferCount = 1;
-    si.pCommandBuffers = &cmd;
-    VK_CHECK(vkQueueSubmit(vk->queue, 1, &si, VK_NULL_HANDLE));
-    VK_CHECK(vkQueueWaitIdle(vk->queue));
+    flush_uploads(vk, cmd, staging, &nstaging);
     vkDestroyCommandPool(vk->device, pool, NULL);
-    for (int i = 0; i < INTERIOR_IMAGES; ++i) if (staging[i].buf) vk_buffer_destroy(vk, &staging[i]);
 
     /* The march reads texels (texelFetch); the sampler is only what the binding needs. */
     VkSamplerCreateInfo sc = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
@@ -563,6 +641,7 @@ void interiors_destroy(Interiors *in) {
     vkDestroySampler(in->vk->device, in->sampler, NULL);
     for (int i = 0; i < INTERIOR_IMAGES; ++i) destroy_image(in->vk, &in->images[i]);
     destroy_image(in->vk, &in->placeholder);
+    for (int i = 0; i < in->blocks; ++i) vkFreeMemory(in->vk->device, in->block[i], NULL);
     vk_buffer_destroy(in->vk, &in->table);
     free(in);
 }

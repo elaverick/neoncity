@@ -38,7 +38,7 @@ void main() {
     int m = -1;
     if (facadePlan(vSeed, int(vParams.y), code, f, p) && tilesDrawn(p)) {   // the side of the tile it looks in by
         OtTile t = otTileAt(p, int(floorIdx), f.face, int(plateRay(f, vUV.x, vec2(0.0)).x * 256.0));
-        m = interiors.tileSide[otPiece(t.piece).module][t.seen == OT_SEEN_SIDE ? 1 : 0];
+        m = tileSideSeen(t);
     } else {
         m = impostorModule(vSeed, int(vParams.y), int(floorIdx), plateDepth(code, f));
     }

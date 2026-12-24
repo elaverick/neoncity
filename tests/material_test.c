@@ -290,6 +290,7 @@ static void test_interiors(const char *assets) {
         }
         CHECK(m.opening[0] >= 0.0f && m.opening[0] < m.opening[1] && m.opening[1] <= m.size[1], "interior %s: opening %g..%g", names[i], m.opening[0], m.opening[1]);
         for (int c = 0; c < INTERIOR_CHANNELS; ++c) {
+            if (!interior_has_channel(&m, c)) continue;
             InteriorImage img;
             if (!interior_image_load(&m, c, &img, err, sizeof(err))) { CHECK(0, "interior %s: %s", names[i], err); continue; }
             if (isNear) nearMb += img.size / 1e6; else mb += img.size / 1e6;
@@ -300,7 +301,7 @@ static void test_interiors(const char *assets) {
                 uint64_t sixLevel = 0;
                 for (uint64_t h = 0; h < img.length / 8; ++h) sixLevel += d[h * 8] < d[h * 8 + 1];
                 CHECK(sixLevel == 0, "interior %s: %llu depth blocks in BC4's 6-level mode", names[i], (unsigned long long)sixLevel);
-            } else if (c == INTERIOR_LINT) {
+            } else if (c == INTERIOR_LINT || c >= INTERIOR_LINT_AFTER) {
                 /* every block in BC6H's mode 11 (00011), the one the baker writes */
                 uint64_t bad = 0;
                 for (uint64_t b = 0; b < img.length / 16; ++b) bad += (d[b * 16] & 31u) != 3u;

@@ -4,14 +4,23 @@
 #include <stdlib.h>
 #include <string.h>
 
-const char *const INTERIOR_CHANNEL_NAMES[INTERIOR_CHANNELS] = { "lint", "albedo", "depth", "flags", "ext" };
+const char *const INTERIOR_CHANNEL_NAMES[INTERIOR_CHANNELS] = { "lint", "albedo", "depth", "flags", "ext", "lint_after", "lint_late", "lint_cleaners" };
 /* VK_FORMAT_BC6H_UFLOAT_BLOCK, BC7_UNORM_BLOCK, BC5_UNORM_BLOCK, R8_UNORM, BC7_UNORM_BLOCK */
-const uint32_t INTERIOR_CHANNEL_FORMATS[INTERIOR_CHANNELS] = { 143u, 145u, 141u, 9u, 145u };
+const uint32_t INTERIOR_CHANNEL_FORMATS[INTERIOR_CHANNELS] = { 143u, 145u, 141u, 9u, 145u, 143u, 143u, 143u };
 
-const char *const INTERIOR_SIDE_SUFFIX[INTERIOR_SIDES] = { "", ".left", ".right" };
+const char *const INTERIOR_SIDE_SUFFIX[INTERIOR_SIDES] = { "", ".left", ".right", ".back" };
 
 bool interior_has_side(int kind, int side) {
-    return side == INTERIOR_FRONT || (kind != INTERIOR_WHOLE && side == INTERIOR_LEFT) || (kind == INTERIOR_EDGE_TILE && side == INTERIOR_RIGHT);
+    return side == INTERIOR_FRONT || (kind != INTERIOR_WHOLE && (side != INTERIOR_BACK || kind == INTERIOR_WHOLE_THROUGH || kind == INTERIOR_CORNER_TILE));
+}
+
+bool interior_is_whole(int kind) { return kind <= INTERIOR_WHOLE_EDGE; }
+
+bool interior_has_channel(const InteriorModule *m, int c) { return m->files[c][0] != 0; }
+
+int interior_state_channel(const InteriorModule *m, int state) {
+    if (state == m->state) return INTERIOR_LINT;
+    return state != INTERIOR_STATE_SCREENS && interior_has_channel(m, INTERIOR_LINT_AFTER + state) ? INTERIOR_LINT_AFTER + state : -1;
 }
 
 bool interior_catalogue_load(const char *path, char names[][64], int *kinds, int max, int *count, char *err, size_t errSize) {
@@ -24,12 +33,13 @@ bool interior_catalogue_load(const char *path, char names[][64], int *kinds, int
     if (!ok) snprintf(err, errSize, "%s: no \"modules\" list", path);
     for (int i = 0; ok && i < json_count(mods); ++i) {
         const Json *e = json_at(mods, i);
-        const Json *name = json_get(e, "name"), *drawn = json_get(e, "drawn"), *tile = json_get(e, "tile");
+        const Json *name = json_get(e, "name"), *drawn = json_get(e, "drawn"), *tile = json_get(e, "tile"), *rings = json_get(e, "in_rings"), *core = json_get(e, "core");
         if (!name || name->type != JSON_STRING || !name->string[0] || strlen(name->string) >= 64) { snprintf(err, errSize, "line %d: a module must have a \"name\"", e->line); ok = false; }
         else if (drawn && drawn->type == JSON_BOOL && drawn->number == 0.0) continue;
         else if (*count >= max) { snprintf(err, errSize, "%s: more than %d modules", path, max); ok = false; }
         else {
-            if (kinds) kinds[*count] = !tile || tile->type != JSON_STRING ? INTERIOR_WHOLE : !strcmp(tile->string, "corner") ? INTERIOR_CORNER_TILE : INTERIOR_EDGE_TILE;
+            const bool inRings = rings && rings->type == JSON_BOOL && rings->number != 0.0, back = core && core->type == JSON_STRING && !strcmp(core->string, "back");
+            if (kinds) kinds[*count] = !tile || tile->type != JSON_STRING ? (!inRings ? INTERIOR_WHOLE : back ? INTERIOR_WHOLE_EDGE : INTERIOR_WHOLE_THROUGH) : !strcmp(tile->string, "corner") ? INTERIOR_CORNER_TILE : INTERIOR_EDGE_TILE;
             snprintf(names[(*count)++], 64, "%s", name->string);
         }
     }
@@ -76,7 +86,8 @@ bool interior_module_load(const char *path, InteriorModule *m, char *err, size_t
     if (!nums(doc, "version", f, 1) || (int)f[0] != INTERIOR_FORMAT_VERSION) bad = "is not format version 3 (re-bake it)";
     else if (!name || strlen(name) >= sizeof(m->name)) bad = "has no \"module\" name";
     else if (!type || (strcmp(type, "through") && strcmp(type, "core") && strcmp(type, "corner") && strcmp(type, "tile"))) bad = "has no \"type\" (through, core, corner or tile)";
-    else if (!strcmp(type, "tile") && (!side || (strcmp(side, "front") && strcmp(side, "left") && strcmp(side, "right")))) bad = "is a tile without its \"side\" (front, left or right)";
+    else if (!strcmp(type, "tile") && (!side || (strcmp(side, "front") && strcmp(side, "left") && strcmp(side, "right") && strcmp(side, "back")))) bad = "is a tile without its \"side\" (front, left, right or back)";
+    else if (side && strcmp(side, "front") && !nums(doc, "side_at", &m->sideAt, 1)) bad = "is a tile's side without its \"side_at\"";
     else if (!state || (strncmp(state, "after", 5) && strncmp(state, "late", 4) && strcmp(state, "cleaners") && strcmp(state, "screens")))
         bad = "has no \"light_state\"";
     else if (!nums(doc, "size", m->size, 3) || !nums(doc, "ceiling", &m->ceiling, 1) || !nums(doc, "opening", m->opening, 2)) bad = "lacks its size, ceiling or opening";
@@ -88,7 +99,7 @@ bool interior_module_load(const char *path, InteriorModule *m, char *err, size_t
     if (!bad) {
         snprintf(m->name, sizeof(m->name), "%s", name);
         m->type = !strcmp(type, "through") ? INTERIOR_THROUGH : !strcmp(type, "core") ? INTERIOR_CORE : !strcmp(type, "tile") ? INTERIOR_TILE : INTERIOR_CORNER;
-        m->side = m->type != INTERIOR_TILE || !strcmp(side, "front") ? INTERIOR_FRONT : !strcmp(side, "left") ? INTERIOR_LEFT : INTERIOR_RIGHT;
+        m->side = m->type != INTERIOR_TILE || !strcmp(side, "front") ? INTERIOR_FRONT : !strcmp(side, "left") ? INTERIOR_LEFT : !strcmp(side, "right") ? INTERIOR_RIGHT : INTERIOR_BACK;
         m->state = !strncmp(state, "after", 5) ? INTERIOR_STATE_AFTER_HOURS : !strncmp(state, "late", 4) ? INTERIOR_STATE_LATE_SHIFT :
                    !strcmp(state, "cleaners") ? INTERIOR_STATE_CLEANERS : INTERIOR_STATE_SCREENS;
         m->bays = (int)f[0];
@@ -131,12 +142,27 @@ bool interior_module_load(const char *path, InteriorModule *m, char *err, size_t
         }
         if (!ok && !bad) bad = "has an exterior bay mean that isn't four non-negative numbers";
     }
+    for (int c = INTERIOR_LINT_AFTER; !bad && c < INTERIOR_CHANNELS; ++c) {
+        const Json *st = json_get(json_get(doc, "bay_means"), INTERIOR_CHANNEL_NAMES[c]);
+        if (!st) { if (str(files, INTERIOR_CHANNEL_NAMES[c])) bad = "lacks a light state's bay means"; continue; }
+        bool ok = st->type == JSON_ARRAY && json_count(st) == m->bays;
+        for (int b = 0; ok && b < m->bays; ++b) {
+            const Json *e = json_at(st, b);
+            ok = e->type == JSON_ARRAY && json_count(e) == 3;
+            for (int k = 0; ok && k < 3; ++k) {
+                ok = json_at(e, k)->type == JSON_NUMBER && json_at(e, k)->number >= 0.0;
+                if (ok) m->bayState[c - INTERIOR_LINT_AFTER][b][k] = (float)json_at(e, k)->number;
+            }
+        }
+        if (!ok) bad = "has a light state's bay means that aren't three non-negative numbers a bay";
+    }
     /* the files beside the sidecar */
     const char *slash = strrchr(path, '/'), *bs = strrchr(path, '\\');
     if (bs > slash) slash = bs;
     int dir = slash ? (int)(slash - path) + 1 : 0;
     for (int c = 0; !bad && c < INTERIOR_CHANNELS; ++c) {
         const char *file = str(files, INTERIOR_CHANNEL_NAMES[c]);
+        if (!file && c >= INTERIOR_LINT_AFTER) continue;
         if (!file || !file[0]) bad = "doesn't name each channel's file";
         else snprintf(m->files[c], sizeof(m->files[c]), "%.*s%s", dir, path, file);
     }

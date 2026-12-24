@@ -1,9 +1,9 @@
 // Shared by shaders/city/impostors.glsl and shaders/impostor_demand.frag: the interior modules' table, and which module a floor shows.
 
-#define INTERIOR_MAX_MODULES 56  // src/render/interior_def.h
-#define INTERIOR_TABLE_SIZE  66  // ... and a place for each near tier resident
-#define INTERIOR_CHANNELS    5   // lint, albedo, depth, flags, ext
-#define INTERIOR_MAX_BAYS    8
+#define INTERIOR_MAX_MODULES 200 // src/render/interior_def.h
+#define INTERIOR_TABLE_SIZE  210 // ... and a place for each near tier resident
+#define INTERIOR_CHANNELS    8   // lint, albedo, depth, flags, ext, and lint in the light states that aren't the module's own
+#define INTERIOR_BAY_POOL    256
 #define INTERIOR_MAX_NAMES   64
 #define INTERIOR_TILE_SLOTS  12
 #define INTERIOR_MAX_PIECES  96
@@ -20,21 +20,25 @@ struct ImpModule {   // InteriorGPU (src/render/interiors.h)
     vec4  size;      // W, H, D; the ceiling (m)
     vec4  march;     // steps at most, texels a step, bisections, a guessing view's weight
     vec4  bays;      // bays, their width (m), the bake scale, an off-grid view's weight
-    vec4  bayMean[INTERIOR_MAX_BAYS];   // rgb each bay's mean radiance through the glass, before the bake scale; [0].a what ext's 1 means
-    vec4  bayExt[INTERIOR_MAX_BAYS];    // each bay's mean under the exterior bases: street, neon, sky, screens
-    vec4  tier;      // x this module's near tier's place in the table (-1: not resident), y how far it has faded in
+    vec4  tier;      // x this module's near tier's place in the table (-1: not resident), y how far it has faded in; z where a tile's side's plane is in the tile; w what ext's 1 means
+    ivec4 light;     // x where its bays start in impBay; y the channel with its light in each state, 4 bits a state (15: it is dark); z its own state
+};
+struct ImpBay {      // a bay's mean radiance through the glass
+    vec4 lint[3];    // rgb in each state with lights on, before the bake scale
+    vec4 ext;        // under the exterior bases: street, neon, sky, screens
 };
 layout(set = 0, binding = 11) uniform Interiors {
     vec4      info;  // x modules loaded, y the share of eligible floors drawn with them, z how near (m) colour is filtered, w how near (m) the near tier is whole
     uvec4     pick[16];    // by the plate's depth in whole metres (4 to a vec4): a bit per module that suits it
     uvec4     states;      // the modules baked in each light state, a bit each: after hours, late shift, cleaners, screens
-    uvec4     tiles;       // x the ring classes whose floors are drawn from tiles, a bit each, and bit 3 the uneven corners
-    vec4      tileRoom;    // x a tile's floor to floor, y its ceiling (m)
+    uvec4     tiles;       // x the ring classes whose floors are drawn from tiles, a bit each; bit 3 the uneven corners, bit 4 the open stretches
+    vec4      tileRoom;    // x a tile's floor to floor, y its ceiling (m); z above 0: every tiled floor is lit, in state z - 1 (NEONCITY_OFFICE_STATE)
     vec4      windows;     // real windows (impostorSeesOut): x how far (m) they reach, 0 for none; y where they start to fade
     ImpModule impMod[INTERIOR_TABLE_SIZE];
     ivec4     tileSlot[INTERIOR_TILE_SLOTS];   // the rules' slots, first and count, two to a place
-    ivec4     tileSide[INTERIOR_MAX_NAMES];    // by a tile's place in the catalogue: its front, left and right in impMod (-1: none)
+    ivec4     tileSide[INTERIOR_MAX_NAMES];    // by a tile's place in the catalogue: its front, left, right and back in impMod (-1: none)
     OtPiece   tilePiece[INTERIOR_MAX_PIECES];
+    ImpBay    impBay[INTERIOR_BAY_POOL];
 } interiors;
 
 int otSlotFirst(int s) { return interiors.tileSlot[s >> 1][(s & 1) * 2]; }
@@ -70,8 +74,21 @@ bool tilesDrawn(OtPlate p) {
     uint need = 0u;
     for (int g = 0; g < 4; ++g) need |= 1u << otClass(p, g);
     if (need == 5u) need = 13u;   // a deep side beside a shallow one: the uneven corners too
-    // the open stretches wait for the through modules' far sides (EI1c2b)
-    return (interiors.tiles.x & need) == need && p.tBays == 0;
+    if (p.tBays > 0) need |= 16u;
+    return (interiors.tiles.x & need) == need;
+}
+
+/* The side of a tile a face looks into it by, its place in impMod. */
+int tileSideSeen(OtTile t) {
+    ivec4 s = interiors.tileSide[otPiece(t.piece).module];
+    return t.seen == OT_SEEN_SIDE ? s.y : t.seen == OT_SEEN_BACK ? s.w : s.x;
+}
+
+/* The light state of a tiled floor, by the hour: as impostorModule draws its own. */
+int tiledFloorState(OtPlate p, int floorIdx) {
+    if (interiors.tileRoom.z > 0.0) return int(interiors.tileRoom.z) - 1;
+    uvec3 c = uvec3(officeStates() * 16777216.0);
+    return otState(p, floorIdx, c.x, c.y, c.z);
 }
 
 /* The width of a facade's bays: the building's own, stretched so whole ones fill the face (shadeFacade). */
@@ -120,7 +137,7 @@ vec4 plateRay(OtFace f, float u, vec2 d) {
 
 /* Where a ray in the plan (plateRay) leaves a tiled floor, metres along it; false if the core is in its way, or the glass
  * there is black. */
-bool plateSeesOut(OtPlate p, int face, vec4 ray, uint seed, bool fine, out float t) {
+bool plateSeesOut(OtPlate p, int floorIdx, int face, vec4 ray, uint seed, bool fine, out float t) {
     vec2 size = vec2(otLen16(p, face), otLen16(p, face + 1)) / 16.0, v = ray.zw;
     v = mix(v, vec2(1e-5), lessThan(abs(v), vec2(1e-5)));
     vec2 inv = 1.0 / v, far_ = max(-ray.xy * inv, (size - ray.xy) * inv);
@@ -136,7 +153,17 @@ bool plateSeesOut(OtPlate p, int face, vec4 ray, uint seed, bool fine, out float
     }
     vec2 near_ = vec2(otIn16(p, face + 3), otIn16(p, face)) / 16.0, back = vec2(otIn16(p, face + 1), otIn16(p, face + 2)) / 16.0;
     vec2 a = (near_ - ray.xy) * inv, b = (size - back - ray.xy) * inv, lo = min(a, b), hi = max(a, b);
-    if (max(lo.x, lo.y) < min(min(hi.x, hi.y), t)) return false;
+    if (max(lo.x, lo.y) < min(min(hi.x, hi.y), t)) {
+        if (!otOpen(p, floorIdx)) return false;
+        // it crosses the middle: only by the open stretch, the whole way across
+        OtRun s = otOpenRun(p);
+        vec2 e = vec2(s.from, s.to) / 256.0;
+        bool along = ((face - p.longf) & 1) == 0;        // the stretch runs along x here, else along y
+        if (((face - p.longf) & 3) >= 2) e = vec2(along ? size.x : size.y) - e.yx;   // and back
+        float t0 = max(max(lo.x, lo.y), 0.0), t1 = min(min(hi.x, hi.y), t);
+        vec2 at = along ? ray.x + v.x * vec2(t0, t1) : ray.y + v.y * vec2(t0, t1);
+        return min(at.x, at.y) > e.x && max(at.x, at.y) < e.y;
+    }
     if (p.wall == 0) return true;
     if (cutAt >= 0) return !(otWall(p, (cutAt & 2) != 0 ? face + 2 : face) && otWall(p, (cutAt & 1) != 0 ? face + 1 : face + 3));
     vec2 at = ray.xy + v * t;
@@ -196,7 +223,7 @@ bool impostorSeesOut(uint seed, uvec4 prm, uint aux, uint pack, vec3 rel, vec3 n
     bool planned = facadePlan(seed, int(prm.y), code, pf, op);
     if (planned && tilesDrawn(op)) {
         float t;
-        if (!plateSeesOut(op, pf.face, plateRay(pf, u, d.xz), seed, fine, t)) return false;
+        if (!plateSeesOut(op, int(floorIdx), pf.face, plateRay(pf, u, d.xz), seed, fine, t)) return false;
         float y = fv * floorH + d.y * t, ceilH = interiors.tileRoom.y * floorH / interiors.tileRoom.x;
         return y > margin && y < ceilH - margin && fv * floorH < ceilH - margin;
     }

@@ -393,7 +393,7 @@ static void test_tiles(Gpu *g) {
             a.open = office_open(&a.p, c->floorIdx);
             a.state = office_state(&a.p, c->floorIdx, 9227468u, 12582912u, 14596178u);
             a.t = office_tile_at(&a.p, c->floorIdx, c->face, c->uq);
-            if (a.t.kind != OT_SOLID) a.tileState = office_tile_state(&pieces[a.t.piece], a.state);
+            if (a.t.kind != OT_SOLID) a.tileState = office_tile_state(&a.p, c->floorIdx, &a.t, a.state);
             tiled++;
             kinds[a.t.kind]++;
         }

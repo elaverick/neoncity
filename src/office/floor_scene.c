@@ -453,7 +453,9 @@ bool floor_scene_build(Scene *s, const char *name, int state, const char *assets
     s->bayW = en->p.bayW;
     if (en->p.corner) { s->period = 0.0f; s->xmin = 0.0f; }
     s->tile = en->p.tile;
-    if (en->p.tile == FT_CORNER) s->box = office_corner_box(D - 0.5f);
+    if (en->p.tile == FT_CORNER) office_corner_box(en->p.wide > 0.0f ? en->p.wide : D - 0.5f, D - 0.5f, s->box);
+    s->rings = en->rings;
+    if (en->rings && en->p.tile == FT_NONE) { s->lane = floor_lane(P, 0); s->mullion = k.mullion; }
     scene_side(s, SIDE_FRONT);
     s->view[0] = P->view.x; s->view[1] = P->view.z; s->view[2] = P->viewYaw;
     snprintf(s->floorInfo, sizeof(s->floorInfo), "\"style\": \"%s\", \"core\": \"%s\", \"seed\": %u, \"attempts\": %d, \"layout\": \"%016llx\"",

@@ -23,6 +23,7 @@
 layout(set = 0, binding = 12) uniform sampler2DArray impTex[INTERIOR_TABLE_SIZE * INTERIOR_CHANNELS];
 
 int gImpTex;   // the marched module's first image
+int gImpLint;  // the one with its own light in the state it shows (-1: none, all its lights are off)
 int gImpK;     // its layers per view
 float gImpScale, gImpExtMax;   // its bake scale (and this floor's lights: gImpLit); what ext's 1 means
 float gImpLit;                 // how far this floor's own lights are on (impostorLight)
@@ -61,7 +62,8 @@ bool impFetchFull(int view, ivec2 t) { return texelFetch(impTex[nonuniformEXT(gI
  * luminance in the colour the engine gives it, tinted by the surface where that light came diffusely. */
 vec3 impFetchColor(int view, int layer, ivec2 t) {
     ivec3 at = ivec3(t, view * gImpK + layer);
-    vec3 lint = texelFetch(impTex[nonuniformEXT(gImpTex)], at, 0).rgb;
+    vec3 lint = vec3(0.0);
+    [[dont_flatten]] if (gImpLint >= 0) lint = texelFetch(impTex[nonuniformEXT(gImpLint)], at, 0).rgb;
     vec4 alb = texelFetch(impTex[nonuniformEXT(gImpTex + 1)], at, 0);
     vec4 e = texelFetch(impTex[nonuniformEXT(gImpTex + 4)], at, 0);
     e *= e * gImpExtMax;
@@ -76,9 +78,20 @@ vec3 impFetchColor(int view, int layer, ivec2 t) {
 
 #include "city/impostor.glsl"
 
+/* Turns the fetches to module k (M), in a light state. */
+void impModuleSet(int k, ImpModule M, int state) {
+    gImpTex = k * INTERIOR_CHANNELS;
+    int c = (M.light.y >> (4 * state)) & 15;
+    gImpLint = c == 15 ? -1 : gImpTex + c;
+    gImpK = M.dim.z;
+    gImpScale = M.bays.z * gImpLit;
+    gImpExtMax = M.tier.w;
+}
+
 /* What a span of bays of a floor shows. */
 struct ImpPick {
     int   m;        // the module, or -1: this floor keeps interior mapping; of a tiled floor, the side of the tile the bay looks in by
+    int   state;    // the light state it shows
     bool  tiled;
     bool  mirror;   // flipped in x
     vec3  scale;    // the face's metres to the module's (x along the wall, y up, z in)
@@ -109,17 +122,19 @@ ImpPlate impostorPlate(uint seed, int section, uint code, OtFace f, bool fine) {
  * tile's period doesn't show; the seam falls on a mullion. It stretches so its width is whole bays, if
  * that takes under 10%, so its columns meet the mullions; else not at all. z stretches so a through
  * module's far glass is the far face. */
-ImpPick impostorPick(uint seed, int section, int floorIdx, int faceDir, int bay, float bayW, float floorH, ImpPlate plate) {
+ImpPick impostorPick(uint seed, int section, int floorIdx, int faceDir, int bay, float bayW, float floorH, ImpPlate plate, bool far) {
     ImpPick p;
-    p.m = -1; p.tiled = plate.tiled;
+    p.m = -1; p.state = 0; p.tiled = plate.tiled;
     p.mirror = false; p.scale = vec3(1.0); p.x0 = 0.0; p.u0 = 0.0;
     if (plate.tiled) {
         // the tile at the bay's middle (a cut corner's: the one it is cut from), across the side seen from here
         if (!impostorFloor(seed, section, floorIdx)) return p;
+        if (far) { p.m = 0; return p; }   // too far off to tell one from another: only that it is one of these floors
         float u = plateRay(plate.face, (float(bay) + 0.5) * bayW, vec2(0.0)).x;
         OtTile t = otTileAt(plate.p, floorIdx, plate.face.face, int(u * 256.0));
         float x = t.seen == OT_SEEN_SIDE ? t.oz + t.zu * u : t.ox + t.xu * u;
-        p.m = interiors.tileSide[otPiece(t.piece).module][t.seen == OT_SEEN_SIDE ? 1 : 0];
+        p.m = tileSideSeen(t);
+        p.state = otTileState(plate.p, floorIdx, t, tiledFloorState(plate.p, floorIdx));
         p.x0 = x; p.u0 = (float(bay) + 0.5) * bayW;
         return p;
     }
@@ -127,6 +142,7 @@ ImpPick impostorPick(uint seed, int section, int floorIdx, int faceDir, int bay,
     if (p.m < 0) return p;
 
     ImpModule M = interiors.impMod[p.m];
+    p.state = M.light.z;
     float W = M.size.x, n = max(1.0, floor(W / bayW + 0.5)), sx = W / (n * bayW);
     p.scale.x = abs(sx - 1.0) <= 0.1 ? sx : 1.0;
     p.scale.y = M.size.y / floorH;
@@ -172,13 +188,19 @@ void impostorLight(vec3 lamps, vec3 glassT, float height, uint floorHash, float 
     gImpC[3] = screen * shows * (0.75 + 0.25 * sin(gTime * (0.2 + 0.2 * hf(floorHash, 31u)) + 6.28 * hf(floorHash, 32u))) * (gImpLit > 0.0 ? 1.0 : 0.35);
 }
 
-/* The mean radiance through the glass of the module's bay at x (the mid LOD), under gImpC. */
-vec3 impostorBayMean(int m, float x) {
+/* The module's bay at x: its means, lint[0] made its own light's in a state, scaled. */
+ImpBay impostorBay(int m, int state, float x) {
     ImpModule M = interiors.impMod[m];
     float W = M.size.x;
-    int b = clamp(int((x - W * floor(x / W)) / M.bays.y), 0, int(M.bays.x) - 1);
-    vec4 e = M.bayExt[b];
-    return M.bayMean[b].rgb * M.bays.z * gImpLit + gImpC[0] * e.r + gImpC[1] * e.g + gImpC[2] * e.b + gImpC[3] * e.a;
+    ImpBay b = interiors.impBay[M.light.x + clamp(int((x - W * floor(x / W)) / M.bays.y), 0, int(M.bays.x) - 1)];
+    b.lint[0].rgb = state > 2 ? vec3(0.0) : b.lint[state].rgb * M.bays.z;
+    return b;
+}
+
+/* The mean radiance through its glass (the mid LOD), under gImpC. */
+vec3 impostorBayMean(int m, int state, float x) {
+    ImpBay b = impostorBay(m, state, x);
+    return b.lint[0].rgb * gImpLit + gImpC[0] * b.ext.r + gImpC[1] * b.ext.g + gImpC[2] * b.ext.b + gImpC[3] * b.ext.a;
 }
 
 /* What the eye sees through the glass of a pick, along d (the face's frame: x along the wall, y up, z
@@ -207,10 +229,7 @@ vec3 impostorTrace(ImpPick p, float u, float y, vec3 d, vec3 worldDir, float eye
     if (q.y < 0.0 || q.y > M.size.w) return slabC;
     d *= p.scale;
     if (p.mirror) d.x = -d.x;
-    gImpTex = m * INTERIOR_CHANNELS;
-    gImpK = M.dim.z;
-    gImpScale = M.bays.z * gImpLit;
-    gImpExtMax = M.bayMean[0].a;
+    impModuleSet(m, M, p.state);
     ImpViews v;
     v.n = M.views.xy; v.kind = M.views.z; v.range = M.range;
     ImpGrid g;
@@ -272,12 +291,9 @@ float tileSideFit(vec3 o, vec3 w, float H) {
 /* The colour of the point X of a tile's floor, ceiling or core wall (by its front's axes: tilesTrace), for a ray whose own
  * views all missed it: more stood in front of it, as they look, than a texel's layers hold. Any view of the tile's front
  * that has it will do, so those that look over the furniture first, or from below for the ceiling. */
-bool tileColourAt(int k, vec3 X, bool above, float H, out vec3 c) {
+bool tileColourAt(int k, int state, vec3 X, bool above, float H, out vec3 c) {
     ImpModule M = interiors.impMod[k];
-    gImpTex = k * INTERIOR_CHANNELS;
-    gImpK = M.dim.z;
-    gImpScale = M.bays.z * gImpLit;
-    gImpExtMax = M.bayMean[0].a;
+    impModuleSet(k, M, state);
     ImpViews vs;
     vs.n = M.views.xy; vs.kind = M.views.z; vs.range = M.range;
     ImpGrid g;
@@ -300,6 +316,7 @@ bool tileColourAt(int k, vec3 X, bool above, float H, out vec3 c) {
 }
 
 #define TILE_GLASS 0.22   // past the mullions (to 0.12 in) by a texel and a half
+#define TILE_ONE_VIEW 55.0   // metres from the eye to a tile: a pixel is as wide as a base tier's texel
 #define TILE_MAX 8   // the tiles a ray may cross: down a face, round a corner and along the next to the far one
 
 /* What the eye sees of a tiled floor through the glass at u along the facade, y above the floor, along d (the
@@ -316,24 +333,28 @@ vec3 tilesTrace(uint seed, ImpPlate plate, int floorIdx, float u, float y, vec3 
     float cut = float(P.cut16) / 16.0;
     float whole = interiors.info.w, reach = interiors.info.z, dist = eyeDist;   // dist: the eye's from where the ray enters each tile
     float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float dither1 = fract(dither + 0.61803);
     vec3 sum = vec3(0.0);
     float T = 1.0, leaves = 0.0;   // what is still on its way, and what got out
     float inside = TILE_GLASS / max(d.z, 1e-3);   // how far along it is past the near glass's own mullions, which the facade draws
     float tSlab = d.y > 1e-6 ? (H - yy) / dy : d.y < -1e-6 ? -yy / dy : 1e9;   // ... and at the ceiling or the floor
+    int floorState = tiledFloorState(P, floorIdx);
     [[loop]] for (int i = 0; i < TILE_MAX; ++i) {
         float nearK = 1.0 - smoothstep(whole, whole * 1.5, dist), filt = reach > 0.0 ? 1.0 - smoothstep(reach * 0.75, reach, dist) : 0.0;
         float len = float(otLen16(P, face)) / 16.0, wide = float(otLen16(P, face + 1)) / 16.0, ring = float(otRing16(otClass(P, face))) / 16.0;
         vec2 at = q + v * (1e-3 / max(max(abs(v.x), abs(v.y)), 1e-3));   // just past the line it stands on
         OtTile t = otTileAt(P, floorIdx, face, int(clamp(at.x, 0.0, len) * 256.0));
-        bool corner = t.kind == OT_CORNER, atEnd = corner && t.lo > 0.0;
+        bool corner = t.kind == OT_CORNER, atEnd = corner && t.lo > 0.0, through = t.kind == OT_THROUGH;
+        int state = otTileState(P, floorIdx, t, floorState);
         // where the ray leaves the tile: along the face, or out by the glass; an edge tile's wall stops it, and a corner's runs on into the next face's arm
         int beside = (atEnd ? face + 1 : face + 3) & 3;   // a corner's other face
         float far_ = ring + 0.45;
         if (corner) { OtRun r = otRun(P, beside); far_ = atEnd ? float(r.from) / 256.0 : wide - float(r.to) / 256.0; }
+        if (through) far_ = wide;   // out by its other glass
         float tu = v.x > 1e-6 ? (t.hi - q.x) / v.x : v.x < -1e-6 ? (t.lo - q.x) / v.x : 1e9;
         float tz = v.y > 1e-6 ? (far_ - q.y) / v.y : v.y < -1e-6 ? -q.y / v.y : 1e9;
         float t1 = max(min(tu, tz), 0.0);
-        bool out_ = tz < tu ? v.y < 0.0 : corner && (atEnd ? v.x > 0.0 : v.x < 0.0);
+        bool out_ = tz < tu ? v.y < 0.0 || through : corner && (atEnd ? v.x > 0.0 : v.x < 0.0);
         if (corner && cut > 0.0) {
             float s = (atEnd ? -v.x : v.x) + v.y, c = (cut - (atEnd ? len - q.x : q.x) - q.y) / s;
             if (s < -1e-6 && c < t1) { t1 = max(c, 0.0); out_ = true; }
@@ -343,27 +364,31 @@ vec3 tilesTrace(uint seed, ImpPlate plate, int floorIdx, float u, float y, vec3 
         vec2 m = vec2(t.ox + t.xu * q.x + t.xz * q.y, t.oz + t.zu * q.x + t.zz * q.y);
         vec2 mv = vec2(t.xu * v.x + t.xz * v.y, t.zu * v.x + t.zz * v.y);
         ivec4 sides = interiors.tileSide[otPiece(t.piece).module];
-        /* Which side to read it by: its glass at z = 0, or its end at x = 0 or x = W (a corner's other glass is its x = 0),
-         * whose axes are z along and x in. The glass is baked from 60 degrees either side and the ends from 35, and only
-         * near the level; a corner's two glasses alike, first the one the ray came in by. */
-        float W = corner ? 0.0 : interiors.impMod[sides.x].size.x;
-        bool right = !corner && mv.x < 0.0;
-        vec3 oF = vec3(m.x, yy, m.y), wF = vec3(mv.x, dy, mv.y);
-        vec3 oS = vec3(m.y, yy, right ? W - m.x : m.x), wS = vec3(mv.y, dy, right ? -mv.x : mv.x);
-        float fit = tileSideFit(oF, wF, H) * (corner ? (i > 0 ? 1.0 : t.seen == OT_SEEN_SIDE ? 0.6 : 1.7) : 1.6);
-        float fitS = tileSideFit(oS, wS, H) * (corner || abs(dy) < 0.75 * abs(wS.z) ? 1.0 : 0.3);
+        float Hm = interiors.impMod[sides.x].size.w, ky = Hm / H, ym = yy * ky, dm = dy * ky;   // a module drawn whole too has a height of its own
+        /* Which side to read it by: of its front and its back, and of its left end and its right, the one the ray goes in from,
+         * so that things show the face it sees; of those two the more square on. The ends' axes are z along and x in. A glass is
+         * baked from 60 degrees either side, an end from 35 and only near the level: a corner, whose right and back are ends and
+         * whose left is glass, is read by its glass backwards sooner than by an end that never saw this way. Its two glasses are
+         * alike, first the one the ray came in by. */
+        bool back = mv.y < 0.0 && sides.w >= 0 && (through || abs(dm) < 0.75 * abs(mv.y)), right = mv.x < 0.0 && (!corner || abs(dm) < 0.75 * abs(mv.x));
+        int kF = back ? sides.w : sides.x, kS = right ? sides.z : sides.y;
+        float atF = interiors.impMod[kF].tier.z, atS = interiors.impMod[kS].tier.z;
+        vec3 oF = vec3(m.x, ym, back ? atF - m.y : m.y), wF = vec3(mv.x, dm, back ? -mv.y : mv.y);
+        vec3 oS = vec3(m.y, ym, right ? atS - m.x : m.x - atS), wS = vec3(mv.y, dm, right ? -mv.x : mv.x);
+        float fit = tileSideFit(oF, wF, Hm) * (corner ? (i > 0 ? 1.0 : t.seen == OT_SEEN_SIDE ? 0.6 : 1.7) : 1.6);
+        float fitS = tileSideFit(oS, wS, Hm) * (corner || abs(dm) < 0.75 * abs(wS.z) ? 1.0 : 0.3);
         bool end = fitS > fit;
-        int k = end ? (right ? sides.z : sides.y) : sides.x;
+        int k = end ? kS : kF;
         ImpModule M = interiors.impMod[k];
         if (M.tier.x >= 0.0 && dither < nearK * M.tier.y) { k = int(M.tier.x); M = interiors.impMod[k]; }
-        vec4 frontTier = interiors.impMod[sides.x].tier;
-        int near_ = frontTier.x >= 0.0 && dither < nearK * frontTier.y ? int(frontTier.x) : -1;
+        // the glass a spot every view missed is coloured from: a corner's front, whichever way the ray goes
+        int kP = corner ? sides.x : kF;
+        vec3 oP = corner ? vec3(m.x, ym, m.y) : oF, wP = corner ? vec3(mv.x, dm, mv.y) : wF;
+        vec4 glassTier = interiors.impMod[kP].tier;
+        if (glassTier.x >= 0.0 && dither < nearK * glassTier.y) kP = int(glassTier.x);
         vec3 o = end ? oS : oF, w = end ? wS : wF;
         if (abs(w.z) < 1e-3) w.z = w.z < 0.0 ? -1e-3 : 1e-3;
-        gImpTex = k * INTERIOR_CHANNELS;
-        gImpK = M.dim.z;
-        gImpScale = M.bays.z * gImpLit;
-        gImpExtMax = M.bayMean[0].a;
+        impModuleSet(k, M, state);
         ImpViews vs;
         vs.n = M.views.xy; vs.kind = M.views.z; vs.range = M.range;
         ImpGrid g;
@@ -382,6 +407,9 @@ vec3 tilesTrace(uint seed, ImpPlate plate, int floorIdx, float u, float y, vec3 
         // others keep their say.
         if (tSlab > t1) wt = max(wt - (i == 0 ? 0.12 : 0.3), vec3(0.0));
         wt /= wt.x + wt.y + wt.z;
+        // where a texel is smaller than a pixel, one of them does, drawn by its weight
+        if (dither1 < smoothstep(TILE_ONE_VIEW * 0.7, TILE_ONE_VIEW, i == 0 ? dist : dist * 1.5))
+            wt = dither < wt.x ? vec3(1.0, 0.0, 0.0) : dither < wt.x + wt.y ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
         vec3 c = vec3(0.0);
         float hits = 0.0, all_ = 0.0;
         for (int j = 0; j < 3; ++j) {
@@ -397,13 +425,15 @@ vec3 tilesTrace(uint seed, ImpPlate plate, int floorIdx, float u, float y, vec3 
             if (filt > 0.0) cj = mix(cj, impHitColor(views[j], g, h, Q, drift, true, 0.15), filt);
             [[dont_flatten]] if (gImpShownE > 0.0) {
                 vec2 mh = m + mv * ((h.z - o.z) / w.z);
-                gImpHit = vec3(mh.x + 19.0 * float(t.key), yy + dy * (h.z - o.z) / w.z, mh.y);
+                gImpHit = vec3(mh.x + 19.0 * float(t.key), ym + dm * (h.z - o.z) / w.z, mh.y);
                 cj = max(cj + (impScreenShow() - gImpC[3]) * gImpShownE, vec3(0.0));
             }
             c += cj * wj;
             hits += wj;
         }
         bool slab = tSlab <= t1, wall = !slab && !corner && !out_ && tz <= tu;
+        float zOut = q.y + v.y * t1;
+        bool beside_ = through && !slab && !out_ && zOut > ring && zOut < wide - ring;   // into what stands beside the open stretch, between the rings
         bool flank = P.wall != 0 && corner && !slab && !out_ && otWall(P, tz <= tu ? beside : face);   // the core stands beside the tile, up to the glass
         int plainK = -1;   // a plane every view missed, or no tile's bake has: the module to colour it from, and the point of that
         vec3 plainX = vec3(0.0);
@@ -412,15 +442,15 @@ vec3 tilesTrace(uint seed, ImpPlate plate, int floorIdx, float u, float y, vec3 
             sum += T * c / all_;
             T *= 1.0 - hits / all_;
         } else if (slab || wall) {
-            plainK = near_ >= 0 ? near_ : sides.x;
-            plainX = oF + wF * (slab ? max(tSlab, 0.0) : (ring - oF.z) / max(wF.z, 1e-3));
+            plainK = kP;
+            plainX = oP + wP * (slab ? max(tSlab, 0.0) : (ring - oP.z) / max(wP.z, 1e-3));
         }
-        bool shut = flank;
-        [[dont_flatten]] if (P.wall != 0 && !slab && (flank || out_)) {
+        bool shut = flank || beside_;
+        [[dont_flatten]] if (!slab && (beside_ || (P.wall != 0 && (flank || out_)))) {
             // the core's flank, across the tile from the glass it stands against; or black glass, from inside. No tile has
             // either, so they are the wall of a stretch of the same ring
             vec2 x = q + v * t1;
-            float run = tz <= tu ? (atEnd ? x.x - t.lo : x.x) : x.y;
+            float run = tz <= tu ? (atEnd ? x.x - t.lo : x.x) : x.y;   // beside an open stretch, how far in
             if (out_ && !(corner && cut > 0.0 && (atEnd ? len - x.x : x.x) + x.y < cut + 0.01)) {
                 bool here = tz < tu && v.y < 0.0;
                 run = here ? x.x : atEnd ? x.y : wide - x.y;
@@ -429,11 +459,12 @@ vec3 tilesTrace(uint seed, ImpPlate plate, int floorIdx, float u, float y, vec3 
             if (shut) {
                 plainK = interiors.tileSide[otPiece(otSlotFirst(otClass(P, face) * OT_CLASS_SLOTS + OT_SLOT_EDGE + 1)).module].x;
                 plainX = vec3(run, yy + dy * t1, ring);
+                Hm = H;
             }
         }
         [[dont_flatten]] if (plainK >= 0 && T >= 0.05) {
             gImpShownE = 0.0;
-            if (tileColourAt(plainK, plainX, slab && dy > 0.0, H, c)) { sum += T * c; T = 0.0; }
+            if (tileColourAt(plainK, state, plainX, slab && dy > 0.0, Hm, c)) { sum += T * c; T = 0.0; }
         }
         yy += dy * t1; inside -= t1; tSlab -= t1; dist += t1;
         if (shut || T < 0.05 || yy < 0.0 || yy > H) break;
@@ -442,6 +473,8 @@ vec3 tilesTrace(uint seed, ImpPlate plate, int floorIdx, float u, float y, vec3 
         if (corner && tz <= tu) {   // on into the arm along the other face, in that face's frame
             if (atEnd) { q = vec2(q.y, len - q.x); v = vec2(v.y, -v.x); face = (face + 1) & 3; }
             else { q = vec2(wide - q.y, q.x); v = vec2(-v.y, v.x); face = (face + 3) & 3; }
+        } else if (through) {   // past the middle, on along the far side's ring, in its frame
+            if (zOut > wide * 0.5) { q = vec2(len - q.x, wide - q.y); v = -v; face = (face + 2) & 3; }
         } else if (!corner && tz <= tu) break;   // its wall, which every view missed
     }
     if (leaves > 0.0) {

@@ -167,9 +167,9 @@ uint64_t scene_input_hash(const Scene *s, const BakeSettings *b) {
     const int   bn[] = { b->v.nu, b->v.nv, b->v.kind, b->ic.K, b->ic.lastSlot, b->ic.maxSteps, b->ic.refine, b->tc.spp, b->tc.batch, b->tc.bounces, b->tc.slots, b->tc.nee, (int)b->tc.seed, b->extSpp };
     h = fnv(h, bf, sizeof(bf));
     h = fnv(h, bn, sizeof(bn));
-    if (s->tile) {
-        const float tf[] = { s->box, s->sideW, s->sideD };
-        const int   tn[] = { s->tile, s->side };
+    if (s->rings) {
+        const float tf[] = { s->box[0], s->box[1], s->sideW, s->sideD, s->sideAt };
+        const int   tn[] = { s->tile, s->side, b->stateSpp };
         h = fnv(h, TILE_VERSION, strlen(TILE_VERSION));
         h = fnv(h, tf, sizeof(tf));
         h = fnv(h, tn, sizeof(tn));

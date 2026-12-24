@@ -39,7 +39,7 @@ static void tw_load_modules(void) {
     int named = 0;
     if (!interior_catalogue_load(path, names, kinds, INTERIOR_MAX_NAMES, &named, err, sizeof(err))) { printf("catalogue: %s\n", err); return; }
     for (int i = 0; i < named && g_twN < INTERIOR_MAX_WHOLE; ++i) {
-        if (kinds[i] != INTERIOR_WHOLE) continue;
+        if (!interior_is_whole(kinds[i])) continue;
         snprintf(path, sizeof(path), "%s/interiors/%s.json", NEONCITY_ASSETS, names[i]);
         if (interior_module_load(path, &g_twMods[g_twN], err, sizeof(err))) g_twN++;
         else printf("module %s: %s\n", names[i], err);
@@ -226,11 +226,13 @@ static int tower_visits(int argc, char **argv) {
         ids[nid++] = v.id;
         const double d = hypot(v.t.ox - x, v.t.oz - z);
         if (d < best) { best = d; near_ = v; }
-        if (list && v.t.floor1 - v.t.floor0 >= list) {   /* the tall ones, and whether their floors are drawn from tiles yet (EI1c1: rings all 6 m) */
+        if (list && v.t.floor1 - v.t.floor0 >= list) {   /* the tall ones, with each face's ring (0: the core against it) and the bays some floors open from glass to glass */
             OfficePlace pl;
             const OtPlate p = office_plate(v.t.seed, v.t.section, v.t.x, v.t.z, v.t.n, v.t.core, &pl);
-            printf("  %08x/%d at (%.1f, %.1f), %.0f m off: %.1f x %.1f m, floors %d-%d, %d to visit, core %d, %d lift(s)%s\n", v.t.seed, v.t.section, v.t.ox, v.t.oz, d,
-                   p.a16 / 16.0f, p.b16 / 16.0f, v.t.floor0, v.t.floor1 - 1, v.nfloor, v.t.core, v.lifts, p.rings == 85 && !p.tBays ? ", tiled" : "");
+            float ring[4];
+            for (int f = 0; f < 4; ++f) ring[f] = p.wall >> f & 1 ? 0.0f : (float)office_ring16(office_class(&p, f)) / 16.0f;
+            printf("  %08x/%d at (%.1f, %.1f), %.0f m off: %.1f x %.1f m, floors %d-%d, %d to visit, core %d, %d lift(s), rings %g %g %g %g, opens %d\n", v.t.seed, v.t.section, v.t.ox, v.t.oz, d,
+                   p.a16 / 16.0f, p.b16 / 16.0f, v.t.floor0, v.t.floor1 - 1, v.nfloor, v.t.core, v.lifts, ring[0], ring[1], ring[2], ring[3], p.tBays);
         }
     }
     printf("tower sections with impostor floors within %.0f m of (%.1f, %.1f), and those floors:\n", r, x, z);

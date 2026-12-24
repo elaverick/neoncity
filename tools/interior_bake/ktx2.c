@@ -1,4 +1,5 @@
 #include "bake.h"
+#include "interior_def.h"
 #include "stb_image_write.h"
 
 /* A bake on disk (docs/interior-impostors.md, section 8): one KTX2 2D array
@@ -6,6 +7,7 @@
  * sidecar the engine reads (src/render/interior_def.h).
  *
  *   lint    BC6H    radiance from the module's own lights, path traced; layer = view * K + depth layer
+ *   lint_*  BC6H    a tile's: the same in the light states that aren't its own
  *   albedo  BC7     base colour; a, the specular share of the light in ext
  *   ext     BC7     sqrt(E / EXT_MAX) under each basis of radiance 1: street, neon, sky, screens
  *   depth   BC5     entry and exit as fractions of D (entry 1: no layer)
@@ -119,10 +121,11 @@ bool bake_write(const char *dir, const Scene *s, const Capture *c, const ImpConf
     size_t blocksLayer = (size_t)level_bytes(&F_DEPTH, (uint32_t)nx, (uint32_t)ny, 1);
     size_t layers = (size_t)views * K;
     uint8_t *lint = malloc(blocksLayer * layers), *albedo = malloc(blocksLayer * layers), *ext = malloc(blocksLayer * layers);
+    uint8_t *lint2 = malloc(blocksLayer * layers);
     uint8_t *depth = malloc(blocksLayer * layers), *flags = malloc((size_t)views * plane), *valid = malloc(plane);
     float *e = malloc(sizeof(float) * plane), *x = malloc(sizeof(float) * plane), *rad = malloc(sizeof(float) * 3 * plane);
     uint8_t *alb = malloc(plane * 4), *bas = malloc(plane * 4);
-    if (!lint || !depth || !albedo || !ext || !flags || !valid || !e || !x || !rad || !alb || !bas) fatal("out of memory writing a bake");
+    if (!lint || !lint2 || !depth || !albedo || !ext || !flags || !valid || !e || !x || !rad || !alb || !bas) fatal("out of memory writing a bake");
     double errLint = 0.0, errExt = 0.0;
     size_t errN = 0;
     for (int v = 0; v < views; ++v) {
@@ -186,6 +189,25 @@ bool bake_write(const char *dir, const Scene *s, const Capture *c, const ImpConf
     if (errN) printf("  the encoders lose: lint %.4f rms in log radiance, ext %.1f rms levels\n", sqrt(errLint / ((double)errN * 3.0)), sqrt(errExt / ((double)errN * 4.0)) * 255.0);
     char path[1200];
     bool ok = true;
+    for (int st = 0; st < LIGHTS_COUNT; ++st) {   /* the module's light in its other states */
+        if (!c->lint[st]) continue;
+        for (int v = 0; v < views; ++v)
+            for (int l = 0; l < K; ++l)
+                for (int by = 0; by < ny; by += 4)
+                    for (int bx = 0; bx < nx; bx += 4) {
+                        float brgb[16][3];
+                        uint8_t bv[16];
+                        for (int j = 0; j < 16; ++j) {
+                            const int tx = bx + (j & 3), ty = by + (j >> 2);
+                            const size_t texel = (size_t)v * plane + (size_t)(ty < ny ? ty : ny - 1) * nx + (tx < nx ? tx : nx - 1);
+                            bv[j] = tx < nx && ty < ny && imp_slot(c, ic, texel, l) >= 0;
+                            memcpy(brgb[j], c->lint[st] + (texel * K + l) * 3, 12);
+                        }
+                        bc6h_encode((const float (*)[3])brgb, bv, lint2 + ((size_t)v * K + l) * blocksLayer + ((size_t)(by / 4) * ((nx + 3) / 4) + bx / 4) * 16);
+                    }
+        snprintf(path, sizeof(path), "%s/%s.%s.ktx2", dir, s->name, INTERIOR_CHANNEL_NAMES[INTERIOR_LINT_AFTER + st]);
+        ok &= write_ktx2(path, &F_LINT, (uint32_t)nx, (uint32_t)ny, (uint32_t)(views * K), lint2);
+    }
     snprintf(path, sizeof(path), "%s/%s.lint.ktx2", dir, s->name);
     ok &= write_ktx2(path, &F_LINT, (uint32_t)nx, (uint32_t)ny, (uint32_t)(views * K), lint);
     snprintf(path, sizeof(path), "%s/%s.albedo.ktx2", dir, s->name);
@@ -196,7 +218,7 @@ bool bake_write(const char *dir, const Scene *s, const Capture *c, const ImpConf
     ok &= write_ktx2(path, &F_DEPTH, (uint32_t)nx, (uint32_t)ny, (uint32_t)(views * K), depth);
     snprintf(path, sizeof(path), "%s/%s.flags.ktx2", dir, s->name);
     ok &= write_ktx2(path, &F_FLAGS, (uint32_t)nx, (uint32_t)ny, (uint32_t)views, flags);
-    free(lint); free(depth); free(albedo); free(ext); free(flags); free(valid); free(e); free(x); free(rad); free(alb); free(bas);
+    free(lint); free(lint2); free(depth); free(albedo); free(ext); free(flags); free(valid); free(e); free(x); free(rad); free(alb); free(bas);
 
     /* Per bay, the mean radiance through the opening in the view nearest straight on (the mid LOD). */
     int front = 0;
@@ -207,9 +229,11 @@ bool bake_write(const char *dir, const Scene *s, const Capture *c, const ImpConf
         if (d[2] > best) { best = d[2]; front = v; }
     }
     /* a tile's side: what it is captured across, in bays only where they are the facade's */
-    const float W = s->tile ? s->sideW : s->W, D = s->tile ? s->sideD : s->D;
-    const int bays = !s->tile || (s->side == SIDE_FRONT && s->tile != FT_CORNER) ? s->bays : s->tile == FT_CORNER ? 2 : 1;
-    const float bayW = s->tile && bays != s->bays ? W / (float)bays : s->bayW;
+    const bool tiled = scene_tiled(s);
+    const float W = tiled ? s->sideW : s->W, D = tiled ? s->sideD : s->D;
+    const bool own = s->tile != FT_CORNER && s->side != SIDE_LEFT && s->side != SIDE_RIGHT;
+    const int bays = own ? s->bays : s->tile == FT_CORNER ? 2 : 1;
+    const float bayW = own ? s->bayW : W / (float)bays;
     snprintf(path, sizeof(path), "%s/%s.json", dir, s->name);
     FILE *f = fopen(path, "w");
     if (!f) { fprintf(stderr, "can't write %s\n", path); return false; }
@@ -219,9 +243,9 @@ bool bake_write(const char *dir, const Scene *s, const Capture *c, const ImpConf
     fprintf(f, "  \"version\": %d,\n  \"baker\": \"%s\",\n", BAKE_FORMAT_VERSION, BAKER_VERSION);
     if (s->inputHash) fprintf(f, "  \"input_hash\": \"%016llx\",\n", (unsigned long long)s->inputHash);
     fprintf(f, "  \"module\": \"%s\",\n", s->name);
-    fprintf(f, "  \"type\": \"%s\",\n  \"family\": \"office\",\n  \"light_state\": \"%s\",\n", s->tile ? "tile" : types[s->type], tc ? LIGHT_STATE_NAMES[s->state] : "im1_direct");
-    static const char *sides[] = { "front", "left", "right" };
-    if (s->tile) fprintf(f, "  \"side\": \"%s\",          // of a ring tile (docs/explorable-interiors-target.md): size is across it and behind it\n", sides[s->side]);
+    fprintf(f, "  \"type\": \"%s\",\n  \"family\": \"office\",\n  \"light_state\": \"%s\",\n", tiled ? "tile" : types[s->type], tc ? LIGHT_STATE_NAMES[s->state] : "im1_direct");
+    static const char *sides[] = { "front", "left", "right", "back" };
+    if (tiled) fprintf(f, "  \"side\": \"%s\",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it\n  \"side_at\": %.4f,\n", sides[s->side], s->sideAt);
     if (tc)
         fprintf(f, "  \"trace\": { \"samples\": %d, \"bounces\": %d, \"clamp\": %.1f, \"seed\": %u },\n",
                 tc->spp, tc->bounces, tc->clamp, tc->seed);
@@ -273,8 +297,34 @@ bool bake_write(const char *dir, const Scene *s, const Capture *c, const ImpConf
         extLen += snprintf(extMeans + extLen, sizeof(extMeans) - (size_t)extLen, "%s[%.5f, %.5f, %.5f, %.5f]", b ? ", " : "",
                            se[0] / cnt, se[1] / cnt, se[2] / cnt, se[3] / cnt);
     }
-    fprintf(f, "],\n    \"ext\": [%s]\n  },\n", extMeans);
-    fprintf(f, "  \"files\": { \"lint\": \"%s.lint.ktx2\", \"albedo\": \"%s.albedo.ktx2\", \"ext\": \"%s.ext.ktx2\", \"depth\": \"%s.depth.ktx2\", \"flags\": \"%s.flags.ktx2\" }\n}\n",
+    fprintf(f, "],\n");
+    for (int st = 0; st < LIGHTS_COUNT; ++st) {
+        if (!c->lint[st]) continue;
+        fprintf(f, "    \"%s\": [", INTERIOR_CHANNEL_NAMES[INTERIOR_LINT_AFTER + st]);
+        for (int b = 0; b < bays; ++b) {
+            double sum[3] = { 0, 0, 0 };
+            int cnt = 0;
+            for (int ty = 0; ty < ny; ++ty) {
+                float y = c->grid.y0 + (ty + 0.5f) / c->grid.tpm;
+                if (y < s->sill || y > s->head) continue;
+                for (int tx = 0; tx < nx; ++tx) {
+                    float xx = c->grid.x0 + (tx + 0.5f) / c->grid.tpm;
+                    if (xx < b * bayW || xx >= (b + 1) * bayW) continue;
+                    size_t texel = (size_t)front * plane + (size_t)ty * nx + tx;
+                    for (int k = 0; k < 3; ++k) sum[k] += c->lint[st][texel * K * 3 + k];
+                    cnt++;
+                }
+            }
+            if (!cnt) cnt = 1;
+            fprintf(f, "%s[%.5f, %.5f, %.5f]", b ? ", " : "", sum[0] / cnt, sum[1] / cnt, sum[2] / cnt);
+        }
+        fprintf(f, "],\n");
+    }
+    fprintf(f, "    \"ext\": [%s]\n  },\n", extMeans);
+    fprintf(f, "  \"files\": { ");
+    for (int st = 0; st < LIGHTS_COUNT; ++st)
+        if (c->lint[st]) fprintf(f, "\"%s\": \"%s.%s.ktx2\", ", INTERIOR_CHANNEL_NAMES[INTERIOR_LINT_AFTER + st], s->name, INTERIOR_CHANNEL_NAMES[INTERIOR_LINT_AFTER + st]);
+    fprintf(f, "\"lint\": \"%s.lint.ktx2\", \"albedo\": \"%s.albedo.ktx2\", \"ext\": \"%s.ext.ktx2\", \"depth\": \"%s.depth.ktx2\", \"flags\": \"%s.flags.ktx2\" }\n}\n",
             s->name, s->name, s->name, s->name, s->name);
     ok &= !ferror(f);
     fclose(f);

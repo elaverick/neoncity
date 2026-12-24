@@ -19,34 +19,40 @@
  *   depth   BC5    view * K + layer: entry and exit as fractions of D (entry 1: no layer)
  *   flags   R8     view: 1 where the texel is full
  *   ext     BC7    view * K + layer: sqrt(E / ext_max) under each unit basis: street, neon, sky, screens
+ *   lint_after, lint_late, lint_cleaners   as lint, in the light states that aren't the module's own (tiles only)
  *
  * The tiles whole floors are assembled from (docs/explorable-interiors-target.md, "The tiled floor") are baked
- * one side at a time, each side a set of files of its own, of type "tile": <name> through its glass, and
- * <name>.left and <name>.right through its ends at x = 0 and x = W, as a ray from the tile beside it comes in;
- * a corner's other glass is its left. Along a side runs z in the tile, and behind it x (or W - x). */
+ * one side at a time, each side a set of files of its own, of type "tile": <name> through its glass; <name>.left and
+ * <name>.right through its ends at x = 0 and x = W, as a ray from the tile beside it comes in, z in the tile running
+ * along the side and x behind it; and <name>.back, a through module's far glass, x along it and z back from it. A
+ * corner's left is its other glass, and its right and back are its two inner ends. */
 #define INTERIOR_MAX_NAMES   64   /* the catalogue's modules (FLOOR_CATALOGUE_MAX) */
-#define INTERIOR_MAX_MODULES 56   /* those the engine holds: a tile counts once a side */
+#define INTERIOR_MAX_MODULES 200  /* those the engine holds: a tile counts once a side */
 #define INTERIOR_MAX_WHOLE   32   /* the ones that aren't tiles come first, and are picked by a bit each */
 #define INTERIOR_NEAR_SLOTS  10   /* modules' near tiers (<name>.near.*, 32 texels a metre) resident at once */
 #define INTERIOR_TILE_SLOTS  12   /* the tile rules' slots, two to a place */
 #define INTERIOR_MAX_PIECES  96   /* what they choose from (src/office/floor_tiles.c) */
 #define INTERIOR_TABLE_SIZE  (INTERIOR_MAX_MODULES + INTERIOR_NEAR_SLOTS)
 #define INTERIOR_MAX_BAYS    8
+#define INTERIOR_BAY_POOL    256  /* the bays' means of every module seen through its own glass */
 #define INTERIOR_FORMAT_VERSION 3
 #define INTERIOR_PLATE_METRES 64   /* the plate depths a module is chosen for: 0 to 63 m */
-enum { INTERIOR_LINT, INTERIOR_ALBEDO, INTERIOR_DEPTH, INTERIOR_FLAGS, INTERIOR_EXT, INTERIOR_CHANNELS };
+enum { INTERIOR_LINT, INTERIOR_ALBEDO, INTERIOR_DEPTH, INTERIOR_FLAGS, INTERIOR_EXT, INTERIOR_LINT_AFTER, INTERIOR_LINT_LATE, INTERIOR_LINT_CLEANERS, INTERIOR_CHANNELS };
 enum { INTERIOR_THROUGH, INTERIOR_CORE, INTERIOR_CORNER, INTERIOR_TILE };   /* InteriorModule.type */
-enum { INTERIOR_FRONT, INTERIOR_LEFT, INTERIOR_RIGHT, INTERIOR_SIDES };   /* InteriorModule.side: a tile's (office_scene.h: SIDE_*) */
-enum { INTERIOR_WHOLE, INTERIOR_EDGE_TILE, INTERIOR_CORNER_TILE };   /* what a catalogued module is (interior_catalogue_load) */
+enum { INTERIOR_FRONT, INTERIOR_LEFT, INTERIOR_RIGHT, INTERIOR_BACK, INTERIOR_SIDES };   /* InteriorModule.side: a tile's (office_scene.h: SIDE_*) */
+/* What a catalogued module is (interior_catalogue_load): drawn whole, one a face; that, and a through or an edge tile of
+ * whole floors too ("in_rings"); or a tile only. */
+enum { INTERIOR_WHOLE, INTERIOR_WHOLE_THROUGH, INTERIOR_WHOLE_EDGE, INTERIOR_EDGE_TILE, INTERIOR_CORNER_TILE };
 extern const char *const INTERIOR_SIDE_SUFFIX[INTERIOR_SIDES];
-enum { INTERIOR_STATE_AFTER_HOURS, INTERIOR_STATE_LATE_SHIFT, INTERIOR_STATE_CLEANERS, INTERIOR_STATE_SCREENS };   /* InteriorModule.state */
+enum { INTERIOR_STATE_AFTER_HOURS, INTERIOR_STATE_LATE_SHIFT, INTERIOR_STATE_CLEANERS, INTERIOR_STATE_SCREENS, INTERIOR_STATES };   /* InteriorModule.state */
 extern const char *const INTERIOR_CHANNEL_NAMES[INTERIOR_CHANNELS];
 extern const uint32_t INTERIOR_CHANNEL_FORMATS[INTERIOR_CHANNELS];   /* VkFormat */
 
 typedef struct InteriorModule {
     char  name[64];
     int   type;                      /* INTERIOR_THROUGH .. INTERIOR_TILE */
-    int   side;                      /* a tile's: INTERIOR_FRONT .. INTERIOR_RIGHT; its size is across that side and behind it */
+    int   side;                      /* a tile's: INTERIOR_FRONT .. INTERIOR_BACK; its size is across that side and behind it */
+    float sideAt;                    /* where that side's plane is in the tile, along x (left, right) or z (back) */
     int   state;                     /* INTERIOR_STATE_* */
     float size[3];                   /* W, H, D in metres */
     float ceiling;                   /* the slab's underside above the floor */
@@ -65,8 +71,9 @@ typedef struct InteriorModule {
     float bakeScale;                 /* its radiance into the engine's units */
     float extMax;                    /* what the ext channel's 1 means */
     float bayMean[INTERIOR_MAX_BAYS][3];
+    float bayState[INTERIOR_STATE_SCREENS][INTERIOR_MAX_BAYS][3];   /* the same in the channels from INTERIOR_LINT_AFTER on */
     float bayExt[INTERIOR_MAX_BAYS][4];   /* each bay's mean under each exterior basis */
-    char  files[INTERIOR_CHANNELS][1024];   /* resolved beside the sidecar */
+    char  files[INTERIOR_CHANNELS][1024];   /* resolved beside the sidecar; empty: it hasn't that channel */
 } InteriorModule;
 
 /* An image file of a channel, the whole file read. */
@@ -82,6 +89,10 @@ typedef struct InteriorImage {
 bool interior_catalogue_load(const char *path, char names[][64], int *kinds, int max, int *count, char *err, size_t errSize);
 /* The sides a module of a kind is baked by: name's sidecar is name, INTERIOR_SIDE_SUFFIX[side], ".json". */
 bool interior_has_side(int kind, int side);
+bool interior_is_whole(int kind);
+bool interior_has_channel(const InteriorModule *m, int c);
+/* The channel with its radiance in a light state, or -1: not baked in it, or all its lights are off then (the screens' state). */
+int  interior_state_channel(const InteriorModule *m, int state);
 /* Reads a module's sidecar and checks it (version, sizes, ranges), resolving its files' paths. */
 bool interior_module_load(const char *path, InteriorModule *m, char *err, size_t errSize);
 /* Reads channel c's file of module m and checks it holds what the sidecar says. */

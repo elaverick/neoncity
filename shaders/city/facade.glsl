@@ -348,13 +348,13 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
         blank = coreGlass(seed, section, plate, pf, u, fine);
         if (!blank && impostorFloor(seed, section, int(floorIdx))) {   // two floors in five: the others need no plan
             impPlate = impostorPlate(seed, section, plate, pf, fine);
-            imp = impostorPick(seed, section, int(floorIdx), faceDir, int(bayIdx), bayW, floorH, impPlate);
+            imp = impostorPick(seed, section, int(floorIdx), faceDir, int(bayIdx), bayW, floorH, impPlate, max(fwU, fwV) >= 0.45);
         }
     }
     if (imp.m >= 0) {
         if (imp.tiled) {   // one floor from every side: its lights are too
             floorH_ = tiledFloorHash(seed, section, int(floorIdx));
-            litChance = litFrac * (0.25 + 1.5 * hfloat(floorH_));
+            litChance = interiors.tileRoom.z > 0.0 ? 2.0 : litFrac * (0.25 + 1.5 * hfloat(floorH_));
         }
         room.lit = true; room.tv = false; room.person = false; room.curtain = 0.0;
     }
@@ -382,7 +382,7 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
         // the module relit for this window (impostors.glsl), and its bay's mean under that light
         vec3 lamps = max(wdiff - ambientLight(n, vAbs) - wallSun - neonBounce(gWorld, vAbs) * 1.5, vec3(0.0));
         impostorLight(lamps, glassT, vAbs, floorH_, litChance);
-        room.light = impostorBayMean(imp.m, impostorX(imp, (bayIdx + 0.5) * bayW)) / 0.42; room.bright = 1.0;   // so roomAvg below is the bay's mean
+        room.light = impostorBayMean(imp.m, imp.state, impostorX(imp, (bayIdx + 0.5) * bayW)) / 0.42; room.bright = 1.0;   // so roomAvg below is the bay's mean
         // too small to tell apart, a floor settles to the average the far term draws, so nothing pops there
         room.light = mix(room.light, kelvin(3600.0) * 1.15 * litFrac, smoothstep(0.15, 0.45, max(fwU, fwV)));
     }
@@ -564,18 +564,15 @@ vec3 trimWindowLight(uint seed, int section, int faceDir, int nextFace, bool end
         if (coreGlass(seed, section, plate, face, (float(bay) + 0.5) * bayW, fine)) return vec3(0.0);
         ImpPick imp;
         imp.m = -1;
-        if (impostorFloor(seed, section, floorIdx)) imp = impostorPick(seed, section, floorIdx, faceDir, bay, bayW, floorH, impostorPlate(seed, section, plate, face, fine));
+        if (impostorFloor(seed, section, floorIdx)) imp = impostorPick(seed, section, floorIdx, faceDir, bay, bayW, floorH, impostorPlate(seed, section, plate, face, fine), false);
         if (imp.m >= 0) {
             if (imp.tiled) {
                 floorHash = tiledFloorHash(seed, section, floorIdx);
                 litChance = litFrac * (0.25 + 1.5 * hfloat(floorHash));
             }
             // its bay's own mean, under the floor's own lights
-            ImpModule M = interiors.impMod[imp.m];
-            float x = impostorX(imp, (float(bay) + 0.5) * bayW), W = M.size.x;
-            int b = clamp(int((x - W * floor(x / W)) / M.bays.y), 0, int(M.bays.x) - 1);
             float on = hf(floorHash, 33u) < litChance ? mix(0.75, 1.25, hf(floorHash, 34u)) : 0.0;
-            return M.bayMean[b].rgb * M.bays.z * on;
+            return impostorBay(imp.m, imp.state, impostorX(imp, (float(bay) + 0.5) * bayW)).lint[0].rgb * on;
         }
     }
     Room room = makeRoom(roomHash, litChance, hf(sh, 8u), false, vec3(0.0));

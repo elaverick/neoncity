@@ -102,7 +102,7 @@ OT_STRUCT(OtPiece) {
     int   module;            /* its place in the catalogue */
     int   bays;              /* edge and hall: bays wide */
     int   desks;             /* how many stand on it */
-    int   states;            /* the light states it is baked in, a bit each */
+    int   pad;
     int   cut16;             /* corner: the deepest cut it leaves clear */
     int   depth16;           /* its module's depth */
     int   wide0, wide1;      /* through: the widths and plate depths it can be stretched to and still be walked round */
@@ -247,10 +247,9 @@ OT_FN OtPlate otShape(uint seed, int section, int a16, int b16, int cut16, int c
 /* Is there a through piece for a stretch wt16 wide on a plate p16 deep? The pieces' own ranges (otFits), put together, so that the
  * plate can be planned without the table; floor_tiles.c holds the two against each other when it builds it. */
 OT_FN bool otStretch(int w, int p) {
-    return (w >= 91 && w <= 115 && ((p >= 160 && p <= 230) || (p >= 320 && p <= 614))) ||
+    return (w >= 91 && w <= 115 && p >= 160 && p <= 230) ||
            (w >= 100 && w <= 126 && ((p >= 214 && p <= 307) || (p >= 320 && p <= 460))) ||
-           (w >= 159 && w <= 201 && ((p >= 107 && p <= 153) || (p >= 214 && p <= 307) || (p >= 427 && p <= 614))) ||
-           (w >= 176 && w <= 223 && p >= 320 && p <= 614) ||
+           (w >= 159 && w <= 201 && ((p >= 214 && p <= 307) || (p >= 427 && p <= 614))) ||
            (w >= 193 && w <= 244 && ((p >= 214 && p <= 300) || (p >= 344 && p <= 460)));
 }
 
@@ -303,6 +302,16 @@ OT_FN bool otOpen(OtPlate p, int floorIdx) {
     return p.tBays > 0 && (hash3i(p.seed ^ 0x1A81u, p.section, floorIdx, 0) >> 8) % 100u < 60u;
 }
 
+/* That stretch, along face longf. */
+OT_FN OtRun otOpenRun(OtPlate p) {
+    OtRun r = otRun(p, p.longf);
+    int t0 = p.tSide == 0 ? 0 : r.k - p.tBays, len = r.to - r.from, k = otMax(r.k, 1);
+    r.to = r.from + len * (t0 + p.tBays) / k;
+    r.from = r.from + len * t0 / k;
+    r.k = p.tBays;
+    return r;
+}
+
 /* The floor's light state, by the shares of floors in each (24-bit thresholds: after hours below c0, late
  * shift below c1, cleaners below c2, else screens). */
 OT_FN int otState(OtPlate p, int floorIdx, uint c0, uint c1, uint c2) {
@@ -310,11 +319,11 @@ OT_FN int otState(OtPlate p, int floorIdx, uint c0, uint c1, uint c2) {
     return s < c0 ? 0 : s < c1 ? 1 : s < c2 ? 2 : 3;
 }
 
-/* The state a tile shows: the floor's, if its module is baked in it, else the first it is. */
-OT_FN int otTileState(OtPiece q, int state) {
-    if ((q.states & (1 << state)) != 0) return state;
-    for (int s = 0; s < 4; ++s) if ((q.states & (1 << s)) != 0) return s;
-    return 0;
+/* The state a tile shows: the floor's. But on a late shift only some of a floor's tiles are at work, and those by the lifts:
+ * the others are left dark but for their screens. */
+OT_FN int otTileState(OtPlate p, int floorIdx, OtTile t, int state) {
+    if (state != 1 || t.kind == OT_HALL) return state;
+    return (hash3i(p.seed ^ 0x1A87u, p.section, floorIdx, t.key) >> 8) % 100u < 45u ? 1 : 3;
 }
 
 /* What a place round the ring draws its tile by: each floor takes the next in turn, from a start of the place's

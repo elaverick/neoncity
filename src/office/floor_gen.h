@@ -130,7 +130,9 @@ typedef struct FloorPlan {
     float      trunkX;           /* a corner's other corridor's, along z */
 } FloorPlan;
 
-typedef struct FloorEntry { char name[24]; FloorParams p; int state; bool drawn; } FloorEntry;
+/* rings: whole floors are tiled with it (floor_tiles.c), so it is baked from all its sides and in every light state: every tile,
+ * and the other modules that say so. */
+typedef struct FloorEntry { char name[24]; FloorParams p; int state; bool drawn, rings; } FloorEntry;
 /* The modules the baker knows: their inputs are assets/interiors/catalogue.json, which
  * floor_catalogue_load reads into this table. Those not drawn (the corners: the engine doesn't draw
  * them, doc section 20) are planned and checked, and baked only by name. */

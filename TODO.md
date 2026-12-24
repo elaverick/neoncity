@@ -886,8 +886,6 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - One stacked section in six has part of its core past the one below (`building_lab`), so one shaft in twenty passes
     through the ring of a podium's floor.
   - Corner cores are rare (3% of tiled plates), because the rings stop at 8 m and a corner core then takes 25% of a plate or more.
-  - A tower whose rings aren't baked yet has its black glass already, but its other faces still show one module a face,
-    planned with no core there.
 - **The lobbies have their towers' cores** (EI2). Left:
   - Podiums and setbacks have lifts of their own that don't come down to the lobby (581 impostor floors in 1 km round the capture spot; EI9).
   - **Lift banks and sky lobbies** (the user asked, 2026-12-24): a real tower's lifts are in banks, each with doors only on its own
@@ -899,16 +897,14 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - A core too small for a stair has it beside it in the lobby, and the office floors show none.
 - **Glass lifts** (the user, 2026-12-23: definitely wanted, after the lifts work, EI5a): glass panels in place of that black
   glass, so you can see the lift cars moving behind them.
-- **Tiled floors so far:** plates whose rings are all 6 m, with no open stretch (EI1c1): 163 of the 853 tiled plates downtown.
-  Left (EI1c2b): the 4.5 and 8 m rings and the uneven corners between them, the open stretches seen from both glasses,
-  and the light states (all baked after hours).
-- **The backs of a corner tile's walls** (EI1c1): a corner is baked from its two glass sides only, so a ray crossing it from
-  the ring on its way out sees a wall's back as a broken ghost of its front (floor 21's lounge wall from the next corner).
-  Bake corners from their two inner sides too, as the edge tiles' ends are, with the other rings (EI1c2b).
-- **Tiled floors' cost** (EI1c1): 0.3 ms more on the city pass than one module a face (0.46 at most), which takes the worst
-  view out from a floor to 6.0 ms, all of its budget, before the other rings are drawn. To try: one view instead of three
-  past the first tile, or wherever a texel is smaller than a pixel. The modules now take 410 MB on the GPU. (Measured again
-  2026-12-24: 6.3 ms, with or without the cores' places; the day's runs all read higher.)
+- **EI1c2b's bakes are to be made** (`interior_bake --catalogue`: 240 tiers, about 10 hours, 4.1 GB of LFS). The code for every
+  ring, the uneven corners, the open stretches, the corners' inner sides and the light states is in, tried on drafts. Until the
+  bakes are, floors fall back to one module a face, and `material_rules` and `interior_catalogue` fail. Then: the cost and the timings
+  measured, the user's sign-off, and the target doc's figures brought up to date.
+- **Tiled floors' memory:** 1.7 GB on the GPU with every ring, side and light state (410 MB with the 6 m ring alone).
+- **Tiled floors' cost:** on the drafts no more than with the 6 m ring alone (5.90 ms against 5.91 at the worst view out, of 6.0), since
+  a tile more than 55 m off marches one view instead of three.
+- **The cleaners' state is dimmer than after hours** (two to three times, in the bakes' means), and by day most office floors are in it.
 - **Round, L, T and U plates have no tiles, nor the thinnest** (6% of impostor floors downtown each; EI1c3). A core against a
   face took half the thin ones: what is left is under 9 m deep, or under 11.8 m both ways.
 

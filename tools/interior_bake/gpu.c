@@ -41,7 +41,7 @@ typedef struct BakeParams {
     int32_t trace[4], trace2[4];
     float   trace3[4];
     int32_t trace4[4];
-    float   camRight[4], camUp[4], camFwd[4], side[4];
+    float   camRight[4], camUp[4], camFwd[4], side[4], sideAt[4];
 } BakeParams;
 
 /* pathtrace.glsl: Emitter */
@@ -55,6 +55,8 @@ enum { MASK_CASTER = 1, MASK_GLASS = 2, MASK_EMITTER = 4 };   /* bake_scene.glsl
 #define TIMED_RUNS  20
 #define TIMED_ROUNDS 3
 #define WARM_SECONDS 0.4
+#define PASS_TEXELS  450000   /* the most one pass of a path-traced capture works on at once */
+#define PASS_SECONDS 0.4      /* and what it should take: well short of the two seconds the driver resets the GPU after */
 #define INST_WORDS  16        /* bake_scene.glsl: Inst */
 #define TEX_SIZE    2048      /* the texture arrays' size: past what a bake's 3 cm texels or a still can show */
 #define TILE_BAND   0.25f     /* metres: what lies open between a tile's side's two edges, where its grid wraps (capture.comp) */
@@ -75,6 +77,7 @@ struct Gpu {
     Buffer params, staging;
     Buffer verts, idx, insts, mats, lights, emitters, attrs;
     Image colour, data;
+    uint64_t textures;     /* which are loaded (texture_key) */
     VkSampler sampler;
     int nemitters;
     TraceConfig trace;
@@ -454,8 +457,27 @@ static Image load_array(Gpu *g, const Scene *s, bool colour) {
     return im;
 }
 
+/* A module's scenes in its light states, and most modules', load the same textures. */
+static uint64_t texture_key(const Scene *s) {
+    uint64_t h = 14695981039346656037ull;
+#define EAT(P, N) do { for (size_t k_ = 0; k_ < (N); ++k_) { h ^= ((const uint8_t *)(P))[k_]; h *= 1099511628211ull; } } while (0)
+    for (int i = 0; i < s->nimages; ++i) {
+        const BakeImage *m = &s->images[i];
+        EAT(m->name, strlen(m->name) + 1);
+        EAT(&m->size, sizeof(m->size));
+        EAT(&m->colour, sizeof(m->colour));
+        const size_t step = m->size / 4096 + 1;
+        for (size_t k = 0; k < m->size; k += step) EAT(m->bytes + k, 1);
+    }
+#undef EAT
+    return h;
+}
+
 static void load_textures(Gpu *g, const Scene *s) {
     double t0 = now_seconds();
+    const uint64_t key = texture_key(s);
+    if (g->colour.img && g->textures == key) return;
+    g->textures = key;
     if (g->colour.img) vk_image_destroy(&g->vk, &g->colour);
     if (g->data.img) vk_image_destroy(&g->vk, &g->data);
     g->colour = load_array(g, s, true);
@@ -624,9 +646,10 @@ static void fill_params(Gpu *g, const Scene *s, const ViewGrid *v, const TexGrid
     float m[4] = { s->W, s->ceilY, s->D, s->period }, vol[4] = { s->xmin, s->xmax, s->ambient, THIN_SHELL };
     memcpy(p.module, m, sizeof(m));
     memcpy(p.volume, vol, sizeof(vol));
-    if (s->tile) {
+    if (scene_tiled(s)) {
         p.side[0] = 1.0f + (float)s->side; p.side[1] = s->sideW; p.side[2] = s->sideD;
-        p.side[3] = s->side == SIDE_FRONT || s->tile == FT_CORNER ? GLASS_SKIP : 0.0f;
+        p.side[3] = scene_glass(s, s->side) ? GLASS_SKIP : 0.0f;
+        p.sideAt[0] = s->sideAt;
     }
     if (t) {
         float gr[4] = { t->x0, t->y0, t->tpm, t->wrap ? 1.0f : 0.0f };
@@ -748,20 +771,28 @@ void gpu_capture(Gpu *g, const Scene *s, const ViewGrid *v, const TexGrid *t, Ca
         dispatch(g, PIPE_CAPTURE, (uint32_t)t->nx, (uint32_t)t->ny, (uint32_t)views);
         submit(g);
     } else {
-        double t0 = now_seconds();
-        for (int view = 0; view < views; ++view) {
-            for (int first = 0; first < g->trace.spp; first += g->trace.batch) {
-                int count = g->trace.spp - first < g->trace.batch ? g->trace.spp - first : g->trace.batch;
-                set_pass(g, first, count, view);
+        /* A texel takes its pass's samples one after another, some tens of milliseconds, so a view or two alone leaves most of
+         * the GPU idle: as many views at once as make PASS_TEXELS, or as few as keep a pass near PASS_SECONDS (a deep floor's
+         * rays cost ten times a small tile's). The samples, and so the bake, are the same however many. */
+        const int passes = (g->trace.spp + g->trace.batch - 1) / g->trace.batch, each = (int)(PASS_TEXELS / ((size_t)t->nx * t->ny)), most = each > 1 ? each : 1;
+        double t0 = now_seconds(), said = t0;
+        for (int view = 0, n, chunk = most > 4 ? most / 4 : 1; view < views; view += n) {
+            const double tg = now_seconds();
+            n = views - view < chunk ? views - view : chunk;
+            for (int pass = 0; pass < passes; ++pass) {
+                const int first = pass * g->trace.batch;
+                set_pass(g, first, g->trace.spp - first < g->trace.batch ? g->trace.spp - first : g->trace.batch, view);
                 begin(g);
-                dispatch(g, PIPE_CAPTURE, (uint32_t)t->nx, (uint32_t)t->ny, 1);
+                dispatch(g, PIPE_CAPTURE, (uint32_t)t->nx, (uint32_t)t->ny, (uint32_t)n);
                 submit(g);
-            }
-            if (views > 4) {
-                double el = now_seconds() - t0;
-                printf("\r  view %d/%d, %.0f s, about %.0f s to go   ", view + 1, views, el, el / (view + 1) * (views - view - 1));
+                if (views <= 4 || now_seconds() - said < 1.0) continue;
+                said = now_seconds();
+                double done = view + (double)n * (pass + 1) / passes;
+                printf("\r  view %d/%d, %.0f s, about %.0f s to go   ", view + n, views, said - t0, (said - t0) / done * (views - done));
                 fflush(stdout);
             }
+            chunk = (int)(n * PASS_SECONDS / fmax((now_seconds() - tg) / passes, 1e-4));
+            chunk = chunk < 1 ? 1 : chunk > most ? most : chunk;
         }
         if (views > 4) printf("\n  path traced %d views at %d samples in %.1f s\n", views, g->trace.spp, now_seconds() - t0);
     }
@@ -951,11 +982,11 @@ void view_dir(const ViewGrid *v, int view, float d[3]) {
 TexGrid tex_grid(const Scene *s, float tpm, float margin) {
     TexGrid t;
     t.tpm = tpm;
-    t.wrap = s->tile || s->period > 0;
-    float x0 = t.wrap ? 0.0f : -margin, x1 = s->tile ? s->sideW : t.wrap ? s->W : s->W + margin;
+    t.wrap = scene_tiled(s) || s->period > 0;
+    float x0 = t.wrap ? 0.0f : -margin, x1 = scene_tiled(s) ? s->sideW : t.wrap ? s->W : s->W + margin;
     t.x0 = x0;
     t.y0 = -margin;
-    if (s->tile && (s->tile == FT_CORNER || s->side != SIDE_FRONT)) x1 += TILE_BAND;
+    if (scene_tiled(s) && (s->tile == FT_CORNER || s->side == SIDE_LEFT || s->side == SIDE_RIGHT)) x1 += TILE_BAND;
     t.nx = (int)lroundf((x1 - x0) * tpm);
     t.ny = (int)lroundf((s->ceilY + 2.0f * margin) * tpm);   /* round the room: floor to the slab's underside */
     return t;

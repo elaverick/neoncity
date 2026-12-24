@@ -96,7 +96,7 @@ Memory and collision:
 
 EI1b (2026-12-23), the cores' places EI1c2a (2026-12-24). A tower's impostor floor is assembled from the catalogue's
 modules placed as tiles, by rules the CPU and the GPU share. Every point of the floor belongs to one tile, so it is the same floor from any side of the
-building. The facades draw it on plates whose rings are all 6 m ("Drawn from tiles" below); EI4a gives it to the explorable
+building. The facades draw it on every plate that has tiles ("Drawn from tiles" below); EI4a gives it to the explorable
 floor.
 
 **The plan of a floor.** A ring of office round a core. Behind each face the ring is 4.5, 6 or 8 m deep, which is exactly
@@ -109,7 +109,7 @@ same on every floor.
 | corner | at each corner the core leaves: a square of the ring, or 8 x 4.5 m where a deep side meets a shallow one; it stays clear of a cut corner | both its faces: one module, from its z = 0 or its x = 0 |
 | edge | 1, 2 or 3 bays of 3.1 m (3.6 in the 8 m ring) between the corners, the core's wall behind | its face |
 | hall | the edge tile the lifts open on, in the middle of a long face, at the same place on every floor | its face |
-| through | round a core in the middle, on plates long enough, six floors in ten open 2 to 4 bays beside the core from glass to glass: one of the existing through modules | both long faces: one module, from its front or its back |
+| through | round a core in the middle, on plates long enough, six floors in ten open 2 to 4 bays beside the core from glass to glass: one of five existing through modules | both long faces: one module, from its front or its back |
 
 **Where the core stands.** Picked once for a tower, the same on every floor of a section, and carried up and down through the
 sections stacked on it. `BSection.core` holds it: a scheme and a face.
@@ -148,8 +148,9 @@ that repeat (through, and `core8_exec` in the 8 m ring) are cut down the middle 
 nothing stands. How far each can be stretched and still be walked round is measured when the table is built.
 
 **Variety.** Each place round the ring takes the next of its modules on the next floor, from a start of its own, with its own
-mirror; no two running are alike, and every other tile is one with desks. Each floor has one light state, and each tile the
-floor's if its module is baked in it, else the module's own.
+mirror; no two running are alike, and every other tile is one with desks. Each floor has one light state, by the hour
+(`officeStates`), and every tile is baked in all of them. On a late shift the hall and 45 tiles in a hundred are at work, and the
+others are dark but for their screens (`otTileState`).
 
 **Which plates.** Rectangles, and rectangles with all four corners cut alike. Round towers, L, T and U plates have no tiles,
 nor do plates under 11.8 m deep, unless their core can stand against a face: that needs one ring and two corners across,
@@ -164,8 +165,9 @@ nor do plates under 11.8 m deep, unless their core can stand against a face: tha
   the same place in it from every face that sees it; no two tiles' things overlapping; 0.8 m aisles all round; every seat,
   door and room reached from the lifts; a desk for each 60 m2 at least.
 - `assets/interiors/catalogue.json`: 44 ring tiles beside the 12 modules drawn today, planned by the same generator
-  (`FloorParams.tile`), three of them the uneven corners (`"wide"`). The 6 m ring's are baked and drawn; the others are
-  `"drawn": false` until EI1c2b bakes them. They replace the two corner modules of IM5, which had
+  (`FloorParams.tile`), three of them the uneven corners (`"wide"`), and six of the 12 are tiles too (`"in_rings"`: `core8_exec` as an edge of the 8 m
+  ring, five through modules for the open stretches; `through8_lounge`, `through24_core` and `through32_open` fitted next to no floor
+  and aren't). They replace the two corner modules of IM5, which had
   the core's wall running out to the side glass.
 - `interior_lab floors [plates] [floors each] [out_dir] [svgs]` (ctest `office_tiles`): made-up plates.
   `city_test --floors [towers] [out_dir] [svgs]`: the city's own. `city_test --tower X Z plan DIR FLOOR...`: one tower's
@@ -234,10 +236,12 @@ glass between two mullions, as it does from the street now; EI4b's shell closes 
 
 ## Drawn from tiles
 
-EI1c1 (2026-12-23). On a rectangular plate whose rings are all 6 m, its corners square or cut alike, every facade draws the same
-floor: the same desks in the same places from any side, seen on through the corner and down the next side of the ring to
-the far glass, with the live city beyond it. The 4.5 and 8 m rings and the plates with an open stretch keep one module a
-face until EI1c2b, the other shapes until EI1c3.
+EI1c1 (2026-12-23) for the 6 m ring, EI1c2b for the rest. On a rectangular plate, its corners square or cut alike, every facade
+draws the same floor: the same desks in the same places from any side, seen on through the corner and down the next side of
+the ring, or across an open stretch, to the far glass, with the live city beyond it. The other shapes keep one module a face
+until EI1c3. **The bakes EI1c2b needs are still to be made** (`interior_bake --catalogue`, about 10 hours, 4.1 GB): until they are in
+`assets/interiors`, no floor is drawn from tiles, the 6 m ring's included, whose first bakes lack the light states below. The figures of
+the cost are EI1c1's.
 
 **The plate, from any facade.** Its vertices already carried their own width, the next face's and the previous one's.
 `office_facade` (`src/office/floor_plate.c`) makes those three the plate's own, in whole sixteenths of a metre and the
@@ -252,7 +256,14 @@ same on every face, and a negative `nrm.w` says so. Its other bits say which fac
 |---|---|---|---|
 | `<tile>` | its glass | 5 x 10, 60 degrees either side | base and near |
 | `<corner>.left` | a corner's other glass | the same | base and near |
-| `<tile>.left`, `<tile>.right` | an edge tile's two ends, as from a corner down the ring | 3 x 5, 35 degrees either side and 30 up and down | base |
+| `<through>.back` | a through module's far glass | the same | base and near |
+| `<tile>.left`, `<tile>.right` | an edge or a through tile's two ends, as from a corner down the ring | 3 x 5, 35 degrees either side and 30 up and down | base |
+| `<corner>.right`, `<corner>.back` | a corner's two inner ends, as from the ring on the way out | the same | base |
+
+Each bake holds the light in its module's own state (`lint`) and the others that have lights on (`lint_after`, `lint_late`,
+`lint_cleaners`; the screens' state needs none, being `ext` alone). Another state is a scene and a capture of its own, whose light goes to the
+first's layers by depth (`state_lint`, `tools/interior_bake/catalogue.c`), so everything but the light is shared.
+An uneven corner's box differs along x and z (`office_corner_box`): 9.25 x 6 m.
 
 A capture's grid is as wide as the side and wraps: where a view's ray leaves the tile's width it comes in again at the
 other edge, as deep as it was (`captureTile`, `shaders/interior/capture.comp`). So one texel holds, one after another in
@@ -263,9 +274,12 @@ core's wall. A solid the ray starts in is an interval too, coloured as the face 
 **The trace** (`tilesTrace`, `shaders/city/impostors.glsl`) goes from tile to tile, at most 8, until the ray is stopped or is
 out by another face:
 - `otTileAt` gives the tile, and its place and mirror. The ray's march starts where it enters (`impMarchSpan`).
-- Each tile is read by the side most nearly square on to the ray, if the ray's line crosses that side at a height the bake
-  has. A near-level ray on its way out to the far glass reads that side's bake backwards: the far corner's furniture is
-  coloured as from its glass, 13 m or more away.
+- Each tile is read by a side the ray goes in from, of those the most nearly square on to it, if the ray's line crosses that
+  side at a height the bake has: so things show the face the ray meets. An edge tile has no back (the core's wall), and a steep
+  ray leaving by a corner is past what its inner ends saw; those read the glass's bake backwards.
+- Across an open stretch a ray may leave by the far glass, or past the middle into the far side's ring. Between the two rings the
+  core, or the wall that shuts the stretch off, stops it; no tile has their faces, so they are coloured as the black glass's back is.
+- The modules drawn whole too have floor heights of their own: a tile's height is fitted to its ceiling.
 - Where the core stands against a face, no tile has its flank beside the corner tiles, nor what backs the black glass. A ray that
   gets that far sees the wall of a stretch of the same ring (`coreWallAt`), doors, pictures and all.
 - The core's walls and lifts are in the tiles. The floor, the ceiling and the core are known planes, so nothing leaks past
@@ -276,7 +290,10 @@ out by another face:
 - The black glass itself (`coreGlassAt`, `coreGlassShade`) is the facades' on every floor, tiled or not, and the far proxies' too.
 - The floor's lights and screens go by the floor alone, not the face, so no side finds it dark that another finds lit.
 
-`NEONCITY_TILES=0` draws every floor the old way, to compare.
+`NEONCITY_TILES=0` draws every floor the old way, to compare. `NEONCITY_OFFICE_STATE=0` to `3` lights every tiled floor, in that
+state, to look at them. `NEONCITY_INTERIORS=<dir>` reads the bakes from `<dir>/interiors`, for trying drafts
+(`interior_bake --catalogue --draft --spp 1024 --ext-spp 512 --state-spp 512 --out <dir>/interiors`: about 25 minutes). Copy the catalogue there; never link
+the committed bakes into it, or the draft is written through the links.
 
 **The cost.** The city pass in GPU ms, tiled floors against the old way (`NEONCITY_TILES=0`), 64-frame averages:
 

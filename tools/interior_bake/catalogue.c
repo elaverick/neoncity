@@ -21,6 +21,7 @@ BakeSettings bake_settings_default(void) {
     b.tc = trace_defaults(b.ic.K);
     b.tc.visibleCap = BAKE_VISIBLE_CAP;
     b.extSpp = 8192;
+    b.stateSpp = 8192;
     return b;
 }
 
@@ -38,15 +39,58 @@ void bake_settings_finish(BakeSettings *b) {
     b->v.elMax *= 3.14159265f / 180.0f;
 }
 
-bool bake_module(const char *dir, Scene *s, const BakeSettings *b, bool validation, const char *preview) {
+bool bake_in_state(const Scene *s, int state) { return state == s->state || (s->rings && state != LIGHTS_SCREENS); }
+
+/* The light of a module's scene in another state, for the layers of the bake c in its own. The two scenes differ by the
+ * lit faces of a few fittings, millimetres thick, so a layer takes the light of the nearest of the other's in depth. */
+static float *state_lint(Gpu *g, const Scene *s, const BakeSettings *b, const TexGrid *t, const Capture *c) {
+    const int K = b->ic.K;
+    const float D = scene_tiled(s) ? s->sideD : s->D;
+    const size_t texels = (size_t)view_count(&c->views) * t->nx * t->ny;
+    float *out = calloc(texels * K, sizeof(float) * 3);
+    if (!out) fatal("out of memory holding a light state");
+    printf("  %s\n", LIGHT_STATE_NAMES[s->state]);
+    gpu_load_scene(g, s);
+    gpu_set_basis(g, s, BASIS_INTERIOR);
+    TraceConfig tc = b->tc;
+    tc.spp = b->stateSpp;
+    gpu_set_trace(g, &tc);
+    Capture o;
+    gpu_capture(g, s, &b->v, t, &o);
+    gpu_set_trace(g, &b->tc);
+    size_t apart = 0, layers = 0;
+    for (size_t x = 0; x < texels; ++x) {
+        const int n = (int)o.counts[x] < K ? (int)o.counts[x] : K;
+        for (int l = 0; l < K; ++l) {
+            const int slot = imp_slot(c, &b->ic, x, l);
+            if (slot < 0) continue;
+            const float d = c->layers[x * CAP_SLOTS + slot].depth[0];
+            int at = -1;
+            float best = 1e9f;
+            for (int j = 0; j < n; ++j) {
+                float e = fabsf(o.layers[x * CAP_SLOTS + j].depth[0] - d);
+                if (e < best) { best = e; at = j; }
+            }
+            layers++;
+            apart += best * D > 0.1f;
+            if (at >= 0) memcpy(out + (x * K + l) * 3, o.layers[x * CAP_SLOTS + at].lit, sizeof(float) * 3);
+        }
+    }
+    printf("  %.3f%% of the layers have none of its within 10 cm\n", layers ? 100.0 * (double)apart / (double)layers : 0.0);
+    free(o.layers);
+    free(o.counts);
+    return out;
+}
+
+bool bake_module(Gpu *g, const char *dir, Scene *s, Scene *const states[LIGHTS_COUNT], const BakeSettings *b, const char *preview) {
     s->inputHash = b->direct ? 0 : scene_input_hash(s, b);
-    Gpu *g = gpu_create(validation);
     gpu_load_scene(g, s);
     gpu_set_trace(g, b->direct ? NULL : &b->tc);
     TexGrid t = tex_grid(s, b->tpm, b->margin);
     Capture c;
     if (b->direct) gpu_capture(g, s, &b->v, &t, &c);
     else gpu_capture_bases(g, s, &b->v, &t, b->extSpp, &c);
+    for (int k = 0; k < LIGHTS_COUNT; ++k) c.lint[k] = states && states[k] ? state_lint(g, states[k], b, &t, &c) : NULL;
     bool ok = bake_write(dir, s, &c, &b->ic, b->direct ? NULL : &b->tc);
     if (ok && preview) {   /* straight on, and as the street sees it, 25 degrees up */
         char up[1200];
@@ -57,24 +101,22 @@ bool bake_module(const char *dir, Scene *s, const BakeSettings *b, bool validati
     free(c.layers);
     free(c.counts);
     free(c.ext);
-    gpu_destroy(g);
+    for (int k = 0; k < LIGHTS_COUNT; ++k) free(c.lint[k]);
     return ok;
 }
 
-/* A module's bakes: its two tiers; a ring tile's for each side it is looked into by, though its ends, never near the
+/* A module's bakes: its two tiers; a tile's for each side it is looked into by, though its ends, never near the
  * eye, have no near tier. bake: 0 .. 2 SIDE_COUNT - 1. False: this scene has no such bake; else s is turned to its side. */
 static bool bake_of(Scene *s, int bake, int *side, int *tier) {
     *side = bake / 2;
     *tier = bake % 2;
-    if (!s->tile) return *side == 0;
-    if (*side != SIDE_FRONT && s->tile != FT_CORNER && *tier) return false;
-    return scene_side(s, *side);
+    return !(*tier && !scene_glass(s, *side)) && scene_side(s, *side);
 }
 
 /* base: the settings with its view grid still in degrees. Tier 1 is the near tier, at twice the texels. */
 static BakeSettings tier_settings(const BakeSettings *base, const Scene *s, int tier) {
     BakeSettings b = *base;
-    if (s->tile && s->tile != FT_CORNER && s->side != SIDE_FRONT) bake_settings_end(&b);
+    if (!scene_glass(s, s->side)) bake_settings_end(&b);
     if (tier) b.tpm *= 2.0f;
     bake_settings_finish(&b);
     return b;
@@ -99,6 +141,7 @@ static void tier_read(const char *out, const char *name, uint64_t hash, TierStat
     if (!interior_module_load(path, &st->m, err, sizeof(err))) { snprintf(st->why, sizeof(st->why), "%.280s", err); *hard = true; return; }
     st->loaded = true;
     for (int c = 0; c < INTERIOR_CHANNELS; ++c) {
+        if (!interior_has_channel(&st->m, c)) continue;
         InteriorImage img;
         if (!interior_image_load(&st->m, c, &img, err, sizeof(err))) { snprintf(st->why, sizeof(st->why), "%.280s", err); *hard = true; return; }
         st->diskMb += (double)img.size / 1e6;
@@ -157,15 +200,18 @@ int catalogue_bake(const BakeSettings *base, const CatalogueRun *run) {
     time_t start = time(NULL);
     int baked = 0, fresh = 0, stale = 0, seen = 0;
     bool failed = false;
+    Gpu *g = NULL;
+    static Scene other[LIGHTS_COUNT];   /* a module in its other light states, built once something of it needs baking */
     for (int i = 0; i < FLOOR_CATALOGUE_COUNT && !failed; ++i) {
         const FloorEntry *e = &FLOOR_CATALOGUE[i];
         if (run->only ? strcmp(run->only, e->name) != 0 : !e->drawn && !(run->also && !strncmp(e->name, run->also, strlen(run->also)))) continue;
         seen++;
         Scene s;
+        Scene *states[LIGHTS_COUNT] = { NULL };
         if (!scene_build(&s, e->name, -1, run->assets)) { failed = true; break; }
         for (int n = 0; n < 2 * SIDE_COUNT && !failed; ++n) {
             int side, tier;
-            if (!bake_of(&s, n, &side, &tier)) continue;
+            if (!bake_of(&s, n, &side, &tier) || (tier && run->draft)) continue;
             BakeSettings b = tier_settings(base, &s, tier);
             uint64_t hash = scene_input_hash(&s, &b);
             char name[80], path[1200];
@@ -184,19 +230,29 @@ int catalogue_bake(const BakeSettings *base, const CatalogueRun *run) {
             }
             printf("%-28s baking: %s\n", name, why);
             fflush(stdout);
+            for (int k = 0; k < LIGHTS_COUNT && !failed; ++k) {
+                if (k == s.state || !bake_in_state(&s, k)) continue;
+                if (!states[k] && !scene_build(&other[k], e->name, k, run->assets)) { failed = true; continue; }
+                states[k] = &other[k];
+                scene_side(states[k], side);
+            }
+            if (failed) break;
+            if (!g) g = gpu_create(run->validation);
             snprintf(path, sizeof(path), "%s/%s.json", run->out, name);
             remove(path);
             size_t len = strlen(s.name);
             snprintf(s.name + len, sizeof(s.name) - len, "%s", name + strlen(e->name));
             time_t t0 = time(NULL);
-            if (!bake_module(run->out, &s, &b, run->validation, NULL)) failed = true;
+            if (!bake_module(g, run->out, &s, states, &b, NULL)) failed = true;
             s.name[len] = 0;
             printf("%-28s took %.1f min\n", name, difftime(time(NULL), t0) / 60.0);
             fflush(stdout);
             baked++;
         }
         scene_free(&s);
+        for (int k = 0; k < LIGHTS_COUNT; ++k) if (states[k]) scene_free(states[k]);
     }
+    gpu_destroy(g);
     if (run->only && !seen) { fprintf(stderr, "no module called %s in the catalogue\n", run->only); return 2; }
     if (run->dry) printf("%d tiers up to date, %d to bake\n", fresh, stale);
     else if (run->adopt) printf("%d tiers up to date, %d adopted\n", fresh, baked);
@@ -250,16 +306,18 @@ int catalogue_check(const BakeSettings *base, const char *assets, const char *ou
             tier_read(out, name, scene_input_hash(&s, &b), &st, &hard);
             if (hard) { printf("FAIL: %s: %s\n", name, st.why); faults++; continue; }
             const InteriorModule *m = &st.m;
-            int type = s.tile ? INTERIOR_TILE : s.type == MOD_CORE ? INTERIOR_CORE : s.type == MOD_CORNER ? INTERIOR_CORNER : INTERIOR_THROUGH;
+            int type = scene_tiled(&s) ? INTERIOR_TILE : s.type == MOD_CORE ? INTERIOR_CORE : s.type == MOD_CORNER ? INTERIOR_CORNER : INTERIOR_THROUGH;
             static const int STATES[LIGHTS_COUNT] = { INTERIOR_STATE_AFTER_HOURS, INTERIOR_STATE_LATE_SHIFT, INTERIOR_STATE_CLEANERS, INTERIOR_STATE_SCREENS };
             const char *fault = means_fault(m);
             if (strcmp(m->name, name)) fault = "names another module";
             else if (m->type != type) fault = "has the wrong type";
             else if (m->state != STATES[e->state]) fault = "has the wrong light state";
-            else if (!(s.tile && (s.tile == FT_CORNER || side)) && (m->bays != e->p.bays || fabsf(m->bayWidth - e->p.bayW) > 0.001f)) fault = "has the wrong bays";
-            else if (fabsf(m->size[0] - (s.tile ? s.sideW : s.W)) > 0.001f || fabsf(m->size[1] - s.H) > 0.001f || fabsf(m->size[2] - (s.tile ? s.sideD : s.D)) > 0.001f) fault = "has the wrong size";
-            else if (s.tile && m->side != side) fault = "looks in by the wrong side";
+            else if (!(s.tile == FT_CORNER || side == SIDE_LEFT || side == SIDE_RIGHT) && (m->bays != e->p.bays || fabsf(m->bayWidth - e->p.bayW) > 0.001f)) fault = "has the wrong bays";
+            else if (fabsf(m->size[0] - (scene_tiled(&s) ? s.sideW : s.W)) > 0.001f || fabsf(m->size[1] - s.H) > 0.001f || fabsf(m->size[2] - (scene_tiled(&s) ? s.sideD : s.D)) > 0.001f) fault = "has the wrong size";
+            else if (m->side != side || (scene_tiled(&s) && fabsf(m->sideAt - s.sideAt) > 0.001f)) fault = "looks in by the wrong side";
             else if (tier && m->tpm != 2.0f * baseTpm) fault = "isn't twice its base's texels";
+            for (int k = 0; k < LIGHTS_COUNT && !fault; ++k)
+                if (bake_in_state(&s, k) && interior_state_channel(m, STATES[k]) < 0) fault = "lacks a light state";
             if (!tier) baseTpm = m->tpm;
             if (fault) { printf("FAIL: %s %s\n", name, fault); faults++; }
             if (st.why[0]) stale++;

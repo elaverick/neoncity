@@ -18,6 +18,7 @@ void scene_defaults(Scene *s, const char *name, int type, float W, float D) {
     s->xmin = -1e9f; s->xmax = 1e9f;
     s->outside[0] = 0.06f; s->outside[1] = 0.05f; s->outside[2] = 0.09f;
     s->ambient = 0.02f;
+    s->mullion = -1;
     s->bays = (int)lroundf(W / 3.0f);
     s->bayW = 3.0f;
 }
@@ -42,12 +43,24 @@ uint64_t scene_hash(const Scene *s) {
 }
 
 bool scene_side(Scene *s, int side) {
-    const bool corner = s->tile == FT_CORNER;
-    if (s->tile == FT_NONE || side < 0 || side >= SIDE_COUNT || (corner && side == SIDE_RIGHT)) return false;
+    const bool corner = s->tile == FT_CORNER, across = side == SIDE_LEFT || side == SIDE_RIGHT;
+    if (side < 0 || side >= SIDE_COUNT || (side != SIDE_FRONT && !s->rings) || (side == SIDE_BACK && !corner && s->type != MOD_THROUGH)) return false;
+    const float w = corner ? s->box[0] : s->W, d = corner ? s->box[1] : s->D, x0 = s->tile ? 0.0f : s->lane;
     s->side = side;
-    s->sideW = corner ? s->box : side == SIDE_FRONT ? s->W : s->D;
-    s->sideD = corner ? s->box : side == SIDE_FRONT ? s->D : s->W;
+    s->sideW = across ? d : w;
+    s->sideD = across ? w : d;
+    s->sideAt = side == SIDE_LEFT ? x0 : side == SIDE_RIGHT ? x0 + w : side == SIDE_BACK ? d : 0.0f;
+    if (side != SIDE_FRONT && s->mullion >= 0) {   /* seen from its other sides, a module that is no tile needs its own glass's mullions */
+        const float step = s->bayW * 0.5f;
+        for (float x = 0.0f; x < s->W - 0.01f; x += step) scene_box(s, s->mullion, 0, x - 0.03f, 0.0f, 0.02f, x + 0.03f, s->ceilY, 0.12f);
+        scene_box(s, s->mullion, 0, 0.0f, 0.0f, 0.02f, s->W, 0.08f, 0.12f);
+        s->mullion = -1;
+    }
     return true;
+}
+
+bool scene_glass(const Scene *s, int side) {
+    return side == SIDE_FRONT || (s->tile == FT_CORNER && side == SIDE_LEFT) || (s->tile == FT_NONE && side == SIDE_BACK);
 }
 
 void scene_free(Scene *s) {

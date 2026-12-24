@@ -54,6 +54,8 @@ typedef struct Capture {
     uint32_t *counts;    /* [view][y][x]: the intervals its ray met */
     float    *ext;       /* NULL, or [view][y][x][slot][EXT_BASES + 1]: each basis's luminance (street, neon, sky,
                           * screens), and the share of their sum that came by a specular first bounce */
+    float    *lint[LIGHTS_COUNT];   /* a tile's: BASIS_INTERIOR's radiance in the light states that aren't its own,
+                          * [view][y][x][layer][3] (NULL: not baked so) */
 } Capture;
 
 typedef struct MpiCapture { ViewGrid views; TexGrid grid; int slices; uint32_t *rgba; } MpiCapture;   /* [view][slice][y][x] half4 */
@@ -149,7 +151,7 @@ const char *gpu_name(const Gpu *g);
  * shaders/brdf.glsl or the encoders change what a bake comes out as, or the catalogue won't re-bake. */
 #define BAKE_FORMAT_VERSION 3
 #define BAKER_VERSION "im7-near-1"
-#define TILE_VERSION  "ei1c-2"   /* the ring tiles' own capture (capture.comp: captureTile), in their hashes only */
+#define TILE_VERSION  "ei1c-3"   /* the tiles' own capture (capture.comp: captureTile) and their light states, in their hashes only */
 
 /* Everything that says how a bake is made, apart from its scene. */
 typedef struct BakeSettings {
@@ -158,6 +160,7 @@ typedef struct BakeSettings {
     ImpConfig   ic;
     TraceConfig tc;
     int         extSpp;
+    int         stateSpp;  /* a tile's light in the states that aren't its own */
     bool        direct;   /* IM1's direct light, not path traced */
 } BakeSettings;
 
@@ -187,13 +190,17 @@ BakeSettings bake_settings_default(void);
  * ring, so only near the level and near straight on. */
 void bake_settings_end(BakeSettings *b);
 void bake_settings_finish(BakeSettings *b);
-/* Bakes a scene to dir on a GPU of its own, stamping its input hash; preview may be NULL (catalogue.c). */
-bool bake_module(const char *dir, Scene *s, const BakeSettings *b, bool validation, const char *preview);
+/* Bakes a scene to dir, stamping its input hash; preview may be NULL (catalogue.c). states: the same module built in each
+ * other light state it is baked in, turned to the same side (NULL where it isn't), or NULL for its own alone. */
+bool bake_module(Gpu *g, const char *dir, Scene *s, Scene *const states[LIGHTS_COUNT], const BakeSettings *b, const char *preview);
+/* Is a module baked in a light state? Its own; and a tile in all that have lights on. */
+bool bake_in_state(const Scene *s, int state);
 typedef struct CatalogueRun {
     const char *assets, *out;
     const char *only;    /* one module (it may be one not drawn), or NULL: every module drawn */
     const char *also;    /* or NULL: this prefix's modules too, though they aren't drawn yet */
     bool dry, force, adopt, validation;
+    bool draft;          /* the base tier alone */
 } CatalogueRun;
 /* Bakes each tier of each module whose input hash isn't in its sidecar. base: its view grid in degrees.
  * dry: says what it would do. adopt: writes the hash into a sidecar that has none, in place of baking. */

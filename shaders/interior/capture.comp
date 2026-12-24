@@ -95,15 +95,20 @@ float leakExit(Hit h, vec3 o, vec3 d) {
 
 /* ------------------------------------------------------------ a ring tile --- */
 
-// A point and a direction of the frame of the side the capture looks in by (x along it, z behind it), in the module's.
-vec3 sidePoint(vec3 q) { return P_side.x < 1.5 ? q : vec3(P_side.x < 2.5 ? q.z : P_module.x - q.z, q.y, q.x); }
-vec3 sideDir(vec3 d) { return P_side.x < 1.5 ? d : vec3(P_side.x < 2.5 ? d.z : -d.z, d.y, d.x); }
+// A point and a direction of the frame of the side the capture looks in by (x along it, z behind it), in the module's:
+// the front's as it is, the left and right ends' x along z, and the back's z back from its plane.
+vec3 sidePoint(vec3 q) {
+    if (P_side.x < 1.5) return q;
+    if (P_side.x > 3.5) return vec3(q.xy, P_sideAt.x - q.z);
+    return vec3(P_side.x < 2.5 ? P_sideAt.x + q.z : P_sideAt.x - q.z, q.y, q.x);
+}
+vec3 sideDir(vec3 d) { return P_side.x < 1.5 ? d : P_side.x > 3.5 ? vec3(d.xy, -d.z) : vec3(P_side.x < 2.5 ? d.z : -d.z, d.y, d.x); }
 
 /* A texel's ray through a tile. Its grid is as wide as the side and wraps: where the ray leaves the tile's width it
  * comes in again on the far side, as deep as it was. So a texel holds, one after another in depth, every line parallel
  * to its view that a ray coming in at any depth, through any end, would look up there: each its own stretch of depths.
  * Nothing carries over from one to the next, but the floor and the ceiling, which end them all. Where one edge of the
- * side isn't the other's neighbour (all but an edge tile's front) the grid is a little wider, and the ray crosses
+ * side isn't the other's neighbour (all but an edge tile's front and a through one's back) the grid is a little wider, and the ray crosses
  * that band in the open: else a lookup half a texel past the glass would find the core's wall at the other edge. */
 void captureTile(vec3 of, vec3 df, uint texel, inout Layer L[SLOTS], inout int n) {
     float B = P_side.y, period = float(P_gridDim.x) / P_grid.z, D = P_side.z, thin = P_volume.w, tEnd = D / df.z;

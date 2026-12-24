@@ -38,7 +38,7 @@ void main() {
         a.open = otOpen(a.p, c.floorIdx) ? 1 : 0;
         a.state = otState(a.p, c.floorIdx, 9227468u, 12582912u, 14596178u);
         a.t = otTileAt(a.p, c.floorIdx, c.face, c.uq);
-        if (a.t.kind != OT_SOLID) a.tileState = otTileState(otPiece(a.t.piece), a.state);
+        if (a.t.kind != OT_SOLID) a.tileState = otTileState(a.p, c.floorIdx, a.t, a.state);
     }
     answers[i] = a;
 }

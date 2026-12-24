@@ -35,7 +35,7 @@ static bool number_of(const Json *e, const char *key, double *v) {
 }
 
 static const char *entry_read(const Json *e, FloorEntry *out) {
-    const Json *name = json_get(e, "name"), *corner = json_get(e, "corner"), *drawn = json_get(e, "drawn");
+    const Json *name = json_get(e, "name"), *corner = json_get(e, "corner"), *drawn = json_get(e, "drawn"), *rings = json_get(e, "in_rings");
     double bays, bayW, depth, height, seed;
     if (!name || name->type != JSON_STRING || !name->string[0] || strlen(name->string) >= sizeof(out->name)) return "needs a \"name\", under 24 characters";
     if (!number_of(e, "bays", &bays) || !number_of(e, "bay_width", &bayW) || !number_of(e, "depth", &depth) || !number_of(e, "floor_height", &height) || !number_of(e, "seed", &seed))
@@ -44,7 +44,7 @@ static const char *entry_read(const Json *e, FloorEntry *out) {
     int core = name_index(e, "core", FLOOR_CORE_NAMES, 3), style = name_index(e, "style", FLOOR_STYLE_NAMES, FS_COUNT);
     int state = name_index(e, "light_state", LIGHT_STATE_NAMES, LIGHTS_COUNT);
     if (core < 0 || style < 0 || state < 0) return "has an unknown \"core\", \"style\" or \"light_state\"";
-    if ((corner && corner->type != JSON_BOOL) || (drawn && drawn->type != JSON_BOOL)) return "has a \"corner\" or \"drawn\" that isn't true or false";
+    if ((corner && corner->type != JSON_BOOL) || (drawn && drawn->type != JSON_BOOL) || (rings && rings->type != JSON_BOOL)) return "has a \"corner\", \"drawn\" or \"in_rings\" that isn't true or false";
     int tile = json_get(e, "tile") ? name_index(e, "tile", FLOOR_TILE_NAMES, FT_COUNT) : FT_NONE;
     double cut = 0.0, wide = 0.0;
     if (tile < 0) return "has an unknown \"tile\"";
@@ -56,6 +56,7 @@ static const char *entry_read(const Json *e, FloorEntry *out) {
     out->p = (FloorParams){ (int)bays, (float)bayW, (float)depth, (float)height, core, (corner && corner->number != 0.0) || tile == FT_CORNER, style, (uint32_t)seed, tile, (float)cut, (float)wide };
     out->state = state;
     out->drawn = !drawn || drawn->number != 0.0;
+    out->rings = tile != FT_NONE || (rings && rings->number != 0.0);
     return NULL;
 }
 

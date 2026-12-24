@@ -24,13 +24,15 @@ const int     *floor_tiles_slots(void);
 OtPlate office_plan(uint32_t seed, int section, int a16, int b16, int cut16, int core);
 bool    office_open(const OtPlate *p, int floorIdx);
 int     office_state(const OtPlate *p, int floorIdx, uint32_t c0, uint32_t c1, uint32_t c2);
-int     office_tile_state(const OtPiece *q, int state);
+int     office_tile_state(const OtPlate *p, int floorIdx, const OtTile *t, int state);
 OtTile  office_tile_at(const OtPlate *p, int floorIdx, int face, int uq);
 int     office_ring16(int cls);
 OtRun   office_run(const OtPlate *p, int face);
 int     office_class(const OtPlate *p, int face);   /* the ring behind a face */
-/* How far a corner tile's bake must reach along each face: its square, and the widest aisle its runs leave beside it (m). */
-float   office_corner_box(float ring);
+/* How far a corner tile's bake must reach along x and z: the tile, dx by dz, and the widest aisles its runs leave beside it (m). */
+void    office_corner_box(float dx, float dz, float box[2]);
+/* A module that repeats is cut into tiles where nothing stands: down the middle of the lane beside its column line i. */
+float   floor_lane(const FloorPlan *P, int i);
 
 /* A section's outline (the building generator's winding: each face's inside on the side its next one runs to),
  * as a plate: a rectangle, its corners square or cut alike. vertex0: where the plate's frame has its origin and

@@ -8,7 +8,7 @@
  *                 [--state after_hours|late_shift|cleaners|screens]
  *                 [--spp n] [--ext-spp n] [--bounces n] [--clamp c] [--seed n] [--direct] [--preview png]
  *       bakes one test module (scene.c) to <dir>/<name>.*.ktx2 and .json, path traced
- *       (pathtrace.glsl: 16384 samples for its own lights, 8192 for each other light basis,
+ *       (pathtrace.glsl: 16384 samples for its own lights, 8192 for each other light basis and (--state-spp) a tile's other states,
  *       8 bounces, a clamp of 16), or with IM1's direct light (--direct); --preview writes the
  *       nearest layer of the straight-on view, and of the view 25 degrees up as <png>_up;
  *       --near bakes its near tier (32 texels a metre) to <dir>/<name>.near.*
@@ -23,6 +23,7 @@
  *       bakes both tiers of every module in assets/interiors/catalogue.json whose inputs changed, into
  *       assets/interiors (catalogue.c); --dry-run says which, --force bakes them anyway, --only takes one
  *       module, --adopt records today's hash in sidecars that have none instead of baking.
+ *       --draft bakes the base tier alone.
  *       --also bakes the modules whose names start with prefix too, though they aren't "drawn".
  *       --spp and the other settings above apply, and count as inputs
  *   interior_bake --check [--out dir]
@@ -46,7 +47,7 @@ static void usage(void) {
                     "       interior_bake --scene <name> --beauty x,y,z,yaw,pitch[,fov] --image png [--size WxH] [--state s] [--spp n]\n"
                     "       interior_bake --lab <dir> [--quick] [--assets dir] [--validation]\n"
                     "       interior_bake --test <dir> [--write-ref] [--validation]\n"
-                    "       interior_bake --catalogue [--dry-run] [--only name] [--also prefix] [--force] [--adopt] [--out dir] [--assets dir]\n"
+                    "       interior_bake --catalogue [--dry-run] [--only name] [--also prefix] [--draft] [--force] [--adopt] [--out dir] [--assets dir]\n"
                     "       interior_bake --check [--out dir] [--assets dir]\n"
                     "       interior_bake --list\n"
                     "       interior_bake --hash <name> [--state s]\n");
@@ -56,7 +57,7 @@ int main(int argc, char **argv) {
     const char *scene = NULL, *out = NULL, *lab = NULL, *test = NULL, *preview = NULL, *assets = NEONCITY_ASSETS, *beauty = NULL, *image = NULL;
     const char *only = NULL, *also = NULL;
     bool validation = false, quick = false, writeRef = false, hashOnly = false, near = false;
-    bool catalogue = false, check = false, dry = false, force = false, adopt = false, oneScene = false;
+    bool catalogue = false, check = false, dry = false, force = false, adopt = false, oneScene = false, draft = false;
     BakeSettings b = bake_settings_default();
     int state = -1, imgW = 1280, imgH = 534;
     for (int i = 1; i < argc; ++i) {
@@ -67,6 +68,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--dry-run")) dry = true;
         else if (!strcmp(a, "--force")) force = true;
         else if (!strcmp(a, "--adopt")) adopt = true;
+        else if (!strcmp(a, "--draft")) draft = true;
         else if (!strcmp(a, "--only") && next) only = argv[++i];
         else if (!strcmp(a, "--also") && next) also = argv[++i];
         else if (!strcmp(a, "--hash") && next) { scene = argv[++i]; hashOnly = true; }
@@ -78,6 +80,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--direct")) b.direct = true;
         else if (!strcmp(a, "--spp") && next) b.tc.spp = atoi(argv[++i]);
         else if (!strcmp(a, "--ext-spp") && next) b.extSpp = atoi(argv[++i]);
+        else if (!strcmp(a, "--state-spp") && next) b.stateSpp = atoi(argv[++i]);
         else if (!strcmp(a, "--beauty") && next) beauty = argv[++i];
         else if (!strcmp(a, "--image") && next) image = argv[++i];
         else if (!strcmp(a, "--size") && next) {
@@ -111,14 +114,14 @@ int main(int argc, char **argv) {
         } else { usage(); return 2; }
     }
     if (b.ic.K < 1 || b.ic.K > (b.ic.lastSlot ? CAP_SLOTS : CAP_SLOTS - 1) || b.tpm <= 0.0f || b.margin < 0.0f) { usage(); return 2; }
-    if (b.tc.spp < 1 || b.tc.bounces < 1 || b.tc.bounces > 64 || b.tc.clamp < 0.0f || b.extSpp < 1) { usage(); return 2; }
+    if (b.tc.spp < 1 || b.tc.bounces < 1 || b.tc.bounces > 64 || b.tc.clamp < 0.0f || b.extSpp < 1 || b.stateSpp < 1) { usage(); return 2; }
     if (catalogue || check) {
         if ((catalogue && check) || oneScene || hashOnly || near || b.direct || state >= 0 || lab || test || beauty) { usage(); return 2; }
         char dir[1100];
         snprintf(dir, sizeof(dir), "%s/interiors", assets);
         const char *where = out ? out : dir;
         if (check) return catalogue_check(&b, assets, where);
-        CatalogueRun run = { assets, where, only, also, dry, force, adopt, validation };
+        CatalogueRun run = { assets, where, only, also, dry, force, adopt, validation, draft };
         return catalogue_bake(&b, &run);
     }
     bake_settings_finish(&b);
@@ -148,7 +151,9 @@ int main(int argc, char **argv) {
         ok = beauty_render(g, &s, &b.tc, beauty, imgW, imgH, image);
         gpu_destroy(g);
     } else {
-        ok = bake_module(out, &s, &b, validation, preview);
+        Gpu *g = gpu_create(validation);
+        ok = bake_module(g, out, &s, NULL, &b, preview);
+        gpu_destroy(g);
     }
     scene_free(&s);
     return ok ? 0 : 1;

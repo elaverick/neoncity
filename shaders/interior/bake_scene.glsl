@@ -55,6 +55,7 @@ layout(set = 0, binding = 10, std140) uniform Params {
     vec4  P_camFwd;
     vec4  P_side;       // a ring tile's capture: 1 + the side it looks in by (SIDE_*; 0: not a tile), that side's width, the depth
                         // behind it, how far in it starts (past the mullions on its own glass)
+    vec4  P_sideAt;     // where that side's plane is, along x (left, right) or z (back)
 };
 
 /* The light bases (bake.h: BASIS_*): a bake traces each alone, so the engine can colour the exterior

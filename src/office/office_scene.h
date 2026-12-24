@@ -16,9 +16,11 @@
  * its bounds, not at the far side of the building. */
 enum { BF_GLASS = 1, BF_OPEN = 2, BF_EMITTER = 4, BF_LEAKY = 8 };
 enum { MOD_THROUGH = 0, MOD_CORE, MOD_CORNER };
-/* The sides a ring tile is looked into by: its glass (z = 0), and its ends at x = 0 and x = W, by which a ray comes
- * in from the tile beside it. A corner has two: the glass at z = 0 and at x = 0. */
-enum { SIDE_FRONT = 0, SIDE_LEFT, SIDE_RIGHT, SIDE_COUNT };
+/* The sides a tile of a whole floor is looked into by (docs/explorable-interiors-target.md, "Drawn from tiles"): its glass
+ * (z = 0); its left end (x = 0) and its right (x = W), by which a ray comes in from the tile beside it; and its back. A
+ * corner's left is its other glass, and its right and back are the ends by which a ray comes in from the ring. A through
+ * module's back is its far glass; an edge tile's is the core's wall, so it has none. */
+enum { SIDE_FRONT = 0, SIDE_LEFT, SIDE_RIGHT, SIDE_BACK, SIDE_COUNT };
 
 typedef struct BakeMesh { uint32_t firstIndex, indexCount, baseVertex, vertexCount; float mn[3], mx[3]; uint32_t attrs; } BakeMesh;   /* attrs: it has normals and UVs */
 /* albedo[3]: roughness; emission[3]: metallic; surface: a dielectric's F0 (0: no specular lobe), clearcoat, its roughness, GROUP_*;
@@ -52,9 +54,13 @@ typedef struct Scene {
     float bayW;              /* metres */
     float view[3];           /* a generated floor's place for a still: x, z, yaw (degrees) */
     int   tile;              /* FT_* (floor_gen.h): a tile of a ring, captured side by side with its neighbours left out */
-    float box;               /* a corner tile's extent along each face, the widest aisle beyond its square included */
-    int   side;              /* SIDE_*: which way a capture of a tile looks (scene_side), and what it looks into: */
+    float box[2];            /* a corner tile's extent along x and z, the widest aisles beyond it included */
+    bool  rings;             /* whole floors are tiled with it (FloorEntry.rings), and if it is no tile itself: */
+    float lane;              /* where along x it is cut into tiles (floor_lane), */
+    int   mullion;           /* and the near glass's mullions' material, until they are up (else -1) */
+    int   side;              /* SIDE_*: which way a capture of it looks (scene_side), and what it looks into: */
     float sideW, sideD;      /* the width of that side, and the depth behind it */
+    float sideAt;            /* where its plane is: along x (left, right) or z */
     char  floorInfo[160];    /* a generated floor's inputs, for its sidecar */
     uint64_t inputHash;      /* for its sidecar (scene_input_hash; 0: none) */
 
@@ -71,8 +77,12 @@ typedef struct Scene {
 } Scene;
 
 void scene_free(Scene *s);
-/* Turns a ring tile's captures to a side. False if the tile isn't looked into that way. */
+/* Turns the captures of a module of whole floors' to a side. False if it isn't looked into that way. */
 bool scene_side(Scene *s, int side);
+/* Is it captured as a tile is, alone, through any of its sides? A module drawn whole too is captured from its front as that. */
+static inline bool scene_tiled(const Scene *s) { return s->tile != FT_NONE || s->side != SIDE_FRONT; }
+/* Is this side looked through as glass, or an end a ray comes in by from the next tile? */
+bool scene_glass(const Scene *s, int side);
 /* A hash of the geometry and materials a bake sees. */
 uint64_t scene_hash(const Scene *s);
 /* Scenes built by hand (test.c): an empty scene with the unit cube, a material, and a box of it. */

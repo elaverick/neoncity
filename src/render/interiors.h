@@ -42,23 +42,28 @@ typedef struct InteriorGPU {
     float   size[4];      /* W, H, D; the ceiling (m) */
     float   march[4];     /* steps at most, texels a step, bisections, a guessing view's weight */
     float   bays[4];      /* bays, their width (m), the bake scale, an off-grid view's weight */
-    float   bayMean[INTERIOR_MAX_BAYS][4];   /* rgb each bay's mean radiance through the glass (the mid LOD), before the bake scale; a what ext's 1 means */
-    float   bayExt[INTERIOR_MAX_BAYS][4];    /* each bay's mean under the exterior bases: street, neon, sky, screens */
-    float   tier[4];      /* x this module's near tier's place in the table (-1: not resident), y how far it has faded in */
+    float   tier[4];      /* x this module's near tier's place in the table (-1: not resident), y how far it has faded in; z a tile's side's plane (InteriorModule.sideAt); w what ext's 1 means */
+    int32_t light[4];     /* x where its bays' means start in the pool; y the channel with its light in each state, 4 bits a state (15: none, it is dark); z its own state */
 } InteriorGPU;
+
+/* A bay's mean radiance through the glass (the mid LOD): rgb in each state with lights on, before the bake scale; and under
+ * the exterior bases: street, neon, sky, screens. */
+typedef struct InteriorBay { float lint[INTERIOR_STATE_SCREENS][4], ext[4]; } InteriorBay;
 
 typedef struct InteriorTable {
     float       info[4];  /* x modules loaded, y the share of eligible office floors drawn with them (0: none), z how near (m) colour is filtered, w how near (m) the near tier is whole */
     uint32_t    pick[INTERIOR_PLATE_METRES];   /* by the plate's depth in whole metres: a bit per module that suits it (pick_modules) */
     uint32_t    states[4];                     /* the modules baked in each light state (INTERIOR_STATE_*), a bit each */
-    uint32_t    tiles[4];                      /* x the ring classes (OT_CLASSES) whose every tile is loaded, a bit each, then the uneven corners */
+    uint32_t    tiles[4];                      /* x the ring classes (OT_CLASSES) whose every tile is loaded, a bit each, then the uneven corners and the through tiles */
     float       tileRoom[4];                   /* x a tile's floor to floor, y its ceiling (m) */
     float       windows[4];                    /* real windows (impostorSeesOut): x how far (m) they reach, 0 for none; y where they start to fade */
     InteriorGPU mod[INTERIOR_TABLE_SIZE];
     int32_t     tileSlot[INTERIOR_TILE_SLOTS][4];   /* the rules' slots: a piece's place and a count, pair after pair */
     int32_t     tileSide[INTERIOR_MAX_NAMES][4];    /* by a tile's place in the catalogue: where in mod each of its sides is, -1 none */
     OtPiece     tilePiece[INTERIOR_MAX_PIECES];
+    InteriorBay bay[INTERIOR_BAY_POOL];
 } InteriorTable;
+_Static_assert(sizeof(InteriorTable) <= 65536, "the most a uniform buffer may hold on some GPUs");
 _Static_assert(sizeof(OtPiece) == 48, "an array of them is the same in std140");
 _Static_assert(INTERIOR_TILE_SLOTS * 2 >= OT_SLOTS, "a slot's pair each");
 
