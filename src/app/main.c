@@ -20,6 +20,7 @@
 #include "house_gates.h"
 #include "vehicles.h"
 #include "office_set.h"
+#include "office_floor.h"
 #include "grass_rules.h"
 #include "grass_wake.h"
 #include "sky_clock.h"
@@ -123,8 +124,9 @@ static void usage(void) {
            "               walls and ribbon windows as baked interior impostors (docs/interior-impostors.md; F8 toggles)\n"
            "  --furniture the office floors' furniture set out in a test room (or ROOMS of them) before the camera, or at\n"
            "              --furniture-at's place, the middle of its near side (explorable interiors, EI3)\n"
-           "  --interior  stand at a corner window (0 by default, of city_test --tower's) of floor FLOOR of the office tower\n"
-           "              at X Z, in fly mode (explorable interiors, EI0: no floor is built yet, so the city shows through)\n"
+           "  --interior  build floor FLOOR of the office tower at X Z and stand on it, where its lifts let you out or at a\n"
+           "              corner's window (city_test --tower's), to walk round (explorable interiors, EI4a); --cam looks at it from\n"
+           "              elsewhere. Its glass and the city's own are still to come (EI4b)\n"
            "  --lockdoors  lock every lobby's automatic doors: sliding ones stay shut, revolving ones stand still\n"
            "  --gates  every house's gate and door, and every lane's gated entry, open or shut (the default) till the walker\n"
            "           moves it (E opens or shuts the one faced)\n"
@@ -161,9 +163,9 @@ typedef struct Options {
     const char *city;            /* --city: a name's beginning, or a number */
     bool        haveCam, camFly;
     double      cam[5];          /* x, z, yaw, pitch (degrees), height (world Y; with camFly, else walking) */
-    bool        haveInterior;    /* --interior X Z FLOOR [CORNER] (EI0): stand on an office tower's floor */
+    bool        haveInterior;    /* --interior X Z FLOOR [CORNER] (EI4a): build an office tower's floor and stand on it */
     double      interior[2];
-    int         interiorFloor, interiorCorner;
+    int         interiorFloor, interiorCorner;   /* corner -1: outside the lifts */
     bool        haveFurnitureAt; /* --furniture-at X Y Z YAW: where the first room stands, else a metre before the eye's feet */
     double      furnitureAt[4];
     int         furniture;       /* --furniture [ROOMS] (EI3): the office furniture's test rooms, before the camera */
@@ -348,6 +350,7 @@ static bool parse_args(int argc, char **argv, Options *o) {
             o->interior[0] = atof(argv[++i]);
             o->interior[1] = atof(argv[++i]);
             o->interiorFloor = atoi(argv[++i]);
+            o->interiorCorner = -1;
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') o->interiorCorner = atoi(argv[++i]);
         }
         else if (strcmp(argv[i], "--furniture") == 0) {   /* EI3 */
@@ -518,6 +521,7 @@ static void capture_step(Capture *c, GLFWwindow *win, ChunkSystem *chunks, Rende
         printf("%s\n", gpu);
         layouts_stats(gpu, sizeof(gpu));
         printf("%s\n", gpu);
+        if (office_floor_stats(gpu, sizeof(gpu))) printf("%s\n", gpu);
         printf("camera (%.1f, %.1f, %.1f) yaw %.1f pitch %.1f\n", player->eye[0], player->eye[1], player->eye[2],
                player->yaw * 180.0f / PI_F, player->pitch * 180.0f / PI_F);
         float target, metered, ev = renderer_exposure(renderer, &target, &metered);
@@ -795,6 +799,8 @@ static void run(GLFWwindow *win, VkCore *vk, ChunkSystem *chunks, Renderer *rend
         }
         vehicles_kit(chunks);
         office_set_kit(chunks);
+        office_floor_frame(chunks, player->eye, ubo.clock[0], (int)lrintf(ubo.clock[1]));
+        office_floor_band(ubo.office);
         bool resized = g_resized;
         g_resized = false;
         renderer_frame(renderer, &ubo, player->eye, resized);
@@ -878,10 +884,9 @@ int main(int argc, char **argv) {
         player.pitch = (float)(opt.cam[3] * PI_F / 180.0);
         if (opt.camFly) { player.fly = true; player.feet[1] = opt.cam[4]; }
     }
-    if (opt.haveInterior) {   /* EI0: no lift yet, so fly mode at the floor's corner window (src/city/towers.c) */
+    if (opt.haveInterior) {   /* EI4a: no lift yet, so straight onto the floor (src/app/office_floor.c) */
         CityTower t;
-        double cam[5];
-        char why[160];
+        char why[200], reason[160];
         if (!city_tower_at(opt.interior[0], opt.interior[1], opt.interiorFloor, &t)) {
             snprintf(why, sizeof(why), "--interior: no office tower at (%.1f, %.1f)", opt.interior[0], opt.interior[1]);
             fatal(why);
@@ -890,25 +895,31 @@ int main(int argc, char **argv) {
             snprintf(why, sizeof(why), "--interior: tower %08x/%d has floors %d to %d", t.seed, t.section, t.floor0, t.floor1 - 1);
             fatal(why);
         }
-        if (!city_tower_view(&t, opt.interiorFloor, opt.interiorCorner, -1, 0.0f, cam)) {
+        if (!office_floor_open(&t, opt.interiorFloor, reason, sizeof(reason))) {
+            snprintf(why, sizeof(why), "--interior: %s", reason);
+            fatal(why);
+        }
+        double feet[3];
+        float yaw, pitch;
+        if (!office_floor_stand(opt.interiorCorner, feet, &yaw, &pitch)) {
             snprintf(why, sizeof(why), "--interior: tower %08x/%d has %d corners", t.seed, t.section, city_tower_corners(&t));
             fatal(why);
         }
-        printf("interior: tower %08x/%d floor %d (slab at %.2f m, %s at share %.2f), corner %d: --cam %.2f %.2f %.1f %.1f %.2f\n", t.seed,
+        printf("interior: tower %08x/%d floor %d (slab at %.2f m, %s at share %.2f): --cam %.2f %.2f %.1f %.1f %.2f\n", t.seed,
                t.section, opt.interiorFloor, city_tower_floor_y(&t, opt.interiorFloor),
                city_tower_impostor_floor(&t, opt.interiorFloor, opt.impostors) ? "an impostor floor" : "not an impostor floor",
-               opt.impostors, opt.interiorCorner, cam[0], cam[1], cam[2], cam[3], cam[4]);
-        player.feet[0] = cam[0];
-        player.feet[1] = cam[4];
-        player.feet[2] = cam[1];
-        player.yaw = (float)(cam[2] * PI_F / 180.0);
-        player.pitch = (float)(cam[3] * PI_F / 180.0);
-        player.fly = true;
+               opt.impostors, feet[0], feet[2], yaw * 180.0f / PI_F, pitch * 180.0f / PI_F, feet[1] + 1.68);
+        if (!opt.haveCam) {
+            for (int i = 0; i < 3; ++i) player.feet[i] = feet[i];
+            player.yaw = yaw;
+            player.pitch = pitch;
+            player.fly = false;
+        }
     }
     if (opt.furniture) {   /* EI3 */
         const float yaw = opt.haveFurnitureAt ? (float)(opt.furnitureAt[3] * PI_F / 180.0) : player.yaw;
         if (opt.haveFurnitureAt) office_set_init(opt.furniture, opt.furnitureAt[0], opt.furnitureAt[1], opt.furnitureAt[2], yaw);
-        else office_set_init(opt.furniture, player.feet[0] + sinf(yaw), opt.haveInterior ? player.feet[1] - 1.7 : player.feet[1], player.feet[2] - cosf(yaw), yaw);
+        else office_set_init(opt.furniture, player.feet[0] + sinf(yaw), player.fly ? player.feet[1] - 1.7 : player.feet[1], player.feet[2] - cosf(yaw), yaw);
     }
     player.noclip = opt.caveDebug != 0;   /* the caves seen through the ground, from anywhere */
 

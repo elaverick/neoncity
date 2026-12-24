@@ -84,7 +84,7 @@ static void room(const Frame *f) {
     box_in(f, OFFICE_PLAIN_WALL, 6.0f, 0.0f, 0.0f, 6.1f, H + 0.09f, 9.1f);
     box_in(f, OFFICE_PLAIN_CEILING, -6.1f, H + 0.08f, 0.0f, 6.1f, H + 0.13f, 9.1f);
     for (int i = 0; i < 3; ++i)
-        for (int j = 0; j < 2; ++j) put(f, PMK_O_TROFFER, 0, !(i == 2 && j == 1), -3.6f + 3.6f * (float)i, H, 2.4f + 3.6f * (float)j, 1, 1, 1, 0.0f);
+        for (int j = 0; j < 2; ++j) put(f, PMK_O_TROFFER, 2, !(i == 2 && j == 1), -3.6f + 3.6f * (float)i, H, 2.4f + 3.6f * (float)j, 1, 1, 1, 0.0f);
     /* two pairs of desks, back to back over a run of partitions */
     for (int i = 0; i < 2; ++i) {
         const float x = -4.9f + 1.7f * (float)i, z = 5.0f;
@@ -120,7 +120,8 @@ static void room(const Frame *f) {
         put(f, PMK_O_SIDE_TABLE, 0, 0, 3.0f + 1.7f * (float)s, 0.0f, 2.6f, 1, 0.5f / 0.415f, 1, PI_F);
         put(f, PMK_O_ARMCHAIR, 0, 0, 3.0f + 0.9f * (float)s, 0.0f, 0.75f, 1, 1, 1, -0.25f * (float)s);
     }
-    put(f, PMK_O_ORB, 0, 1, 1.3f, 0.67f, 2.6f, 0.17f, 0.17f, 0.17f, 0.0f);
+    put(f, PMK_O_TABLE_LAMP, 0, 0, 1.3f, 0.5f, 2.6f, 1, 1, 1, 0.8f);
+    put(f, PMK_O_SHADE, 0, 1, 1.3f, 0.5f, 2.6f, 1, 1, 1, 0.8f);
 }
 
 void office_set_init(int rooms, double x, double y, double z, float yaw) {

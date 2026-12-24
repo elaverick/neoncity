@@ -5,11 +5,13 @@
 #include "city.h"
 #include "pmodel.h"
 #include "noodle_bar.h"
+#include "plant.h"
 
 /* The vendors' kit drawn instanced: see kit_gpu.h. */
 
 #define KIT_MAX_INST  65536   /* a frame's drawn instances at most (4 MB a frame in flight) */
 #define KIT_GROUPS    (PMK_COUNT * PM_LODS)
+#define KIT_DRAWS     (KIT_GROUPS * 2)   /* and each again for its mirrored instances (EI4a) */
 #define KIT_L0_FAR    8.0f    /* m: L0 to here, */
 #define KIT_L1_FAR    30.0f   /* L1 to here, L2 beyond (docs/noodle-bar-target.md) */
 #define KIT_TRI_PX    0.15f   /* triangles a pixel a module's level may put on the screen (its bounding disc) */
@@ -43,6 +45,8 @@ struct KitGpu {
     Buffer   inst[MAX_FRAMES];      /* KitInstGPU, grouped (vertex buffer, per instance) */
     Buffer   cmds[MAX_FRAMES];      /* VkDrawIndexedIndirectCommand */
     uint32_t ncmd[MAX_FRAMES];      /* the opaque draws, */
+    uint32_t nmirror[MAX_FRAMES];   /* those of mirrored instances, */
+    uint32_t ncut[MAX_FRAMES];      /* what is cut by its alpha, */
     uint32_t nglass[MAX_FRAMES];    /* then the glass's */
 
     /* this frame (kit_begin .. kit_end) */
@@ -79,6 +83,8 @@ KitGpu *kit_create(VkCore *vk, Rt *rt) {
     PmMesh *mesh = (PmMesh *)calloc(KIT_GROUPS, sizeof(PmMesh));
     if (!mesh) fatal("out of memory");
     pm_model_source = model_get;   /* (the condenser: the street's model, models.h) */
+    static const PmPlantSource plants = { plant_defaults, plant_build, plant_mesh_free };
+    pm_plant_source = &plants;
     BuildCtx bc = { mesh };
     int threads = cpu_count();
     thread_parallel_for(KIT_GROUPS, threads < 1 ? 1 : threads, build_one, &bc);
@@ -149,7 +155,7 @@ KitGpu *kit_create(VkCore *vk, Rt *rt) {
     k->idx = vk_buffer(vk, k->idxBytes, VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | extra, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     for (int s = 0; s < MAX_FRAMES; ++s) {
         k->inst[s] = vk_buffer(vk, sizeof(KitInstGPU) * KIT_MAX_INST, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, host);
-        k->cmds[s] = vk_buffer(vk, sizeof(VkDrawIndexedIndirectCommand) * KIT_GROUPS, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, host);
+        k->cmds[s] = vk_buffer(vk, sizeof(VkDrawIndexedIndirectCommand) * KIT_DRAWS, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, host);
     }
     k->cand = (KitInstGPU *)malloc(sizeof(KitInstGPU) * KIT_MAX_INST);
     k->key = (uint16_t *)malloc(sizeof(uint16_t) * KIT_MAX_INST);
@@ -255,7 +261,12 @@ static int leaf_poses(const KitGpu *k, const KitLeaf *leaf, uint32_t nleaf, Leaf
     return n;
 }
 
-void kit_add(KitGpu *k, int slot, const KitInst *inst, uint32_t n, const KitLeaf *leaf, uint32_t nleaf, const float origin[3], int rec) {
+/* Is the instance mirrored? Only the office's are drawn so. */
+static int mirrored(const float *x) {
+    return x[0] * (x[5] * x[10] - x[6] * x[9]) - x[1] * (x[4] * x[10] - x[6] * x[8]) + x[2] * (x[4] * x[9] - x[5] * x[8]) < 0.0f;
+}
+
+void kit_add(KitGpu *k, int slot, const KitInst *inst, uint32_t n, const KitLeaf *leaf, uint32_t nleaf, const float origin[3], int rec, uint32_t mask) {
     LeafPose pose[512];
     const int npose = leaf_poses(k, leaf, nleaf, pose, 512);
     int pc = 0;
@@ -299,7 +310,7 @@ void kit_add(KitGpu *k, int slot, const KitInst *inst, uint32_t n, const KitLeaf
         }
         float rad = k->radius[m] * sc, d = sqrtf(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
         if (k->rt && k->blas[m] >= 0 && rad >= KIT_RT_RADIUS && d < KIT_RT_RANGE + rad) {
-            rt_add_instance_xf(k->rt, slot, k->blas[m], (const float (*)[4])row, RT_MASK_CITY, RT_INST_CITY, true);
+            rt_add_instance_xf(k->rt, slot, k->blas[m], (const float (*)[4])row, mask, RT_INST_CITY, true);
             k->st.rtInstances++;
         }
         if (rec < 0) continue;
@@ -334,31 +345,31 @@ void kit_add(KitGpu *k, int slot, const KitInst *inst, uint32_t n, const KitLeaf
         o->chunk = (uint32_t)rec | (open ? 0u : KIT_INST_SHUT);   /* kit.vert: its lit glass dark */
         o->part = ki->part | (uint32_t)ki->flags << 8 | (uint32_t)(uint8_t)ki->grime << 24;   /* NB7: the cooking's grime, kit.vert */
         memcpy(&o->base, &ki->base, 4);
-        k->key[k->ncand++] = (uint16_t)(m * PM_LODS + lod);
+        k->key[k->ncand++] = (uint16_t)(m * PM_LODS + lod + (pm_module_is_office(m) && mirrored(x) ? KIT_GROUPS : 0));
         k->st.drawn[lod]++;
         k->st.tris += k->group[m][lod].indexCount / 3;
     }
 }
 
 void kit_end(KitGpu *k, int slot) {
-    uint32_t count[KIT_GROUPS] = { 0 }, first[KIT_GROUPS];
+    static uint32_t count[KIT_DRAWS], first[KIT_DRAWS], fill[KIT_DRAWS];
+    memset(count, 0, sizeof(count));
     for (uint32_t i = 0; i < k->ncand; ++i) count[k->key[i]]++;
     uint32_t at = 0;
-    for (int g = 0; g < KIT_GROUPS; ++g) { first[g] = at; at += count[g]; }
+    for (int g = 0; g < KIT_DRAWS; ++g) { first[g] = at; at += count[g]; }
     KitInstGPU *dst = (KitInstGPU *)k->inst[slot].mapped;
-    uint32_t fill[KIT_GROUPS];
     memcpy(fill, first, sizeof(fill));
     for (uint32_t i = 0; i < k->ncand; ++i) dst[fill[k->key[i]]++] = k->cand[i];
     VkDrawIndexedIndirectCommand *c = (VkDrawIndexedIndirectCommand *)k->cmds[slot].mapped;
     uint32_t nc = 0;
     /* the modules cut by their alpha (pm_module_cut: the vines' cards) last: a cut pixel still writes its depth, so
      * nothing of the kit behind it may come after; the glass after them, its own draws (kit_draw_glass) */
-    uint32_t nopaque = 0;
-    for (int pass = 0; pass < 3; ++pass) {
-        if (pass == 2) nopaque = nc;
-        for (int g = 0; g < KIT_GROUPS; ++g) {
-            const int mod = g / PM_LODS;
-            if (!count[g] || (pm_module_glass(mod) ? 2 : pm_module_cut(mod)) != pass) continue;
+    uint32_t from[5] = { 0 };
+    for (int pass = 0; pass < 4; ++pass) {   /* the opaque, the mirrored, the cut, the glass (seen from both sides, mirrored or not) */
+        from[pass] = nc;
+        for (int g = 0; g < KIT_DRAWS; ++g) {
+            const int mod = g % KIT_GROUPS / PM_LODS;
+            if (!count[g] || (pm_module_glass(mod) ? 3 : pm_module_cut(mod) ? 2 : g >= KIT_GROUPS) != pass) continue;
             const KitGroup *gr = &k->group[mod][g % PM_LODS];
             c[nc].indexCount = gr->indexCount;
             c[nc].instanceCount = count[g];
@@ -368,8 +379,10 @@ void kit_end(KitGpu *k, int slot) {
             nc++;
         }
     }
-    k->ncmd[slot] = nopaque;
-    k->nglass[slot] = nc - nopaque;
+    k->ncmd[slot] = from[1];
+    k->nmirror[slot] = from[2] - from[1];
+    k->ncut[slot] = from[3] - from[2];
+    k->nglass[slot] = nc - from[3];
     k->st.draws = (int)nc;
 }
 
@@ -389,7 +402,19 @@ static void draw_range(KitGpu *k, VkCommandBuffer cmd, int slot, uint32_t first,
     }
 }
 
-void kit_draw(KitGpu *k, VkCommandBuffer cmd, int slot) { draw_range(k, cmd, slot, 0, k->ncmd[slot]); }
-void kit_draw_glass(KitGpu *k, VkCommandBuffer cmd, int slot) { draw_range(k, cmd, slot, k->ncmd[slot], k->nglass[slot]); }
+void kit_draw(KitGpu *k, VkCommandBuffer cmd, int slot) {
+    vkCmdSetFrontFace(cmd, VK_FRONT_FACE_COUNTER_CLOCKWISE);
+    draw_range(k, cmd, slot, 0, k->ncmd[slot]);
+    if (k->nmirror[slot]) {
+        vkCmdSetFrontFace(cmd, VK_FRONT_FACE_CLOCKWISE);
+        draw_range(k, cmd, slot, k->ncmd[slot], k->nmirror[slot]);
+        vkCmdSetFrontFace(cmd, VK_FRONT_FACE_COUNTER_CLOCKWISE);
+    }
+    draw_range(k, cmd, slot, k->ncmd[slot] + k->nmirror[slot], k->ncut[slot]);
+}
+void kit_draw_glass(KitGpu *k, VkCommandBuffer cmd, int slot) {
+    vkCmdSetFrontFace(cmd, VK_FRONT_FACE_COUNTER_CLOCKWISE);
+    draw_range(k, cmd, slot, k->ncmd[slot] + k->nmirror[slot] + k->ncut[slot], k->nglass[slot]);
+}
 
 KitStats kit_stats(const KitGpu *k) { return k->st; }

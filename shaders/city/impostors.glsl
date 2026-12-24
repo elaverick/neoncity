@@ -18,6 +18,7 @@
  * ==================================================================== */
 
 #include "city/impostor_pick.glsl"
+#include "city/finish.glsl"
 
 // Each module's channels, module * INTERIOR_CHANNELS + channel; the module is chosen per floor.
 layout(set = 0, binding = 12) uniform sampler2DArray impTex[INTERIOR_TABLE_SIZE * INTERIOR_CHANNELS];
@@ -31,6 +32,7 @@ vec3 gImpC[4];                 // the radiance of each basis at this window (imp
 float gImpOut;                 // the share of this pixel that left through a real window (impostorTrace)
 vec3 gImpHit;                  // where the march being shaded hit, in the module's metres
 uint gImpFloor;                // this floor's hash (impostorLight)
+uint gImpFinish = 0u;          // and the one its finishes go by, the same from every face (tiledFloorHash; shadeFacade)
 float gImpShownE;              // how much of the fetched colour is a screen's own face, under gImpC[3]'s unit
 
 /* What a screen is showing now, as a tint on its baked image (doc, section 23). There is no per-screen
@@ -203,6 +205,8 @@ vec3 impostorBayMean(int m, int state, float x) {
     return b.lint[0].rgb * gImpLit + gImpC[0] * b.ext.r + gImpC[1] * b.ext.g + gImpC[2] * b.ext.b + gImpC[3] * b.ext.a;
 }
 
+bool tileColourAt(int k, int state, vec3 X, bool above, float H, int tries, out vec3 c);
+
 /* What the eye sees through the glass of a pick, along d (the face's frame: x along the wall, y up, z
  * into the building), entering at (u, y) on the glass (metres). The 3 views round d are each marched
  * and blended by weight, less for a view that guessed or looked off its grid. zSide: how deep (the
@@ -239,6 +243,12 @@ vec3 impostorTrace(ImpPick p, float u, float y, vec3 d, vec3 worldDir, float eye
     vec2 sigma = d.xy / d.z;
     float near = interiors.info.z, filt = near > 0.0 ? 1.0 - smoothstep(near * 0.75, near, eyeDist) : 0.0;
     float zExit = min(g.D, zSide * p.scale.z);
+    // a suspended ceiling, which the module's services are all over
+    bool tiles = M.light.w != 0 && FINISH_TILES(gImpFinish);
+    float line = M.size.w * float(FINISH_HEIGHT), zLine = tiles && sigma.y > 1e-5 ? (line - q.y) / sigma.y : 1e9;
+    if (tiles && q.y > line) return slabC;
+    bool under = zLine < zExit;
+    if (under) zExit = min(zLine + 0.04 / sigma.y, zExit);
 
     ivec3 views;
     vec3 w;
@@ -257,6 +267,8 @@ vec3 impostorTrace(ImpPick p, float u, float y, vec3 d, vec3 worldDir, float eye
             gImpShownE = 0.0;
             vec3 c = impFetchColor(views[i], h.layer, h.texel);
             if (filt > 0.0) c = mix(c, impHitColor(views[i], g, h, q, sigma - dk.xy / dk.z, true, 0.15), filt);
+            if (M.light.w != 0 && q.y + sigma.y * h.z < 0.04)   // the floor's own covering, over the bake's grey (these are far off: its mean)
+                c *= (FINISH_CARPET(gImpFinish) && pbrLoaded(carpetOf(gImpFinish)) ? pbrAlbedoMean(carpetOf(gImpFinish)) * pbrParams(carpetOf(gImpFinish)).x : OFFICE_CONCRETE) / FLOOR_BAKED;
             [[dont_flatten]] if (gImpShownE > 0.0) {
                 gImpHit = vec3(q + sigma * h.z, h.z);
                 c = max(c + (impScreenShow() - gImpC[3]) * gImpShownE, vec3(0.0));
@@ -271,10 +283,14 @@ vec3 impostorTrace(ImpPick p, float u, float y, vec3 d, vec3 worldDir, float eye
     // they fade to the modelled view out as they reach their limit.
     gImpOut = 0.0;
     if (wOut > 0.0) {
-        bool leaves = M.dim.w == 0 || zExit < g.D;
-        float real = leaves && realWindow ? 1.0 - smoothstep(interiors.windows.y, interiors.windows.x, eyeDist) : 0.0;
-        gImpOut = real * wOut / max(wsum, 1e-6);
-        sum += (leaves ? throughView(worldDir, eyeY) : vec3(0.004)) * wOut * (1.0 - real);
+        vec3 tile;
+        if (under && tileColourAt(m, p.state, vec3(q.x + sigma.x * zLine, M.size.w, zLine), true, M.size.w, 6, tile)) sum += tile * (OFFICE_TILE / SLAB_BAKED) * wOut;
+        else if (!under) {
+            bool leaves = M.dim.w == 0 || zExit < g.D;
+            float real = leaves && realWindow ? 1.0 - smoothstep(interiors.windows.y, interiors.windows.x, eyeDist) : 0.0;
+            gImpOut = real * wOut / max(wsum, 1e-6);
+            sum += (leaves ? throughView(worldDir, eyeY) : vec3(0.004)) * wOut * (1.0 - real);
+        }
     }
     return sum / max(wsum, 1e-6);
 }
@@ -290,8 +306,8 @@ float tileSideFit(vec3 o, vec3 w, float H) {
 
 /* The colour of the point X of a tile's floor, ceiling or core wall (by its front's axes: tilesTrace), for a ray whose own
  * views all missed it: more stood in front of it, as they look, than a texel's layers hold. Any view of the tile's front
- * that has it will do, so those that look over the furniture first, or from below for the ceiling. */
-bool tileColourAt(int k, int state, vec3 X, bool above, float H, out vec3 c) {
+ * that has it will do, so those that look over the furniture first, or from below for the ceiling. tries: how many views to look in. */
+bool tileColourAt(int k, int state, vec3 X, bool above, float H, int tries, out vec3 c) {
     ImpModule M = interiors.impMod[k];
     impModuleSet(k, M, state);
     ImpViews vs;
@@ -299,7 +315,7 @@ bool tileColourAt(int k, int state, vec3 X, bool above, float H, out vec3 c) {
     ImpGrid g;
     g.origin = M.grid.xy; g.tpm = M.grid.z; g.dim = M.dim.xy; g.wrapX = true;
     g.D = M.size.z; g.K = M.dim.z; g.lastSlot = M.views.w != 0;
-    for (int i = 0; i < vs.n.y * 3; ++i) {
+    for (int i = 0; i < min(vs.n.y * 3, tries); ++i) {
         int row = above ? vs.n.y - 1 - i / 3 : i / 3, col = vs.n.x / 2 + (i % 3 == 0 ? 0 : i % 3 == 1 ? 1 : -1);
         vec3 dk = impViewDir(vs, vec2(col, row) / vec2(vs.n - 1));
         vec2 at = X.xy - dk.xy / dk.z * X.z;
@@ -315,6 +331,31 @@ bool tileColourAt(int k, int state, vec3 X, bool above, float H, out vec3 c) {
     return false;
 }
 
+/* A point of a face's frame (plateRay's: along the face, in from it) on the plate, whichever face it is (floor_tiles.c face_axes). */
+vec2 platePoint(OtPlate P, int face, vec2 q) {
+    float a = float(P.a16) / 16.0, b = float(P.b16) / 16.0;
+    return face == 0 ? q : face == 1 ? vec2(a - q.y, q.x) : face == 2 ? vec2(a - q.x, b - q.y) : vec2(q.y, b - q.x);
+}
+
+/* Does a ray along the floor from q, going v (a face's frame), get to glass within reach, or is it stopped by the core? */
+bool plateOpen(OtPlate P, int face, vec2 q, vec2 v, float reach) {
+    float len = float(otLen16(P, face)) / 16.0, wide = float(otLen16(P, face + 1)) / 16.0;
+    vec2 lo = vec2(float(otIn16(P, face + 3)), float(otIn16(P, face))) / 16.0, hi = vec2(len, wide) - vec2(float(otIn16(P, face + 1)), float(otIn16(P, face + 2))) / 16.0;
+    v = mix(v, vec2(1e-5), lessThan(abs(v), vec2(1e-5)));
+    vec2 out_ = max(-q / v, (vec2(len, wide) - q) / v), a = (lo - q) / v, b = (hi - q) / v;
+    float far_ = min(out_.x, out_.y), in_ = max(min(a.x, b.x), min(a.y, b.y)), past = min(max(a.x, b.x), max(a.y, b.y));
+    return far_ < reach && !(in_ < past && past > 0.0 && in_ < far_);
+}
+
+/* The tiles of a suspended ceiling over the point m of a module, by what its slab there is lit to (slab: tileColourAt's): the module's grid
+ * (G: interiors.tileGrid; src/office/floor_gen.h FloorGrid) in it, foot metres to a pixel. */
+vec3 ceilingTiles(vec3 slab, vec4 G, vec2 m, float foot) {
+    vec2 q = abs(fract((m - G.xz) / G.yw + 0.5) - 0.5) * G.yw;
+    float tee = (1.0 - smoothstep(0.012 - foot * 0.5, 0.012 + foot * 0.5, min(q.x, q.y))) * min(0.024 / max(foot, 0.024) * 1.5, 1.0);
+    return slab * mix(OFFICE_TILE, OFFICE_TEE, tee) / SLAB_BAKED;
+}
+
+#define TILE_PIXEL 0.0013   // a pixel's angle, near enough, for the carpet's mip level
 #define TILE_GLASS 0.22   // past the mullions (to 0.12 in) by a texel and a half
 #define TILE_ONE_VIEW 55.0   // metres from the eye to a tile: a pixel is as wide as a base tier's texel
 #define TILE_MAX 8   // the tiles a ray may cross: down a face, round a corner and along the next to the far one
@@ -337,7 +378,12 @@ vec3 tilesTrace(uint seed, ImpPlate plate, int floorIdx, float u, float y, vec3 
     vec3 sum = vec3(0.0);
     float T = 1.0, leaves = 0.0;   // what is still on its way, and what got out
     float inside = TILE_GLASS / max(d.z, 1e-3);   // how far along it is past the near glass's own mullions, which the facade draws
-    float tSlab = d.y > 1e-6 ? (H - yy) / dy : d.y < -1e-6 ? -yy / dy : 1e9;   // ... and at the ceiling or the floor
+    uint finish = tiledFloorHash(seed, int(P.section), floorIdx);
+    // a suspended ceiling stops the ray at its tiles, which everything over them is hidden by; the edge of one shows over its glass
+    bool finished = interiors.impMod[interiors.tileSide[otPiece(otSlotFirst(otClass(P, face) * OT_CLASS_SLOTS + OT_SLOT_EDGE + 1)).module].x].light.w != 0, tiles = finished && FINISH_TILES(finish);
+    float top = tiles ? H * float(FINISH_HEIGHT) : H;
+    if (yy > top) return slabC;
+    float tSlab = d.y > 1e-6 ? (top - yy) / dy : d.y < -1e-6 ? -yy / dy : 1e9;   // ... and at the ceiling or the floor
     int floorState = tiledFloorState(P, floorIdx);
     [[loop]] for (int i = 0; i < TILE_MAX; ++i) {
         float nearK = 1.0 - smoothstep(whole, whole * 1.5, dist), filt = reach > 0.0 ? 1.0 - smoothstep(reach * 0.75, reach, dist) : 0.0;
@@ -396,7 +442,7 @@ vec3 tilesTrace(uint seed, ImpPlate plate, int floorIdx, float u, float y, vec3 
         g.D = M.size.z; g.K = M.dim.z; g.lastSlot = M.views.w != 0;
         vec2 sigma = w.xy / w.z, Q = o.xy - sigma * o.z;
         // where it meets the floor or the ceiling at the tile's very end, a little on: a texel may put that just past it
-        float t2 = tSlab < t1 + 0.1 ? tSlab + 0.1 : t1;
+        float t2 = tSlab < t1 + 0.1 ? tSlab + (tiles && dy > 0.0 ? min(0.1, 0.03 / dy) : 0.1) : t1;
         float zA = clamp(o.z + w.z * clamp(inside, 0.0, t1), 0.0, g.D), zB = clamp(o.z + w.z * t2, 0.0, g.D);
 
         ivec3 views;
@@ -423,6 +469,26 @@ vec3 tilesTrace(uint seed, ImpPlate plate, int floorIdx, float u, float y, vec3 
             gImpShownE = 0.0;
             vec3 cj = impFetchColor(views[j], h.layer, h.texel);
             if (filt > 0.0) cj = mix(cj, impHitColor(views[j], g, h, Q, drift, true, 0.15), filt);
+            [[dont_flatten]] if (finished) {   // the floor's covering, over the bakes' grey
+                float s = (h.z - o.z) / w.z, away = dist + s;
+                if (ym + dm * s < 0.04) {
+                    cj *= floorCover(finish, platePoint(P, face, q + v * s), coverLod(finish, away * TILE_PIXEL / sqrt(max(abs(d.y), 0.05)))) / FLOOR_BAKED;
+                    [[dont_flatten]] if (!FINISH_CARPET(finish) && i == 0 && away < 45.0) {
+                        // polished: it mirrors what is lit over it, the hung lights (floor_scene.c pendantY) or the panels
+                        // or, by the glass its mirrored ray gets to, the city (officeBox, office.glsl)
+                        float sin_ = abs(dm) / length(vec3(mv, dm)), F = 0.6 * min((0.04 + 0.96 * pow(1.0 - sin_, 5.0)) * 1.4, 0.8);
+                        vec3 lamp;
+                        bool lamps = false;
+                        for (int k2 = 0; k2 < 2; ++k2) {
+                            float up = k2 == 0 ? min(2.62, Hm - 0.78) : Hm * float(FINISH_HEIGHT);
+                            vec3 X = oP + wP * (s + up / max(abs(dm), 1e-3));
+                            if (X.z > 0.3 && X.z < interiors.impMod[kP].size.z && X.x > 0.0 && X.x < interiors.impMod[kP].size.x && tileColourAt(kP, state, vec3(X.x, up, X.z), true, Hm, 3, lamp)) { cj += min(lamp, vec3(4.0)) * F; lamps = true; break; }
+                        }
+                        if (!lamps && plateOpen(P, face, q + v * s, v, top / max(abs(dy), 1e-3))) cj += envReflection(vec3(worldDir.x, abs(worldDir.y), worldDir.z)) * F;
+                        impModuleSet(k, M, state);
+                    }
+                }
+            }
             [[dont_flatten]] if (gImpShownE > 0.0) {
                 vec2 mh = m + mv * ((h.z - o.z) / w.z);
                 gImpHit = vec3(mh.x + 19.0 * float(t.key), ym + dm * (h.z - o.z) / w.z, mh.y);
@@ -464,7 +530,15 @@ vec3 tilesTrace(uint seed, ImpPlate plate, int floorIdx, float u, float y, vec3 
         }
         [[dont_flatten]] if (plainK >= 0 && T >= 0.05) {
             gImpShownE = 0.0;
-            if (tileColourAt(plainK, state, plainX, slab && dy > 0.0, Hm, c)) { sum += T * c; T = 0.0; }
+            bool ceil_ = slab && dy > 0.0;
+            if (ceil_) plainX.y = Hm;   // a suspended one is lit as the slab over it is
+            if (tileColourAt(plainK, state, plainX, ceil_, Hm, 15, c)) {
+                vec2 mp = m + mv * max(tSlab, 0.0);
+                float foot = (dist + max(tSlab, 0.0)) * TILE_PIXEL / sqrt(max(abs(d.y), 0.05));
+                if (ceil_ && tiles) c = ceilingTiles(c, interiors.tileGrid[otPiece(t.piece).module], mp, foot);
+                else if (slab && !ceil_ && finished) c *= floorCover(finish, platePoint(P, face, q + v * max(tSlab, 0.0)), coverLod(finish, foot)) / FLOOR_BAKED;
+                sum += T * c; T = 0.0;
+            }
         }
         yy += dy * t1; inside -= t1; tSlab -= t1; dist += t1;
         if (shut || T < 0.05 || yy < 0.0 || yy > H) break;

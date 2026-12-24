@@ -14,6 +14,7 @@ typedef struct Kit {
     int   state;              /* LIGHTS_* */
     float cx, cz, cr;         /* the late shift's cluster: a circle on the floor */
     int   trofferOn, trofferOff, stripOn, coveOn, orbOff;
+    int   shadeOn, trunk;     /* a table lamp's shade; the lights' trunking */
     int floor, ceiling, concrete, duct, tray, pipe, wood, frame, pedestal, mesh, plastic, screenOn, screenOff;
     int pendantOn, pendantUp, pendantOff, lampOn, lampOff, wire, mullion, coreWall, door, board, glass, band, rug, marble, orb, pot, leaf, bark, sofa;
 } Kit;
@@ -39,6 +40,7 @@ void  column(Scene *s, const Kit *k, float x, float z);
 void  chair(Scene *s, const Kit *k, float x, float z, float yaw);
 void  far_glass(Scene *s, const Kit *k, float x0, float x1, float z);
 void  plant(Scene *s, const Kit *k, float x, float z, int species, float height, uint32_t seed);
+void  plant_office(Scene *s, const Kit *k, float x, float z, int species, float height, uint32_t seed);   /* the floors' own of its species (PLANT_OFFICE_SEED), as tall as this */
 void  sofa(Scene *s, Kit *k, float x, float z, float yaw, const char *assets);
 
 /* The test modules' fittings, whose light depends on the kit's state and a draw */

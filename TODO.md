@@ -897,18 +897,26 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - A core too small for a stair has it beside it in the lobby, and the office floors show none.
 - **Glass lifts** (the user, 2026-12-23: definitely wanted, after the lifts work, EI5a): glass panels in place of that black
   glass, so you can see the lift cars moving behind them.
-- **EI1c2b's bakes are to be made** (`interior_bake --catalogue`: 240 tiers, about 10 hours, 4.1 GB of LFS). The code for every
-  ring, the uneven corners, the open stretches, the corners' inner sides and the light states is in, tried on drafts. Until the
-  bakes are, floors fall back to one module a face, and `material_rules` and `interior_catalogue` fail. Then: the cost and the timings
-  measured, the user's sign-off, and the target doc's figures brought up to date.
+- **EI1c2b's bakes are to be made** (`interior_bake --catalogue`: all 252 tiers, about 12 hours, 4.4 GB of LFS). The code for every
+  ring, the uneven corners, the open stretches, the corners' inner sides and the light states is in, tried on drafts; so are EI4a's
+  ceilings, trunking, carpets, lamp and plants, which changed every module, the whole ones baked before too. Until the bakes are
+  made, floors fall back to one module a face, with the old layouts, and `material_rules` and `interior_catalogue` fail. Then: the cost
+  and the timings measured, the user's sign-off, and the target doc's figures brought up to date.
 - **The furniture is at game weight** (EI3: `tools/office_pack.py`, `NeonCity --furniture`). Left:
-  - Its light is a stand-in with no shadows until EI4a brings the floors' own fittings.
   - Its 134 MB of maps load at the start; they could come and go with the lift ride (EI5b).
   - The desks and the conference table have 380-400 texels a metre, half the smaller pieces', so their tops are a little soft at arm's
     length; 4096 maps would add about 17 MB for each of the four.
   - The in-tray loses about 6% of its surface, among its loose papers (`--sheets`, which would keep them, hangs on it).
-  - **Half the impostors' tiles show their pieces mirrored**, print included (the module frame is left-handed): EI4a has to choose between
-    matching that and readable print.
+  - **Half the impostors' tiles show their pieces mirrored**, print included (the module frame is left-handed). The floor you walk on mirrors
+    the pieces with no text to match, and keeps what has text the right way round (the user, 2026-12-24); the bakes stay as they are.
+- **The floor can be walked on** (EI4a: `--interior`). Left:
+  - The bounce is a stand-in until the probes (EI7): beside the path tracer the core's walls come out at 0.3-0.5 of what they should
+    be and the ceiling at about twice.
+  - Its shadow rays reach 0.69 ms with a desk filling the view and about 0.6 before the lifts, over the 0.5 budgeted (EI0); the filter
+    takes up to 0.8 more, which no budget has. Six lights a pixel and two rays for the glass: fewer of either is the first thing to try.
+  - Its lights stay in the state they had when the floor was first drawn; they don't follow the clock while you are on it.
+  - Doors are shut and solid (EI5a opens the lifts'; stage 7 the rest).
+  - Concrete seen from the street mirrors lamps and city only in the first tile a ray enters, and as plain images rather than streaks.
 - **Tiled floors' memory:** 1.7 GB on the GPU with every ring, side and light state (410 MB with the 6 m ring alone).
 - **Tiled floors' cost:** on the drafts no more than with the 6 m ring alone (5.90 ms against 5.91 at the worst view out, of 6.0), since
   a tile more than 55 m off marches one view instead of three.

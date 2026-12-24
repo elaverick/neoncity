@@ -31,6 +31,7 @@ build/interior_lab cores 10000           # the lobbies' cores against the office
 build/city_test --visits 1000            # the towers that can be visited, and why not the others; --tower X Z visit [DIR] for one
 python tools/interior_models.py check    # the bake-only furniture (assets_src/interiors): stance and leaks
 build/interior_bake --check              # the baked office floors against assets/interiors/catalogue.json
+build/interior_bake --parts              # the office floors the game builds to walk on against the scenes that were baked
 build/plant_lab 12 out         # lobby plants: validity, determinism, budgets, timings; contact sheets
 build/vendor_lab 60 out        # street vendors: validity, determinism, budgets, neighbours, the mix by affluence; contact sheets
 build/city_test --props        # --cam views of the street furniture near the spawn
@@ -79,7 +80,7 @@ procedural look.
 Command line: `--city NAME` starts in that city (the first whose name begins so, or its number) at its core, in its frame; `--cam X Z YAW PITCH [HEIGHT]` sets the start position, in metres in the city's frame (a height starts in fly mode), `--shot file.bmp` saves a screenshot once streaming has settled and then exits, `--walk SECONDS` walks forward before a `--shot` (`--turn DEG_PER_S` turning as it goes; the shot then reports how many chunks in view within 700 m weren't drawn yet; `--walk-shot` takes it as the walk ends, before the grass's wake recovers), `--rain 0..1` pins the rain intensity (0 dry, 0.1 drizzle, 1 downpour; otherwise it drifts between drizzle and downpour), `--time SECONDS` holds the shaders' clock (to catch a flare's gout in a capture), `--utc YYYY-MM-DDTHH:MM` sets the world's clock, and so the sun, the moon and the stars (see Moon and stars), `--ev EV100` holds the exposure there (otherwise the eye adapts; see Light and exposure), `--hdr [PAPER_NITS [PEAK_NITS]]` shows the frame on an HDR display (see Light and exposure, "The display"), `--preexpose STOPS` writes the scene that many stops off and takes them back out, which must leave the frame unchanged (see Light and exposure, "Pre-exposure"),
 `--noshadows` runs without ray-traced shadows (and without the
 ray-query device features they need), `--shadowdebug` starts in the shadow debug view, `--daylightdebug` in the daylight debug view, `--grass-debug suit|density|species|clump|lod|cull|wind|wake|albedo` paints the grass's rules on the land (or its levels of detail, culling, wind, the player's wake, or the blades' and ground's albedo unlit), `--nograss` draws no grass blades, `--nowake` leaves the grass unparted where the player walks, `--grass-cap N` gives each of the grass's levels of detail room for N blades, `--impostors [SHARE]` draws that
-share (default 0.4; 0 turns them off) of the office towers' curtain-wall and ribbon-window floors as baked interior impostors, `--gates open|shut` starts every house gate open (or shut), `--home-region CODE` lays every plot as that region's houses (`na`, `uk`, `seu`, `eas`, `sea`, `sas`, `mena`, `ssa`, `lat`: the gates' captures, `tools/gate_capture.py`), and `--validation` enables the
+share (default 0.4; 0 turns them off) of the office towers' curtain-wall and ribbon-window floors as baked interior impostors, `--interior X Z FLOOR [CORNER]` builds that floor of the office tower at X Z and stands you on it, by its lifts or at a corner's window (see The office floor you can walk on), `--gates open|shut` starts every house gate open (or shut), `--home-region CODE` lays every plot as that region's houses (`na`, `uk`, `seu`, `eas`, `sea`, `sas`, `mena`, `ssa`, `lat`: the gates' captures, `tools/gate_capture.py`), and `--validation` enables the
 Khronos validation layer if it is installed. A `--shot` also prints how long the GPU spends on each pass.
 
 Start-up and exit: the pipelines are kept in `pipeline.cache` beside the executable. The driver's own cache leaves out
@@ -1249,6 +1250,9 @@ points the galleries and bridges would black out the canyon.) They need a GPU wi
   gallery's underside, the top of a wall) and are blocked by furniture, planters, plants and the foot of a wall. They
   are filtered like any light's, under ids of their own (`CEIL_ID`), and their mean scales the panels' light, down to
   a fifth (`PANEL_FILL`) in full shadow, as what the lit room throws back.
+- **An office floor being explored** (`PG_OFFICE`, `traceOffice`) has its own lights and its own glass for a sky: a ray to
+  each of the six fittings that matter most at the pixel and two for how much of the glass it sees, all through the
+  floor's own instances alone (`RT_MASK_OFFICE`).
 - **The sky by day** (DL2 of the daylight roadmap). While the daylight under the deck is more than the night's fill,
   every pixel whose material takes the city's daylight (`PG_SKY` in the prepass, at any height, lights or none) also
   traces two rays cosine-weighted about its surface (`traceSky`). Of those going up, the share that meet nothing within
@@ -1352,6 +1356,24 @@ desks, glass rooms, lounges and filing, in five styles, eight to 32 m deep, thro
 up to a core. They are path traced with full global illumination from their own lamps, pendants and
 screens (`shaders/interior/pathtrace.glsl`, checked by `bake_test`), and from what lies outside, each
 in a colour of the place they land. See `docs/interior-impostors.md`.
+
+#### The office floor you can walk on (`src/office/floor_build.c`, `src/app/office_floor.c`)
+`--interior X Z FLOOR` builds one whole floor of a tower from the tiles its impostor is drawn from, in the same places,
+as modules of the instanced kit: the furniture of `assets/models/office_*.glb` and boxes, panes and wedges for the rest.
+It takes 0.1 to 1.4 ms for up to 2,800 parts. `interior_bake --parts` holds it against the baked scenes piece by piece, and
+`interior_lab floors` checks whole floors, walking one in ten from the lifts to every seat. Pieces with no text are
+mirrored where the impostor shows them mirrored (the kit turns their front face); print is always the right way round.
+
+Each floor has one ceiling and one floor covering throughout (`src/core/office_finish.h`): a suspended ceiling with the lights
+set in its tiles, or the slab with its services and the lights on trunking the planner routes; carpet, one of three, or polished
+concrete. The bakes have a plain grey floor and all their services over the line a ceiling would hang at, so one bake
+does for every finish: the engine lays them (`shaders/city/finish.glsl`), on the impostor and underfoot alike.
+
+Its lit fittings are in a table of their own in the light buffer (`src/office/floor_light.c`, `shaders/office_light.glsl`):
+2.5 m cells, each with the lights that reach it, in lumens on the bakes' scale. `shaders/city/office.glsl` lights the floor
+with them and wears its finishes. The light that comes back off its surfaces is one value a cell until the floors get
+probes. The lifts, the glass and the city through it are still to come, so the city shows through every pane. See
+`docs/explorable-interiors-target.md`, "The floor in the game".
 
 #### Interior impostors: baking (`tools/interior_bake`)
 The floors' generator is shared with the game (`src/office`, since EI1a of the explorable interiors): the
@@ -2227,14 +2249,16 @@ walking man); `--preview` draws it from four sides. The models' commands:
 `--lods N1,N2` makes coarser levels as well, each simplified and baked from the original rather than from the level before,
 all into one atlas (the coarser at a lower density); the file then holds named meshes, `lod0` to `lod2`, which `MODEL_NAMES`
 names as `<name>:lod0`. `--variant K NAME` bakes the file's own material K as a livery, `--panel M NAME` passes what wears
-material M through as a mesh of its own, `--frame` keeps the file's frame, and `--sheets` is for a file built of panels with two
-faces at one place, which otherwise fold away whole. Each level prints how much of the exposed surface it has lost.
+material M through as a mesh of its own, `--frame` keeps the file's frame, `--sheets` is for a file built of panels with two
+faces at one place, which otherwise fold away whole, and `--flat DEG` takes a flat panel's own normal where the file
+shades it round. Each level prints how much of the exposed surface it has lost.
 
-**The office floors' furniture** (`assets/models/office_*.glb`: 14 models at three levels, from the interior baker's high-poly
-ones in `assets_src/interiors`) is packed by one script, which also makes the papers, charts, books, screens and the rug:
+**The office floors' furniture** (`assets/models/office_*.glb`: 15 models at three levels, from the interior baker's high-poly
+ones in `assets_src/interiors`) is packed by one script, which also makes the papers, charts, books, screens, the rug and the carpets:
 
 ```
 python tools/office_pack.py [--only chair,desk] [--check]       # model_pack built; about 10 minutes for all of it
+python tools/office_pack.py --carpets DIR                       # the carpets, from a folder of ambientCG downloads
 build/interior_bake --compare <dir> --maps build/office         # each beside its high-poly model, path traced
 build/NeonCity --furniture [ROOMS]                              # all of it set out in a test room
 ```
@@ -2354,7 +2378,8 @@ CMake writes the count into `adverts_list.h` and the names into `advert_names.in
 ### Walking (`src/app/player.c`)
 Collision runs against the same deterministic block layouts, using circle-vs-footprint tests
 against the oriented footprints and sliding along walls. A planned lobby is open: its envelope
-(with a gap at the entrance), partitions, cores and furniture collide instead of its footprint. Curbs are stepped up and down automatically. A critically damped
+(with a gap at the entrance), partitions, cores and furniture collide instead of its footprint. On an office floor being
+explored only that floor's own boxes and glass count (`office_push`). Curbs are stepped up and down automatically. A critically damped
 spring on the eye height absorbs the 15 cm step and jump landings. The head bob is driven by
 distance travelled rather than by time, with one footfall every 0.78 m walking and 1.35 m
 sprinting:

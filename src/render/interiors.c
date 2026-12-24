@@ -155,7 +155,7 @@ static void fill_gpu(InteriorGPU *g, const InteriorModule *m) {
     g->march[0] = (float)m->maxSteps; g->march[1] = m->texStep; g->march[2] = (float)m->bisections; g->march[3] = m->guessWeight;
     g->bays[0] = (float)m->bays; g->bays[1] = m->bayWidth; g->bays[2] = m->bakeScale; g->bays[3] = m->offGridWeight;
     g->tier[0] = -1.0f; g->tier[1] = 0.0f; g->tier[2] = m->sideAt; g->tier[3] = m->extMax;
-    g->light[1] = 0; g->light[2] = m->state;
+    g->light[1] = 0; g->light[2] = m->state; g->light[3] = m->plain ? 1 : 0;
     for (int s = 0; s < INTERIOR_STATES; ++s) {
         int c = interior_state_channel(m, s);
         g->light[1] |= (c < 0 ? 15 : c) << (4 * s);
@@ -419,6 +419,10 @@ static void tile_table(InteriorTable *tab, const char *assets, const char (*name
                 kind[c] = kinds[i];
                 for (int s = 0; s < INTERIOR_SIDES; ++s) tab->tileSide[c][s] = place[i][s];
             }
+    }
+    for (int c = 0; c < FLOOR_CATALOGUE_COUNT; ++c) {
+        const FloorPlan *P = floor_tiles_plan(c);
+        if (P) memcpy(tab->tileGrid[c], &P->grid, sizeof(P->grid));
     }
     uint32_t lacks = 0;   /* by class, then the uneven corners, then the through tiles */
     for (int s = 0; s < OT_SLOTS; ++s) {

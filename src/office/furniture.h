@@ -11,13 +11,13 @@
 typedef struct Piece {
     int   mesh;
     int   mats[PIECE_VARIANTS], nmats;   /* its texture variants */
-    int   extra;                         /* the panel that lights up (a material named screen or diffuser): a mesh, or -1 */
+    int   extra;                         /* the panel that lights up (a material named screen, diffuser or shade): a mesh, or -1 */
     float extraArea;                     /* m2 */
     float mn[3], mx[3];
 } Piece;
 
 typedef struct Furniture {
-    Piece chair, desk, computer, lamp, partition, cabinet, blackboard, intray, phone, pen, armchair, printer, sideTable, table;
+    Piece chair, desk, computer, lamp, partition, cabinet, blackboard, intray, phone, pen, armchair, printer, sideTable, table, tableLamp;
     int   card;            /* a unit cube whose every face carries a whole image */
     int   bookFlat, bookUp;   /* unit cuboids in a book's layout: lying with its cover up and spine to -x; standing, spine to +z */
     int   paper[4], chart[6], screen[4], book[FURNITURE_BOOKS], rug;   /* materials */

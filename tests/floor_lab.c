@@ -2,6 +2,9 @@
  * tiled floor"): see floor_lab.h. */
 #include "floor_lab.h"
 #include "floor_tiles.h"
+#include "floor_build.h"
+#include "pmodel.h"
+#include "plant.h"
 #include "hash.h"
 #include <math.h>
 #include <stdio.h>
@@ -220,6 +223,163 @@ static void svg_floor(const char *path, const OfficeFloor *f, const char *title)
     fclose(o);
 }
 
+/* --------------------------------------------------------------- the parts --- */
+
+/* What the floors are made of for the game (src/office/floor_build.c), summed over those looked at. */
+typedef struct PartSum { long floors, parts, use, mirrored, print, lights, solids, walked, plants; int most, mostLights; uint32_t mostRecs; double ms; } PartSum;
+
+static int by_id(const void *a, const void *b) { uint32_t x = ((const OfficePart *)a)->id, y = ((const OfficePart *)b)->id; return x < y ? -1 : x > y; }
+
+/* Can a walker (32 cm to a side) get from the lifts to every place the plans say must be reached, past what stands there itself
+ * rather than past the plans' boxes? */
+static bool walk_ok(const OfficeFloor *f, const OfficeBuild *o, char *why, int whySize) {
+    const float C = 0.1f, r = 0.32f;
+    const int nx = (int)(f->a / C), nz = (int)(f->b / C);
+    uint8_t *c = calloc((size_t)nx * nz, 1);
+    int *stack = malloc(sizeof(int) * (size_t)nx * nz), sp = 0;
+    bool ok = c && stack;
+    for (int j = 0; ok && j < nz; ++j)
+        for (int i = 0; i < nx; ++i) {
+            const float x = ((float)i + 0.5f) * C, z = ((float)j + 0.5f) * C, cx = fminf(x, f->a - x), cz = fminf(z, f->b - z);
+            c[(size_t)j * nx + i] = cx < r || cz < r || (f->cut > 0.0f && cx + cz < f->cut + r * 1.41421356f);
+        }
+    for (int k = 0; ok && k < o->nsolid; ++k) {
+        const OfficeSolid *s = &o->solid[k];
+        const float R = hypotf(s->hx, s->hz) + r;
+        for (int j = (int)fmaxf((s->z - R) / C, 0.0f); j < nz && (float)j * C < s->z + R; ++j)
+            for (int i = (int)fmaxf((s->x - R) / C, 0.0f); i < nx && (float)i * C < s->x + R; ++i) {
+                const float dx = ((float)i + 0.5f) * C - s->x, dz = ((float)j + 0.5f) * C - s->z;
+                const float u = fmaxf(fabsf(s->c * dx + s->s * dz) - s->hx, 0.0f), v = fmaxf(fabsf(-s->s * dx + s->c * dz) - s->hz, 0.0f);
+                if (u * u + v * v < r * r) c[(size_t)j * nx + i] = 1;
+            }
+    }
+    const int s0 = ok ? (int)(f->hallZ / C) * nx + (int)(f->hallX / C) : 0;
+    if (ok && c[s0]) { snprintf(why, (size_t)whySize, "nowhere to stand outside the lifts"); ok = false; }
+    if (ok) { stack[sp++] = s0; c[s0] = 2; }
+    while (sp) {
+        const int q = stack[--sp], i = q % nx, j = q / nx, nb[4] = { i > 0 ? q - 1 : -1, i < nx - 1 ? q + 1 : -1, j > 0 ? q - nx : -1, j < nz - 1 ? q + nx : -1 };
+        for (int k = 0; k < 4; ++k) if (nb[k] >= 0 && !c[nb[k]]) { c[nb[k]] = 2; stack[sp++] = nb[k]; }
+    }
+    int np;
+    const OtPiece *pc = floor_tiles_pieces(&np);
+    for (int t = 0; t < f->ntile && ok; ++t) {
+        const OfficeTile *T = &f->tile[t];
+        const OtPiece *q = &pc[T->t.piece];
+        const FloorPlan *P = floor_tiles_plan(q->module);
+        for (int i = 0; i < P->nreach && ok; ++i) {
+            float mx = P->reach[i].x, mz = P->reach[i].z, x, z;
+            if (P->p.corner) { if (mx > P->W || mz > P->p.D - 0.5f) continue; }
+            else { mx -= P->W * floorf((mx - q->x0) / P->W); if (mx > q->x0 + q->w) continue; }
+            office_to_plate(T, mx, mz, &x, &z);
+            bool near = false;
+            for (int j = (int)(z / C) - 5; j <= (int)(z / C) + 5 && !near; ++j)
+                for (int k = (int)(x / C) - 5; k <= (int)(x / C) + 5 && !near; ++k) near = k >= 0 && j >= 0 && k < nx && j < nz && c[(size_t)j * nx + k] == 2;
+            if (!near) { snprintf(why, (size_t)whySize, "no way from the lifts to (%.1f, %.1f) in tile %d (%s)", x, z, t, FLOOR_CATALOGUE[q->module].name); ok = false; }
+        }
+    }
+    free(c); free(stack);
+    return ok;
+}
+
+/* The floors' plants (PLANT_OFFICE_SEED), as the game draws them, and whether floor_plant_reach covers them. */
+static PlantMesh g_plants[PS_COUNT];
+int floor_lab_plants(void) {
+    int bad = 0;
+    for (int s = 0; s < PS_COUNT; ++s) {
+        PlantParams p;
+        plant_defaults(&p, s, PLANT_OFFICE_SEED(s));
+        p.height = FLOOR_PLANT_H; p.quality = PQ_MEDIUM; p.floorDepth = PLANT_OFFICE_DEPTH;
+        if (!plant_build(&p, &g_plants[s])) { printf("FAIL: the office's plant %d doesn't grow\n", s); bad++; continue; }
+        float over = 0.0f, top = 0.0f;
+        for (uint32_t i = 0; i < g_plants[s].count; ++i) {
+            const float *v = g_plants[s].v[i].p, r = hypotf(v[0], v[2]);
+            if (r > 0.2f) over = fmaxf(over, r - floor_plant_reach(s, FLOOR_PLANT_H, v[1]));
+            top = fmaxf(top, v[1]);
+        }
+        if (over > 0.0f || top > floor_plant_top(s, FLOOR_PLANT_H)) { printf("FAIL: the office's plant %d reaches %.3f m further than floor_plant_reach says, its top %.3f of %.3f\n", s, over, top, floor_plant_top(s, FLOOR_PLANT_H)); bad++; }
+    }
+    return bad;
+}
+
+/* Does a leaf of any plant on the floor go through anything there: the glass, the core, a box, a pane, or a piece of furniture's box? */
+static bool leaves_ok(const OfficeFloor *f, const OfficeBuild *o, const OfficeBounds *g, long *leaves, char *why, int whySize) {
+    for (int i = 0; i < o->npart; ++i) {
+        const OfficePart *p = &o->part[i];
+        if (p->module < PMK_O_PLANT || p->module >= PMK_O_PLANT + PS_COUNT) continue;
+        const PlantMesh *m = &g_plants[p->module - PMK_O_PLANT];
+        for (int k = 0; k < o->npart; ++k) {
+            const OfficePart *q = &o->part[k];
+            float mn[3] = { -0.5f, -0.5f, -0.5f }, mx[3] = { 0.5f, 0.5f, 0.5f };
+            if (q->module >= PMK_O_CHAIR && q->module < PMK_O_CHAIR + OP_COUNT) { memcpy(mn, g->mn[q->module - PMK_O_CHAIR], sizeof(mn)); memcpy(mx, g->mx[q->module - PMK_O_CHAIR], sizeof(mx)); }
+            else if (q->module == PMK_O_TROFFER) { mn[0] = mn[2] = -0.6f; mx[0] = mx[2] = 0.6f; mn[1] = 0.0f; mx[1] = 0.08f; }
+            else if (q->module == PMK_O_PENDANT) { mn[0] = -0.8f; mx[0] = 0.8f; mn[2] = -0.06f; mx[2] = 0.06f; mn[1] = 0.0f; mx[1] = 0.05f; }
+            else if (q->module == PMK_O_SOFA) { memcpy(mn, g->sofa[0], sizeof(mn)); memcpy(mx, g->sofa[1], sizeof(mx)); }
+            else if (q->module != PMK_O_BOX && q->module != PMK_O_PANE) continue;
+            if (q->module == PMK_O_BOX && (q->part == OFFICE_PLAIN_POT || q->part == OFFICE_PLAIN_SOIL || q->part == OFFICE_PLAIN_FLOOR || q->part == OFFICE_PLAIN_CARPET)) continue;
+            if (q->module == PMK_O_PANE) { mn[2] = -0.005f; mx[2] = 0.005f; }
+            const float dx = q->xf[3] - p->xf[3], dz = q->xf[11] - p->xf[11], r = 1.5f + 0.5f * (hypotf(q->xf[0], q->xf[8]) * (mx[0] - mn[0]) + hypotf(q->xf[2], q->xf[10]) * (mx[2] - mn[2]));
+            if (dx * dx + dz * dz > r * r) continue;
+            const float det = q->xf[0] * q->xf[10] - q->xf[2] * q->xf[8];
+            for (uint32_t v = 0; v < m->count; ++v) {
+                const float *a = m->v[v].p, x = p->xf[0] * a[0] + p->xf[2] * a[2] + dx * -1.0f, z = p->xf[8] * a[0] + p->xf[10] * a[2] - dz, y = p->xf[5] * a[1] + p->xf[7] - q->xf[7];
+                const float lx = (q->xf[10] * x - q->xf[2] * z) / det, lz = (q->xf[0] * z - q->xf[8] * x) / det, ly = y / q->xf[5];
+                if (a[1] < 0.02f || lx < mn[0] || lx > mx[0] || ly < mn[1] || ly > mx[1] || lz < mn[2] || lz > mx[2]) continue;
+                snprintf(why, (size_t)whySize, "plant %d at (%.2f, %.2f) goes through PMK_O_CHAIR + %d (finish %d) at (%.2f, %.2f), %.2f m up", p->module - PMK_O_PLANT, p->xf[3], p->xf[11], q->module - PMK_O_CHAIR, q->part, q->xf[3], q->xf[11], y + q->xf[7]);
+                return false;
+            }
+        }
+        for (uint32_t v = 0; v < m->count; ++v) {
+            const float *a = m->v[v].p, x = p->xf[0] * a[0] + p->xf[2] * a[2] + p->xf[3], z = p->xf[8] * a[0] + p->xf[10] * a[2] + p->xf[11], cx = fminf(x, f->a - x), cz = fminf(z, f->b - z);
+            if (cx > 0.05f && cz > 0.05f && (f->cut <= 0.0f || cx + cz > f->cut + 0.07f)) continue;
+            snprintf(why, (size_t)whySize, "plant %d at (%.2f, %.2f) goes through the glass", p->module - PMK_O_PLANT, p->xf[3], p->xf[11]);
+            return false;
+        }
+        *leaves += 1;
+    }
+    return true;
+}
+
+/* A floor as the game builds it: every part a kit module, on the plate and between its slabs, with an id no other has and a tag;
+ * what has text the right way round in the world, whichever way its tile lies; its lights within their table; and, now and then,
+ * walked round. */
+static bool parts_ok(const OfficeFloor *f, float floorH, const OfficeBounds *g, OfficeBuild *o, uint32_t *recs, bool walk, PartSum *sum, char *why, int whySize) {
+    enum { RECS = 32768 };   /* src/render/chunks.h OFFICE_LIGHT_RECS */
+#define BAD(...) do { snprintf(why, (size_t)whySize, __VA_ARGS__); return false; } while (0)
+    const clock_t t0 = clock();
+    const OfficeFinish finish = { sum->floors & 1, sum->floors >> 1 & 1 };   /* each way by turns */
+    office_build(f, floorH, true, finish, g, o);
+    const OfficeStand at = { 3.0f, 170.0f, 90.0f, 1.0f, 0.0f, 0.0f, -1.0f };
+    const uint32_t nrec = office_light_table(f, o, &at, 1.0f, 7u, recs, RECS);
+    sum->ms += 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC;
+    if (!nrec) BAD("its %d lights overrun their table", o->nlight);
+    for (int i = 0; i < o->npart; ++i) {
+        const OfficePart *p = &o->part[i];
+        const float x = p->xf[3], y = p->xf[7], z = p->xf[11], det = p->xf[0] * p->xf[10] - p->xf[2] * p->xf[8];
+        const float cx = fminf(x, f->a - x), cz = fminf(z, f->b - z);
+        if (p->module < PMK_O_CHAIR || p->module >= PMK_COUNT || p->use > OU_USE || p->laid > OK_PRINT) BAD("part %d is no module of the kit's, or has no tag", i);
+        if (!isfinite(x + y + z + det) || fabsf(det) < 1e-9f) BAD("part %d (PMK_O_CHAIR + %d) is flat", i, p->module - PMK_O_CHAIR);
+        if (cx < -0.01f || cz < -0.01f || (f->cut > 0.0f && cx + cz < f->cut - 0.05f && p->module != PMK_O_WEDGE)) BAD("part %d (PMK_O_CHAIR + %d) is outside the glass at (%.2f, %.2f)", i, p->module - PMK_O_CHAIR, x, z);
+        if (p->module == PMK_O_BOX || p->module == PMK_O_GLOW || p->module == PMK_O_PANE)   /* and all of a box */
+            for (int c = 0; c < 4; ++c) {
+                const float u = c & 1 ? 0.5f : -0.5f, v = p->module == PMK_O_PANE ? 0.0f : c & 2 ? 0.5f : -0.5f, bx = x + p->xf[0] * u + p->xf[2] * v, bz = z + p->xf[8] * u + p->xf[10] * v;
+                const float ex = fminf(bx, f->a - bx), ez = fminf(bz, f->b - bz);
+                if (ex < -0.02f || ez < -0.02f || (f->cut > 0.0f && ex + ez < f->cut - 0.02f)) BAD("part %d (a box of finish %d, %.2f x %.2f x %.2f m) pokes out of the glass at (%.2f, %.2f)", i, p->part, fabsf(p->xf[0]) + fabsf(p->xf[2]), p->xf[5], fabsf(p->xf[8]) + fabsf(p->xf[10]), bx, bz);
+            }
+        if (y < -0.31f || y > o->ceil + 0.2f) BAD("part %d (PMK_O_CHAIR + %d) is at %.2f m, the ceiling at %.2f", i, p->module - PMK_O_CHAIR, y, o->ceil);
+        if (p->laid == OK_PRINT && det > 0.0f) BAD("part %d (PMK_O_CHAIR + %d) has its print the wrong way round", i, p->module - PMK_O_CHAIR);
+        sum->use += p->use; sum->print += p->laid == OK_PRINT; sum->mirrored += det > 0.0f;
+    }
+    if (walk) { sum->walked++; if (!walk_ok(f, o, why, whySize) || !leaves_ok(f, o, g, &sum->plants, why, whySize)) return false; }
+    qsort(o->part, (size_t)o->npart, sizeof(OfficePart), by_id);
+    for (int i = 1; i < o->npart; ++i) if (o->part[i].id == o->part[i - 1].id) BAD("two parts are both %08x (PMK_O_CHAIR + %d)", o->part[i].id, o->part[i].module - PMK_O_CHAIR);
+    sum->floors++; sum->parts += o->npart; sum->lights += o->nlight; sum->solids += o->nsolid;
+    if (o->npart > sum->most) sum->most = o->npart;
+    if (o->nlight > sum->mostLights) sum->mostLights = o->nlight;
+    if (nrec > sum->mostRecs) sum->mostRecs = nrec;
+    return true;
+#undef BAD
+}
+
 /* --------------------------------------------------------------- the sweep --- */
 
 /* A tile as a face shows it: which picture, and where on the facade. */
@@ -240,7 +400,7 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
     if (!floor_tiles_load(NEONCITY_ASSETS)) return 1;
     printf("the modules planned and their table built in %.0f ms\n", 1000.0 * (double)(clock() - load0) / CLOCKS_PER_SEC);
     int schemes[OT_CORE_SCHEMES][3] = { { 0 } };   /* plates, floors, and the floors that are sound */
-    int np, failures = 0, plates[OT_REJECTS] = { 0 }, lost[OT_REJECTS] = { 0 }, cls[OT_CLASSES] = { 0 }, valid[OV_COUNT] = { 0 }, floors = 0, open = 0, couldOpen = 0, shownBad = 0, kinds[4] = { 0 };
+    int np, failures = floor_lab_plants(), plates[OT_REJECTS] = { 0 }, lost[OT_REJECTS] = { 0 }, cls[OT_CLASSES] = { 0 }, valid[OV_COUNT] = { 0 }, floors = 0, open = 0, couldOpen = 0, shownBad = 0, kinds[4] = { 0 };
     const OtPiece *pc = floor_tiles_pieces(&np);
     int *used = calloc((size_t)np, sizeof(int));
     Shown *shown = malloc(sizeof(Shown) * SHOWN * 4);
@@ -248,9 +408,16 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
     size_t ngap = 0, capGap = 0;
     double tiles = 0.0, desks = 0.0, area = 0.0, plate2 = 0.0, tBuild = 0.0, tCheck = 0.0, worst = 0.0;
     OfficeFloor *f = malloc(sizeof(OfficeFloor)), *g = malloc(sizeof(OfficeFloor));
+    OfficeBounds bounds;
+    OfficeBuild build = { 0 };
+    PartSum sum = { 0 };
+    int partsBad = 0;
+    const bool models = office_bounds_read(&bounds, model_get);   /* the furniture's own sizes: in LFS */
+    uint32_t *recs = malloc(sizeof(uint32_t) * 4 * 32768);
+    if (!models) printf("the office furniture's models aren't loaded: its parts go unchecked\n");
     Img page = { (CELLW * PER) * PPM, (CELLW * PER) * PPM, NULL };
     int cell = 0, pages = 0, drawn = 0;
-    if (!used || !shown || !f || !g) return 1;
+    if (!used || !shown || !f || !g || !recs) return 1;
     if (outDir) { page.p = malloc((size_t)page.w * page.h * 3); if (!page.p) return 1; memset(page.p, 14, (size_t)page.w * page.h * 3); }
     for (int i = 0; i < n; ++i) {
         const LabPlate *L = &plate[i];
@@ -290,6 +457,8 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
             if (!ok && shownBad++ < 12)
                 printf("  rejected: %s floor %d (%.1f x %.1f m, core %s %d, ring %.1f, cut %.1f%s): %s\n", L->name, k, f->a, f->b, SCHEME_NAMES[p.core >> 2], p.core & 3, f->d[(p.core + 2) & 3], f->cut, f->open ? ", open" : "", why);
             if (!ok && outDir && shownBad <= 12) draw_bad(outDir, f, shownBad);
+            if (models && ok && !parts_ok(f, L->floorH, &bounds, &build, recs, floors % 10 == 1, &sum, why, sizeof(why)) && partsBad++ < 12)
+                printf("FAIL: %s floor %d as the game builds it: %s\n", L->name, k, why);
             office_floor(&p, k, f->state, g);
             if (memcmp(f, g, sizeof(*f))) { printf("FAIL: %s floor %d differs when laid out again\n", L->name, k); failures++; }
             open += f->open;
@@ -372,6 +541,11 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
     for (int k = 0; k < 4; ++k) printf("%s%.1f %s", k ? ", " : "", (double)kinds[k] / nf, KIND_NAMES[k]);
     printf("), %.0f desks, %.1f m2 of ring a desk; the core %.0f%% of the plate\n", desks / nf, desks > 0.0 ? area / desks : 0.0, plate2 > 0.0 ? 100.0 * (1.0 - area / plate2) : 0.0);
     printf("  laid out in %.3f ms, checked in %.1f ms on average, %.0f ms at worst\n", 1000.0 * tBuild / nf, 1000.0 * tCheck / nf, 1000.0 * worst);
+    if (sum.floors)
+        printf("  as the game builds them: %.0f parts a floor (%d at most), %.0f%% of them to use, %.0f%% mirrored, %.0f%% with print; %.0f lights (%d at most, %u records), %.0f solids; built in %.2f ms; %ld walked round, %ld plants on them clear of everything\n",
+               (double)sum.parts / sum.floors, sum.most, 100.0 * sum.use / sum.parts, 100.0 * sum.mirrored / sum.parts, 100.0 * sum.print / sum.parts, (double)sum.lights / sum.floors, sum.mostLights, sum.mostRecs,
+               (double)sum.solids / sum.floors, sum.ms / sum.floors, sum.walked, sum.plants);
+    if (partsBad) { printf("FAIL: %d floors are unsound as the game builds them\n", partsBad); failures++; }
     if (ngap) {
         qsort(gaps, ngap, sizeof(float), by_float);
         size_t near = 0, never = 0;
@@ -387,7 +561,8 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
     for (int i = 0; i < np; ++i) if (!used[i]) printf("  note: %s (from %.1f m, %.1f wide) is on none of these floors\n", FLOOR_CATALOGUE[pc[i].module].name, pc[i].x0, pc[i].w);
     if (bad * 200 > floors) { printf("FAIL: more than 0.5%% of the floors are invalid\n"); failures++; }
     if (valid[OV_OWNER] || valid[OV_FACES]) { printf("FAIL: a floor's faces disagree\n"); failures++; }
-    free(used); free(shown); free(gaps); free(f); free(g); free(page.p);
+    free(used); free(shown); free(gaps); free(f); free(g); free(page.p); free(recs);
+    office_build_free(&build);
     return failures;
 }
 

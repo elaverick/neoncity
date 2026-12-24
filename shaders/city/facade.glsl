@@ -382,6 +382,7 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
         // the module relit for this window (impostors.glsl), and its bay's mean under that light
         vec3 lamps = max(wdiff - ambientLight(n, vAbs) - wallSun - neonBounce(gWorld, vAbs) * 1.5, vec3(0.0));
         impostorLight(lamps, glassT, vAbs, floorH_, litChance);
+        gImpFinish = tiledFloorHash(seed, section, int(floorIdx));
         room.light = impostorBayMean(imp.m, imp.state, impostorX(imp, (bayIdx + 0.5) * bayW)) / 0.42; room.bright = 1.0;   // so roomAvg below is the bay's mean
         // too small to tell apart, a floor settles to the average the far term draws, so nothing pops there
         room.light = mix(room.light, kelvin(3600.0) * 1.15 * litFrac, smoothstep(0.15, 0.45, max(fwU, fwV)));

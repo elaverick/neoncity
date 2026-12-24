@@ -1,5 +1,6 @@
 #include "pmodel.h"
 #include "models.h"
+#include "plant.h"
 #include <math.h>
 
 /* ===========================================================================
@@ -53,6 +54,8 @@ void m_o_table(Pm *pm) { piece(pm, OP_TABLE); }
 void m_o_screen(Pm *pm) { model_mesh(pm, PM_O_SCREEN, OM_SCREEN); }
 void m_o_diffuser(Pm *pm) { model_mesh(pm, PM_O_DIFFUSER, OM_GLOW); }
 void m_o_sofa(Pm *pm) { model_mesh(pm, PM_SOFA, OM_SOFA); }
+void m_o_table_lamp(Pm *pm) { model_mesh(pm, PM_OFFICE + OP_TABLE_LAMP * PM_OFFICE_LODS + pm->lod, OM_TABLE_LAMP); }
+void m_o_shade(Pm *pm) { model_mesh(pm, PM_O_SHADE, OM_SHADE); }
 
 /* ------------------------------------------------------- the printed matter --- */
 
@@ -83,6 +86,34 @@ static void cube(Pm *pm, int what) {
 void m_o_card(Pm *pm) { cube(pm, OM_PRINT); }
 void m_o_rug(Pm *pm) { cube(pm, OM_RUG); }
 void m_o_box(Pm *pm) { cube(pm, OM_PLAIN); }
+void m_o_glow(Pm *pm) { cube(pm, OM_GLOW); }
+/* a pane of glass: a square a metre each way about its middle, facing +z, seen from both sides (pm_module_glass) */
+void m_o_pane(Pm *pm) {
+    pm_mat(pm, PMAT_OFFICE);
+    pm->part = OM_GLASS;
+    static const float Q[12] = { -0.5f, 0.5f, 0.0f,  -0.5f, -0.5f, 0.0f,  0.5f, -0.5f, 0.0f,  0.5f, 0.5f, 0.0f };
+    face(pm, Q, WHOLE);
+}
+/* a prism a metre high whose foot is a right angle's triangle, a metre along x and z from it: a slab's cut corner */
+void m_o_wedge(Pm *pm) {
+    static const float P[3][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 } }, N[3][2] = { { 0, -1 }, { 0.70710678f, 0.70710678f }, { -1, 0 } };
+    pm->support = pm->maxlen = 0.0f;
+    pm_mat(pm, PMAT_OFFICE);
+    pm->part = OM_PLAIN;
+    for (int y = 0; y < 2; ++y) {
+        const float n[3] = { 0.0f, y ? 1.0f : -1.0f, 0.0f };
+        uint32_t v[3];
+        for (int i = 0; i < 3; ++i) { const float p[3] = { P[i][0], (float)y, P[i][1] }; v[i] = pm_vert(pm, p, n, P[i][0], P[i][1]); }
+        pm_tri(pm, v[0], v[1], v[2]);
+    }
+    for (int i = 0; i < 3; ++i) {
+        const float *a = P[i], *b = P[(i + 1) % 3], n[3] = { N[i][0], 0.0f, N[i][1] };
+        const float c[4][3] = { { a[0], 0, a[1] }, { b[0], 0, b[1] }, { b[0], 1, b[1] }, { a[0], 1, a[1] } };
+        uint32_t v[4];
+        for (int k = 0; k < 4; ++k) v[k] = pm_vert(pm, c[k], n, c[k][0] + c[k][2], c[k][1]);
+        pm_quad(pm, v[0], v[1], v[2], v[3]);
+    }
+}
 
 /* a book: covers on the image's left 5/8, the spine in the next 1/8, page edges on the last 1/4 (tools/interior_models.py) */
 static void book(Pm *pm, int standing) {
@@ -136,16 +167,49 @@ void m_o_pendant(Pm *pm) {
     block(pm, OM_GLOW, -0.78f, -0.004f, -0.05f, 0.78f, 0.0f, 0.05f);
     block(pm, OM_GLOW, -0.78f, 0.05f, -0.05f, 0.78f, 0.054f, 0.05f);
 }
-/* a lamp's globe, radius 1 about its middle */
-void m_o_orb(Pm *pm) {
-    PmProf p[17];
-    const int n = pm->lod == PM_LOD0 ? 16 : pm->lod == PM_LOD1 ? 10 : 6;
-    for (int i = 0; i <= n; ++i) {
-        const float a = -0.5f * PI_F + PI_F * (float)i / (float)n;
-        p[i].r = i == 0 || i == n ? 0.0f : cosf(a); p[i].y = sinf(a); p[i].hard = 0;
+/* ------------------------------------------------------------- the plants --- */
+
+const PmPlantSource *pm_plant_source = NULL;
+
+/* The lobbies' plants (src/gen/plant.c), one of each species OFFICE_PLANT_H tall over its soil, the soil at y = 0. A leaf is
+ * a single surface, and the kit is drawn without its back faces, so each is laid both ways round; its openness rides in the
+ * occlusion and its tint in the wear, as nothing else here uses them. */
+static void plant(Pm *pm, int species) {
+    static const int MOST[PM_LODS] = { 0, 0, 440 };   /* (a limit takes leaves off: only far off) */
+    if (!pm_plant_source) return;
+    PlantParams p;
+    pm_plant_source->defaults(&p, species, PLANT_OFFICE_SEED(species));
+    p.height = OFFICE_PLANT_H;
+    p.quality = pm->lod == PM_LOD2 ? PQ_LOW : PQ_MEDIUM;   /* the same near and middling: the middle level casts the shadows (kit_gpu.c), and a leaf's own would show */
+    p.maxTris = MOST[pm->lod];
+    p.floorDepth = PLANT_OFFICE_DEPTH;
+    PlantMesh m = { 0 };
+    if (pm_plant_source->build(&p, &m)) {
+        pm->support = pm->maxlen = 0.0f;
+        pm_mat(pm, PMAT_OFFICE);
+        for (uint32_t i = 0; i + 2 < m.count; i += 3) {
+            uint32_t v[3];
+            const bool leaf = m.v[i].part == PP_LEAF;
+            pm->part = (uint8_t)(leaf ? OM_LEAF + m.v[i].kind : OM_BARK + m.v[i].kind);
+            for (int k = 0; k < 3; ++k) {
+                const PlantVertex *q = &m.v[i + (uint32_t)k];
+                v[k] = pm_vert(pm, q->p, q->n, q->uv[0], q->uv[1]);
+                pm->out->v[v[k]].occ = q->ao;
+                pm->out->v[v[k]].wear = q->tint;
+            }
+            const uint32_t was = pm->out->ni;
+            pm_tri(pm, v[0], v[1], v[2]);
+            if (!leaf || pm->out->ni == was) continue;
+            pm_tri(pm, v[0], v[1], v[2]);
+            uint32_t *ix = pm->out->idx + pm->out->ni - 3, t = ix[1];
+            ix[1] = ix[2]; ix[2] = t;
+        }
     }
-    pm->support = pm->maxlen = 0.0f;
-    pm_mat(pm, PMAT_OFFICE);
-    pm->part = OM_GLOW;
-    pm_lathe(pm, p, n + 1, 2 * n, 0.0f, 0.0f);
+    pm_plant_source->release(&m);
 }
+void m_o_plant0(Pm *pm) { plant(pm, 0); }
+void m_o_plant1(Pm *pm) { plant(pm, 1); }
+void m_o_plant2(Pm *pm) { plant(pm, 2); }
+void m_o_plant3(Pm *pm) { plant(pm, 3); }
+void m_o_plant4(Pm *pm) { plant(pm, 4); }
+void m_o_plant5(Pm *pm) { plant(pm, 5); }

@@ -245,7 +245,8 @@ OT_FN OtPlate otShape(uint seed, int section, int a16, int b16, int cut16, int c
 }
 
 /* Is there a through piece for a stretch wt16 wide on a plate p16 deep? The pieces' own ranges (otFits), put together, so that the
- * plate can be planned without the table; floor_tiles.c holds the two against each other when it builds it. */
+ * plate can be planned without the table; floor_tiles.c checks that a piece fits wherever this says one does. A tower's lifts are
+ * planned by it, its lobby's too, so it isn't widened when a change to the modules lets one fit more. */
 OT_FN bool otStretch(int w, int p) {
     return (w >= 91 && w <= 115 && p >= 160 && p <= 230) ||
            (w >= 100 && w <= 126 && ((p >= 214 && p <= 307) || (p >= 320 && p <= 460))) ||

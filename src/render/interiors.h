@@ -43,7 +43,7 @@ typedef struct InteriorGPU {
     float   march[4];     /* steps at most, texels a step, bisections, a guessing view's weight */
     float   bays[4];      /* bays, their width (m), the bake scale, an off-grid view's weight */
     float   tier[4];      /* x this module's near tier's place in the table (-1: not resident), y how far it has faded in; z a tile's side's plane (InteriorModule.sideAt); w what ext's 1 means */
-    int32_t light[4];     /* x where its bays' means start in the pool; y the channel with its light in each state, 4 bits a state (15: none, it is dark); z its own state */
+    int32_t light[4];     /* x where its bays' means start in the pool; y the channel with its light in each state, 4 bits a state (15: none, it is dark); z its own state; w 1 if the engine finishes its floor and ceiling */
 } InteriorGPU;
 
 /* A bay's mean radiance through the glass (the mid LOD): rgb in each state with lights on, before the bake scale; and under
@@ -60,6 +60,7 @@ typedef struct InteriorTable {
     InteriorGPU mod[INTERIOR_TABLE_SIZE];
     int32_t     tileSlot[INTERIOR_TILE_SLOTS][4];   /* the rules' slots: a piece's place and a count, pair after pair */
     int32_t     tileSide[INTERIOR_MAX_NAMES][4];    /* by a tile's place in the catalogue: where in mod each of its sides is, -1 none */
+    float       tileGrid[INTERIOR_MAX_NAMES][4];    /* likewise: the grid of a suspended ceiling's tiles (floor_gen.h FloorGrid) */
     OtPiece     tilePiece[INTERIOR_MAX_PIECES];
     InteriorBay bay[INTERIOR_BAY_POOL];
 } InteriorTable;

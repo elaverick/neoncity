@@ -27,6 +27,7 @@ typedef struct Rt Rt;
 #define RT_MASK_LITTER    0x04u
 #define RT_MASK_TERRAIN   0x08u   /* the clipmap's near levels (terrain_rt.c) */
 #define RT_MASK_CAVE      0x10u   /* the caves' bricks (cave_gpu.c): only the moon's rays in the caves trace them */
+#define RT_MASK_OFFICE    0x20u   /* the office floor being explored (chunks_set_office): only its own rays trace it, and nothing else */
 
 /* Instance custom indices' low two bits: what an instance is, for the rays
  * that test its non-opaque ones' hits (terrain/dir_shadow.glsl). The rest is

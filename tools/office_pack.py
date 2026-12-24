@@ -18,6 +18,7 @@ left in <build>/office. --maps-only compresses the PNGs already there again. --c
 bounds with the high-poly model's and exits 1 if one is out.
 """
 import argparse
+import io
 import json
 import struct
 import subprocess
@@ -52,8 +53,10 @@ MODELS = {
     "printer":          ((5000, 1500, 350), 2048, 1, None),
     "side_table":       ((2200, 700, 150), 1024, 1, None),
     "conference_table": ((2500, 800, 200), 2048, 1, None),
+    "table_lamp":       ((1300, 500, 220), 512, 1, ("shade", "office_lampshade")),
 }
 SHEETS = {"desk"}     # built of panels with two sides at one place (model_pack --sheets)
+FLAT = {"desk": 6}   # shaded round across its flat panels, whose normals are the panels' instead (model_pack --flat, degrees)
 # The share of its exposed surface a level may lose (model_pack measures it), %: the in-tray's papers lie closer than the measure's reach
 LOST = (1.0, 6.0, 13.0)
 LOST_BY = {"intray": (8.0, 15.0, 18.0)}
@@ -61,7 +64,7 @@ WHAT = {
     "chair": "A desk chair", "desk": "A desk", "computer": "A computer with its keyboard", "lamp": "A banker's lamp",
     "partition": "An office partition", "filing_cabinet": "A filing cabinet", "blackboard": "A blackboard on its stand",
     "intray": "An in-tray", "phone": "A telephone", "fountain_pen": "A fountain pen", "armchair": "A lounge armchair",
-    "printer": "A dot-matrix printer", "side_table": "A lounge side table", "conference_table": "A meeting room's table",
+    "printer": "A dot-matrix printer", "side_table": "A lounge side table", "conference_table": "A meeting room's table", "table_lamp": "A lounge's table lamp",
 }
 
 # the atlases' cells, in order (src/gen/pmodel.h OFFICE_PRINT_*), each image pressed into a square cell with a margin of its own edge
@@ -193,6 +196,8 @@ def bake(name: str, build: Path) -> None:
         cmd += ["--variant", str(k), f"office_{name}_{k}"]
     if name in SHEETS:
         cmd += ["--sheets"]
+    if name in FLAT:
+        cmd += ["--flat", str(FLAT[name])]
     if panel:
         cmd += ["--panel", panel[0], panel[1]]
     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -219,6 +224,50 @@ def compress(name: str, build: Path) -> int:
         material(mat, f"{WHAT[name]} on the office floors{f', look {k + 1} of {variants}' if variants > 1 else ''}: a model (assets/models/office_{name}.glb), "
                       "baked with its maps by tools/office_pack.py. orm.b is its metalness, not a height.",
                  {m: f"{mat}/{m}.ktx2" for m in ("albedo", "normal", "orm")})
+    return total
+
+
+def lampshade() -> int:
+    """The table lamp's shade goes into the game's file as it is, on the maps it came with."""
+    data = (SRC / "table_lamp.glb").read_bytes()
+    length = struct.unpack_from("<I", data, 12)[0]
+    j = json.loads(data[20:20 + length])
+    views, blob, total = j["bufferViews"], data[28 + length:], 0
+    for k, (m, kind) in enumerate((("albedo", "srgb"), ("orm", "unorm"), ("normal", "normal"))):   # interior_models.py's order
+        v = views[j["images"][k]["bufferView"]]
+        at = v.get("byteOffset", 0)
+        px = fit(read(io.BytesIO(blob[at:at + v["byteLength"]]), kind), SMALL)
+        if m == "orm":
+            px = np.stack([np.ones_like(px[..., 0]), px[..., 1], px[..., 2]], 2)   # (it has no occlusion of its own)
+        total += write_ktx2(ROOT / "assets" / "textures" / "office_lampshade" / f"{m}.ktx2", kind, px)
+    material("office_lampshade", "The shade of a lounge's table lamp, which glows (assets/models/office_table_lamp.glb; tools/office_pack.py).",
+             {m: f"office_lampshade/{m}.ktx2" for m in ("albedo", "normal", "orm")})
+    return total
+
+
+# ambientCG's (CC0), chosen by the user: the download's stem, metres an image covers, what it is. A floor has one of them.
+CARPETS = [("Carpet016", 1.6, "Flecked wool, beige"), ("Fabric028", 1.2, "Ribbed grey-green weave"), ("Carpet005", 1.4, "Deep pile, white squares on teal")]
+
+
+def carpets(src: Path) -> int:
+    """assets/materials/office_carpet_<n> from the downloads' folder: <src>/<stem>/<stem>_2K-PNG_*.png."""
+    total = 0
+    for i, (stem, size, what) in enumerate(CARPETS):
+        def px(suffix: str, kind: str) -> np.ndarray:
+            return fit(read(src / stem / f"{stem}_2K-PNG_{suffix}.png", kind), 1024)
+        name, colour, rough = f"office_carpet_{i}", px("Color", "srgb"), px("Roughness", "unorm")[..., 0]
+        ao = px("AmbientOcclusion", "unorm")[..., 0] if (src / stem / f"{stem}_2K-PNG_AmbientOcclusion.png").exists() else np.ones_like(rough)
+        for m, kind, a in (("albedo", "srgb", colour), ("normal", "normal", px("NormalGL", "normal")), ("orm", "unorm", np.stack([ao, rough, np.zeros_like(rough)], 2))):
+            total += write_ktx2(ROOT / "assets" / "textures" / name / f"{m}.ktx2", kind, a)
+        mean = ", ".join(f"{v:.3f}" for v in colour.mean((0, 1)))
+        path = ROOT / "assets" / "materials" / f"{name}.json"
+        if not path.exists():
+            rows = ",\n".join(f'    "{m}": "../textures/{name}/{m}.ktx2"' for m in ("albedo", "normal", "orm"))
+            path.write_text(f"// {what}: a carpet of the office floors with suspended ceilings, one to a floor (shaders/city/office.glsl, officeCarpet).\n"
+                            f"// {stem} (ambientCG, CC0), packed at 1024 by tools/office_pack.py --carpets.\n{{\n  \"maps\": {{\n{rows}\n  }},\n"
+                            f'  "tile": {size},                 // metres per image\n  "albedo_mean": [{mean}],\n'
+                            f'  "params": [{0.55 if colour.mean() > 0.3 else 0.85}, 1.0]          // how much of its colour years of feet have left; how strongly its normal map bends it\n}}\n', encoding="ascii", newline="\r\n")
+            print(f"  wrote {path.relative_to(ROOT)}")
     return total
 
 
@@ -299,11 +348,15 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--only", help="these models (comma separated; 'print' for the printed matter)")
     ap.add_argument("--maps-only", action="store_true")
+    ap.add_argument("--carpets", help="the folder of ambientCG downloads the carpets are made from; nothing else is")
     ap.add_argument("--build", default=str(ROOT / "build"))
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
     if a.check:
         return check()
+    if a.carpets:
+        print(f"{carpets(Path(a.carpets)) / 1e6:.1f} MB of maps")
+        return 0
     names = a.only.split(",") if a.only else list(MODELS) + ["print"]
     total = 0
     for name in names:
@@ -314,6 +367,8 @@ def main() -> int:
         if not a.maps_only:
             bake(name, Path(a.build))
         total += compress(name, Path(a.build))
+        if name == "table_lamp":
+            total += lampshade()
     print(f"{total / 1e6:.1f} MB of maps")
     return check() if not a.only else 0
 

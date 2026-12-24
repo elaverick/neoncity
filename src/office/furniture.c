@@ -204,7 +204,8 @@ bool furniture_load(Scene *s, Kit *k, Furniture *f, const char *assets) {
            && piece_load(s, &f->lamp, dir, "lamp") && piece_load(s, &f->partition, dir, "partition") && piece_load(s, &f->cabinet, dir, "filing_cabinet")
            && piece_load(s, &f->blackboard, dir, "blackboard") && piece_load(s, &f->intray, dir, "intray") && piece_load(s, &f->phone, dir, "phone")
            && piece_load(s, &f->pen, dir, "fountain_pen") && piece_load(s, &f->armchair, dir, "armchair") && piece_load(s, &f->printer, dir, "printer")
-           && piece_load(s, &f->sideTable, dir, "side_table") && piece_load(s, &f->table, dir, "conference_table");
+           && piece_load(s, &f->sideTable, dir, "side_table") && piece_load(s, &f->table, dir, "conference_table")
+           && piece_load(s, &f->tableLamp, dir, "table_lamp");
     if (!ok) return false;
     f->card = card_mesh(s);
     f->bookFlat = book_mesh(s, false);
@@ -265,6 +266,12 @@ bool furniture_load(Scene *s, Kit *k, Furniture *f, const char *assets) {
     on->albedo[0] = on->albedo[1] = on->albedo[2] = 1.0f;
     on->tex[0] = fc; on->tex[3] = fe;
     relight(s, k->trofferOn, LM_TROFFER, 1.2f * 1.2f, 4000.0f);
+    /* the table lamp's shade glows in its own pattern */
+    BakeMat *shade = &s->mats[k->shadeOn];
+    const BakeMat *lamp = &s->mats[f->tableLamp.mats[0]];
+    shade->albedo[0] = shade->albedo[1] = shade->albedo[2] = 1.0f;
+    shade->tex[0] = lamp->tex[0]; shade->tex[3] = lamp->tex[0];
+    relight(s, k->shadeOn, LM_ORB, f->tableLamp.extraArea, 2700.0f);
     /* the lamp lights by the panel in its shade, the desk's strip by the part in its kneehole */
     relight(s, k->lampOn, LM_LAMP, f->lamp.extraArea, 2700.0f);
     relight(s, k->stripOn, LM_STRIP, 0.6f * 0.015f, 3000.0f);

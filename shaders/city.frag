@@ -124,6 +124,17 @@ void shadePixel() {
 
     // the debug views see the wall behind a vine's card, as the shadows do (shadeVine)
     if (mat == MAT_KIT && (vParams.y & 255u) == PMAT_HVINE && (uint(frame.shadow.y) & (SHADOWS_DEBUG | DAYLIGHT_DEBUG)) != 0u) discard;
+    if (mat == MAT_KIT && (vParams.y & 255u) == PMAT_OFFICE && gC.origin.w > 0.5 && (uint(frame.shadow.y) & (SHADOWS_DEBUG | DAYLIGHT_DEBUG)) != 0u) {
+        // the office floor being explored, in either view: its own lights' (the lights' view), or what comes in by its glass and the
+        // near occlusion (the daylight's), on white
+        gOffice = true;
+        officeBegin(vLocal);
+        vec3 nv = dot(n, V) < 0.0 ? -n : n;
+        outColor = vec4((uint(frame.shadow.y) & SHADOWS_DEBUG) != 0u ? officeLit(vLocal, nv, V, vec3(0.6), vec3(0.0), 1.0, 0.0, 0.1, 1.0, 0.0)
+                                                                    : vec3(gOffOpen, gOffAo, gOffAo) * frame.exposure.y * 0.5, 1.0);
+        outRefl = vec4(0.0);
+        return;
+    }
     if ((uint(frame.shadow.y) & SHADOWS_DEBUG) != 0u) {
         // shadow debug view (F10): only the light the lamps, shopfronts and lobbies throw on each surface
         vec3 d = vec3(0.0), sp = vec3(0.0);
@@ -146,6 +157,8 @@ void shadePixel() {
         outRefl = vec4(0.0);
         return;
     }
+
+    if (mat == MAT_FACADE && officeBand(vSeed, vParams, vLocal.y - vBase)) discard;   // EI4a: the floor behind is drawn itself
 
     vec3 col;
     if (mat <= MAT_LOT)            col = shadeGround(mat, vLocal, n, V, vUV, vSeed, vParams);

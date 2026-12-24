@@ -14,6 +14,8 @@
   // off "cut" metres along each face. Every ring needs a hall of 1 and of 2 bays, edges of 1, 2 and 3, some with
   // desks, and corners with desks, cut and not (src/office/floor_tiles.c says what's missing). "wide": a corner where an 8 m ring meets a 4.5 m one, that long along its glass
   // (a core off the middle leaves those: src/office/tile_rules.h, OT_CORE_*).
+  // Floor coverings and ceilings are no input: each floor of a tower has one of each, over the whole of it, laid by the engine on a plain grey floor and
+  // under services that a suspended ceiling hides (src/core/office_finish.h).
   // "in_rings": true: a module drawn whole that whole floors are tiled with too, as an open stretch or an edge. Those and
   // the tiles are baked from every side a ray can come in by, and in every light state that has lights on.
   "modules": [

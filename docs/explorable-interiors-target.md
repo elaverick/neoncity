@@ -29,9 +29,16 @@ If the city's plan moves it, `city_test --tower 826.4 727.7 visit` fails with "n
 - `city_test --tower X Z views [FLOOR...]`: the tower at X Z, `view` lines for each floor (default the impostor
   floors nearest 5, 20 and 50) from inside each corner (`in_`), and the first floor from 30 m off each corner
   (`out_`) and each face (`face_`).
-- `NeonCity --interior X Z FLOOR [CORNER]`: stands the camera in fly mode 3 m in from both faces of a corner of that
-  floor, looking out along the corner's bisector, and logs the tower, the floor and its `--cam`. No floor is built
-  yet, so until EI4 the city shows through all of the tower's own glass: the view out's upper bound.
+- `NeonCity --interior X Z FLOOR [CORNER]`: builds that floor and stands on it, to walk round, where its lifts let you
+  out or 3 m in from both faces of a corner, looking out along the corner's bisector; logs the tower, the floor, its
+  `--cam` and, on a `--shot`, what the floor holds. With `--cam` the floor is built and the camera is put elsewhere
+  (the views above). The tower's own glass isn't drawn from inside until EI4b, so the city shows through every pane:
+  the view out's upper bound.
+  - `NEONCITY_OFFICE_STATE=0` to `3`: its lights lit, in that state (after hours, late, cleaners, screens), and its
+    impostor's with them.
+  - `NEONCITY_OFFICE_OPEN=1`: leaves out that floor's band of the tower's facade, to look at the floor from outside
+    beside its impostor.
+- `interior_bake --parts [--only NAME]`: the floor the game builds against the scenes the baker does (EI4a).
 - `tools/interior_capture.py X Z [FLOOR...]`: takes every view at noon and in night rain into
   `build/interior/<label>/`, with `times.csv` of each shot's GPU passes.
 - Code: `src/city/towers.c` (`city_towers`, `city_tower_at`, `city_tower_view`), `tests/city_test_tower.c`.
@@ -349,10 +356,102 @@ the level the game would draw. In the game, `NeonCity --furniture [ROOMS]` sets 
 pieces, 163,000 triangles, 55 draws). The city is as it was: 9.06 against 8.99 ms at the spawn at night, 9.66 against 9.67 at noon.
 
 **For EI4a.** A module's frame is left-handed in the world (x to the right seen from outside, y up, z inwards: `facade.glsl`'s T), so a
-tile that isn't mirrored shows its pieces the wrong way round, print and all, and a mirrored one the right way. Placing an item by
-its position and turn alone gives every piece the right way round, a mirror image of half the impostors' (a computer's cassette
-on the other side); matching them exactly needs instances with a negative determinant and the winding turned with them.
+tile that isn't mirrored shows its pieces the wrong way round, print and all, and a mirrored one the right way. **Settled (the user, 2026-12-24): put right in
+the explorable floor, not in the bakes**, where flipping a piece would only move the reversed half, since each baked tile is shown both
+ways. On a tile whose impostor is reversed, the pieces with no text (chairs, desks, lamps, sofas, tables, cabinets, partitions) are
+mirrored instances, so they match it exactly: a negative determinant, the winding turned with it. What has text or a plain left and
+right (papers, charts, books, computers, phones, the printer) is always the right way round, in the same place and facing the same
+way. What is left is a computer's lit screen about 18 cm to the other side of its middle.
 
+## The floor in the game
+
+EI4a (2026-12-24). `--interior` builds the whole floor from its tiles, where it stands in the tower: the same plans and
+the same places as the impostor's, so it is the floor the street sees. It can be walked round. Its glass, and the city
+through it, are EI4b's.
+
+**From tiles to parts** (`src/office/floor_build.c`; `src/app/office_floor.c` stands it in its tower). Every item of every
+tile's plan becomes modules of the instanced kit: EI3's furniture, and boxes, panes and wedges for the rest: both
+slabs and the core's walls; lift and room doors with their frames and ironmongery; the meeting rooms' glass; partitions,
+ducts, pipes, trunking, suspended ceilings, panels and pendants. It is `floor_scene.c` over again, item by item, for the game.
+- **Heights.** What hangs from the ceiling is fitted to the building's own height, as the impostor's is. Furniture and doors
+  keep their size, and ducts never come below 2.25 m.
+- **Checked against the bakes**: `interior_bake --parts` (the ctest `office_parts`) builds every module both ways. 8,647 pieces
+  stand where the baker has them, to under 0.01 mm. What only one side has is listed in `tools/interior_bake/parts.c`, and anything
+  else fails: a bake's own slabs, core and glazing bars, the game's ironmongery, pots with four sides for the bakes' one block.
+- **Checked as floors**: `interior_lab floors` and `city_test --floors` build every floor they lay out. Each part has a tag and an id
+  no other part has, and lies inside the glass and between the slabs; print is the right way round; the lights fit their
+  table; and one floor in ten is walked, from the lifts to every seat and door, past what stands there, and every leaf of its plants
+  held against everything on it. 1,000 towers' 6,235 floors pass.
+
+**Which way round** (the user's choice, above). Confirmed from outside: with the facade's band left out, desks, pictures,
+blackboard and lamps stand where the impostor has them and face the same way. Some two parts in five
+are mirrored instances (a negative determinant; the kit draws those with the front face turned), and what has print is kept the
+right way round.
+
+**Static or to use.** Each part carries `OU_STATIC` or `OU_USE` (seats, what lies on the desks, lamps, cabinets, the blackboard, the
+printer, doors) and an id made of its tile, its item and its piece, which is the same whenever the floor is built. Nothing reads them yet.
+
+**One ceiling and one floor covering to a floor** (the user, 2026-12-24: never two kinds on one floor, the corridor included; no light may
+float). `src/core/office_finish.h` picks them by the floor's hash, one source for C and the shaders. Half the floors have a suspended ceiling, half
+the bare slab; carpet goes with the first and polished concrete with the second, but for one in seven of either.
+- **One bake does for all of them.** Everything overhead but the lights' faces and their wires is over one line, 0.8636 of the way up to the slab
+  (`src/office/services.c` has the heights): panels, tray and pipes, then trunking, then flat ducts. A suspended ceiling hangs at that line and hides
+  the rest, and the lights are in the same places either way. The bakes' floor is a plain matt grey.
+- **The impostor** is finished as it is drawn (`tilesTrace`, `shaders/city/finish.glsl`): a ray is stopped at the line and shown the tiles, lit as the
+  slab over them is and laid to the module's own grid (`FloorPlan.grid`); the floor's covering is laid over the grey, a carpet in the plate's metres, square
+  for square as underfoot; and concrete mirrors the lamps, and the city by the glass its mirrored ray gets to. A bake from before says so by lacking
+  `"overhead"`, and is left as it was made.
+- **Exposed.** The lights are on electrical trunking, which `floor_gen.c` routes: a run over each row of panels, the same in every tile of a depth, so it
+  carries on from tile to tile; turning with a corner, clear of its cut; each pendant under a length of its own joined to the nearest run; and all of
+  it fed from the cable tray beside the main duct. `floor_runs_ok` refuses a layout where a light hangs from nothing or a length joins nothing.
+- **Suspended.** Tiles of about 0.6 m in a metal grid, in the lobbies' dark plaster, with the lobbies' fitting set in whole ones and pendants hung from
+  them; a plasterboard edge behind the glass.
+- **Carpet** is one of three of ambientCG's (`tools/office_pack.py --carpets`).
+
+**One computer to a desk**, in the middle of it or a hand's breadth off. **The lounges' lamp** is the user's (`assets_src/interiors/table_lamp.glb`):
+its shade, the dome without its rim, is a mesh of its own and all that glows.
+
+**Plants** are one of each species, the same in the bakes and the game, scaled and turned. Their leaves reach up to 0.67 of their height from the
+stem, where only the pot used to be checked, so they went through walls, glass and lights. `floor_plant_reach` has how far at each height,
+and the planner finds a place, a height and, if it must, another species that clears all of it.
+
+**Walking.** 73 oriented boxes on that floor, from the layout: furniture by its bounds, walls, glass, pots. Doors are shut. The walker stands
+on the slab, is pushed out of the boxes and stays 32 cm inside the glass (`office_push`).
+
+**Light** (`src/office/floor_light.c`, `shaders/office_light.glsl`, `shaders/city/office.glsl`). The fittings that are lit in the floor's state
+shine, by their own lumens and on the bakes' scale. They go into a table of cells 2.5 m across, each with the lights that reach it;
+strips are integrated along their length. State and dimming are the impostor's at that hour, taken when the floor is first drawn.
+- **Shadows.** `traceOffice` (`shaders/shadow_trace.comp`) traces the six lights that matter most at a pixel, to points on the fittings,
+  through the floor's own instances only (`RT_MASK_OFFICE`), and two rays more for how much of the glass the surface sees and how
+  hemmed in it is. The shadow filter is the city's.
+- **The bounce is a stand-in** until the probes (EI7): each cell has one value for what comes back off its surfaces, with a share of the
+  light from outside. Against the path tracer at the desks of `ring6_desks2`, what a lamp or a pendant lights directly comes
+  to 0.90-0.96 of it, but the core's walls to 0.3-0.5 and the ceiling to about twice.
+- **By day** the floor is dim and the city bright: most floors are then in the cleaners' state, and the eye adapts to the windows.
+
+**Weathered but kept** (the finishes in `office.glsl`): polished concrete cut in 3 m bays, its polish dull where people walk, old spills
+soaked in; plaster with scuffs low down and water marks from above; doors dark at the foot, steel fingered at a hand's height. The
+city's glow lies on the polished floor.
+
+**The desk's maps were wrong** and are repacked. Its panels are flat but the original shades them round, so the baked
+normals bent light over them; and the two faces it has at each place hid each other, which left black squares on its ends and in
+its kneeholes. `model_pack --flat DEG` takes a flat panel's own normal, and with `--sheets` only a surface facing back blocks light.
+
+**The cost** (floor 49, after hours, night rain, 1600 x 900, 4x MSAA; medians of two runs, before the finishes were made one to a floor). The
+furniture and walls hide more of the city than they cost, so the frame is cheaper than with no floor at all; the glass (EI4b) is
+still to be added. Views that look out, GPU ms:
+
+| View | Frame, no floor | Frame | City, no floor | City | The kit | Shadow rays | Shadow filter |
+|---|---|---|---|---|---|---|---|
+| Corner 0 | 7.26 | 5.37 | 5.60 | 2.68 | 0.50 | 0.33 | 0.38 |
+| Corner 1 | 6.96 | 6.38 | 5.23 | 3.40 | 0.48 | 0.46 | 0.59 |
+| Corner 3 | 6.66 | 6.08 | 4.96 | 3.23 | 0.49 | 0.34 | 0.42 |
+| Over the desks | 7.39 | 5.21 | 5.64 | 1.76 | 0.90 | 0.46 | 0.47 |
+| The meeting room | 6.88 | 6.46 | 5.10 | 2.16 | 0.66 | 0.46 | 0.56 |
+
+The kit (all the floor's shading) reaches 1.1 ms with a desk filling the view, of the floor's 3.0. The shadow rays reach 0.69 ms there
+and about 0.6 before the lifts, over their 0.5 (they are 0.1 with no floor), and their filter 0.8; both are in TODO. Building a floor takes 0.1-0.2 ms on
+these towers and 1.4 ms on the largest shot (2,796 parts, 238 lights).
 ## Before: the impostors today
 
 Floor 21 from 30 m off each corner (`out_f21_c0..3`) and each face (`face_f21_k0..3`), noon and night:

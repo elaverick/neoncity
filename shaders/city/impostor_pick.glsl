@@ -21,7 +21,7 @@ struct ImpModule {   // InteriorGPU (src/render/interiors.h)
     vec4  march;     // steps at most, texels a step, bisections, a guessing view's weight
     vec4  bays;      // bays, their width (m), the bake scale, an off-grid view's weight
     vec4  tier;      // x this module's near tier's place in the table (-1: not resident), y how far it has faded in; z where a tile's side's plane is in the tile; w what ext's 1 means
-    ivec4 light;     // x where its bays start in impBay; y the channel with its light in each state, 4 bits a state (15: it is dark); z its own state
+    ivec4 light;     // x where its bays start in impBay; y the channel with its light in each state, 4 bits a state (15: it is dark); z its own state; w 1 if the engine finishes its floor and ceiling (city/finish.glsl)
 };
 struct ImpBay {      // a bay's mean radiance through the glass
     vec4 lint[3];    // rgb in each state with lights on, before the bake scale
@@ -37,6 +37,7 @@ layout(set = 0, binding = 11) uniform Interiors {
     ImpModule impMod[INTERIOR_TABLE_SIZE];
     ivec4     tileSlot[INTERIOR_TILE_SLOTS];   // the rules' slots, first and count, two to a place
     ivec4     tileSide[INTERIOR_MAX_NAMES];    // by a tile's place in the catalogue: its front, left, right and back in impMod (-1: none)
+    vec4      tileGrid[INTERIOR_MAX_NAMES];   // likewise, the grid a suspended ceiling's tiles lie in over it: a line's x and how far to the next, and so along z (m)
     OtPiece   tilePiece[INTERIOR_MAX_PIECES];
     ImpBay    impBay[INTERIOR_BAY_POOL];
 } interiors;
@@ -187,6 +188,14 @@ int impostorModule(uint seed, int section, int floorIdx, uint plate) {
     if (inState != 0u) mask = inState;
     for (int k = int(hf(h, 1u) * float(bitCount(mask))); k > 0; --k) mask &= mask - 1u;
     return findLSB(mask);
+}
+
+/* Is this point of a facade in the band left out (frame.office), the floor behind it being drawn itself? vAbs: height over the
+ * building's base. */
+bool officeBand(uint seed, uvec4 prm, float vAbs) {
+    if (frame.office.w == 0u || seed != frame.office.x || prm.y != frame.office.y) return false;
+    float groundH = facadeGroundH(seed) * (((prm.z >> 1) & 3u) == 2u ? 2.0 : 1.0);
+    return floor((vAbs - SIDEWALK_HEIGHT - groundH) / facadeFloorH(seed)) == float(frame.office.z);
 }
 
 /* Can a ray through this point of a facade leave its open-plan floor by the far glass or the building's

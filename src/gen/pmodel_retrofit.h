@@ -175,8 +175,11 @@ void m_o_chair(Pm *pm);     void m_o_desk(Pm *pm);       void m_o_computer(Pm *p
 void m_o_cabinet(Pm *pm);   void m_o_blackboard(Pm *pm); void m_o_intray(Pm *pm);     void m_o_phone(Pm *pm);    void m_o_pen(Pm *pm);
 void m_o_armchair(Pm *pm);  void m_o_printer(Pm *pm);    void m_o_side_table(Pm *pm); void m_o_table(Pm *pm);    void m_o_screen(Pm *pm);
 void m_o_diffuser(Pm *pm);  void m_o_sofa(Pm *pm);       void m_o_card(Pm *pm);       void m_o_rug(Pm *pm);      void m_o_book_flat(Pm *pm);
-void m_o_book_up(Pm *pm);   void m_o_mug(Pm *pm);        void m_o_troffer(Pm *pm);    void m_o_pendant(Pm *pm);  void m_o_orb(Pm *pm);
+void m_o_book_up(Pm *pm);   void m_o_mug(Pm *pm);        void m_o_troffer(Pm *pm);    void m_o_pendant(Pm *pm);  void m_o_shade(Pm *pm);  void m_o_table_lamp(Pm *pm);
 void m_o_box(Pm *pm);
+/* EI4a */
+void m_o_glow(Pm *pm);      void m_o_pane(Pm *pm);       void m_o_wedge(Pm *pm);
+void m_o_plant0(Pm *pm);    void m_o_plant1(Pm *pm);     void m_o_plant2(Pm *pm);     void m_o_plant3(Pm *pm);   void m_o_plant4(Pm *pm);  void m_o_plant5(Pm *pm);
 /* the urban pod's pieces (pmodel.h PMK_V_POD_*) */
 void m_v_pod_body(Pm *pm);  void m_v_pod_glass(Pm *pm);  void m_v_pod_door_l(Pm *pm);  void m_v_pod_door_l_glass(Pm *pm);
 void m_v_pod_door_r(Pm *pm);  void m_v_pod_door_r_glass(Pm *pm);

@@ -486,9 +486,9 @@ VkPipeline make_graphics(VkCore *vk, const GfxDesc *d) {
     VkFormat formats[2] = { d->colorFormat, d->colorFormat2 };
     VkPipelineColorBlendStateCreateInfo cb = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO };
     cb.attachmentCount = ncolor; cb.pAttachments = cba;
-    VkDynamicState dyn[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
+    VkDynamicState dyn[3] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_FRONT_FACE };
     VkPipelineDynamicStateCreateInfo dy = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO };
-    dy.dynamicStateCount = 2; dy.pDynamicStates = dyn;
+    dy.dynamicStateCount = d->kit ? 3 : 2; dy.pDynamicStates = dyn;   /* (the kit's mirrored instances: kit_draw) */
     VkPipelineRenderingCreateInfo ri = { VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO };
     ri.colorAttachmentCount = ncolor;
     ri.pColorAttachmentFormats = formats;

@@ -66,6 +66,21 @@ struct KitInst;
 void         chunks_clear_loose_kit(ChunkSystem *cs);
 void         chunks_add_loose_kit(ChunkSystem *cs, int cx, int cz, const struct KitInst *inst, uint32_t n);
 struct KitGpu *chunks_kit(ChunkSystem *cs);
+/* The office floor being explored (src/app/office_floor.c; explorable interiors EI4a), set each frame before chunks_update,
+ * or NULL for none: its kit, chunk-local to chunk (cx, cz) and drawn whether that chunk is or not, within mn..mx; and its own
+ * light table (shaders/office_light.glsl), four words a record, copied to the GPU whenever version changes. A chunk record of
+ * its own points at it (origin.w 1). Its instances stand in the TLAS under RT_MASK_OFFICE. The arrays are the caller's, and
+ * stand until the next call. */
+#define OFFICE_LIGHT_RECS 32768   /* a table at most */
+typedef struct ChunksOffice {
+    int                   cx, cz;
+    const struct KitInst *inst;
+    uint32_t              ninst;
+    const uint32_t       *recs;
+    uint32_t              nrecs, version;
+    float                 mn[3], mx[3];
+} ChunksOffice;
+void         chunks_set_office(ChunkSystem *cs, const ChunksOffice *o);
 /* Draws resident chunks overlapping the shelter map square (SHELTER_RADIUS around the camera). */
 void         chunks_draw_shelter(ChunkSystem *cs, VkCommandBuffer cmd, int slot);
 VkBuffer     chunks_gpu_buffer(ChunkSystem *cs, int slot);

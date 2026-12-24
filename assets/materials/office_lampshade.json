@@ -1,0 +1,8 @@
+// The shade of a lounge's table lamp, which glows (assets/models/office_table_lamp.glb; tools/office_pack.py).
+{
+  "maps": {
+    "albedo": "../textures/office_lampshade/albedo.ktx2",
+    "normal": "../textures/office_lampshade/normal.ktx2",
+    "orm": "../textures/office_lampshade/orm.ktx2"
+  }
+}

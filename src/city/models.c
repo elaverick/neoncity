@@ -18,8 +18,9 @@ const char *const MODEL_NAMES[PM_COUNT] = {
 #define LEVELS(N) "office_" N ":lod0", "office_" N ":lod1", "office_" N ":lod2"
     LEVELS("chair"), LEVELS("desk"), LEVELS("computer"), LEVELS("lamp"), LEVELS("partition"), LEVELS("filing_cabinet"), LEVELS("blackboard"),
     LEVELS("intray"), LEVELS("phone"), LEVELS("fountain_pen"), LEVELS("armchair"), LEVELS("printer"), LEVELS("side_table"), LEVELS("conference_table"),
+    LEVELS("table_lamp"),
 #undef LEVELS
-    "office_computer:screen", "office_lamp:diffuser",
+    "office_computer:screen", "office_lamp:diffuser", "office_table_lamp:shade",
 };
 /* the authored materials, by id (pbr.h), to find a model's by name */
 static const char *const MATERIAL_NAMES[PBR_MATERIAL_COUNT] = {

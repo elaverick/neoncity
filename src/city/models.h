@@ -30,9 +30,9 @@ enum { PM_BOLLARD = 0, PM_BIN, PM_MAILBOX, PM_DUMPSTER, PM_AIRCON, PM_SIGNAL, PM
        PM_POD_BODY, PM_POD_GLASS, PM_POD_DOOR_L, PM_POD_DOOR_L_GLASS, PM_POD_DOOR_R, PM_POD_DOOR_R_GLASS,
        /* the office floors' furniture (tools/office_pack.py): piece OP_*'s level l is PM_OFFICE + OP_* x PM_OFFICE_LODS + l,
         * in its high-poly model's frame; then the panels of theirs that light up */
-       PM_OFFICE, PM_O_SCREEN = PM_OFFICE + 14 * 3, PM_O_DIFFUSER, PM_COUNT };
+       PM_OFFICE, PM_O_SCREEN = PM_OFFICE + 15 * 3, PM_O_DIFFUSER, PM_O_SHADE, PM_COUNT };
 enum { OP_CHAIR = 0, OP_DESK, OP_COMPUTER, OP_LAMP, OP_PARTITION, OP_CABINET, OP_BLACKBOARD, OP_INTRAY, OP_PHONE, OP_PEN, OP_ARMCHAIR,
-       OP_PRINTER, OP_SIDE_TABLE, OP_TABLE, OP_COUNT };
+       OP_PRINTER, OP_SIDE_TABLE, OP_TABLE, OP_TABLE_LAMP, OP_COUNT };
 #define PM_OFFICE_LODS 3
 _Static_assert(OP_COUNT * PM_OFFICE_LODS == PM_O_SCREEN - PM_OFFICE, "PM_O_SCREEN follows the pieces' levels");
 #define MODEL_LIVERIES 4   /* materials to a model, at most */

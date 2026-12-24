@@ -186,7 +186,7 @@ static void test_models(const char *assets) {
         liveries += m.liveries;
         /* EI3: the office pieces keep their high-poly models' frame, a level simplified a little short of it
          * (tools/office_pack.py --check holds each to its own tolerance); some are small things for a desk */
-        const bool office = i >= PM_OFFICE && i <= PM_O_DIFFUSER;
+        const bool office = i >= PM_OFFICE && i <= PM_O_SHADE;
         const bool levels = i >= PM_OFFICE && i < PM_O_SCREEN;
         if (levels && !piece) {
             CHECK(fabsf(m.mn[1]) < 3e-3f && fabsf(m.mn[0] + m.mx[0]) < 6e-3f && fabsf(m.mn[2] + m.mx[2]) < 6e-3f, "model %s: out of its frame", name);

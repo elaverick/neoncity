@@ -2,6 +2,7 @@
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_ray_query : require
 #include "common.glsl"
+#include "office_light.glsl"
 
 /* Ray-traced shadows, first pass (renderer.c: record_shadows).
  *
@@ -16,7 +17,8 @@
  *
  * A lobby's pixels trace its ceiling instead (traceCeiling). By day every
  * surface the city's daylight lights (PG_SKY, at any height) traces its sky
- * too (traceSky), into raw.x's spare bits under SH_SKY.
+ * too (traceSky), into raw.x's spare bits under SH_SKY. The office floor being
+ * explored has its own lights, and its own glass for a sky (traceOffice).
  *
  * Out: ids, each slot's lightId (16 bits; 0 for an empty slot), most
  * important first; raw.x, a bit per slot set where its ray got through, plus
@@ -125,6 +127,79 @@ void traceSun(ivec2 px, vec3 rel, float dist, vec3 n, uint mask, DaySun s, inout
     else raw.y |= penEncode(2.0 * tan(s.cone) * rayQueryGetIntersectionTEXT(q, true));
 }
 
+/* A surface of the office floor being explored (PG_OFFICE, EI4a): its slots are the OFFICE_SLOTS of its cell's lights that
+ * light it most, their highlights on it counted; how much of the rest reaches it city/office.glsl takes from these. And
+ * SKY_RAYS rays, by day and night, to see how much of the glass it sees: one that gets as far as the glass has seen out
+ * (raw.x's sky bits, as traceSky's, all of them "up"), and one that meets nothing within SKY_NEAR isn't shut in. */
+const int OFFICE_SLOTS = 6;
+void traceOffice(ivec2 px, vec3 rel, float dist, vec3 p, vec3 n, vec3 V, ChunkGPU c, inout uvec4 ids, inout uvec2 raw) {
+    int base = c.info.z;
+    if (dot(n, V) < 0.0) n = -n;   // a leaf's underside: shaded facing the eye (officePlant), so traced that way
+    OfficeTable t = officeTable(base);
+    vec3 plate = officePlate(t, p), R = reflect(-V, n);
+    int first, count;
+    officeCell(base, t, plate, first, count);
+    int   keep[OFFICE_SLOTS];
+    float imp[OFFICE_SLOTS], total = 0.0;
+    int nk = 0;
+    for (int i = 0; i < count; ++i) {
+        uvec4 r = lightRec[first + i];
+        float e, m = olIrradiance(r, p, n);
+        vec3 l = olToward(r, p, R, e);
+        m = (m + e * 0.3 * pow(max(dot(l, R), 0.0), 48.0)) * t.size.y;
+        if (m < LIGHT_NEGLIGIBLE * 0.25) continue;
+        total += m;
+        if (nk == OFFICE_SLOTS) {
+            if (m <= imp[OFFICE_SLOTS - 1]) continue;
+            nk--;
+        }
+        int k = nk++;
+        while (k > 0 && imp[k - 1] < m) { imp[k] = imp[k - 1]; keep[k] = keep[k - 1]; --k; }
+        imp[k] = m; keep[k] = i;
+    }
+    float fr = float(uint(frame.shadow.x) & 63u);
+    vec3 xi0 = vec3(ign(vec2(px) + fr * 5.588238), ign(vec2(px.yx) + vec2(41.0, 17.0) + fr * 5.588238),
+                    ign(vec2(px) + vec2(23.0, 71.0) + fr * 5.588238));
+    vec3 lift = n * (0.006 + dist * 2e-4);
+    for (int k = 0; k < nk; ++k) {
+        if (imp[k] < total * 0.012) break;
+        uvec4 r = lightRec[first + keep[k]];
+        ids[k >> 1] |= olId(r) << (16u * uint(k & 1));
+        float size;
+        vec3 xi = fract(xi0 + float(k) * vec3(0.7548777, 0.5698403, 0.618034));
+        vec3 e = olPoint(r, xi, p, size) + c.origin.xyz, o = rel + lift * (dot(n, e - rel) >= 0.0 ? 1.0 : -1.0), toE = e - o;
+        float len = length(toE);
+        rayQueryEXT q;
+        rayQueryInitializeEXT(q, tlas, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsOpaqueEXT, RT_MASK_OFFICE, o, 0.0, toE / len, max(len - 0.02, 0.0));
+        while (rayQueryProceedEXT(q)) {}
+        if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT) raw.x |= 1u << uint(k);
+        else {
+            float th = rayQueryGetIntersectionTEXT(q, true);
+            raw.y |= penEncode(size * th / max(len - th, 0.05)) << (4u * uint(k));
+        }
+    }
+    float s = n.z >= 0.0 ? 1.0 : -1.0, a = -1.0 / (s + n.z), b = n.x * n.y * a;   // (Duff et al. 2017)
+    vec3 t1 = vec3(1.0 + s * n.x * n.x * a, s * b, -s * n.x), t2 = vec3(b, s + n.y * n.y * a, -n.y);
+    vec2 xs = vec2(ign(vec2(px) + vec2(59.0, 7.0) + fr * 5.588238), ign(vec2(px.yx) + vec2(13.0, 97.0) + fr * 5.588238));
+    uint open = 0u, clear = 0u;
+    for (int k = 0; k < SKY_RAYS; ++k) {
+        vec2 xi = fract(xs + float(k) * vec2(0.7548777, 0.5698403));
+        float r = sqrt(xi.x), ang = (float(k) + xi.y) * (6.2831853 / float(SKY_RAYS));
+        vec3 d = normalize(t1 * (r * cos(ang)) + t2 * (r * sin(ang)) + n * sqrt(max(1.0 - xi.x, 0.0)));
+        bool black;
+        float g = officeToGlass(t, plate, d, black), y = plate.y + d.y * g;
+        bool out_ = !black && y > 0.05 && y < t.at.w - 0.05;   // it leaves by the glass, not the slabs
+        float tmax = out_ ? g : min(g, SKY_NEAR + 0.1);
+        rayQueryEXT q;
+        rayQueryInitializeEXT(q, tlas, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsOpaqueEXT, RT_MASK_OFFICE, rel + lift, 0.0, d, max(tmax - 0.08, 0.0));
+        while (rayQueryProceedEXT(q)) {}
+        bool miss = rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT;
+        if (miss && out_) open++;
+        if (miss || rayQueryGetIntersectionTEXT(q, true) > SKY_NEAR) clear++;
+    }
+    raw.x |= SH_SKY | (uint(SKY_RAYS) << 16) | (open << 18) | (clear << 20);
+}
+
 void main() {
     ivec2 px = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(px, imageSize(idsOut)))) return;
@@ -141,6 +216,13 @@ void main() {
     if (z > 0.0 && (g.y & PG_LOBBY) != 0u && shadowsOn() && dist <= SHADOW_FAR) {
         raw.x = SH_VALID;
         traceCeiling(px, rel, dist, p, octDecode(g.x), -rel / dist, g.y, ids, raw);
+        imageStore(idsOut, px, ids);
+        imageStore(rawOut, px, uvec4(raw, 0u, 0u));
+        return;
+    }
+    if (z > 0.0 && (g.y & (PG_LOBBY | PG_OFFICE)) == PG_OFFICE && shadowsOn() && dist <= SHADOW_FAR && base >= 0) {
+        raw.x = SH_VALID;
+        traceOffice(px, rel, dist, p, octDecode(g.x), -rel / dist, c, ids, raw);
         imageStore(idsOut, px, ids);
         imageStore(rawOut, px, uvec4(raw, 0u, 0u));
         return;

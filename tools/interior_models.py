@@ -12,7 +12,8 @@ simplified or repaired (leaks are the capture's to bound, BF_LEAKY in shaders/in
   python tools/interior_models.py check [--dest assets_src/interiors]
 
 The computer and the lamp gain one extra primitive each, a flat panel for what lights up, wearing a
-material named "screen" or "diffuser": the baker turns it into an emitter when the fitting is on.
+material named "screen" or "diffuser": the baker turns it into an emitter when the fitting is on. The
+table lamp's is its own shade, the dome less its rim, taken out of the mesh as "shade".
 """
 import io
 import json
@@ -44,6 +45,7 @@ MODELS = [
     ("printer", ["printer"], 0.315),                   # a dot-matrix on its stand, 0.60 wide, 0.30 tall
     ("side_table", ["sidet table"], 0.263),            # 0.50 wide; each stretches to its plan's height
     ("conference_table", ["conference table"], 1.343), # 0.76 to the top; each stretches to its room
+    ("table_lamp", ["Table Lamp"], 0.21),              # a lounge's, 0.40 wide, 0.36 tall
 ]
 
 
@@ -234,6 +236,35 @@ def lamp_diffuser(lift):
     return rounded_rect(centre, u, along, n, 0.6, 0.3, 0.08)
 
 
+def table_lamp_shade(mesh):
+    """The table lamp in two: its foot, stem and the shade's rim, and the shade, a dome open below, inside and out. The shade
+    and its rim are the piece of the mesh that joins nothing else, the higher one; the rim is what of it ends under y 0.06
+    (supplied units, from the middle of its box)."""
+    P, F = mesh["P"], mesh["F"]
+    _, weld = np.unique(np.round(P, 5), axis=0, return_inverse=True)
+    W = weld.ravel()[F]
+    parent = np.arange(W.max() + 1)
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    for a, b, c in W:
+        a = find(a)
+        parent[find(b)] = a
+        parent[find(c)] = a
+    piece = np.array([find(a) for a in W[:, 0]])
+    y = P[F][:, :, 1]
+    shade = (piece == piece[np.argmax(y.mean(1))]) & (y.max(1) >= 0.06)
+
+    def part(keep):
+        used, ix = np.unique(F[keep], return_inverse=True)
+        return dict(mesh, P=P[used], N=mesh["N"][used], T=mesh["T"][used], F=ix.reshape(-1, 3).astype(np.int64))
+    return part(~shade), part(shade)
+
+
 # ------------------------------------------------------------------- the writer ---
 
 def write_glb(path, name, body, sets, extra):
@@ -374,6 +405,10 @@ def pack(src, dest, metal, rug=None, only=None):
             sets.append((f"{name}_{i}", encode_set(*maps)))
         body, shift = to_metres(base, scale)
         extra = []
+        if name == "table_lamp":
+            body, shade = table_lamp_shade(base)
+            body, shade = (dict(p, P=p["P"] * scale + shift) for p in (body, shade))
+            extra.append(("shade", shade))
         for mname, panel in (("screen", computer_screen), ("diffuser", lamp_diffuser)):
             if (mname, name) in (("screen", "computer"), ("diffuser", "lamp")):
                 p = panel(0.0)

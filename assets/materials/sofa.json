@@ -6,5 +6,6 @@
     "normal":   "../textures/sofa/normal.png",
     "orm":      "../textures/sofa/orm.png"
   },
+  "albedo_mean": [0.024, 0.024, 0.024],   // black leather: the office floors' bakes have it plain (src/office/kit.c sofa)
   "albedo_scale": 0.6     // into the city's night palette
 }

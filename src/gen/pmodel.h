@@ -156,14 +156,23 @@ enum {
     PMAT_COUNT
 };
 /* PMAT_OFFICE's vertex pieces: the models' in their own order (models.h OP_*), then the rest. shaders/city/office.glsl's numbers. */
-enum { OM_SCREEN = 14, OM_SOFA, OM_PRINT, OM_RUG, OM_TROFFER, OM_GLOW, OM_METAL, OM_MUG, OM_PLAIN };
+enum { OM_SCREEN = 14, OM_SOFA, OM_PRINT, OM_RUG, OM_TROFFER, OM_GLOW, OM_METAL, OM_MUG, OM_PLAIN, OM_GLASS,
+       OM_LEAF, OM_BARK = OM_LEAF + 6,
+       OM_TABLE_LAMP = 40, OM_SHADE };   /* a plant's, by its leaf's shape (plant.h LS_*) and its stem's stuff (WM_*) */
 /* An office instance's part: a model's look; what a card or a book shows (a cell of the office_print atlas, tools/office_pack.py);
  * what a screen shows (0..3); a plain box's colour; a light's temperature (0 2700 K, 1 3000, 2 4000, 3 6500). Its flags' bit 0: lit. */
 enum { OFFICE_PRINT_PAPER = 0, OFFICE_PRINT_CHART = 4, OFFICE_PRINT_BOOK = 10 };   /* 4 papers, 6 charts, 7 books */
-enum { OFFICE_PLAIN_CARPET = 0, OFFICE_PLAIN_WALL, OFFICE_PLAIN_CEILING, OFFICE_PLAIN_DARK, OFFICE_PLAIN_WOOD, OFFICE_PLAIN_PALE };
+enum { OFFICE_PLAIN_CARPET = 0, OFFICE_PLAIN_WALL, OFFICE_PLAIN_CEILING, OFFICE_PLAIN_DARK, OFFICE_PLAIN_WOOD, OFFICE_PLAIN_PALE,
+       /* EI4a: the floors' own (src/office/floor_build.c; office.glsl OFFICE_FINISH) */
+       OFFICE_PLAIN_FLOOR, OFFICE_PLAIN_SLAB, OFFICE_PLAIN_CORE, OFFICE_PLAIN_CONCRETE, OFFICE_PLAIN_DUCT, OFFICE_PLAIN_TRAY, OFFICE_PLAIN_PIPE,
+       OFFICE_PLAIN_WIRE, OFFICE_PLAIN_MULLION, OFFICE_PLAIN_DOOR, OFFICE_PLAIN_STEEL, OFFICE_PLAIN_MARBLE, OFFICE_PLAIN_CANVAS, OFFICE_PLAIN_INK,
+       OFFICE_PLAIN_POT = OFFICE_PLAIN_INK + 5, OFFICE_PLAIN_SOIL,
+       OFFICE_PLAIN_TRUNK, OFFICE_PLAIN_TILE, OFFICE_PLAIN_TEE, OFFICE_PLAIN_EDGE, OFFICE_PLAIN_COUNT };   /* the lights' trunking; a suspended ceiling's tiles, their grid, its edge */
+#define OFFICE_PLANTS  6       /* PMK_O_PLANT + plant.h's PS_*, one of each */
+#define OFFICE_PLANT_H 1.55f   /* as tall as this over its soil: an instance is scaled to its own */
 /* shaders/city/house.glsl's numbers for them */
 _Static_assert(PMAT_HAIRCON == 90 && PMAT_POD == 91 && PMAT_POD_GLASS == 93, "house.glsl's PMAT_HAIRCON and PMAT_POD* are these");
-_Static_assert(PMAT_OFFICE == 94 && OM_PLAIN == 22, "office.glsl's PMAT_OFFICE and OM_* are these");
+_Static_assert(PMAT_OFFICE == 94 && OM_PLAIN == 22 && OM_LEAF == 24 && OFFICE_PLAIN_COUNT == 30 && OM_TABLE_LAMP == 40, "office.glsl's PMAT_OFFICE and OM_* are these");
 
 /* The authored material each PMAT_* is drawn with (its file's name in
  * assets/materials/, without .json), or NULL where the shader paints it.
@@ -507,10 +516,11 @@ enum {
     PMK_V_POD_BODY, PMK_V_POD_GLASS, PMK_V_POD_DOOR_L, PMK_V_POD_DOOR_L_GLASS, PMK_V_POD_DOOR_R, PMK_V_POD_DOOR_R_GLASS,
     /* the office floors' furniture and fittings (pmodel_office.c, explorable interiors EI3) */
     PMK_O_CHAIR, PMK_O_DESK, PMK_O_COMPUTER, PMK_O_LAMP, PMK_O_PARTITION, PMK_O_CABINET, PMK_O_BLACKBOARD, PMK_O_INTRAY, PMK_O_PHONE,
-    PMK_O_PEN, PMK_O_ARMCHAIR, PMK_O_PRINTER, PMK_O_SIDE_TABLE, PMK_O_TABLE,   /* the models, in models.h OP_*'s order */
+    PMK_O_PEN, PMK_O_ARMCHAIR, PMK_O_PRINTER, PMK_O_SIDE_TABLE, PMK_O_TABLE, PMK_O_TABLE_LAMP,   /* the models, in models.h OP_*'s order */
     PMK_O_SCREEN, PMK_O_DIFFUSER,   /* a computer's lit screen and a lamp's lit panel, in their model's frame */
-    PMK_O_SOFA, PMK_O_CARD, PMK_O_RUG, PMK_O_BOOK_FLAT, PMK_O_BOOK_UP, PMK_O_MUG, PMK_O_TROFFER, PMK_O_PENDANT, PMK_O_ORB, PMK_O_BOX,
-    PMK_COUNT
+    PMK_O_SOFA, PMK_O_CARD, PMK_O_RUG, PMK_O_BOOK_FLAT, PMK_O_BOOK_UP, PMK_O_MUG, PMK_O_TROFFER, PMK_O_PENDANT, PMK_O_SHADE /* the table lamp's, in its frame */, PMK_O_BOX,
+    /* EI4a: a lit strip's surface (a box that casts nothing), a pane of glass (a square, drawn blended), a cut corner's prism, the plants */
+    PMK_O_GLOW, PMK_O_PANE, PMK_O_WEDGE, PMK_O_PLANT, PMK_COUNT = PMK_O_PLANT + 6
 };
 typedef struct PmModuleDef {
     const char *name;
@@ -531,11 +541,11 @@ static inline int pm_mat_glows(int mat) { return (mat >= PMAT_TUBE && mat <= PMA
 static inline int pm_module_cut(int id) { return id == PMK_R_VINE || id == PMK_R_FENCE_CHAIN; }   /* (HM7b1b: chain-link's wire) */
 /* Whether a module is see-through glass (the urban pod's): drawn blended after the sky (kit_draw_glass), seen from
  * both sides, and neither in the depth prepass nor casting. */
-static inline int pm_module_glass(int id) { return id == PMK_V_POD_GLASS || id == PMK_V_POD_DOOR_L_GLASS || id == PMK_V_POD_DOOR_R_GLASS; }
+static inline int pm_module_glass(int id) { return id == PMK_V_POD_GLASS || id == PMK_V_POD_DOOR_L_GLASS || id == PMK_V_POD_DOOR_R_GLASS || id == PMK_O_PANE; }
 /* Whether a module is a neon icon (its instance carries its icon's colour and flicker). */
 int  pm_module_is_icon(int id);
 /* Whether a module is the office floors' (EI3): its occlusion is in its maps, its size its instance's whichever way that stretches. */
-static inline int pm_module_is_office(int id) { return id >= PMK_O_CHAIR && id <= PMK_O_BOX; }
+static inline int pm_module_is_office(int id) { return id >= PMK_O_CHAIR && id < PMK_COUNT; }
 /* Whether a module is the houses' (HM4: its materials PMAT_HTRIM on, its instance's flags house_surf.h HOUSE_KIT_*). */
 static inline int pm_module_is_house(int id) { return id >= PMK_H_RAFTER_TAIL && id < PMK_V_POD_BODY; }
 /* Whether a module is the retrofit kit's (HM5c1: pmodel_retrofit.c). */

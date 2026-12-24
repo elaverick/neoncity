@@ -1,0 +1,12 @@
+// Deep pile, white squares on teal: a carpet of the office floors with suspended ceilings, one to a floor (shaders/city/office.glsl, officeCarpet).
+// Carpet005 (ambientCG, CC0), packed at 1024 by tools/office_pack.py --carpets.
+{
+  "maps": {
+    "albedo": "../textures/office_carpet_2/albedo.ktx2",
+    "normal": "../textures/office_carpet_2/normal.ktx2",
+    "orm": "../textures/office_carpet_2/orm.ktx2"
+  },
+  "tile": 1.4,                 // metres per image
+  "albedo_mean": [0.069, 0.173, 0.211],
+  "params": [0.85, 1.0]          // how much of its colour years of feet have left; how strongly its normal map bends it
+}

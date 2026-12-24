@@ -30,6 +30,9 @@
  *       validates the bakes against the catalogue, without the GPU (ctest interior_catalogue)
  *   interior_bake --compare <dir> --maps <build>/office [--only name] [--spp n]
  *       the game's furniture (assets/models/office_*.glb) beside the high-poly models, from 1, 3 and 10 m (compare.c)
+ *   interior_bake --parts [--only name]
+ *       the floor the game walks on (src/office/floor_build.c) against the scenes that are baked, piece by piece, without the
+ *       GPU (parts.c, ctest office_parts)
  *   interior_bake --list
  *   interior_bake --hash <name> [--state s]
  *       a hash of the scene's geometry and materials, without the GPU
@@ -52,6 +55,7 @@ static void usage(void) {
                     "       interior_bake --catalogue [--dry-run] [--only name] [--also prefix] [--draft] [--force] [--adopt] [--out dir] [--assets dir]\n"
                     "       interior_bake --check [--out dir] [--assets dir]\n"
                     "       interior_bake --compare <dir> --maps <build>/office [--only name] [--spp n]\n"
+                    "       interior_bake --parts [--only name]\n"
                     "       interior_bake --list\n"
                     "       interior_bake --hash <name> [--state s]\n");
 }
@@ -60,7 +64,7 @@ int main(int argc, char **argv) {
     const char *scene = NULL, *out = NULL, *lab = NULL, *test = NULL, *preview = NULL, *assets = NEONCITY_ASSETS, *beauty = NULL, *image = NULL;
     const char *only = NULL, *also = NULL, *compare = NULL, *maps = NULL;
     bool validation = false, quick = false, writeRef = false, hashOnly = false, near = false;
-    bool catalogue = false, check = false, dry = false, force = false, adopt = false, oneScene = false, draft = false;
+    bool parts = false, catalogue = false, check = false, dry = false, force = false, adopt = false, oneScene = false, draft = false;
     BakeSettings b = bake_settings_default();
     int state = -1, imgW = 1280, imgH = 534;
     for (int i = 1; i < argc; ++i) {
@@ -68,6 +72,7 @@ int main(int argc, char **argv) {
         if (!strcmp(a, "--scene") && next) { scene = argv[++i]; oneScene = true; }
         else if (!strcmp(a, "--catalogue")) catalogue = true;
         else if (!strcmp(a, "--check")) check = true;
+        else if (!strcmp(a, "--parts")) parts = true;
         else if (!strcmp(a, "--dry-run")) dry = true;
         else if (!strcmp(a, "--force")) force = true;
         else if (!strcmp(a, "--adopt")) adopt = true;
@@ -129,6 +134,7 @@ int main(int argc, char **argv) {
         CatalogueRun run = { assets, where, only, also, dry, force, adopt, validation, draft };
         return catalogue_bake(&b, &run);
     }
+    if (parts) return parts_check(assets, only);
     bake_settings_finish(&b);
 
     if (compare) {

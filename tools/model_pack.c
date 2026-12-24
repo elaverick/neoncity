@@ -24,7 +24,10 @@
  *   --panel M NAME   what wears the file's material M is no part of the shape: it goes in as it is, with its own
  *                    texture coordinates, a mesh named M shaded by material NAME (a screen, a lamp's diffuser)
  *   --frame          keep the file's own frame (else the result is stood on y = 0 and centred again)
- *   --sheets         the file has panels with two sides at one place: keep each side's edges (else a whole panel can go)
+ *   --sheets         the file has panels with two sides at one place: keep each side's edges (else a whole panel can go),
+ *                    and don't let one side shade the other
+ *   --flat DEG       where the file's own normals lean further than this from its triangles (a flat panel shaded round, as
+ *                    a box welded at its corners is), take the triangles'
  *   --chart COST     xatlas's most a chart may cost (default 2; more: fewer, larger charts)
  *   --out FILE       write the model here (default assets/models/<name>.glb)
  *   --maps DIR       write the maps here (default assets/textures/<material>)
@@ -336,7 +339,7 @@ static int slab(const Node *nd, v3 o, v3 inv, float t0, float t1) {
 }
 
 /* The hit along o + t d with t in [t0, t1] nearest t = 0 (any: the first one found; facing: only surfaces
- * whose outside looks along d, so a thin sheet's far side isn't taken for its near one). */
+ * whose outside looks along d, so a thin sheet's far side isn't taken for its near one; -1: only those that look back at it). */
 typedef struct Hit { int tri; float t, b1, b2; } Hit;
 static Hit bvh_cast(const Bvh *B, v3 o, v3 d, float t0, float t1, int any, int facing) {
     Hit h = { -1, FLT_MAX, 0, 0 };
@@ -355,7 +358,7 @@ static Hit bvh_cast(const Bvh *B, v3 o, v3 d, float t0, float t1, int any, int f
             v3 a = H->p[H->ix[t * 3]], b = H->p[H->ix[t * 3 + 1]], c = H->p[H->ix[t * 3 + 2]];
             v3 e1 = sub(b, a), e2 = sub(c, a), pv = cross(d, e2);
             float det = dot(e1, pv);
-            if (fabsf(det) < 1e-14f || (facing && det > 0.0f)) continue;   /* det = -d . (e1 x e2) */
+            if (fabsf(det) < 1e-14f || (float)facing * det > 0.0f) continue;   /* det = -d . (e1 x e2) */
             float id = 1.0f / det;
             v3 tv = sub(o, a);
             float u = dot(tv, pv) * id;
@@ -381,6 +384,7 @@ typedef struct Low { v3 *p, *n; float (*uv)[2]; size_t nv; unsigned *ix; size_t 
  * and each sheet keeps its border. Only for a file built of such sheets (--sheets): a scan's noise has faces opposed all
  * over, and torn apart at them it simplifies far worse. p has room for twice nv; returns the vertices. */
 static int g_sheets;   /* --sheets */
+static float g_flat = -2.0f;   /* --flat's cosine */
 static size_t split_sides(v3 *p, size_t nv, unsigned *ix, size_t ni) {
     v3 *side = (v3 *)calloc(nv, sizeof(v3));
     unsigned *back = (unsigned *)calloc(nv, sizeof(unsigned));
@@ -580,6 +584,8 @@ static Sample surface(const High *H, int t, float b1, float b2) {
     sample(&M->ao, u, v, c, 0);
     s.occ = c[0] < 0.0f ? 1.0f : c[0];
     v3 n = norm(add(add(mul(H->n[ix[0]], b0), mul(H->n[ix[1]], b1)), mul(H->n[ix[2]], b2)));
+    v3 fn = norm(cross(sub(H->p[ix[1]], H->p[ix[0]]), sub(H->p[ix[2]], H->p[ix[0]])));
+    if (dot(n, fn) < g_flat) n = fn;
     sample(&M->normal, u, v, c, 0);
     if (c[0] >= 0.0f) {
         v3 T, B;
@@ -597,20 +603,27 @@ static uint32_t hash32(uint32_t x) {
 }
 
 /* How open the hemisphere over p (normal n) is: rays at it from the original's surface, and the floor's. */
-static float occlusion(const Bvh *B, v3 p, v3 n, int rays, float reach, int floor_, uint32_t seed) {
+static float occlusion_from(const Bvh *B, v3 p, v3 n, int rays, float reach, int floor_, uint32_t seed, float clear) {
     if (rays <= 0) return 1.0f;
     v3 t = norm(fabsf(n.y) < 0.9f ? cross(n, V3(0, 1, 0)) : cross(n, V3(1, 0, 0))), b = cross(n, t);
     int open = 0;
-    v3 o = add(p, mul(n, reach * 0.004f));
+    v3 o = add(p, mul(n, clear));
     for (int r = 0; r < rays; ++r) {
         float u1 = ((r + (hash32(seed + r * 2u) & 0xFFFF) / 65536.0f)) / rays;   /* stratified in the elevation */
         float u2 = (hash32(seed * 7u + r * 2u + 1u) & 0xFFFFFF) / 16777216.0f;
         float rr = sqrtf(u1), phi = 6.2831853f * u2;
         v3 d = norm(add(add(mul(t, rr * cosf(phi)), mul(b, rr * sinf(phi))), mul(n, sqrtf(fmaxf(0.0f, 1.0f - u1)))));
         if (floor_ && d.y < 0.0f && -o.y / d.y < reach) continue;   /* the ground it stands on */
-        if (bvh_cast(B, o, d, 0.0f, reach, 1, 0).tri < 0) open++;
+        if (bvh_cast(B, o, d, 0.0f, reach, 1, g_sheets ? -1 : 0).tri < 0) open++;
     }
     return (float)open / rays;
+}
+/* Of a warped panel with two sides at one place, cut into triangles two ways, one side stands a few millimetres out of the other in
+ * places: there the rays start clear of it, and the more open of the two answers holds. And only a surface's outside stands in a
+ * ray's way: a side turned from it is the panel's own other face. */
+static float occlusion(const Bvh *B, v3 p, v3 n, int rays, float reach, int floor_, uint32_t seed) {
+    float open = occlusion_from(B, p, n, rays, reach, floor_, seed, reach * 0.004f);
+    return g_sheets ? fmaxf(open, occlusion_from(B, p, n, rays, reach, floor_, seed, 0.004f)) : open;
 }
 
 /* The share of the original's exposed surface that a level has lost: points spread evenly over it by area, those open to
@@ -1043,7 +1056,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: model_pack <in.glb> <name> [--height H | --width W | --depth D] [--yaw DEG] [--stretch Y DY]\n"
                         "                  [--tris N] [--tex PX] [--ao RAYS] [--floor] [--glow] [--material NAME]\n"
                         "                  [--livery IN.glb NAME]... [--variant K NAME]... [--lods N1,N2] [--panel MATERIAL NAME]\n"
-                        "                  [--frame] [--sheets] [--chart COST] [--out FILE] [--maps DIR] [--preview FILE]\n");
+                        "                  [--frame] [--sheets] [--flat DEG] [--chart COST] [--out FILE] [--maps DIR] [--preview FILE]\n");
         return 1;
     }
     const char *in = argv[1], *name = argv[2];
@@ -1072,6 +1085,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--panel") && i + 2 < argc) { g_panel.mat = argv[++i]; g_panel.name = argv[++i]; }
         else if (!strcmp(a, "--frame")) keep = 1;
         else if (!strcmp(a, "--sheets")) g_sheets = 1;
+        else if (!strcmp(a, "--flat") && more) g_flat = cosf((float)atof(argv[++i]) * 0.017453293f);
         else if (!strcmp(a, "--chart") && more) chart = (float)atof(argv[++i]);
         else if (!strcmp(a, "--tex") && more) texSize = atoi(argv[++i]);
         else if (!strcmp(a, "--ao") && more) aoRays = atoi(argv[++i]);

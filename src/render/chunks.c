@@ -192,6 +192,11 @@ struct ChunkSystem {
     int        nloose;
     KitInst   *looseInst;      /* the groups' instances, one after another */
     uint32_t   nlooseInst, caplooseInst;
+    /* the office floor being explored (chunks_set_office): this frame's, its chunk record (-1: out of view), and the table the
+     * light pool holds for it, in the one of the pool's last two stretches that the frames in flight don't read */
+    ChunksOffice office;
+    int        hasOffice, officeRec, officeHalf;
+    uint32_t   officeVersion;
     LandLights land;   /* this frame's chunks whose lamps light the land (build_land_records) */
     /* The mesh bounds of chunks generated before, kept after they are evicted.
      * A chunk is a pure function of its coordinates, so they stay true, and the
@@ -405,7 +410,8 @@ VkBuffer chunks_gpu_buffer(ChunkSystem *cs, int slot) { return cs->chunkData[slo
 VkDeviceSize chunks_gpu_buffer_size(void) { return sizeof(ChunkGPU) * MAX_DRAW_CHUNKS; }
 VkBuffer chunks_light_buffer(ChunkSystem *cs) { return cs->lightPool.buf; }
 Rt *chunks_rt(ChunkSystem *cs) { return cs->rt; }
-VkDeviceSize chunks_light_buffer_size(void) { return (VkDeviceSize)LIGHT_PAGES * LIGHT_PAGE_RECS * 16; }
+#define OFFICE_LIGHT_BASE (LIGHT_PAGES * LIGHT_PAGE_RECS)   /* the office floor's two tables lie after the chunks' pages */
+VkDeviceSize chunks_light_buffer_size(void) { return (VkDeviceSize)(OFFICE_LIGHT_BASE + 2 * OFFICE_LIGHT_RECS) * 16; }
 ChunkStats chunks_stats(ChunkSystem *cs) { return cs->stats; }
 
 static KnownBounds *known_slot(ChunkSystem *cs, int cx, int cz, bool insert) {
@@ -1265,7 +1271,7 @@ static void update_kit(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t 
         /* HM5: the houses' kit too; HM7b1c: the base layer's (the lanes' gated entries' leaves) */
         if (e->state != CS_RESIDENT || (!is_vendor_layer(e->layer) && !is_homes_layer(e->layer) && e->layer != 0) || !e->nkit) continue;
         float o[3] = { (float)(e->cx * P - cam[0]), -(float)cam[1], (float)(e->cz * P - cam[2]) };
-        kit_add(cs->kit, slot, e->kit, e->nkit, e->leaf, e->nleaf, o, e->drawRecFrame == cs->frame + 1 ? e->drawRec : -1);
+        kit_add(cs->kit, slot, e->kit, e->nkit, e->leaf, e->nleaf, o, e->drawRecFrame == cs->frame + 1 ? e->drawRec : -1, RT_MASK_CITY);
     }
     /* the loose kit, by the record of its chunk's ground (the base layer's) where that is drawn; else it only casts */
     for (int g = 0; g < cs->nloose; ++g) {
@@ -1273,9 +1279,41 @@ static void update_kit(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t 
         const Entry *e = i >= 0 ? &cs->entries[i] : NULL;
         if (!e || e->state != CS_RESIDENT) continue;
         float o[3] = { (float)(e->cx * P - cam[0]), -(float)cam[1], (float)(e->cz * P - cam[2]) };
-        kit_add(cs->kit, slot, cs->looseInst + cs->loose[g].first, cs->loose[g].n, NULL, 0, o, e->drawRecFrame == cs->frame + 1 ? e->drawRec : -1);
+        kit_add(cs->kit, slot, cs->looseInst + cs->loose[g].first, cs->loose[g].n, NULL, 0, o, e->drawRecFrame == cs->frame + 1 ? e->drawRec : -1, RT_MASK_CITY);
+    }
+    if (cs->hasOffice) {   /* the office floor, by its own record */
+        const float o[3] = { (float)(cs->office.cx * P - cam[0]), -(float)cam[1], (float)(cs->office.cz * P - cam[2]) };
+        kit_add(cs->kit, slot, cs->office.inst, cs->office.ninst, NULL, 0, o, cs->officeRec, RT_MASK_OFFICE);
     }
     kit_end(cs->kit, slot);
+}
+
+/* The office floor's chunk record, after the view's own, if it is in view; and its light table when it is another's. Returns
+ * the records used. */
+static uint32_t build_office_record(ChunkSystem *cs, VkCommandBuffer cmd, int slot, const Frustum *fr, const double cam[3], uint32_t nchunk) {
+    cs->officeRec = -1;
+    if (!cs->hasOffice || !cs->office.nrecs) return nchunk;
+    const ChunksOffice *o = &cs->office;
+    if (cs->officeVersion != o->version) {
+        cs->officeVersion = o->version;
+        cs->officeHalf ^= 1;
+        const VkDeviceSize at = (VkDeviceSize)(OFFICE_LIGHT_BASE + cs->officeHalf * OFFICE_LIGHT_RECS) * 16;
+        const uint32_t n = o->nrecs < OFFICE_LIGHT_RECS ? o->nrecs : OFFICE_LIGHT_RECS;
+        for (uint32_t i = 0; i < n; i += 4096)   /* 64 KB, the most an update takes */
+            vkCmdUpdateBuffer(cmd, cs->lightPool.buf, at + (VkDeviceSize)i * 16, (VkDeviceSize)(n - i < 4096 ? n - i : 4096) * 16, o->recs + (size_t)i * 4);
+        vk_memory_barrier(cmd, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                          VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT);
+    }
+    if (nchunk >= MAX_DRAW_CHUNKS) return nchunk;
+    const float x0 = (float)(o->cx * (double)CHUNK_SIZE - cam[0]), y0 = -(float)cam[1], z0 = (float)(o->cz * (double)CHUNK_SIZE - cam[2]);
+    if (!frustum_test_aabb(fr, v3(x0 + o->mn[0], y0 + o->mn[1], z0 + o->mn[2]), v3(x0 + o->mx[0], y0 + o->mx[1], z0 + o->mx[2]))) return nchunk;
+    ChunkGPU *g = &((ChunkGPU *)cs->chunkData[slot].mapped)[nchunk];
+    memset(g, 0, sizeof(*g));
+    g->origin[0] = x0; g->origin[1] = y0; g->origin[2] = z0; g->origin[3] = 1.0f;
+    g->info[0] = o->cx; g->info[1] = o->cz;
+    g->info[2] = (int32_t)(OFFICE_LIGHT_BASE + cs->officeHalf * OFFICE_LIGHT_RECS);
+    cs->officeRec = (int)nchunk;
+    return nchunk + 1;
 }
 
 static void update_stats(ChunkSystem *cs, int slot, int queued, uint32_t viewChunks, int uploads) {
@@ -1343,7 +1381,8 @@ void chunks_update(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t fram
     int uploads = upload_ready(cs, cmd, slot, frame, cam);
     uint32_t viewChunks;
     uint32_t ndraw = build_draw_list(cs, slot, &fr, cam, &viewChunks);
-    uint32_t nchunk = build_land_records(cs, slot, cam, viewChunks);
+    uint32_t nchunk = build_office_record(cs, cmd, slot, &fr, cam, viewChunks);
+    nchunk = build_land_records(cs, slot, cam, nchunk);
     ndraw = build_shelter_draws(cs, slot, cam, ndraw, nchunk);
     build_prepass_draws(cs, slot, ndraw);
     if (cs->rt) update_shadows(cs, cmd, slot, frame, cam);
@@ -1629,6 +1668,10 @@ void chunks_add_loose_kit(ChunkSystem *cs, int cx, int cz, const KitInst *inst, 
     memcpy(cs->looseInst + cs->nlooseInst, inst, sizeof(KitInst) * n);
     cs->nlooseInst += n;
     cs->nloose++;
+}
+void chunks_set_office(ChunkSystem *cs, const ChunksOffice *o) {
+    cs->hasOffice = o != NULL;
+    if (o) cs->office = *o;
 }
 KitGpu *chunks_kit(ChunkSystem *cs) { return cs->kit; }
 

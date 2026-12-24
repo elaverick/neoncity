@@ -19,7 +19,8 @@
  * this frame's instance buffer grouped by module and level, one indirect
  * indexed draw a group. The draws go through the city's shading (city.frag,
  * the depth prepass and so the ray-traced shadows it receives): kit.vert reads
- * the instance as a second, per-instance vertex binding.
+ * the instance as a second, per-instance vertex binding. An office piece's instance may be mirrored (EI4a: its
+ * determinant negative): those are drawn apart, their triangles' winding taken the other way.
  *
  * Shadows they cast: a BLAS over each module's middle level (L1), and a TLAS
  * instance for each kit instance within KIT_RT_RANGE whose module is big enough
@@ -59,9 +60,9 @@ void     kit_destroy(KitGpu *k);
 void     kit_begin(KitGpu *k, VkCommandBuffer cmd, int slot, uint64_t frame, const mat4 *viewProj, uint32_t screenH);
 /* A chunk's instances: origin its camera-relative origin; rec its chunk record in this frame's draws
  * (-1: not drawn, its instances only cast shadows). leaf: the gates' leaves among them (HM7b1c), turned as
- * kit_set_gates has their gates open. */
+ * kit_set_gates has their gates open. mask: RT_MASK_*, which rays they stand in the way of. */
 void     kit_add(KitGpu *k, int slot, const struct KitInst *inst, uint32_t n, const struct KitLeaf *leaf, uint32_t nleaf,
-                 const float origin[3], int rec);
+                 const float origin[3], int rec, uint32_t mask);
 /* HM7b1c: the gates not at rest this frame (their keys, how far open, eased: 0 shut .. 1), and how far every other stands
  * open (0; 1 with --gates open), before the kit_adds */
 #define KIT_MAX_GATES 256

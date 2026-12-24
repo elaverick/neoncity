@@ -27,6 +27,7 @@ void main() {
     // the vines' cards: cut by their leaves in the scene pass, drawn last there (house.glsl shadeVine); the wall behind gets the prepass
     if (m == MAT_KIT && (vParams.y & 255u) == 72u) discard;   // PMAT_HVINE (src/gen/pmodel.h)
     if (m == MAT_KIT && (vParams.y & 255u) == 87u) discard;   // HM7b1b: chain-link's card (PMAT_HCHAIN), cut by its wire likewise
+    if (m == MAT_FACADE && officeBand(vSeed, vParams, vLocal.y - vBase)) discard;   // EI4a: the floor behind is drawn itself
     // An open-plan floor's glass that can see out (impostorSeesOut): what stands behind it gets the prepass.
     if (m == MAT_FACADE && impostorSeesOut(vSeed, vParams, vAux, vFacePack, vRel, normalize(vNrm), vUV.x, vLocal.y - vBase, 0.0)) discard;
     // The panes of a lobby's glazed ground floor, near enough to cover only part
@@ -46,6 +47,9 @@ void main() {
     bool sky = m <= MAT_ROOF || m == MAT_METAL || m == MAT_DOOR || m == MAT_LITTER || m == MAT_ARCOLOGY || m == MAT_INDUSTRY || m == MAT_PROP || m == MAT_TRIM ||
                m == MAT_KIT || m == MAT_HOUSE;   // HM6a: the houses and their kit too, now that their far shells' roofs leave
                                                  // the TLAS while the near shells are drawn (src/render/chunks.c blasFar)
+    // EI4a: the office floor being explored: its own lights, no daylight but what comes in by its glass (office_light.glsl)
+    bool office = m == MAT_KIT && (vParams.y & 255u) == 94u && chunks[vChunk].origin.w > 0.5;   // PMAT_OFFICE (src/gen/pmodel.h)
+    if (office) sky = false;
     bool lit = sky && lightsReach(chunks[vChunk].info.z, vLocal.y, above);
     // lobby surfaces the ceiling's panels light (not its lights, screens, signs, skylight or the offices above)
     uint is = vParams.y;
@@ -53,5 +57,5 @@ void main() {
     // a lobby surface's height above its floor (shadeInterior's y), eighths of a metre
     uint floorY = uint(clamp((above - SIDEWALK_HEIGHT) * 8.0 + 0.5, 0.0, 255.0));
     outG = uvec2(octEncode(normalize(vNrm)), (vChunk & PG_CHUNK) | (lit ? PG_LIT : 0u) | (m == MAT_LITTER ? PG_LITTER : 0u) |
-                 (sky ? PG_SKY : 0u) | (lobby ? PG_LOBBY | min(vParams.w, 255u) << 12 | floorY << 20 : 0u));
+                 (sky ? PG_SKY : 0u) | (office ? PG_OFFICE : 0u) | (lobby ? PG_LOBBY | min(vParams.w, 255u) << 12 | floorY << 20 : 0u));
 }

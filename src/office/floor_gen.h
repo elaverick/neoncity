@@ -30,6 +30,12 @@ enum { LIGHTS_AFTER_HOURS = 0, LIGHTS_LATE_SHIFT, LIGHTS_CLEANERS, LIGHTS_SCREEN
 #define LM_STRIP    300.0f
 #define LM_COVE_M   300.0f   /* a metre */
 #define FLOOR_PANEL_H 1.3f   /* a partition's height */
+#define FLOOR_TABLE_H 0.5f   /* a lounge's side table's */
+#define FLOOR_SHADE_Y 0.778f /* the middle of the lamp's shade on it */
+#define FLOOR_PLANT_H 1.55f  /* the plants' models are this tall over their soil; each is scaled to its own height */
+#define FLOOR_BAKED_ALBEDO 0.18f   /* grey, matt: a bake's floor, for the engine to lay a floor's own covering over (shaders/city/finish.glsl) */
+#define FLOOR_PANEL_PROUD  0.006f   /* a ceiling light's frame under the ceiling line */
+#define FLOOR_SOIL    0.42f  /* the soil in a pot, over the floor */
 
 enum { FLOOR_CORE_NONE = 0, FLOOR_CORE_BACK, FLOOR_CORE_CENTRE };
 enum { FS_OPEN = 0,   /* rows of desks along the glass, as the reference */
@@ -69,23 +75,23 @@ enum { FZ_WORK = 0, FZ_ROOM, FZ_LOUNGE, FZ_STORE, FZ_COUNT };
  *   FI_CORE     the rect, solid to the slab; bit[0] its cove, along z0; variant 1: and along x0
  *   FI_DOOR     a door set in a wall, at (ox, oz) facing dir, a its width
  *   FI_DESK     (ox, oz) the centre of its back edge, its user towards dir; a its width;
- *               variant its screens (0: an empty desk, 1, 2); b the lamp's side (-1, 0: none, 1);
- *               bit[0], bit[1] its screens, bit[2] its lamp, bit[3] the strip under it
+ *               variant 1 a computer in the middle of it, 0 an empty desk; b the lamp's side (-1, 0: none, 1);
+ *               bit[0] its screen, bit[2] its lamp, bit[3] the strip under it
  *   FI_PANEL    a thin screen, the rect; bit[0] the cove along its top
  *   FI_PENDANT  a linear pendant at (ox, oz) along x (dir 0) or z (dir 1); bit[0]
- *   FI_TROFFER  a hung panel at (ox, oz); bit[0]
+ *   FI_TROFFER  a panel at (ox, oz), its face at the ceiling line (floor_line): under trunking along x (dir 0) or z (dir 1), or set in the tiles; bit[0]
  *   FI_ROOM     a glass room, the rect; a the door's centre x, on the near side (dir 0) or far (dir 2);
  *               bit[0] the cove along its head; variant: 1 the building's glass is its near wall, 2 its
  *               near and its x0 walls (a corner)
  *   FI_LOUNGE   (ox, oz) its centre, the sofa's front towards dir (0 or 2); variant 1: two armchairs too;
- *               bit[0] its orb lamp
+ *               bit[0] its table lamp
  *   FI_WALL     a free-standing feature wall, the rect, to the height of b; bit[0] its cove
  *   FI_ART      a framed canvas on a wall, at (ox, oz) facing dir, a wide, b tall
  *   FI_FILING   cabinets, the rect, fronts towards dir (0 or 2); variant 1: tall; b 1: back to back
  *   FI_PRINTER  the rect
  *   FI_PLANT    a pot at (ox, oz); variant its species, a its height
  *   FI_LIFT     a lift's doors in the core's wall, at (ox, oz) facing dir, a wide
- *   FI_SOFA     a sofa at (ox, oz) facing dir (0 or 2); b the side its table and orb lamp stand (-1, 0: none, 1);
+ *   FI_SOFA     a sofa at (ox, oz) facing dir (0 or 2); b the side its table and lamp stand (-1, 0: none, 1);
  *               bit[0] the lamp */
 typedef struct FloorItem {
     int      kind, zone, dir, variant;
@@ -99,6 +105,10 @@ typedef struct FloorZone { int kind; float x0, z0, x1, z1; } FloorZone;
 typedef struct FloorRect { float x0, z0, x1, z1; int item; } FloorRect;
 typedef struct FloorLight { float x, y, z, lumens; uint8_t bits; int item; } FloorLight;
 typedef struct FloorPoint { float x, z; } FloorPoint;
+/* A length of lighting trunking, along x or along z. They meet to make one network, fed from the cable tray. */
+typedef struct FloorRun { float x0, z0, x1, z1; } FloorRun;
+/* The grid a suspended ceiling's tiles would be laid to, so that its panels cover whole ones: a line at px and at pz, sx and sz from line to line. */
+typedef struct FloorGrid { float px, sx, pz, sz; } FloorGrid;
 
 #define FLOOR_MAX_ITEMS  4096
 #define FLOOR_MAX_ZONES  96
@@ -106,6 +116,7 @@ typedef struct FloorPoint { float x, z; } FloorPoint;
 #define FLOOR_MAX_LIGHTS 4096
 #define FLOOR_MAX_POINTS 2048
 #define FLOOR_MAX_LINES  32
+#define FLOOR_MAX_RUNS   192
 
 typedef struct FloorPlan {
     FloorParams p;
@@ -117,7 +128,6 @@ typedef struct FloorPlan {
     float lane;                  /* lane side: +1 the lane lies on a column's +x side, -1 on its -x */
     float colX[FLOOR_MAX_LINES], colZ[FLOOR_MAX_LINES]; int ncolX, ncolZ;
     float ductX[FLOOR_MAX_LINES], trayZ[FLOOR_MAX_LINES]; int nduct, ntray;
-    float ductBottom;            /* the services' lowest edge above a walkway is above this */
     FloorItem  item[FLOOR_MAX_ITEMS];    int nitem;
     FloorZone  zone[FLOOR_MAX_ZONES];    int nzone;
     FloorRect  solid[FLOOR_MAX_RECTS];   int nsolid;   /* what a person can't walk through */
@@ -126,8 +136,12 @@ typedef struct FloorPlan {
     FloorPoint walk[FLOOR_MAX_POINTS];   int nwalk;    /* on the aisles and lanes, which take a wider person */
     FloorPoint view;             /* a place near the glass for a still, looking in */
     float      viewYaw;          /* degrees */
-    float      trunk;            /* a ring tile's main duct and tray run along the corridor, the duct's middle this far in (0: none) */
+    float      trunk;            /* a ring tile's main duct runs along the corridor, its middle this far in (0: none) */
     float      trunkX;           /* a corner's other corridor's, along z */
+    float      tray, trayX;      /* and the cable tray beside it, that feeds the trunking */
+    float      pipeZ[8]; int npipe;   /* sprinkler pipes along x, between the rows of panels (a corner's turn down its other arm) */
+    FloorRun   run[FLOOR_MAX_RUNS];      int nrun;     /* the lights' trunking */
+    FloorGrid  grid;             /* the ceiling's tiles */
 } FloorPlan;
 
 /* rings: whole floors are tiled with it (floor_tiles.c), so it is baked from all its sides and in every light state: every tile,
@@ -155,6 +169,30 @@ float floor_lux(const FloorPlan *plan, int state, float x, float z);
 /* A hash of the layout. */
 uint64_t floor_hash(const FloorPlan *plan);
 const char *floor_zone_name(int kind);
+
+/* Overhead. Everything but the lights and their wires is over one line, FINISH_HEIGHT of the way up to the slab (src/core/office_finish.h): a
+ * suspended ceiling's tiles hang there and hide it, or it shows; and the lights are in the same places either way. So a floor may
+ * have either ceiling and its modules needn't know which. The heights are over that line, for a slab at ceil. */
+float floor_line(float ceil);
+float floor_trunk_y(float ceil);        /* the trunking's underside, which the panels are boxed to and the pendants hang from */
+#define FLOOR_TRAY_Y  0.02f
+#define FLOOR_PIPE_Y  0.02f
+#define FLOOR_DUCT_Y  0.185f
+#define FLOOR_COVE_Y  (-0.08f)          /* the cove along the core's wall, under it */
+float floor_duct_top(float ceil);
+float floor_room_top(const FloorPlan *plan);   /* a glass room's glass, its bulkhead above */
+/* The trunking and what holds it, as boxes of the module's frame. Returns how many, at most max. (src/office/services.c) */
+enum { FX_TRUNK = 0, FX_COUPLER, FX_ROD };
+typedef struct FloorFix { int kind; float x0, y0, z0, x1, y1, z1; } FloorFix;
+#define FLOOR_MAX_FIXES 2048
+int floor_fixings(const FloorPlan *plan, float ceil, FloorFix *out, int max);
+/* Is all the trunking one network that reaches the tray, and does every light have some over it? (floor_validate) */
+bool floor_runs_ok(const FloorPlan *plan, char *why, int whySize);
+
+/* How far a plant's leaves reach from its stem, y over its soil, of a plant `height` tall: at least what its model does
+ * (tests/floor_lab.c holds the table to the models). */
+float floor_plant_reach(int species, float height, float y);
+float floor_plant_top(int species, float height);
 
 /* The parts of a room and a lounge, as the plan placed them and the scene builds them. */
 typedef struct FloorTable { float x0, z0, x1, z1; } FloorTable;

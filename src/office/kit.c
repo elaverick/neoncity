@@ -198,6 +198,8 @@ Kit kit_make(Scene *s, int state, float W, float D) {
     k.trofferOff = mat_add(s, 0.5f, 0.5f, 0.5f, 0, 0, 0);
     k.stripOn    = mat_light(s, LM_STRIP, 1.4f * 0.015f, 3000.0f, 1.0f);     /* the strip under a desk's back edge */
     k.coveOn     = mat_light(s, LM_COVE_M, 1.0f * 0.02f, 3000.0f, 1.0f);      /* a cove strip, 300 lumens a metre */
+    k.shadeOn    = mat_light(s, LM_ORB, 0.4f, 2700.0f, 1.0f);                /* the table lamp's shade, inside and out (furniture_load) */
+    k.trunk      = mat_add(s, 0.40f, 0.40f, 0.41f, 0, 0, 0);     /* the lights' trunking: zinc paint */
     k.pot        = mat_add(s, 0.06f, 0.06f, 0.065f, 0, 0, 0);
     k.leaf       = mat_add(s, 0.05f, 0.11f, 0.035f, 0, 0, 0);
     k.bark       = mat_add(s, 0.12f, 0.08f, 0.05f, 0, 0, 0);
@@ -222,6 +224,7 @@ Kit kit_make(Scene *s, int state, float W, float D) {
     mat_surface(s, k.door, 0.45f, 0.0f, 0.0f, 0.0f);
     mat_surface(s, k.rug, 1.0f, 0.0f, 0.0f, 0.0f);
     mat_surface(s, k.marble, 0.15f, 0.0f, 0.0f, 0.0f);
+    mat_surface(s, k.trunk, 0.5f, 0.0f, 0.0f, 0.0f);
     mat_surface(s, k.pot, 0.4f, 0.0f, 0.0f, 0.0f);
     mat_surface(s, k.leaf, 0.45f, 0.0f, 0.0f, 0.0f);
     mat_surface(s, k.bark, 0.8f, 0.0f, 0.0f, 0.0f);
@@ -390,11 +393,12 @@ void core_wall(Scene *s, const Kit *k, float x0, float x1, float z, uint32_t *rn
     box(s, k->pedestal, 0, xb + 1.6f, 0.0f, z - 0.55f, xb + 2.2f, 1.05f, z);   /* a printer */
 }
 
-void plant(Scene *s, const Kit *k, float x, float z, int species, float height, uint32_t seed) {
+static void plant_put(Scene *s, const Kit *k, float x, float z, int species, float height, uint32_t seed, float depth, float scale, float yaw) {
     box(s, k->pot, 0, x - 0.24f, 0.0f, z - 0.24f, x + 0.24f, 0.45f, z + 0.24f);
     PlantParams p;
     plant_defaults(&p, species, seed);
     p.height = height;
+    if (depth > 0.0f) p.floorDepth = depth;
     PlantMesh m = { 0 };
     if (!plant_build(&p, &m)) { plant_mesh_free(&m); return; }
     for (int part = 0; part < 2; ++part) {   /* leaves and stems: open surfaces */
@@ -409,11 +413,19 @@ void plant(Scene *s, const Kit *k, float x, float z, int species, float height, 
                 n++;
             }
         }
-        if (n) inst_add(s, mesh_add(s, v, n, ix, n), part == 0 ? k->leaf : k->bark, BF_OPEN, x, 0.42f, z, 1, 1, 1, seed * 0.37f);
+        if (n) inst_add(s, mesh_add(s, v, n, ix, n), part == 0 ? k->leaf : k->bark, BF_OPEN, x, 0.42f, z, scale, scale, scale, yaw);
         free(v);
         free(ix);
     }
     plant_mesh_free(&m);
+}
+
+void plant(Scene *s, const Kit *k, float x, float z, int species, float height, uint32_t seed) {
+    plant_put(s, k, x, z, species, height, seed, 0.0f, 1.0f, seed * 0.37f);
+}
+/* As floor_build.c stands it in the game: the one plant of each species, scaled and turned. */
+void plant_office(Scene *s, const Kit *k, float x, float z, int species, float height, uint32_t seed) {
+    plant_put(s, k, x, z, species, FLOOR_PLANT_H, PLANT_OFFICE_SEED(species), PLANT_OFFICE_DEPTH, height / FLOOR_PLANT_H, (float)(seed & 0xFFFFu) * 0.37f);
 }
 
 /* The engine's sofa (assets/models/sofa.glb), standing at (x, z) facing yaw; a box if it isn't there. */
@@ -430,6 +442,7 @@ void sofa(Scene *s, Kit *k, float x, float z, float yaw, const char *assets) {
     MaterialDef def;
     if (material_def_load(path, &def, err, sizeof(err)))
         for (int i = 0; i < 3; ++i) s->mats[k->sofa].albedo[i] = fminf(def.albedoMean[i] * def.albedoScale, 1.0f);
+    s->mats[k->sofa].albedo[3] = 0.45f;
     float *v = malloc(sizeof(float) * 3 * m.nv);
     if (!v) fatal("out of memory reading the sofa");
     for (uint32_t i = 0; i < m.nv; ++i) memcpy(v + i * 3, m.v[i].p, sizeof(float) * 3);

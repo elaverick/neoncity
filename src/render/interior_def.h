@@ -57,6 +57,7 @@ typedef struct InteriorModule {
     float size[3];                   /* W, H, D in metres */
     float ceiling;                   /* the slab's underside above the floor */
     float opening[2];                /* the glass: sill, head */
+    bool  plain;                     /* baked over a plain grey floor, its services over the ceiling line, for the engine to finish (its "floor"'s "overhead") */
     int   bays;                      /* the bays bay_means describes, bayWidth apart */
     float bayWidth;
     int   viewKind, viewN[2];        /* the view grid (ImpViews in shaders/city/impostor.glsl) */

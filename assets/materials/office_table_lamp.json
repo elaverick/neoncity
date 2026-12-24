@@ -1,0 +1,8 @@
+// A lounge's table lamp on the office floors: a model (assets/models/office_table_lamp.glb), baked with its maps by tools/office_pack.py. orm.b is its metalness, not a height.
+{
+  "maps": {
+    "albedo": "../textures/office_table_lamp/albedo.ktx2",
+    "normal": "../textures/office_table_lamp/normal.ktx2",
+    "orm": "../textures/office_table_lamp/orm.ktx2"
+  }
+}

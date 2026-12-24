@@ -372,15 +372,14 @@ float linearWidth(float t) {
          : t < 0.6 ? mix(1.0, 0.85, (t - 0.25) / 0.35) : t < 0.85 ? mix(0.85, 0.45, (t - 0.6) / 0.25) : mix(0.45, 0.0, (t - 0.85) / 0.15);
 }
 
-vec3 shadePlant(vec3 p, vec3 V, vec3 n, vec2 uv, uint seed, uint surf, uint kind, float y, bool under, float panels) {
-    vec3 Lc = lobbyLight(seed) * panels;
-    float open = clamp(vLitter.x, 0.0, 1.0), occ = mix(0.3, 1.0, open);
-    float tint = (float(vAux & 255u) - 128.0) / 127.0;
-    uint org = (vAux >> 8) & 0x7FFFu;
+/* A plant's leaf (LS_*) or stem (WM_*) of one of the shapes and stuffs below: its colour, its normal with the authored leaf's
+ * or bark's relief, how glossy it is and how much light comes through it. The office floors' plants (city/office.glsl) are
+ * these too. tint: -1..1; org: the organ's hash; under: seen from below. */
+void plantSurface(vec3 p, inout vec3 n, vec2 uv, bool leaf, uint kind, float tint, uint org, bool under,
+                  out vec3 alb, out float gloss, out float trans, out float shin, inout float occ) {
     vec2 fw = fwidth(uv);
-    vec3 alb;
-    float gloss, trans = 0.0, shin = 30.0;
-    if (surf == IS_PLANT) {
+    trans = 0.0; shin = 30.0;
+    if (leaf) {
         // uv: across as a fraction of the blade's widest half-width; along, t + 2 * its length / width in quarters
         float A = floor(uv.y * 0.5), t = uv.y - 2.0 * A, aspect = max(A * 0.25, 0.25), s = uv.x;
         float u = kind == LS_LINEAR ? s / max(linearWidth(t), 0.05) : s, au = abs(u), aa = max(fw.x, 1e-3);
@@ -418,7 +417,7 @@ vec3 shadePlant(vec3 p, vec3 V, vec3 n, vec2 uv, uint seed, uint surf, uint kind
         alb *= 1.6 + 0.24 * tint;
         alb.r *= 1.0 + 0.25 * tint;
         if (under) { alb = alb * 1.3 + vec3(0.01, 0.015, 0.005); gloss *= 0.3; }
-    } else if (surf == IS_BARK) {
+    } else {
         float aa = max(fw.y, 1e-3);
         gloss = 0.12;
         if (kind == WM_PALM) {                   // ringed with old frond scars
@@ -450,6 +449,18 @@ vec3 shadePlant(vec3 p, vec3 V, vec3 n, vec2 uv, uint seed, uint surf, uint kind
             n = g.n;
             gloss *= mix(1.5, 0.5, g.rough);
         }
+    }
+}
+
+vec3 shadePlant(vec3 p, vec3 V, vec3 n, vec2 uv, uint seed, uint surf, uint kind, float y, bool under, float panels) {
+    vec3 Lc = lobbyLight(seed) * panels;
+    float open = clamp(vLitter.x, 0.0, 1.0), occ = mix(0.3, 1.0, open);
+    float tint = (float(vAux & 255u) - 128.0) / 127.0;
+    uint org = (vAux >> 8) & 0x7FFFu;
+    vec3 alb;
+    float gloss, trans = 0.0, shin = 30.0;
+    if (surf != IS_SOIL) {
+        plantSurface(p, n, uv, surf == IS_PLANT, kind, tint, org, under, alb, gloss, trans, shin, occ);
     } else {                                     // the pot's top dressing: polished black pebbles, or bark
         occ = 1.0;
         uint sh = styleHash(seed);

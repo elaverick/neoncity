@@ -86,6 +86,7 @@ typedef struct FrameUBO {
     float   clock[4];
     uint32_t vendorOpen[4]; /* SF4: the street vendors' hours codes shown open (bit c: code c; src/gen/noodle_bar.c nb_hours_shown) */
     float   smog[4];       /* the smog's top over the cities' cloud (hazeAmount), in the haze's heights (over weather[2]): over the eye, cloud cover over the eye (the deck's, whatever the eye's height), the lowest over any drawn city (1e9: none), unused (src/app/weather.c) */
+    uint32_t office[4];    /* EI4a: the band of a facade left out, the office floor inside it being drawn: its building's seed, section and floor; 1 (0: none) (office_floor_band) */
 } FrameUBO;
 
 typedef struct Renderer Renderer;

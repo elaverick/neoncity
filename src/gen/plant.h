@@ -25,6 +25,8 @@
 #define PLANT_SPEC_ID "LPLS-1.19"
 
 enum { PS_KENTIA = 0, PS_DRACAENA, PS_LYRATA, PS_BENJAMINA, PS_SCHEFFLERA, PS_ZZ, PS_COUNT };
+#define PLANT_OFFICE_SEED(S) (0x0FF1CEu + (uint32_t)(S) * 977u)   /* the office floors' one plant of each species: in the bakes and in the game */
+#define PLANT_OFFICE_DEPTH 0.4f   /* and how deep its soil is */
 enum { PQ_LOW = 0, PQ_MEDIUM, PQ_HIGH, PQ_COUNT };
 
 /* Surface parts. */
@@ -84,3 +86,12 @@ void plant_defaults(PlantParams *p, int species, uint32_t seed);
 /* Builds the plant. Returns 1, or 0 if the result failed validation (it is then empty). */
 int  plant_build(const PlantParams *p, PlantMesh *out);
 void plant_mesh_free(PlantMesh *m);
+
+/* How the kit's library (src/gen/pmodel_office.c, which the labs link without the plants) grows the office floors': set by
+ * whoever builds it with them (kit_create); NULL, and those modules are empty. */
+typedef struct PmPlantSource {
+    void (*defaults)(PlantParams *p, int species, uint32_t seed);
+    int  (*build)(const PlantParams *p, PlantMesh *out);
+    void (*release)(PlantMesh *m);
+} PmPlantSource;
+extern const PmPlantSource *pm_plant_source;

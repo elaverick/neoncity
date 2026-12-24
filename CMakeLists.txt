@@ -184,7 +184,7 @@ set(SHADER_VARIANTS city_rt.frag:city.frag:RT_SHADOWS city_pre.vert:city.vert:PR
                     proxy/proxy_house.vert:proxy/proxy.vert:HOUSE_PRISM)   # the house rows' far prisms
 # Shaders also include the #define-only headers they share with C.
 set(SHADER_SHARED_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/src/core/distances.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/clouds.h
-                          ${CMAKE_CURRENT_SOURCE_DIR}/src/core/light_units.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/atmosphere.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/house_surf.h
+                          ${CMAKE_CURRENT_SOURCE_DIR}/src/core/light_units.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/city_hours.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/atmosphere.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/house_surf.h
                           ${CMAKE_CURRENT_SOURCE_DIR}/src/terrain/terrain_clip.h
                           ${CMAKE_CURRENT_SOURCE_DIR}/src/terrain/terrain_planet.h
                           ${CMAKE_CURRENT_SOURCE_DIR}/src/grass/grass_rules.h
@@ -245,7 +245,7 @@ set(GEN_SOURCES src/city/city.c src/city/chunk_gen.c src/city/lots.c src/city/pl
 # interior baker and the game (docs/Neoncity-Explorable-Interiors-Roadmap.md, stage 1). A layout must come out of
 # the game as it did out of the bake, to the bit, so it is built once without /fp:fast (neoncity_office, below)
 # and both link those objects.
-set(OFFICE_SOURCES src/office/floor_gen.c src/office/floor_tiles.c src/office/floor_plate.c src/office/kit.c src/office/floor_scene.c src/office/furniture.c src/office/office_scene.c)
+set(OFFICE_SOURCES src/office/floor_gen.c src/office/services.c src/office/floor_tiles.c src/office/floor_plate.c src/office/kit.c src/office/floor_scene.c src/office/furniture.c src/office/office_scene.c src/office/floor_build.c src/office/floor_light.c)
 # Terrain (src/terrain): the ground everywhere, a pure function of position over the planet the world's
 # X/Z is a chart of (terrain_height.c, terrain_land.c, terrain_world.c, terrain_cube.c and terrain_earth.c, in GEN_SOURCES:
 # the city builds on them), the clipmap that samples it round the camera (drawn by src/render/terrain_gpu.c)
@@ -256,7 +256,7 @@ set(TERRAIN_SOURCES src/terrain/terrain_lod.c src/terrain/terrain_mesh.c src/ter
 enable_testing()
 add_executable(city_test tests/city_test.c ${GEN_SOURCES} src/render/advert_def.c src/core/json.c   # --screens reads the adverts
                src/render/interior_def.c   # --tower reads the impostor catalogue
-               tests/floor_lab.c src/office/floor_gen.c src/office/floor_tiles.c   # --floors tiles the towers' floors
+               tests/floor_lab.c src/office/floor_gen.c src/office/services.c src/office/floor_tiles.c src/office/floor_build.c src/office/floor_light.c   # --floors tiles the towers' floors
                src/terrain/terrain_cover.c)   # --grass reads the land's cover
 target_include_directories(city_test PRIVATE ${SRC_DIRS} ${stb_SOURCE_DIR})
 # Top-down map of the generated plan (city_map out.bmp [x z] [size] [m/px]).
@@ -275,7 +275,7 @@ target_include_directories(building_lab PRIVATE ${SRC_DIRS})
 # office floors' generator (interior_lab office [layouts] [out_dir]: tests/office_lab.c), and whole floors tiled from its
 # modules (interior_lab floors [plates] [floors each] [out_dir] [svgs]: tests/floor_lab.c); the lobbies' cores against the
 # floors' above (interior_lab cores [towers] [verbose]: tests/core_lab.c).
-add_executable(interior_lab tests/interior_lab.c tests/office_lab.c tests/floor_lab.c tests/core_lab.c src/office/floor_gen.c src/office/floor_tiles.c src/core/json.c ${GEN_SOURCES})
+add_executable(interior_lab tests/interior_lab.c tests/office_lab.c tests/floor_lab.c tests/core_lab.c src/office/floor_gen.c src/office/services.c src/office/floor_tiles.c src/office/floor_build.c src/office/floor_light.c src/core/json.c ${GEN_SOURCES})
 target_include_directories(interior_lab PRIVATE ${SRC_DIRS} ${stb_SOURCE_DIR})
 # Lobby plants (src/gen/plant.c): every archetype over seeds, tiers and gravities; optional contact sheets
 # (plant_lab [seeds] [out_dir]).
@@ -426,7 +426,7 @@ else()
 endif()
 add_executable(interior_bake tools/interior_bake/main.c tools/interior_bake/scene.c tools/interior_bake/gpu.c
                tools/interior_bake/pack.c tools/interior_bake/ktx2.c tools/interior_bake/lab.c tools/interior_bake/test.c
-               tools/interior_bake/bc.c tools/interior_bake/beauty.c tools/interior_bake/compare.c tools/interior_bake/catalogue.c
+               tools/interior_bake/bc.c tools/interior_bake/beauty.c tools/interior_bake/compare.c tools/interior_bake/catalogue.c tools/interior_bake/parts.c
                $<TARGET_OBJECTS:neoncity_office>
                src/render/vkcore.c src/city/models.c src/core/assets.c ${MATERIAL_SOURCES}
                src/gen/plant.c src/gen/plant_species.c src/gen/plant_grow.c src/gen/plant_mesh.c)
@@ -449,6 +449,8 @@ add_test(NAME bake_test COMMAND interior_bake --test ${CMAKE_CURRENT_SOURCE_DIR}
 add_test(NAME furniture_scene COMMAND interior_bake --hash through8_lounge)
 # The bakes on disk against the catalogue's modules: CPU only. A bake that's merely old is reported, not failed.
 add_test(NAME interior_catalogue COMMAND interior_bake --check)
+# The floors walked on (src/office/floor_build.c) are the floors that were baked, piece by piece.
+add_test(NAME office_parts COMMAND interior_bake --parts)
 
 # --- Tools: the Earth bake ------------------------------------------------------
 # Bakes the Earth project's staged grid (tools/earth/earth.py stage) onto the six cube
@@ -532,7 +534,7 @@ list(REMOVE_ITEM GAME_GEN_SOURCES ${WORLD_SOURCES} src/office/floor_plate.c)   #
 add_library(neoncity_world OBJECT ${WORLD_SOURCES})
 target_include_directories(neoncity_world PRIVATE ${SRC_DIRS})
 add_executable(NeonCity
-  src/app/main.c src/app/sky_clock.c src/app/weather.c src/app/frames.c src/render/vkcore.c src/render/renderer.c src/render/renderer_pipelines.c src/render/renderer_targets.c src/render/renderer_passes.c src/render/exposure_gpu.c src/render/atmosphere_gpu.c src/render/terrain_gpu.c src/render/terrain_rt.c src/render/road_gpu.c src/render/planet_gpu.c src/render/cave_gpu.c src/render/proxy_gpu.c src/render/grass_gpu.c src/grass/grass.c src/grass/grass_wake.c src/render/materials.c src/render/adverts.c src/render/interiors.c ${MATERIAL_SOURCES} ${GAME_GEN_SOURCES} $<TARGET_OBJECTS:neoncity_world> $<TARGET_OBJECTS:neoncity_office> ${TERRAIN_SOURCES} src/render/chunks.c src/render/kit_gpu.c src/render/rt.c src/app/player.c src/app/layouts.c src/app/lobby_doors.c src/app/house_gates.c src/app/vehicles.c src/app/office_set.c)
+  src/app/main.c src/app/sky_clock.c src/app/weather.c src/app/frames.c src/render/vkcore.c src/render/renderer.c src/render/renderer_pipelines.c src/render/renderer_targets.c src/render/renderer_passes.c src/render/exposure_gpu.c src/render/atmosphere_gpu.c src/render/terrain_gpu.c src/render/terrain_rt.c src/render/road_gpu.c src/render/planet_gpu.c src/render/cave_gpu.c src/render/proxy_gpu.c src/render/grass_gpu.c src/grass/grass.c src/grass/grass_wake.c src/render/materials.c src/render/adverts.c src/render/interiors.c ${MATERIAL_SOURCES} ${GAME_GEN_SOURCES} $<TARGET_OBJECTS:neoncity_world> $<TARGET_OBJECTS:neoncity_office> ${TERRAIN_SOURCES} src/render/chunks.c src/render/kit_gpu.c src/render/rt.c src/app/player.c src/app/layouts.c src/app/lobby_doors.c src/app/house_gates.c src/app/vehicles.c src/app/office_set.c src/app/office_floor.c)
 add_dependencies(NeonCity shaders)
 target_include_directories(NeonCity PRIVATE ${SRC_DIRS} ${SHADER_OUT_DIR} ${stb_SOURCE_DIR})
 # Authored textures are loaded at run time from assets/ beside the executable.

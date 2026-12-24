@@ -9,6 +9,8 @@
 #include "clouds.h"
 // LIGHT_LUX, LIGHT_NIT, EV100_REF, NIGHT_LIFT: the light's units, shared with C
 #include "light_units.h"
+// HOURS_*: the city's lights by the hour, shared with C
+#include "city_hours.h"
 // The clear air: the Earth's, its tables' shapes and its phase functions (src/core/atmosphere.h)
 #include "atmosphere.glsl"
 // Authored PBR materials: PBR_<NAME> (one per assets/materials/<name>.json), the maps
@@ -128,6 +130,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 clock;      // x the local mean solar time at the camera (hours), y the day of the week (0 Monday .. 6 Sunday) (src/app/main.c: frame_ubo; cityHours)
     uvec4 vendorOpen; // SF4: the vendors' hours codes shown open (bit c of word c >> 5: code c; vendorOpen)
     vec4 smog;       // the smog's top over the cities' cloud (hazeAmount), in the haze's heights: x over the eye, y the deck's cover over the eye (whatever its height), z the lowest over any city drawn (1e9: none) (src/app/weather.c)
+    uvec4 office;    // EI4a: the band of a facade left out (officeBand): its building's seed, section and floor; w 1, or 0 for none (src/app/office_floor.c)
 } frame;
 
 /* Pre-exposure (Frostbite's: Lagarde and de Rousiers 2014). The lighting
@@ -157,7 +160,7 @@ layout(set = 0, binding = 0) uniform Frame {
 #endif
 
 struct ChunkGPU {
-    vec4  origin;    // chunk origin relative to camera
+    vec4  origin;    // chunk origin relative to camera; w 1: the office floor's record (chunks_set_office), its lights a table of its own (office_light.glsl)
     ivec4 info;      // cx, cz, first light record (-1: none), graffiti at its corners (a byte each: graffitiLevel)
     uvec4 bodies;    // SF2: the base layer's vendors whose near bodies are resident (bit i: vendor i; src/core/common.h)
 };
@@ -243,7 +246,8 @@ const int   SHADOW_SLOTS = 8;                            // lights a pixel keeps
 const uint  RT_MASK_LITTER = 0x04u;                      // src/render/rt.h
 const uint  RT_MASK_TERRAIN = 0x08u;                     // src/render/rt.h: the clipmap's near levels
 const uint  RT_MASK_CAVE = 0x10u;                        // src/render/rt.h: the caves' bricks (only the moon's rays in the caves)
-const uint  RT_MASK_LAMPS = 0xFFu & ~RT_MASK_CAVE;       // what the city's lamps' rays trace (no cave lies near a city)
+const uint  RT_MASK_OFFICE = 0x20u;                      // src/render/rt.h: the office floor being explored, which only its own rays trace
+const uint  RT_MASK_LAMPS = 0xFFu & ~(RT_MASK_CAVE | RT_MASK_OFFICE);   // what the city's lamps' rays trace (no cave lies near a city)
 const uint  RT_INST_TERRAIN = 1u, RT_INST_CAVE = 2u;     // src/render/rt.h: an instance's custom index's low two bits
 const float LIGHT_NEGLIGIBLE = 0.002;                    // a light this faint shows no shadow worth tracing
 // Prepass G-buffer (prepass.frag): x the normal (octEncode), y the draw chunk (PG_CHUNK; MAX_DRAW_CHUNKS
@@ -251,6 +255,8 @@ const float LIGHT_NEGLIGIBLE = 0.002;                    // a light this faint s
 // height above the floor (half metres) and bits 20..27 its own (eighths of a metre). PG_SKY: a surface
 // that takes the city's daylight (ambientLight), whose sky the shadow passes trace by day (DL2).
 const uint  PG_LIT = 1u << 30, PG_LITTER = 1u << 29, PG_LOBBY = 1u << 28, PG_CHUNK = 0xFFFu, PG_SKY = 1u << 31;
+// (EI4a) a surface of the office floor being explored, lit by its own table (office_light.glsl); not with PG_LOBBY, whose heights lie over it
+const uint  PG_OFFICE = 1u << 12;
 // Higher than this above their ground no street lamp or shopfront reaches (cityLights).
 const float CITY_LIGHTS_TOP = 32.0;
 /* Whether any light in the chunk's table (at record base; -1: none) can reach a
@@ -989,14 +995,10 @@ float lampDaylight(float cover) {
  * local solar day, weekdays and weekends. Offices fill by day (more than at
  * 19:00: litChance clamps), empty through the evening to the night's few
  * left on; homes light up in the evening, a little at breakfast, dim at 3am. */
-const float OFFICE_WEEK[24] = float[](0.35, 0.32, 0.30, 0.30, 0.30, 0.35, 0.50, 0.90, 1.50, 1.80, 1.80, 1.80,
-                                      1.75, 1.80, 1.80, 1.80, 1.75, 1.40, 1.00, 1.00, 0.80, 0.65, 0.50, 0.42);
-const float OFFICE_END[24]  = float[](0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.40, 0.50, 0.55, 0.55,
-                                      0.55, 0.55, 0.55, 0.55, 0.55, 0.50, 0.45, 0.40, 0.38, 0.35, 0.33, 0.30);
-const float HOME_WEEK[24]   = float[](0.55, 0.35, 0.25, 0.20, 0.20, 0.28, 0.60, 0.75, 0.50, 0.35, 0.30, 0.30,
-                                      0.32, 0.30, 0.30, 0.35, 0.50, 0.75, 1.00, 1.00, 1.00, 0.95, 0.85, 0.70);
-const float HOME_END[24]    = float[](0.70, 0.50, 0.35, 0.25, 0.20, 0.20, 0.25, 0.35, 0.50, 0.55, 0.50, 0.45,
-                                      0.45, 0.45, 0.45, 0.50, 0.65, 0.85, 1.00, 1.00, 1.00, 1.00, 0.90, 0.80);
+const float OFFICE_WEEK[24] = float[](HOURS_OFFICE_WEEK);
+const float OFFICE_END[24] = float[](HOURS_OFFICE_END);
+const float HOME_WEEK[24] = float[](HOURS_HOME_WEEK);
+const float HOME_END[24] = float[](HOURS_HOME_END);
 bool cityWeekend() { return frame.clock.y >= 4.5; }
 float cityHours(bool home) {
     float h = mod(frame.clock.x, 24.0), f = fract(h);
@@ -1032,20 +1034,8 @@ float cityLitFrac(float litFrac, float tintSel) { return min(litFrac * cityHours
  * shift (< y), the cleaners' (< z: every panel on, which stands in for the
  * working day) or dark with screens. At 18-19 on a weekday they are the split
  * the captures had (55/20/12/13 %). */
-const vec3 OFFICE_STATES_WEEK[24] = vec3[](
-    vec3(0.78, 0.83, 0.88), vec3(0.78, 0.83, 0.88), vec3(0.78, 0.83, 0.88), vec3(0.78, 0.83, 0.88),
-    vec3(0.78, 0.83, 0.88), vec3(0.72, 0.77, 0.88), vec3(0.60, 0.66, 0.88), vec3(0.35, 0.45, 0.86),
-    vec3(0.05, 0.15, 0.90), vec3(0.05, 0.15, 0.90), vec3(0.05, 0.15, 0.90), vec3(0.05, 0.15, 0.90),
-    vec3(0.05, 0.15, 0.90), vec3(0.05, 0.15, 0.90), vec3(0.05, 0.15, 0.90), vec3(0.05, 0.15, 0.90),
-    vec3(0.05, 0.15, 0.90), vec3(0.25, 0.50, 0.88), vec3(0.55, 0.75, 0.87), vec3(0.55, 0.75, 0.87),
-    vec3(0.50, 0.62, 0.86), vec3(0.50, 0.60, 0.86), vec3(0.62, 0.70, 0.87), vec3(0.72, 0.78, 0.88));
-const vec3 OFFICE_STATES_END[24] = vec3[](
-    vec3(0.80, 0.85, 0.90), vec3(0.80, 0.85, 0.90), vec3(0.80, 0.85, 0.90), vec3(0.80, 0.85, 0.90),
-    vec3(0.80, 0.85, 0.90), vec3(0.80, 0.85, 0.90), vec3(0.80, 0.85, 0.90), vec3(0.78, 0.84, 0.90),
-    vec3(0.70, 0.82, 0.90), vec3(0.60, 0.80, 0.90), vec3(0.60, 0.80, 0.90), vec3(0.60, 0.80, 0.90),
-    vec3(0.60, 0.80, 0.90), vec3(0.60, 0.80, 0.90), vec3(0.60, 0.80, 0.90), vec3(0.60, 0.80, 0.90),
-    vec3(0.60, 0.80, 0.90), vec3(0.65, 0.81, 0.90), vec3(0.70, 0.82, 0.90), vec3(0.70, 0.82, 0.90),
-    vec3(0.72, 0.83, 0.90), vec3(0.74, 0.84, 0.90), vec3(0.76, 0.84, 0.90), vec3(0.78, 0.85, 0.90));
+const vec3 OFFICE_STATES_WEEK[24] = vec3[](HOURS_STATES_WEEK(vec3));
+const vec3 OFFICE_STATES_END[24] = vec3[](HOURS_STATES_END(vec3));
 vec3 officeStates() {
     float h = mod(frame.clock.x, 24.0), f = fract(h);
     int a = int(h) % 24, b = (a + 1) % 24;

@@ -207,6 +207,8 @@ typedef struct CatalogueRun {
 int catalogue_bake(const BakeSettings *base, const CatalogueRun *run);
 /* Validates what's on disk against the catalogue. 0 if sound; a bake that's merely old is reported, not failed. */
 int catalogue_check(const BakeSettings *base, const char *assets, const char *out);
+/* The explorable floors' parts (src/office/floor_build.c) against the scenes the bakes are of, without the GPU (parts.c). */
+int parts_check(const char *assets, const char *only);
 /* The sweep (lab.c): every scene, against the truth from street and level cameras. */
 int  lab_run(Gpu *g, const char *outDir, const char *assets, bool quick);
 /* The path tracer's tests (test.c): a furnace, the Cornell box against dataDir's reference, and

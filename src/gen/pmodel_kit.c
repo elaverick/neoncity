@@ -2043,8 +2043,18 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_O_MUG]        = { "o_mug",        m_o_mug,        { 160, 80, 40 }, 0 },
     [PMK_O_TROFFER]    = { "o_troffer",    m_o_troffer,    { 12, 12, 12 }, 0 },
     [PMK_O_PENDANT]    = { "o_pendant",    m_o_pendant,    { 36, 36, 36 }, 0 },
-    [PMK_O_ORB]        = { "o_orb",        m_o_orb,        { 1000, 400, 140 }, 0 },
+    [PMK_O_TABLE_LAMP] = { "o_table_lamp", m_o_table_lamp, { 1300, 500, 220 }, 0 },
+    [PMK_O_SHADE]      = { "o_shade",      m_o_shade,      { 2200, 2200, 2200 }, 0 },
     [PMK_O_BOX]        = { "o_box",        m_o_box,        { 12, 12, 12 }, 0 },
+    [PMK_O_GLOW]       = { "o_glow",       m_o_glow,       { 12, 12, 12 }, 0 },   /* EI4a: the explorable floors' own */
+    [PMK_O_PANE]       = { "o_pane",       m_o_pane,       { 2, 2, 2 }, 0 },
+    [PMK_O_WEDGE]      = { "o_wedge",      m_o_wedge,      { 8, 8, 8 }, 0 },
+    [PMK_O_PLANT]      = { "o_plant0",     m_o_plant0,     { 15000, 15000, 5500 }, 0 },   /* (src/gen/plant.c, both sides of its leaves) */
+    [PMK_O_PLANT + 1]  = { "o_plant1",     m_o_plant1,     { 15000, 15000, 5500 }, 0 },
+    [PMK_O_PLANT + 2]  = { "o_plant2",     m_o_plant2,     { 15000, 15000, 5500 }, 0 },
+    [PMK_O_PLANT + 3]  = { "o_plant3",     m_o_plant3,     { 15000, 15000, 5500 }, 0 },
+    [PMK_O_PLANT + 4]  = { "o_plant4",     m_o_plant4,     { 15000, 15000, 5500 }, 0 },
+    [PMK_O_PLANT + 5]  = { "o_plant5",     m_o_plant5,     { 15000, 15000, 5500 }, 0 },
 };
 
 int pm_module_is_icon(int id) { return (id >= PMK_ICON_BOWL && id <= PMK_ICON_CUP) || (id >= PMK_ICON_SKEWER && id <= PMK_ICON_FLAME); }
@@ -2056,7 +2066,7 @@ int pm_module_casts(int id) {
            id != PMK_R_LANTERN && id != PMK_R_BULKHEAD && id != PMK_H_LANTERN_IRON && id != PMK_H_LANTERN_PAPER &&
            /* HM6d2: a tarp lies on its roof: its BLAS (the coarser level) would shadow the drawn sheet's folds */
            id != PMK_R_TARP &&
-           id != PMK_O_SCREEN && id != PMK_O_DIFFUSER && id != PMK_O_ORB &&   /* EI3: the office's lights' own faces */
+           id != PMK_O_SCREEN && id != PMK_O_DIFFUSER && id != PMK_O_SHADE && id != PMK_O_GLOW &&   /* EI3: the office's lights' own faces */
            !pm_module_cut(id) &&   /* a vine's card would cast its whole rectangle: its leaves shadow themselves (shadeVine) */
            !pm_module_glass(id);   /* the car's glass lets the light into its cabin */
 }

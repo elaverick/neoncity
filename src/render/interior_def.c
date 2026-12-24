@@ -98,6 +98,9 @@ bool interior_module_load(const char *path, InteriorModule *m, char *err, size_t
     else if (!nums(doc, "ext_max", &m->extMax, 1) || !(m->extMax > 0.0f)) bad = "lacks its ext_max";
     if (!bad) {
         snprintf(m->name, sizeof(m->name), "%s", name);
+        const Json *plan = json_get(doc, "floor");
+        const char *over = plan ? str(plan, "overhead") : NULL;
+        m->plain = over && !strcmp(over, "over the line");
         m->type = !strcmp(type, "through") ? INTERIOR_THROUGH : !strcmp(type, "core") ? INTERIOR_CORE : !strcmp(type, "tile") ? INTERIOR_TILE : INTERIOR_CORNER;
         m->side = m->type != INTERIOR_TILE || !strcmp(side, "front") ? INTERIOR_FRONT : !strcmp(side, "left") ? INTERIOR_LEFT : !strcmp(side, "right") ? INTERIOR_RIGHT : INTERIOR_BACK;
         m->state = !strncmp(state, "after", 5) ? INTERIOR_STATE_AFTER_HOURS : !strncmp(state, "late", 4) ? INTERIOR_STATE_LATE_SHIFT :

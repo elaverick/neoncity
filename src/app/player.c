@@ -4,6 +4,7 @@
 #include "lobby_doors.h"
 #include "house_gates.h"
 #include "vehicles.h"
+#include "office_floor.h"
 #include "noodle_bar.h"
 
 #define EYE_HEIGHT    1.68f
@@ -227,6 +228,7 @@ static bool channel_floor(double x, double z, double feet, float *y) {
  * the uphill end. */
 static float ground_height(double x, double z, double feet) {
     float f, street;
+    if (office_floor_at(x, z, feet, 0.0, &f)) return f;   /* EI4a: up on the office floor being explored */
     if (channel_floor(x, z, feet, &f)) return f;
     street = base_ground(x, z, feet) + kerb_height(x, z);
     return floor_height(x, z, &f) ? maxf(f, street) : street;
@@ -249,6 +251,7 @@ static void push_out_barrier(double *x, double *z, const Barrier *b) {
  * space under arcades, void decks and gateways is open; lobbies' doors stop
  * the walker where their leaves and wings stand now. */
 static void collide(double *x, double *z, double feet) {
+    if (office_floor_at(*x, *z, feet, 1.0, NULL)) { office_floor_collide(x, z, RADIUS); return; }   /* EI4a: what stands there is its own */
     int ccx = (int)floor(*x / CHUNK_SIZE), ccz = (int)floor(*z / CHUNK_SIZE);
     const Rect pole = { -0.2f, -0.2f, 0.2f, 0.2f };
     int down = feet < city_ground_y(*x, *z) - CHANNEL_DOWN;   /* in a river's channel: its walls stop the feet, not its parapets */
@@ -343,7 +346,7 @@ static void move_walk(Player *p, const PlayerInput *in, vec3 flatFwd, vec3 flatR
     /* On the ground the feet ride the street's grade; only kerbs and steps snap them (and dip the eye).
      * A floor is level, and the step onto it is a step. */
     float f;
-    if (p->onGround && !floor_height(nx, nz, &f) && !floor_height(p->feet[0], p->feet[2], &f)) {
+    if (p->onGround && !office_floor_at(nx, nz, p->feet[1], 0.0, NULL) && !floor_height(nx, nz, &f) && !floor_height(p->feet[0], p->feet[2], &f)) {
         float d = base_ground(nx, nz, p->feet[1]) - base_ground(p->feet[0], p->feet[2], p->feet[1]);
         if (d > -RIDE_DROP) p->feet[1] += d;   /* over an edge (a mouth's rim, a deck's side): a fall */
     }
