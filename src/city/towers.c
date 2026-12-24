@@ -162,3 +162,93 @@ int city_tower_view(const CityTower *t, int k, int corner, int face, float out, 
     cam[4] = city_tower_floor_y(t, k) + 1.7;
     return 1;
 }
+
+/* ------------------------------------------------------------- visits (EI2) --- */
+
+const char *const CITY_VISIT_NAMES[CV_COUNT] = { "can be visited", "no lobby", "no core", "other lifts", "the lobby has a core of its own", "no impostor floor" };
+
+static int section_stands_on(const BGraph *g, int i, int j) {
+    for (int k = 0; k < g->sec[i].nbelow; ++k)
+        if (g->sec[i].below[k] == j || section_stands_on(g, g->sec[i].below[k], j)) return 1;
+    return 0;
+}
+
+static void visit_fill(CityVisit *v, const Building *b, const BGraph *g, int si, float share) {
+    int sec[4], main_[IN_MAX_CORE];
+    BCore C;
+    memset(v, 0, sizeof(*v));
+    tower_fill(&v->t, b, g, si);
+    const uint32_t place = hash2i((uint32_t)si, (int32_t)floor(b->ox * 4.0), (int32_t)floor(b->oz * 4.0));
+    v->id = (uint64_t)g->seed << 32 | place;
+    v->why = CV_NO_LOBBY;
+    if (!interior_sections(g, sec, 4) || !section_stands_on(g, si, sec[0])) return;
+    v->lobby = sec[0];
+    v->why = CV_NO_CORE;
+    if (!bsec_core(g, si, &C)) return;
+    v->why = CV_OTHER_LIFTS;
+    int own = 0;
+    for (int k = bgen_ground_cores(g, sec[0], main_, IN_MAX_CORE) - 1; k >= 0; --k) own |= main_[k] == si;
+    if (!own) return;
+    ILayout *L = (ILayout *)malloc(sizeof(ILayout));
+    if (!L) fatal("out of memory planning a lobby");
+    v->why = CV_LOBBY_CORE;
+    if (interior_plan(b, g, sec[0], 0, L, NULL) && L->ok) {
+        const ICore *K = NULL;
+        for (int k = 0; k < L->ncore; ++k) if (L->core[k].section == si) K = &L->core[k];
+        if (K) {
+            v->lobbyY = L->floorY;
+            interior_to_local(L, L->gx0 + ((float)(L->routeStart % L->nx) + 0.5f) * IN_CELL, L->gz0 + ((float)(L->routeStart / L->nx) + 0.5f) * IN_CELL, &v->inX, &v->inZ);
+            v->lifts = C.lifts; v->nx = C.nx; v->nz = C.nz;
+            for (int k = 0; k < C.lifts; ++k) { v->lx[k] = C.lx[k]; v->lz[k] = C.lz[k]; }
+            /* a podium atrium's void takes the middle out of the floors right over the lobby */
+            const float clear = L->atrium.mode == IA_PODIUM ? L->atrium.topY : 0.0f;
+            for (int f = v->t.floor0; f < v->t.floor1 && v->nfloor < CITY_VISIT_FLOORS; ++f)
+                if (G0 + v->t.groundH + (float)f * v->t.floorH > clear - 0.1f && city_tower_impostor_floor(&v->t, f, share)) v->floor[v->nfloor++] = (int16_t)f;
+            v->why = v->nfloor ? CV_OK : CV_NO_FLOOR;
+        }
+    }
+    free(L);
+}
+
+int city_visit(const CityTower *t, float share, CityVisit *out) {
+    ChunkGen g;
+    int found = 0;
+    chunk_gen_init(&g, (int)floor(t->ox / CHUNK_SIZE), (int)floor(t->oz / CHUNK_SIZE), 25.0, 0.0, 0.0);
+    for (int i = 0; i < g.nb && !found; ++i) {
+        const Building *b = &g.bld[i];
+        if (b->ox != t->ox || b->oz != t->oz) continue;
+        const BGraph *bg = chunk_gen_graph(&g, i);
+        if (bg->seed != t->seed || t->section >= bg->nsec) continue;
+        visit_fill(out, b, bg, t->section, share);
+        found = 1;
+    }
+    chunk_gen_free(&g);
+    return found;
+}
+
+int city_visit_at(double x, double z, float share, CityVisit *out) {
+    enum { MAX = 256 };
+    CityTower *all = (CityTower *)malloc(sizeof(CityTower) * MAX);
+    if (!all) return 0;
+    int n = city_towers(x, z, 90.0, all, MAX), best = -1;
+    if (n > MAX) n = MAX;
+    for (int i = 0; i < n; ++i) {
+        float lx, lz;
+        to_frame(&all[i], x, z, &lx, &lz);
+        if (inside(&all[i], lx, lz) && (best < 0 || all[i].y1 - all[i].y0 > all[best].y1 - all[best].y0)) best = i;
+    }
+    const int found = best >= 0 && city_visit(&all[best], share, out);
+    free(all);
+    return found;
+}
+
+void city_visit_lifts_view(const CityVisit *v, float back, double cam[5]) {
+    const CityTower *t = &v->t;
+    const float mx = 0.5f * (v->lx[0] + v->lx[v->lifts - 1]), mz = 0.5f * (v->lz[0] + v->lz[v->lifts - 1]);
+    const float x = back > 0.0f ? mx + v->nx * back : v->inX, z = back > 0.0f ? mz + v->nz * back : v->inZ, dx = mx - x, dz = mz - z;
+    cam[0] = t->ox + t->c * x - t->s * z;
+    cam[1] = t->oz + t->s * x + t->c * z;
+    cam[2] = atan2(t->c * dx - t->s * dz, -(t->s * dx + t->c * dz)) * 57.29577951;
+    cam[3] = 0.0;
+    cam[4] = t->base + v->lobbyY + 1.7;
+}

@@ -883,11 +883,20 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
 `docs/Neoncity-Explorable-Interiors-Roadmap.md`; the first tower, the budgets and the tiled floor:
 `docs/explorable-interiors-target.md`.
 - **Cores off the middle** are in (EI1c2a): off it, against a face or in a corner, with black glass there. Left:
-  - The lobbies don't know them yet (EI2): `BSection.core` says where a section's core stands, the lobby's planner still puts
-    its own under the tower's middle. One stacked section in six has part of its core past the one below (`building_lab`).
+  - One stacked section in six has part of its core past the one below (`building_lab`), so one shaft in twenty passes
+    through the ring of a podium's floor.
   - Corner cores are rare (3% of tiled plates), because the rings stop at 8 m and a corner core then takes 25% of a plate or more.
   - A tower whose rings aren't baked yet has its black glass already, but its other faces still show one module a face,
     planned with no core there.
+- **The lobbies have their towers' cores** (EI2). Left:
+  - Podiums and setbacks have lifts of their own that don't come down to the lobby (581 impostor floors in 1 km round the capture spot; EI9).
+  - **Lift banks and sky lobbies** (the user asked, 2026-12-24): a real tower's lifts are in banks, each with doors only on its own
+    stretch of floors, blind past the rest, and the tallest change lifts at a sky lobby, where the shafts can stand elsewhere above.
+    Ours show the same one or two doors on every floor, whatever the lobby has. EI9 designs both; EI5a's lifts are to be built as
+    legs (a shaft, its floors) so that they can.
+  - Towers with shops on the ground have no lobby, so can't be entered: half of those with impostor floors.
+  - A big core's leftover is all risers, up to 9 x 15 m of blank stone in the lobby; its toilets and stores could go in there.
+  - A core too small for a stair has it beside it in the lobby, and the office floors show none.
 - **Glass lifts** (the user, 2026-12-23: definitely wanted, after the lifts work, EI5a): glass panels in place of that black
   glass, so you can see the lift cars moving behind them.
 - **Tiled floors so far:** plates whose rings are all 6 m, with no open stretch (EI1c1): 163 of the 853 tiled plates downtown.

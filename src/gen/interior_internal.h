@@ -15,6 +15,7 @@
  *   interior.c           room catalogue, generation context, steps 1-2, the retry driver
  *   interior_grid.c      frame and grid, prefix sums, distance fields, paths, regions and doors
  *   interior_anchors.c   step 3: columns, core, vestibule, void, route, gates
+ *   interior_core.c      step 3, a tower's own core
  *   interior_rooms.c     step 5: back of house, cut from bands along the facades
  *   interior_fixtures.c  step 6: doors and fixtures, and the access rule
  *   interior_validate.c  boundaries and realised runs, step 7 validation
@@ -52,6 +53,9 @@ typedef struct Gen {
     float aboveArea;
     int   ntower;
     BFoot tower[IN_MAX_CORE];
+    int   nfixed;             /* the towers' own cores (interior_core.c), and the sections they are of */
+    BCore fixed[IN_MAX_CORE];
+    int   fixedSec[IN_MAX_CORE];
     SDoor entry;
     int   nserv;
     SDoor serv[BG_MAX_DOOR];
@@ -127,7 +131,7 @@ int region_at(const ILayout *L, int i, int j);
 int kind_of(const ILayout *L, int r);
 void sat_build(const Gen *G, int q, int *sat);
 int sat_count(const ILayout *L, const int *sat, int i0, int j0, int i1, int j1);
-void dist_field(Gen *G);
+void dist_field(const Gen *G);
 float clear_width(float d);
 void heap_push(Gen *G, float key, int c);
 int heap_pop(Gen *G, float *key);
@@ -141,11 +145,18 @@ void mark_door_clear(Gen *G, const IDoor *d, int depth);
 
 /* interior_anchors.c */
 void in_place_columns(Gen *G);
+int core_reachable(const Gen *G, int ci0, int cj0, int ci1, int cj1, int mi0, int mj0, int mi1, int mj1);
 int place_core(Gen *G, int ci);
 int place_vestibule(Gen *G);
 void place_void(Gen *G);
 int plan_route(Gen *G, int ci);
 void place_gates(Gen *G, int ci);
+
+/* interior_core.c */
+void find_tower_cores(Gen *G, int q);
+void core_grid_phase(const Gen *G, float x0, float z0, float *px, float *pz);
+void core_clears_door(Gen *G, float cx, float cz, float nx, float nz, float w, int q);
+int place_tower_core(Gen *G, int ci);
 
 /* interior_rooms.c */
 int place_room(Gen *G, int type, const SDoor *anchor);

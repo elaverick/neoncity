@@ -351,6 +351,7 @@ static void render_arcology_section(const ALayout *A, const char *path) {
 }
 
 int office_mode(int argc, char **argv);   /* interior_lab office: office_lab.c */
+int cores_mode(int argc, char **argv);    /* interior_lab cores: core_lab.c */
 int floors_mode(int argc, char **argv);   /* interior_lab floors: office_lab.c, floor_lab.c */
 
 /* interior_lab arcology [size_m] [renders] [out_dir] [verbose_count] [x z]:
@@ -521,6 +522,7 @@ int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "arcology")) return arcology_mode(argc, argv);
     if (argc > 1 && !strcmp(argv[1], "office")) return office_mode(argc, argv);
     if (argc > 1 && !strcmp(argv[1], "floors")) return floors_mode(argc, argv);
+    if (argc > 1 && !strcmp(argv[1], "cores")) return cores_mode(argc, argv);
     double size = argc > 1 ? atof(argv[1]) : 2000.0;
     int renders = argc > 2 ? atoi(argv[2]) : 0;
     const char *outDir = argc > 3 ? argv[3] : ".";

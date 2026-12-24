@@ -169,6 +169,14 @@ void        bgen_place_cores(BGraph *g, const Building *b);
 int         bsec_core_sides(const BGraph *g, const BSection *s);
 /* How much of section i's core stands over section j's (0 to 1; -1 where either has none, or they are turned apart). */
 float       bsec_core_seat(const BGraph *g, int i, int j);
+/* Section i's core, in the building's frame (metres): its corners, in turn; the one or two lifts its floors open on, by the
+ * middle of their doors in the core's wall, and the way out of them (nx, nz). Each has a shaft behind, OFFICE_LIFT square
+ * (src/office/floor_plate.h). 0 if the section's floors have no tiles, and so no core. */
+typedef struct BCore { int lifts; float x[4], z[4], lx[2], lz[2], nx, nz; } BCore;
+int         bsec_core(const BGraph *g, int i, BCore *c);
+/* The sections whose lifts come down to ground section si, tallest first, one for each stack that stands on it (a twin's two
+ * towers); a stack's other sections have lifts of their own that don't. Returns how many (at most max). */
+int         bgen_ground_cores(const BGraph *g, int si, int *out, int max);
 int         bgen_validate(const BGraph *g, const Building *b, BLog *log);
 const char *bgen_archetype_name(int a);
 const char *bgen_district_name(int d);

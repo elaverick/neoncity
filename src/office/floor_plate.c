@@ -1,4 +1,5 @@
 #include "floor_plate.h"
+#include "hash.h"
 #include <math.h>
 #define OT_SHAPE_ONLY
 #include "tile_rules.h"
@@ -60,5 +61,17 @@ bool office_core_rect(int a16, int b16, int cut16, int core, int r[4], int *wall
     r[0] = otIn16(p, 3); r[1] = otIn16(p, 0);
     r[2] = a16 - otIn16(p, 1); r[3] = b16 - otIn16(p, 2);
     if (wall) *wall = p.wall;
+    return true;
+}
+
+bool office_hall(uint32_t seed, int section, int a16, int b16, int cut16, int core, OfficeHall *h) {
+    OtPlate p = otPlan(seed, section, a16, b16, cut16, core);
+    if (p.cls < 0) return false;
+    OtRun r = otRun(p, p.hall);
+    const float bay = (float)(r.to - r.from) / (256.0f * (float)r.k);
+    h->face = p.hall;
+    h->lifts = p.hallBays;
+    h->u = (float)r.from / 256.0f + ((float)p.hallAt + 0.5f * (float)p.hallBays) * bay;
+    h->pitch = OFFICE_LIFT * bay * 16.0f / (float)otBay16(otClass(p, p.hall));   /* the tile is stretched along the wall */
     return true;
 }

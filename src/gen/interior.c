@@ -96,8 +96,9 @@ static int find_entrance(Gen *G, int *face, float *u, float *w) {
 }
 
 /* The frame: turned so the entrance (outward normal nx, nz) faces -z, and the
- * planning grid over the footprint in it. */
-static int frame_and_grid(Gen *G, float nx, float nz, int *qOut) {
+ * planning grid over the footprint in it, on the lines of the towers' own cores
+ * (at most `towers` of them). */
+static int frame_and_grid(Gen *G, float nx, float nz, int towers, int *qOut) {
     ILayout *L = G->L;
     const BSection *s = &G->g->sec[G->si];
     static const float FX[4] = { 0, 1, 0, -1 }, FZ[4] = { -1, 0, 1, 0 };
@@ -115,6 +116,11 @@ static int frame_and_grid(Gen *G, float nx, float nz, int *qOut) {
         z0 = minf(z0, L->foot.outer.z[i]); z1 = maxf(z1, L->foot.outer.z[i]);
     }
     G->minx = x0; G->minz = z0; G->maxx = x1; G->maxz = z1;
+    if (towers) find_tower_cores(G, q); else G->nfixed = 0;
+    if (G->nfixed > towers) G->nfixed = towers;
+    float px, pz;
+    core_grid_phase(G, x0, z0, &px, &pz);
+    x0 -= px; z0 -= pz;
     L->nx = (int)ceilf((x1 - x0) / CELL - 0.01f);
     L->nz = (int)ceilf((z1 - z0) / CELL - 0.01f);
     if (L->nx > IN_MAX_DIM || L->nz > IN_MAX_DIM || L->nx < 8 || L->nz < 8)
@@ -196,11 +202,11 @@ static void find_service_doors(Gen *G, int ed, int q) {
 
 }
 
-/* Towers above the base: each needs its own core. */
+/* Towers above the base: each needs its own core. Those that have one (G->fixed) come first and aren't listed. */
 static void find_towers(Gen *G, int q) {
     const BGraph *g = G->g;
     const BSection *s = &g->sec[G->si];
-    G->ntower = 0;
+    G->ntower = G->nfixed;
     for (int t = 0; t < g->nsec && G->ntower < IN_MAX_CORE; ++t) {
         const BSection *ts = &g->sec[t];
         if (!(ts->type == SEC_TOWER || (ts->type == SEC_SLICE && ts->arr != ARR_STEP))) continue;
@@ -208,7 +214,12 @@ static void find_towers(Gen *G, int q) {
         for (int i = 0; i < ts->foot.outer.n; ++i) { mx += ts->foot.outer.x[i]; mz += ts->foot.outer.z[i]; }
         mx /= (float)ts->foot.outer.n; mz /= (float)ts->foot.outer.n;
         if (!bfoot_contains(&s->foot, mx, mz)) continue;
-        foot_to_frame(q, &ts->foot, &G->tower[G->ntower++]);
+        BFoot *f = &G->tower[G->ntower];
+        foot_to_frame(q, &ts->foot, f);
+        int own = 0;
+        for (int k = 0; k < G->nfixed; ++k)
+            own |= bfoot_contains(f, 0.5f * (G->fixed[k].x[0] + G->fixed[k].x[2]), 0.5f * (G->fixed[k].z[0] + G->fixed[k].z[2]));
+        if (!own) G->ntower++;
     }
 
 }
@@ -246,7 +257,7 @@ static void set_levels(Gen *G) {
     L->glassTop = G0 + g->groundH - (g->groundMode == GF_DOUBLE ? 1.2f : 0.7f);
 }
 
-static int prepare(Gen *G) {
+static int prepare(Gen *G, int towers) {
     const BLoop *ol = &G->g->sec[G->si].foot.outer;
     int face;
     float u, w;
@@ -258,9 +269,10 @@ static int prepare(Gen *G) {
     float cx = ol->x[face] + ex * u, cz = ol->z[face] + ez * u;
 
     int q;
-    if (!frame_and_grid(G, nx, nz, &q)) return 0;
+    if (!frame_and_grid(G, nx, nz, towers, &q)) return 0;
     mark_occupancy(G);
     choose_entry_door(G, ed, u, len, w);
+    core_clears_door(G, cx, cz, nx, nz, w, q);
     if (!place_entry(G, ed, q, cx, cz, nx, nz, w)) return 0;
     find_service_doors(G, ed, q);
     find_towers(G, q);
@@ -411,7 +423,8 @@ static int attempt_layout(Gen *G) {
     choose_params(G);
     in_place_columns(G);
     int ncores = G->grammar == IG_SERVICE ? 1 : G->ntower > 0 ? G->ntower : 1;
-    for (int k = 0; k < ncores; ++k) if (!place_core(G, k)) { if (k == 0) return 0; alog(G, "  simplify: second core dropped\n"); break; }
+    for (int k = 0; k < G->nfixed; ++k) if (!place_tower_core(G, k)) return 0;
+    for (int k = G->nfixed; k < ncores; ++k) if (!place_core(G, k)) { if (k == 0) return 0; alog(G, "  simplify: second core dropped\n"); break; }
     if (!place_vestibule(G)) return 0;
     place_void(G);
     for (int k = 0; k < L->ncore; ++k) if (!plan_route(G, k)) return 0;
@@ -470,13 +483,13 @@ int interior_plan(const Building *b, const BGraph *g, int si, int variant, ILayo
     G->b = b; G->g = g; G->L = L; G->log = log; G->si = si;
     L->seed = hash_combine(hash_combine(hash_combine(b->seed, 0x1A7E0000u), (uint32_t)si), (uint32_t)variant);
     blog_printf(log, "interior %08x: section %d\n", L->seed, si);
-    if (!prepare(G)) {
+    if (!prepare(G, IN_MAX_CORE) && !prepare(G, 0)) {
         blog_printf(log, "  reject: %s; no interior\n", G->why);
         free(G);
         return 0;
     }
-    size_t N = (size_t)L->nx * (size_t)L->nz;
-    for (int k = 0; k < 4; ++k) G->sat[k] = (int *)malloc(sizeof(int) * (size_t)(L->nx + 1) * (size_t)(L->nz + 1));
+    const size_t N = (size_t)(L->nx + 1) * (size_t)(L->nz + 1);   /* the grid may move by a cell (core_grid_phase) */
+    for (int k = 0; k < 4; ++k) G->sat[k] = (int *)malloc(sizeof(int) * (size_t)(L->nx + 2) * (size_t)(L->nz + 2));
     G->dist = (float *)malloc(sizeof(float) * N);
     G->cost = (float *)malloc(sizeof(float) * N);
     G->hkey = (float *)malloc(sizeof(float) * N * 8);
@@ -490,28 +503,36 @@ int interior_plan(const Building *b, const BGraph *g, int si, int variant, ILayo
     blog_printf(log, "  info: %s grammar, %.0f m2, %d x %d cells, frame turned %d deg, %.0f floors served\n",
              G->grammar == IG_OFFICE ? "office" : "service", L->area, L->nx, L->nz, L->quarter * 90, L->floors);
     L->planned = 1;
-    for (int at = 0; at < IN_ATTEMPTS; ++at) {
-        G->attempt = at;
-        init_streams(G);
-        reset_attempt(G);
-        if (attempt_layout(G)) {
-            L->ok = 1;
-            L->attempts = at + 1;
-            blog_printf(log, " attempt %d:\n%s", at + 1, G->abuf);
-            blog_printf(log, "  pass: %d regions, %d doors, %d fixtures\n", L->nreg, L->ndoor, L->nfix);
-            break;
+    /* round the towers' own cores, or fewer of them, or none */
+    for (int towers = G->nfixed; towers >= 0 && !L->ok; --towers) {
+        if (towers < G->nfixed) {
+            blog_printf(log, "  simplify: no layout with %d of the towers' own cores\n", G->nfixed);
+            if (!prepare(G, towers)) fatal("an interior's grid no longer fits");   /* it did, with a cell more */
         }
-        blog_printf(log, "  reject: attempt %d: %s\n", at + 1, G->why);
+        for (int at = 0; at < IN_ATTEMPTS; ++at) {
+            G->attempt = at;
+            init_streams(G);
+            reset_attempt(G);
+            if (attempt_layout(G)) {
+                L->ok = 1;
+                L->attempts = at + 1;
+                blog_printf(log, " attempt %d:\n%s", at + 1, G->abuf);
+                blog_printf(log, "  pass: %d regions, %d doors, %d fixtures\n", L->nreg, L->ndoor, L->nfix);
+                break;
+            }
+            blog_printf(log, "  reject: attempt %d: %s\n", at + 1, G->why);
+        }
     }
     if (!L->ok) {
         /* an open floor plate */
         reset_attempt(G);
-        for (int c = 0; c < (int)N; ++c) if (L->occ[c] == IO_USABLE) L->own[c] = 0;
+        for (int c = 0; c < L->nx * L->nz; ++c) if (L->occ[c] == IO_USABLE) L->own[c] = 0;
         finish_regions(L);
         L->attempts = IN_ATTEMPTS;
         L->atrium.mode = (uint8_t)(g->groundMode == GF_DOUBLE ? IA_DOUBLE : IA_NONE);
         L->atrium.topY = L->ceilY;
         L->routeStart = G->entryCell;
+        interior_set_light_grid(L);
         blog_printf(log, "  simplify: six attempts failed; open floor plate\n");
         if (!doors_clear(G)) { blog_printf(log, "  simplify: %s; the entrance stays an open doorway\n", G->why); L->entryDoor = IE_NONE; }
     }

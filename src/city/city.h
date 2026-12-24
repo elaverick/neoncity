@@ -388,6 +388,37 @@ int      city_tower_impostor_floor(const CityTower *t, int k, float share);
 int      city_tower_corners(const CityTower *t);
 int      city_tower_view(const CityTower *t, int k, int corner, int face, float out, double cam[5]);
 
+/* A tower that can be visited (EI2; docs/explorable-interiors-target.md, "The lobby's core"): it has a lobby whose core is
+ * its own, and its lifts stop there and at its impostor floors. Everything here comes from the plan, the same each time. */
+#define CITY_VISIT_FLOORS 160
+enum { CV_OK = 0,
+       CV_NO_LOBBY,           /* shops, or nothing you can enter, on the ground */
+       CV_NO_CORE,            /* its floors have no tiles, so no core (tile_rules.h: OT_R_*) */
+       CV_OTHER_LIFTS,        /* the lobby's lifts go up another section of its stack */
+       CV_LOBBY_CORE,         /* the lobby could not be laid out round the tower's core */
+       CV_NO_FLOOR,           /* none of its floors shows an impostor */
+       CV_COUNT };
+extern const char *const CITY_VISIT_NAMES[CV_COUNT];
+typedef struct CityVisit {
+    int       why;            /* CV_*; what follows t only if it is CV_OK */
+    CityTower t;              /* what its floors are generated from: the seed, the section, its outline and its core */
+    uint64_t  id;             /* the tower's own, wherever and whenever it is met: its seed, section and place */
+    int       lobby;          /* the ground section */
+    float     lobbyY;         /* its floor, in the frame */
+    float     inX, inZ;       /* where you come in: the open floor inside its doors (the frame) */
+    int       lifts;          /* the lifts its floors open on: the middles of their doors, and the way out of them (the frame) */
+    float     lx[2], lz[2], nx, nz;
+    int       nfloor;         /* the floors the lifts stop at, lowest first (floor k as CityTower counts them) */
+    int16_t   floor[CITY_VISIT_FLOORS];
+} CityVisit;
+/* The tower whose outline holds (x, z), its tallest section if there are several, with this share of eligible floors shown
+ * as impostors; 0 for none (else see why). */
+int      city_visit_at(double x, double z, float share, CityVisit *out);
+/* The same for a tower from city_towers. 0 if it isn't there. */
+int      city_visit(const CityTower *t, float share, CityVisit *out);
+/* Where to stand (--cam X Z YAW PITCH HEIGHT, in fly mode: speed gates may be in the way) in the lobby looking at the lifts: `back` metres out from them, or (0) where you come in. */
+void     city_visit_lifts_view(const CityVisit *v, float back, double cam[5]);
+
 /* The houses' plots of a suburb block (residential roadmap HM1, src/city/plots.c;
  * docs/residential-target.md, "Plots"): rectangles along its streets, each in
  * its street's frame: u along the street (o + u t), v in from the plot's

@@ -8,19 +8,18 @@ that measures them. Written at EI0 (2026-12-23); EI8 refines the budgets.
 
 | | |
 |---|---|
-| Building | `52223965`, section 2 (`city_test --tower` names it `52223965/2`), a skyscraper |
-| Where | centre (916.2, 343.3), home city frame; 240 m west of the impostor work's capture spot (1139.3, 262) |
-| Plate | rectangular, 20.2 x 18.3 m: four faces, four right-angled corners; plates 18.3 and 20.2 m deep |
-| Floors | 5 to 57 of 3.74 m (the section's top 222 m up), the ground floor and podium below |
-| Impostor floors | 21 at the default share (0.4), 5 to 56; the three the budgets are measured on: **5** (slab 20.8 m), **21** (80.6 m), **51** (192.7 m) |
+| Building | `b2796419`, section 2 (`city_test --tower` names it `b2796419/2`), a skyscraper |
+| Where | centre (826.4, 727.7), home city frame; 560 m south-west of the impostor work's capture spot (1139.3, 262) |
+| Plate | 18.4 x 20.3 m, its corners cut 2.4 m; the core in the middle, 6.4 x 8.2 m, a ring of 6 m round it, drawn from tiles |
+| Floors | 5 to 98 of 3.47 m (the section's top 355 m up), the lobby and podium below |
+| To visit | 34 at the default share (0.4), 5 to 98, by two lifts; the views are taken on **5** (slab 17.6 m), **49** (170.3 m), **96** (333.4 m) |
 
-Chosen by the user from four candidates (2026-12-23): the deepest plain rectangle with 50 floors or more near the
-capture spot. Most towers downtown are slender (plates 14-20 m; 213 of 279 impostor sections within 400 m have four
-faces), which matters for where EI2 puts the core: a 20 x 18 m plate holds a central core with a ring of office about
-6 m deep.
+Chosen by the user at EI2 (2026-12-24). The first target, `52223965/2` at (916.2, 343.3), a plain rectangle of 20.2 x 18.3 m with
+floors 5 to 57, turned out to have shops on the ground and no lobby, so no way in. What was measured or shot before EI2 is of
+that one, below.
 
-If the city's plan moves it, `city_test --tower 916.2 343.3 views` fails with "no tower"; pick another with
-`city_test --tower [X Z [R]]` and update this table.
+If the city's plan moves it, `city_test --tower 826.4 727.7 visit` fails with "no tower"; pick another with
+`city_test --visits [R [X Z [FLOORS]]]` and update this table.
 
 ## The harness
 
@@ -57,6 +56,9 @@ average of `--shot` (`build/interior/ei0/times.csv`):
 The city pass grows with height (more of the city in view, fewer roofs hiding it); the rest of the frame (prepass,
 shadow rays, proxies 0.5, sky, clouds, post) stays about 2.3 ms. Worst: 8.2 ms a frame, the city 5.9 ms. On floor
 50 of the nearer tower `0af54f79` (14 x 17 m) the same view reached 8.0 ms, the city 6.2.
+
+That is the first target, before the floors were tiled. The new one (2026-12-24, night rain, 1600 x 900, one run) costs no more:
+floor 49, 6.7-7.6 ms a frame, the city 4.9-5.9; floor 96, 5.6-6.7, the city 4.1-5.1.
 
 ### The budgets
 
@@ -99,7 +101,7 @@ floor.
 
 **The plan of a floor.** A ring of office round a core. Behind each face the ring is 4.5, 6 or 8 m deep, which is exactly
 the depth its modules are made at; the core takes what is left, so nothing is stretched into the building. Where the core
-is in the middle the ring is the same all round, the deepest that leaves the core at least 2.8, 3.6 or 4.6 m. The target tower's plate, 20.2 x 18.3 m, gets the 6 m ring and a core of 8.2 x 6.3 m, the
+is in the middle the ring is the same all round, the deepest that leaves the core at least 2.8, 3.6 or 4.6 m. The target tower's plate, 18.4 x 20.3 m, gets the 6 m ring and a core of 6.4 x 8.2 m, the
 same on every floor.
 
 | Tile | Where | Seen through |
@@ -123,9 +125,10 @@ sections stacked on it. `BSection.core` holds it: a scheme and a face.
   11 in a hundred), then the scheme and face that leave the core nearest 19% of the plate (5 to 36%, no longer than 3.4
   times its width). A face on a street or over the front door counts against it. If no such place fits, another is taken:
   corners fit few plates, because the rings stop at 8 m, and most of those drawn end up elsewhere. The sections above and
-  below then take the place that keeps their core over, or under, that one's. Of 1,039 sections stacked on another
-  in the 1.5 km square round the spawn, 84% have their core wholly over the one below, and 96% of the cores' area is; EI2 settles the rest,
-  with the lobby's.
+  below then take the place that keeps their core over, or under, that one's. Of 1,398 sections stacked on another
+  in the 2 km square round the spawn, 84% have their core wholly over the one below, and 96% of the cores' area is. A place
+  that couldn't come down to the ground is the last to be taken (EI2): one that stands past a section below, or in the front door's
+  way, or with less than 3.2 m of lobby before its lifts.
 - **Beside a core on a face** stand two corner tiles, whose one inner side is then the core's flank. They are turned so
   the core shuts off their z end, where every corner tile's seats can still be reached (`floor_tiles.c` checks it). A floor
   with a core on a face has fewer tiles, so all its corners but one have desks (in a corner: all).
@@ -155,7 +158,7 @@ nor do plates under 11.8 m deep, unless their core can stand against a face: tha
 - `src/office/tile_rules.h`: which tile lies where, one source compiled as C and as GLSL. All its choices are in whole
   sixteenths of a metre. `interior_bake --test` (ctest `bake_test`) runs both over 10,000 floors, two in three with the core
   off the middle: 40,000 places, none chosen otherwise by the GPU, each within 0.01 mm.
-- `src/gen/building_core.c`: where each section's core stands. `building_lab` prints the mix and how the stacks line up.
+- `src/gen/building_core.c`: where each section's core stands. `building_lab` prints the mix and how the stacks line up; `interior_lab cores` checks the lobbies.
 - `src/office/floor_tiles.c`: plans the modules (0.3 s, once), builds the rules' table, reads an outline as a plate, lays a
   floor out (a few microseconds, against the 100 ms budgeted) and checks it (`office_validate`): each point one tile's and
   the same place in it from every face that sees it; no two tiles' things overlapping; 0.8 m aisles all round; every seat,
@@ -177,6 +180,57 @@ nor do plates under 11.8 m deep, unless their core can stand against a face: tha
 | A floor | 8 tiles, 17 desks, 17 m2 of ring a desk; the core 19% of the plate; 620 floors open from glass to glass |
 | Rings (a plate may have two) | 4.5 m on 552 plates, 6 m on 163, 8 m on 407 |
 | The same picture again on the same face of a tower | half the tiles have none within 20 m; a quarter have one within 8 m, two floors up or down |
+
+## The lobby's core
+
+EI2 (2026-12-24). A tower whose floors are laid out round a core has the same core in its lobby. The lifts its floors open on
+are the lobby's own, door over door, so EI5a's cars run straight up.
+
+**The lifts.** `office_hall` (`src/office/floor_plate.c`) says where a plate's hall tile has its one or two lifts, without the
+catalogue; `bsec_core` (`src/gen/building_core.c`) puts them, and the core's corners, in the building's frame.
+
+**The lobby** (`src/gen/interior_core.c`). In place of the step that looks for a good spot for a core:
+- The planning grid moves back up to half a metre, so that the wall the lifts open in and the middle of the pair fall on its lines. The
+  doors are drawn where the floors have them, not in the middle of their cells.
+- The lifts go first, then one or two stairs in what is left of the core, then more lifts along the same wall, as many as
+  the tower's height asks for and the wall has room for (they serve the floors that show no lift of theirs), and risers fill the rest.
+- A core too small for a stair has it standing against its side, in the lobby only (one in six).
+- The hall lies before the lifts, 2.5 to 4 m deep. Gates, desk, rooms and furniture are planned round it as before.
+- Drums that would turn into the core give way to sliding doors, and the ceiling's lights take the grid that
+  hangs the most of them in the ring round the core.
+- If no layout can be made round it, the lobby places a core of its own as it always did, and the tower can't be visited.
+
+**Which section.** Each stack's tallest section brings its lifts down (`bgen_ground_cores`; a twin's two towers both do). The podium
+and the setbacks have lifts of their own at another wall, which the lobby doesn't have: their floors wait for EI9.
+
+**Which towers can be visited** (`city_visit`, `src/city/towers.c`): those with a lobby whose core is theirs. A `CityVisit` has
+everything a visit is made from: an identity (its seed, section and place, the same whenever it is met), the outline, section and core
+its floors are generated from, the lifts, and the floors they stop at: that section's impostor floors, less any a podium atrium
+opens through. `city_test --tower X Z visit [DIR]` prints it and draws the lobby and a floor in one frame; `city_test --visits`
+counts them:
+
+| Sections with impostor floors, 1 km round the capture spot | Sections | Impostor floors |
+|---|---|---|
+| can be visited | 533 | 4,874 (9 a tower) |
+| no lobby: shops on the ground | 555 | 3,835 |
+| no core: a round, L, T, U or thin plate | 147 | 836 |
+| lifts of their own that don't come down: podiums and what lies under the tallest section | 251 | 463 |
+| the same, on top of it: setbacks and crowns | 52 | 118 |
+| the lobby could not be laid out round the core | 27 | 208 |
+
+**One bank, one place.** A tower's lifts stand in one place from the lobby to the top of its tallest section, and all its floors
+show the same one or two of them. Real tall towers divide their lifts into banks by height, and the tallest change lifts at a sky
+lobby, where the shafts can move. Neither is made yet (EI9; TODO "Explorable interiors").
+
+**Checked** over 10,043 towers (`interior_lab cores`; ctest `lobby_cores` runs 3,000): 9,453 lobbies have their tower's core
+(94%; 96% of those that stand square on their lobby), and in every one the lifts of the hall's tile, placed on the plate as the shader
+places them, are the lobby's to the millimetre, and the core's other sides to a quarter of a metre (half a cell). A twin's second tower can be up to
+0.25 m off, as the grid fits only one. 95% of the shafts run down inside the core of every section between;
+the rest pass through the ring of a podium's floor that can't be visited.
+
+**What of the plate matches the building** (the doc's stage 2): its depth, length and cut corners exactly, and the core. The
+tiles' bays don't: a tile is baked 3.1 m a bay, and a facade's bays are 2.4 to 5 m, the building's own. A room's wall can meet the
+glass between two mullions, as it does from the street now; EI4b's shell closes it to the glass.
 
 ## Drawn from tiles
 
@@ -252,7 +306,7 @@ minutes). Seven of the eight views see the tower; `face_f21_k1` stands inside th
 only that building's blinds. Floor 5 is too low for these (at 22 m, 30 m out, the neighbours stand in the way or
 round the camera), so the before views are taken at 21.
 
-Today each face of floor 21 draws the same module from its own glass (`impostorModule`: one per floor), so where
+(This is the first target tower, `52223965`.) At EI0 each face of floor 21 drew the same module from its own glass (`impostorModule`: one per floor), so where
 two faces meet, each shows its own module's furniture in the corner's patch of floor, and an open-plan floor seen
 through to the far glass shows the module again from behind. These shots are what EI1c1's board puts beside the tiled
 floor: the same desks in the same places from every side.

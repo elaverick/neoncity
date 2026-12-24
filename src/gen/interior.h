@@ -20,7 +20,12 @@
  * cut from bands along the facades; the lobby is whatever remains. A failed
  * layout is retried down a fixed ladder of simplifications, and everything is
  * a pure function of the building, so a lobby is identical whenever its area
- * is revisited. */
+ * is revisited.
+ *
+ * A tower whose office floors are laid out round a core (building_core.c) has
+ * that core in its lobby, the lifts its floors open on in the same shafts
+ * (ICore.section); only if no layout can be made round it does the lobby
+ * place one of its own, and then the tower's floors can't be visited. */
 
 #define IN_CELL       0.5f
 #define IN_MAX_DIM    192            /* cells per side: footprints up to 96 m */
@@ -65,7 +70,9 @@ typedef struct IRegion {
 /* A run of `len` cell edges on a grid line. axis 0: the line z = line (edges
  * between rows line-1 and line), running along x from cell `at`; axis 1: the
  * line x = line, running along z. a, b: the regions either side (-1: outside). */
-typedef struct IDoor { uint8_t kind, axis; int16_t line, at, len, a, b; } IDoor;
+typedef struct IDoor { uint8_t kind, axis; int16_t line, at, len, a, b;
+    float shift;                          /* a lift's: how far its doors stand along the line from the run's middle (m) */
+} IDoor;
 
 /* Planting groups: planters set out together hold plants of one kind. */
 enum { IP_NONE = 0, IP_ROW /* along the frontage */, IP_PAIR /* either side of a lift hall */, IP_SINGLE /* by the waiting area */ };
@@ -79,6 +86,11 @@ typedef struct ICore {
     uint8_t lifts, stairs, facing, gated, lanes, mouth;   /* mouth: the way the hall opens (0..3 as facing) */
     int16_t x0, z0, x1, z1;                               /* cells of the whole core, hall included */
     int16_t hall, secure;                                 /* regions (-1: none) */
+    /* A tower's own core (interior_core.c): the section it goes up through, whose floors open on the first `shown` of its
+     * lifts, their doors' middles here (frame metres). -1: a core the lobby placed for itself. */
+    int16_t section;
+    uint8_t shown;
+    float   lx[2], lz[2];
 } ICore;
 
 typedef struct IAtrium {
@@ -92,7 +104,7 @@ typedef struct ILayout {
     int      ok;              /* 1: a validated layout; 0: an open floor plate after six failures */
     int      grammar, attempts, section, quarter;
     uint32_t seed;
-    float    gx0, gz0;        /* frame coordinates of the grid's corner */
+    float    gx0, gz0;        /* frame coordinates of the grid's corner (up to a cell short of the footprint's, for a tower's lifts to stand on its lines) */
     int      nx, nz;
     float    floorY, ceilY;   /* building-frame heights of the floor and the ceiling */
     float    glassTop;        /* top of the lobby glazing (the facade shader's) */
@@ -105,6 +117,7 @@ typedef struct ILayout {
      * on innerLeaves leaves. */
     uint8_t  entryDoor, entryLeaves, innerLeaves;
     /* An entrance the building graph did not have (service grammar): face k of the section, centred at u. */
+    uint8_t  lightGrid[2];    /* the open floor's fittings' grid (interior_light_grid) */
     int      synthFace;       /* -1: none */
     float    synthU, synthW;
     int      nreg, ndoor, nfix, nzone, ncore, ncol;
@@ -148,8 +161,10 @@ typedef struct ILight { uint8_t level; int16_t region; float x0, z0, x1, z1; } I
 int         interior_lights(const ILayout *L, ILight *out, int max);
 /* Whether the open floor (lobby, vestibule, halls) keeps at least one fitting. */
 int         interior_lobby_lit(const ILayout *L);
-/* The open floor's grid: fitting centres at q * IL_PITCH / 256 + k * IL_PITCH along x and z. */
+/* The open floor's grid: fitting centres at q * IL_PITCH / 256 + k * IL_PITCH along x and z. The planner sets it, once the
+ * layout is whole. */
 void        interior_light_grid(const ILayout *L, uint8_t q[2]);
+void        interior_set_light_grid(ILayout *L);
 /* Automatic doors (src/gen/interior_doors.c): an office lobby's entrance
  * slides open, or now and then (IE_REVOLVE_SHARE of those that can) revolves;
  * a vestibule's inner screen always slides. Sliding leaves run on tracks

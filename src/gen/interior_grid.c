@@ -60,7 +60,7 @@ int sat_count(const ILayout *L, const int *sat, int i0, int j0, int i1, int j1) 
 
 /* Chamfer distance (in cells) from each cell centre to the nearest obstacle
  * centre; off-grid counts as obstacle. obstacle[] is G->mark. */
-void dist_field(Gen *G) {
+void dist_field(const Gen *G) {
     const ILayout *L = G->L;
     int nx = L->nx, nz = L->nz;
     const float D1 = 1.0f, D2 = 1.41421356f;
@@ -165,6 +165,7 @@ int add_door(Gen *G, int kind, int axis, int line, int at, int len, int a, int b
     d->kind = (uint8_t)kind; d->axis = (uint8_t)axis;
     d->line = (int16_t)line; d->at = (int16_t)at; d->len = (int16_t)len;
     d->a = (int16_t)a; d->b = (int16_t)b;
+    d->shift = 0.0f;
     return L->ndoor++;
 }
 

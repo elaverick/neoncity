@@ -235,7 +235,7 @@ set(GEN_SOURCES src/city/city.c src/city/chunk_gen.c src/city/lots.c src/city/pl
                 src/terrain/terrain_height.c src/terrain/terrain_land.c src/terrain/terrain_erosion.c src/terrain/terrain_cave.c src/terrain/terrain_cave_mesh.c src/terrain/terrain_cave_light.c src/terrain/terrain_cave_walk.c src/terrain/terrain_world.c src/terrain/terrain_cube.c src/terrain/terrain_earth.c src/core/thread.c src/core/assets.c
                 src/gen/gen_common.c src/gen/building.c src/gen/building_poly.c src/gen/building_archetypes.c src/gen/building_core.c src/gen/building_industry.c src/gen/building_residential.c src/gen/building_residential_rules.c src/gen/home_shell.c src/gen/home_character.c src/gen/home_retrofit.c src/gen/home_balcony.c src/gen/home_bound.c src/gen/home_insert.c src/gen/home_insert_roof.c src/gen/home_design.c src/gen/home_region.c src/gen/home_shell_ins.c src/gen/home_shell_td.c src/gen/home_roof_wear.c src/gen/home_yard.c src/gen/home_back.c src/gen/home_things.c src/gen/home_lockup.c src/gen/home_block.c src/gen/home_shell_block.c src/gen/home_block_kit.c src/gen/home_block_lived.c src/core/json.c
                 src/gen/plant.c src/gen/plant_species.c src/gen/plant_grow.c src/gen/plant_mesh.c
-                src/gen/interior.c src/gen/interior_grid.c src/gen/interior_anchors.c src/gen/interior_rooms.c
+                src/gen/interior.c src/gen/interior_grid.c src/gen/interior_anchors.c src/gen/interior_core.c src/gen/interior_rooms.c
                 src/gen/interior_fixtures.c src/gen/interior_validate.c src/gen/interior_lights.c src/gen/interior_doors.c
                 src/gen/arcology.c src/gen/arcology_anchors.c src/gen/arcology_subdivide.c src/gen/arcology_style.c
                 src/gen/vendor.c src/gen/vendor_structure.c src/gen/vendor_tables.c src/gen/vendor_mesh.c src/gen/vendor_validate.c
@@ -273,8 +273,9 @@ target_include_directories(building_lab PRIVATE ${SRC_DIRS})
 # (interior_lab [size_m] [renders] [out_dir] [verbose_count] [x z]); arcologies with
 # plan and section renders (interior_lab arcology [size_m] [renders] [out_dir] [verbose_count] [x z]); the baked
 # office floors' generator (interior_lab office [layouts] [out_dir]: tests/office_lab.c), and whole floors tiled from its
-# modules (interior_lab floors [plates] [floors each] [out_dir] [svgs]: tests/floor_lab.c).
-add_executable(interior_lab tests/interior_lab.c tests/office_lab.c tests/floor_lab.c src/office/floor_gen.c src/office/floor_tiles.c src/core/json.c ${GEN_SOURCES})
+# modules (interior_lab floors [plates] [floors each] [out_dir] [svgs]: tests/floor_lab.c); the lobbies' cores against the
+# floors' above (interior_lab cores [towers] [verbose]: tests/core_lab.c).
+add_executable(interior_lab tests/interior_lab.c tests/office_lab.c tests/floor_lab.c tests/core_lab.c src/office/floor_gen.c src/office/floor_tiles.c src/core/json.c ${GEN_SOURCES})
 target_include_directories(interior_lab PRIVATE ${SRC_DIRS} ${stb_SOURCE_DIR})
 # Lobby plants (src/gen/plant.c): every archetype over seeds, tiers and gravities; optional contact sheets
 # (plant_lab [seeds] [out_dir]).
@@ -344,6 +345,7 @@ add_test(NAME interior_rules COMMAND interior_lab 1500)
 add_test(NAME office_rules COMMAND interior_lab office 400)
 # Whole floors assembled from those modules as tiles, over made-up plates.
 add_test(NAME office_tiles COMMAND interior_lab floors 1000)
+add_test(NAME lobby_cores COMMAND interior_lab cores 3000)   # EI2: the lobbies' cores are the towers' above them
 add_test(NAME plant_rules COMMAND plant_lab 12)
 add_test(NAME vendor_rules COMMAND vendor_lab 40)
 add_test(NAME pmodel_rules COMMAND pmodel_lab)

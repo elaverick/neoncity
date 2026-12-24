@@ -438,7 +438,7 @@ static void emit_solids(Mesh *m, const BGraph *g, const ILayout *L) {
         int i0 = dr->axis == 0 ? dr->at : dr->line - 1, j0 = dr->axis == 0 ? dr->line - 1 : dr->at;
         int lowHall = i0 >= 0 && j0 >= 0 && i0 < L->nx && j0 < L->nz && L->own[j0 * L->nx + i0] == dr->a;
         float sg = lowHall ? -1.0f : 1.0f;
-        float a0 = (dr->axis == 0 ? L->gx0 : L->gz0) + dr->at * IN_CELL, ac = a0 + dr->len * IN_CELL * 0.5f;
+        float a0 = (dr->axis == 0 ? L->gx0 : L->gz0) + dr->at * IN_CELL, ac = a0 + dr->len * IN_CELL * 0.5f + dr->shift;
         float hw = lift ? 0.5f : 0.45f, h = lift ? 2.2f : 2.1f, y0 = L->floorY;
         Mat leaf = imat(g, L, lift ? IS_LIFTDOOR : IS_DOOR, lift ? 0 : 1);
         door_panel(m, L, dr, sg, ac - hw, ac + hw, 0.0f, 0.03f, y0, y0 + h, leaf);

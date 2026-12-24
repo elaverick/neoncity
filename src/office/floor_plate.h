@@ -23,3 +23,9 @@ bool office_facade(const float *x, const float *z, int n, int k, uint32_t w[3], 
 bool office_core_rect(int a16, int b16, int cut16, int core, int r[4], int *wall);
 int  office_cut16(int diag16);   /* how far a cut corner's face reaches along each full one (OfficeRect.diag) */
 #define OFFICE_CORE_SCHEMES 13   /* = OT_CORE_SCHEMES */
+/* Where a plate's lifts let you out, the same on every floor of the section (tile_rules.h: the hall's tile): the face the hall
+ * looks out of, the doors (one or two), how far their middle is along that face (m, as r above: the plate's frame) and how far
+ * apart they stand. False if the plate has no tiles. */
+typedef struct OfficeHall { int face, lifts; float u, pitch; } OfficeHall;
+bool office_hall(uint32_t seed, int section, int a16, int b16, int cut16, int core, OfficeHall *h);
+#define OFFICE_LIFT 2.5f     /* a lift's shaft, square (m): the halls' modules have their doors as far apart (floor_gen.c) */

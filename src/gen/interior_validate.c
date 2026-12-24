@@ -247,6 +247,7 @@ int validate(Gen *G) {
 
     /* every use zone can be walked to */
     if (G->nneed && !access_ok(G, NULL, NULL, 0)) return fail(G, "a fixture's use zone is cut off");
+    interior_set_light_grid(L);
     if (!interior_lobby_lit(L)) return fail(G, "no ceiling light fits the lobby");
     return 1;
 }

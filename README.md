@@ -27,6 +27,8 @@ build/interior_lab arcology 12000 6 out  # arcologies: plan and section renders,
 build/interior_lab office 400 out        # baked office floors: the generator's catalogue and a sweep; plans
 build/interior_lab floors 1000 0 out 5   # whole office floors tiled from its modules, on made-up plates; sheets, SVGs
 build/city_test --floors 1000 out        # the same on the city's own towers
+build/interior_lab cores 10000           # the lobbies' cores against the office floors' above them: lifts, shafts, sides
+build/city_test --visits 1000            # the towers that can be visited, and why not the others; --tower X Z visit [DIR] for one
 python tools/interior_models.py check    # the bake-only furniture (assets_src/interiors): stance and leaks
 build/interior_bake --check              # the baked office floors against assets/interiors/catalogue.json
 build/plant_lab 12 out         # lobby plants: validity, determinism, budgets, timings; contact sheets
@@ -627,7 +629,8 @@ shuts and stays shut, a locked revolving door stops where it stands. Nothing loc
 Lobbies are a second layer of chunk meshes, streamed only within `INTERIOR_DISTANCE` (260 m).
 Within `REAL_GLASS_DIST` (150 m) the lobby glass covers only part of each pixel's MSAA samples
 (`paneCoverage` writes `gl_SampleMask`), so the geometry shows through a reflective pane; farther
-off it falls back to interior mapping. `interior_lab` reports pass rates and rejection reasons
+off it falls back to interior mapping. Under an office tower the lobby's core is the tower's own, its lifts in the
+shafts its floors open on (`src/gen/interior_core.c`; `docs/explorable-interiors-target.md`, "The lobby's core"). `interior_lab` reports pass rates and rejection reasons
 and writes top-down plan renders.
 
 **Finishes and light** (`shadeInterior`). Each lobby picks a dark, warm palette from its

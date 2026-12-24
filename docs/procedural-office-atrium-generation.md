@@ -203,6 +203,8 @@ Draw every once-per-layout choice up front from the layout's seed:
    - how close the hall is to the entrance.
 
    Accept the best-scoring candidate whose hall is reachable from the entrance through a corridor at least 1.5 m wide. If none fits, reduce the lift count by one and retry. With two towers, place one core per tower, the second after the first.
+
+   **A tower's own core.** Where the tower's office floors are laid out round a core (`src/gen/building_core.c`), none of this is chosen: the lobby has that core, at the same place, the lifts its floors open on in the same shafts (`src/gen/interior_core.c`; `docs/explorable-interiors-target.md`, "The lobby's core"). The planning grid moves up to a cell so that those lifts stand on its lines. Only if no layout can be made round it does the lobby place a core of its own.
 4. **Vestibule.** Claim a glazed draught lobby directly behind the primary door with an inner door opposite. Omit it if it does not fit cleanly.
 5. **Atrium void.** Find the largest free rectangle inside both the ground footprint and the floor above. Crop it to a target share of the floor, keeping its front edge and centring it on the entrance. Rooms may not claim void cells. A glazed courtyard simply becomes the void.
 6. **Main route.** Find a path from the entrance (or the vestibule's inner door) to each lift hall. Movement cost rises steeply where clearance is low. Reserve a corridor about 2.5 m wide around the path, so that rooms and fixtures cannot take it later.
@@ -572,9 +574,9 @@ Treat these as configurable starting points, not limits.
 |---|---|
 | Planning grid cell | 0.5 m |
 | Lift shaft (including walls) / lift door | 2.5 × 2.5 m / 1.0 m |
-| Stair enclosure | 3 × 5.5 m |
+| Stair enclosure | 3.5 × 5.5 m (a tower's own core: down to 2.5 × 5 m) |
 | Lift hall depth (single bank) or width (facing banks) | 3.5 to 4 m |
-| Lifts per core | round(floors served ÷ 7) + 1, between 2 and 8 |
+| Lifts per core | round(floors served ÷ 7) + 1, between 2 and 8 (a tower's own core: as many of those as its lifts' wall has room for) |
 | Facing banks | 6 or more lifts; sometimes from 4 |
 | Core stairs | 2 when a single bank has 3 or more lifts, otherwise 1 |
 | Lift approach kept clear | 1.5 m |

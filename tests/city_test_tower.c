@@ -9,6 +9,11 @@
  *                                        from outside, 30 m off each corner (out_) and each face (face_): the
  *                                        before shots of EI1c. tools/interior_capture.py takes them
  *
+ *   city_test --tower X Z visit [DIR]    can the tower at X Z be visited (EI2): its identity, its lifts, the floors they
+ *                                        stop at, and where to stand before them in the lobby; plans of the lobby and of the
+ *                                        first of those floors in DIR, one frame for both
+ *   city_test --visits [R [X Z [FLOORS]]]   every tower within R (default 1000 m) of X Z: how many can be, and why not;
+ *                                        those of FLOORS floors or more listed
  *   city_test --tower X Z plan DIR F...  the tiles of floors F of the tower at X Z (EI1b), face by face, and an SVG of each in DIR
  *   city_test --floors [N [DIR [SVGS [X Z]]]]   the N office towers nearest X Z (default 1000, round the capture spot):
  *                                        their impostor floors assembled from tiles and checked (EI1b: tests/floor_lab.c),
@@ -115,7 +120,130 @@ static int tower_plan(int argc, char **argv) {
     return bad != 0;
 }
 
+/* The lobby of a tower that can be visited as SVG, metres, in the frame its floors' plans are drawn in (floor_lab.c: svg_floor), so
+ * one lies over the other: its rooms by kind, its core's parts, the doors, and the outline of the tower's plate above. */
+static void svg_lobby(const char *path, const CityVisit *v) {
+    ChunkGen g;
+    ILayout *L = (ILayout *)malloc(sizeof(ILayout));
+    FILE *o = fopen(path, "wb");
+    if (!L || !o) { free(L); if (o) fclose(o); return; }
+    chunk_gen_init(&g, (int)floor(v->t.ox / CHUNK_SIZE), (int)floor(v->t.oz / CHUNK_SIZE), 25.0, 0.0, 0.0);
+    L->ok = 0;
+    for (int i = 0; i < g.nb; ++i)
+        if (g.bld[i].ox == v->t.ox && g.bld[i].oz == v->t.oz) interior_plan(&g.bld[i], chunk_gen_graph(&g, i), v->lobby, 0, L, NULL);
+    chunk_gen_free(&g);
+    OfficePlace pl;
+    const OtPlate p = office_plate(v->t.seed, v->t.section, v->t.x, v->t.z, v->t.n, v->t.core, &pl);
+    const float b = (float)p.b16 / 16.0f, a = (float)p.a16 / 16.0f;
+    float X[2], Z[2], x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+#define AT(FX, FZ, K) do { float lx, lz; interior_to_local(L, (FX), (FZ), &lx, &lz); lx -= pl.ox; lz -= pl.oz; X[K] = lx * pl.ex + lz * pl.ez; Z[K] = b - (lx * pl.nx + lz * pl.nz); } while (0)
+#define BOX(CLS, AX, AZ, BX, BZ) do { AT(AX, AZ, 0); AT(BX, BZ, 1); fprintf(o, "<rect class=\"%s\" x=\"%.2f\" y=\"%.2f\" width=\"%.2f\" height=\"%.2f\"/>\n", CLS, minf(X[0], X[1]), minf(Z[0], Z[1]), fabsf(X[1] - X[0]), fabsf(Z[1] - Z[0])); } while (0)
+    for (int k = 0; k < L->foot.outer.n; ++k) { AT(L->foot.outer.x[k], L->foot.outer.z[k], 0); x0 = minf(x0, X[0]); x1 = maxf(x1, X[0]); y0 = minf(y0, Z[0]); y1 = maxf(y1, Z[0]); }
+    fprintf(o, "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"%.2f %.2f %.2f %.2f\" class=\"lobby\" role=\"img\" aria-label=\"the lobby of %08x\">\n<path class=\"ground\" d=\"", x0 - 0.6f, y0 - 0.6f, x1 - x0 + 1.2f, y1 - y0 + 1.2f, v->t.seed);
+    for (int k = 0; k < L->foot.outer.n; ++k) { AT(L->foot.outer.x[k], L->foot.outer.z[k], 0); fprintf(o, "%c%.2f %.2f", k ? 'L' : 'M', X[0], Z[0]); }
+    fprintf(o, "Z\"/>\n");
+    static int16_t rc[1024][4];
+    for (int r = 1; r < L->nreg; ++r) {
+        static const char *const CLS[3] = { "open", "room", "solid" };
+        char cls[64];
+        snprintf(cls, sizeof(cls), "%s %s", CLS[L->reg[r].kind], r == L->core[0].hall ? "hall" : L->reg[r].type == IR_LIFT ? "shaft" : L->reg[r].type == IR_STAIR ? "stair" : L->reg[r].type == IR_VESTIBULE ? "vest" : "any");
+        const int n = region_rects(L, r, 0, rc, 1024);
+        for (int k = 0; k < n; ++k) BOX(cls, L->gx0 + rc[k][0] * IN_CELL, L->gz0 + rc[k][1] * IN_CELL, L->gx0 + rc[k][2] * IN_CELL, L->gz0 + rc[k][3] * IN_CELL);
+    }
+    for (int f = 0; f < L->nfix; ++f) BOX("fix", L->fix[f].x0, L->fix[f].z0, L->fix[f].x1, L->fix[f].z1);
+    for (int d = 0; d < L->ndoor; ++d) {
+        const IDoor *dr = &L->door[d];
+        const float c = ((float)dr->at + 0.5f * (float)dr->len) * IN_CELL + dr->shift, h = dr->kind == ID_LIFT ? 0.55f : 0.5f * (float)dr->len * IN_CELL, l = (float)dr->line * IN_CELL;
+        const char *cls = dr->kind == ID_LIFT ? "lift" : dr->kind == ID_ENTRANCE ? "way" : "door";
+        if (dr->axis == 0) BOX(cls, L->gx0 + c - h, L->gz0 + l - 0.1f, L->gx0 + c + h, L->gz0 + l + 0.1f);
+        else               BOX(cls, L->gx0 + l - 0.1f, L->gz0 + c - h, L->gx0 + l + 0.1f, L->gz0 + c + h);
+    }
+    fprintf(o, "<rect class=\"plate\" x=\"0\" y=\"0\" width=\"%.2f\" height=\"%.2f\"/>\n</svg>\n", a, b);
+#undef BOX
+#undef AT
+    fclose(o);
+    free(L);
+}
+
+static int tower_visit(double x, double z, const char *dir) {
+    CityVisit v;
+    double cam[5];
+    if (!city_visit_at(x, z, 0.4f, &v)) { printf("FAIL: no tower at (%.1f, %.1f)\n", x, z); return 1; }
+    tw_print(&v.t);
+    printf("         visit: %s\n", CITY_VISIT_NAMES[v.why]);
+    if (v.why) return 0;
+    printf("         id %016llx; lobby section %d, floor at %.1f; %d lift%s to %d floors:", (unsigned long long)v.id, v.lobby, v.t.base + v.lobbyY, v.lifts, v.lifts == 1 ? "" : "s", v.nfloor);
+    for (int i = 0; i < v.nfloor; ++i) printf(" %d", v.floor[i]);
+    city_visit_lifts_view(&v, 4.0f, cam);
+    printf("\nview lifts --cam %.2f %.2f %.1f %.1f %.2f\n", cam[0], cam[1], cam[2], cam[3], cam[4]);
+    city_visit_lifts_view(&v, 0.0f, cam);
+    if (dir) {
+        char path[700];
+        LabPlate P;
+        lab_plate(&v.t, &P);
+        snprintf(path, sizeof(path), "%s/%s_lobby.svg", dir, P.name);
+        svg_lobby(path, &v);
+        snprintf(path, sizeof(path), "%s/%s_f%02d.svg", dir, P.name, v.floor[0]);
+        floor_lab_plan(&P, v.floor[0], path);
+    }
+    printf("view in --cam %.2f %.2f %.1f %.1f %.2f\n", cam[0], cam[1], cam[2], cam[3], cam[4]);
+    return 0;
+}
+
+static int tower_visits(int argc, char **argv) {
+    enum { MAX = 8192 };
+    const double r = argc > 2 ? atof(argv[2]) : 1000.0, x = argc > 4 ? atof(argv[3]) : 1139.3, z = argc > 4 ? atof(argv[4]) : 262.0;
+    CityTower *all = (CityTower *)malloc(sizeof(CityTower) * MAX);
+    const int list = argc > 5 ? atoi(argv[5]) : 0;
+    if (!floor_tiles_load(NEONCITY_ASSETS)) return 1;
+    int n = city_towers(x, z, r, all, MAX), by[CV_COUNT] = { 0 }, floors[CV_COUNT] = { 0 }, stops = 0, bad = 0, above = 0, aboveFloors = 0;
+    if (n > MAX) n = MAX;
+    uint64_t *ids = (uint64_t *)malloc(sizeof(uint64_t) * MAX);
+    int nid = 0;
+    double best = 1e9;
+    CityVisit near_, v, w;
+    memset(&near_, 0, sizeof(near_));
+    for (int i = 0; i < n; ++i) {
+        int imp = 0;
+        for (int k = all[i].floor0; k < all[i].floor1; ++k) imp += city_tower_impostor_floor(&all[i], k, 0.4f);
+        if (!imp) continue;
+        if (!city_visit(&all[i], 0.4f, &v)) { printf("FAIL: tower %08x/%d is not where it was\n", all[i].seed, all[i].section); bad++; continue; }
+        by[v.why]++;
+        floors[v.why] += imp;
+        if (v.why == CV_OTHER_LIFTS) {   /* above the section whose lifts come down: only a change of lifts part way up would reach it */
+            int main_ = -1;
+            for (int k = 0; k < n; ++k)
+                if (all[k].seed == all[i].seed && all[k].ox == all[i].ox && all[k].oz == all[i].oz && (main_ < 0 || all[k].y1 - all[k].y0 > all[main_].y1 - all[main_].y0)) main_ = k;
+            if (all[i].y0 > all[main_].y0) { above++; aboveFloors += imp; }
+        }
+        if (v.why) continue;
+        stops += v.nfloor;
+        if (i % 16 == 0) {
+            memset(&w, 0, sizeof(w));
+            if (!city_visit(&all[i], 0.4f, &w) || memcmp(&v, &w, sizeof(v))) { printf("FAIL: tower %08x/%d differs when met again\n", all[i].seed, all[i].section); bad++; }
+        }
+        for (int k = 0; k < nid; ++k) if (ids[k] == v.id) { printf("FAIL: two towers share the identity %016llx\n", (unsigned long long)v.id); bad++; }
+        ids[nid++] = v.id;
+        const double d = hypot(v.t.ox - x, v.t.oz - z);
+        if (d < best) { best = d; near_ = v; }
+        if (list && v.t.floor1 - v.t.floor0 >= list) {   /* the tall ones, and whether their floors are drawn from tiles yet (EI1c1: rings all 6 m) */
+            OfficePlace pl;
+            const OtPlate p = office_plate(v.t.seed, v.t.section, v.t.x, v.t.z, v.t.n, v.t.core, &pl);
+            printf("  %08x/%d at (%.1f, %.1f), %.0f m off: %.1f x %.1f m, floors %d-%d, %d to visit, core %d, %d lift(s)%s\n", v.t.seed, v.t.section, v.t.ox, v.t.oz, d,
+                   p.a16 / 16.0f, p.b16 / 16.0f, v.t.floor0, v.t.floor1 - 1, v.nfloor, v.t.core, v.lifts, p.rings == 85 && !p.tBays ? ", tiled" : "");
+        }
+    }
+    printf("tower sections with impostor floors within %.0f m of (%.1f, %.1f), and those floors:\n", r, x, z);
+    for (int k = 0; k < CV_COUNT; ++k) printf("  %-32s %5d %6d\n", CITY_VISIT_NAMES[k], by[k], floors[k]);
+    printf("  (of those with other lifts, %d stand on the section whose lifts come down: %d floors)\n", above, aboveFloors);
+    printf("  %d floors to stop at, %.1f a tower\n", stops, by[CV_OK] ? (double)stops / by[CV_OK] : 0.0);
+    if (best < 1e9) printf("nearest: %08x/%d at (%.1f, %.1f)\n", near_.t.seed, near_.t.section, near_.t.ox, near_.t.oz);
+    free(all); free(ids);
+    return bad != 0;
+}
+
 static int tower_cams(int argc, char **argv) {
+    if (argc > 4 && strcmp(argv[4], "visit") == 0) { tw_load_modules(); return tower_visit(atof(argv[2]), atof(argv[3]), argc > 5 ? argv[5] : NULL); }
     if (argc > 4 && strcmp(argv[4], "plan") == 0) return tower_plan(argc, argv);
     tw_load_modules();
     printf("%d impostor modules drawn\n", g_twN);

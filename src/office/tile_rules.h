@@ -27,7 +27,7 @@
  * The includer supplies the table of pieces (floor_tiles.c builds it from the catalogue):
  *   int otSlotFirst(int slot), int otSlotCount(int slot), OtPiece otPiece(int i)
  * and hash3i and hash_combine (src/core/hash.h, shaders/common.glsl). In C, OT_TYPES_ONLY gives the
- * types and constants alone, OT_SHAPE_ONLY those and what needs no table: the plate's rings, runs and core. */
+ * types and constants alone, OT_SHAPE_ONLY those and what needs no table: the plate's rings, runs, core and lifts. */
 
 #ifndef TILE_RULES_TYPES
 #define TILE_RULES_TYPES
@@ -244,21 +244,18 @@ OT_FN OtPlate otShape(uint seed, int section, int a16, int b16, int cut16, int c
     return p;
 }
 
-#endif
-#if !defined(OT_SHAPE_ONLY) && !defined(TILE_RULES)
-#define TILE_RULES
-
-/* Does through piece q fit a stretch wt16 wide on a plate p16 deep? */
-OT_FN bool otFits(OtPiece q, int wt16, int p16) {
-    return wt16 >= q.wide0 && wt16 <= q.wide1 && p16 >= q.deep0 && p16 <= q.deep1;
+/* Is there a through piece for a stretch wt16 wide on a plate p16 deep? The pieces' own ranges (otFits), put together, so that the
+ * plate can be planned without the table; floor_tiles.c holds the two against each other when it builds it. */
+OT_FN bool otStretch(int w, int p) {
+    return (w >= 91 && w <= 115 && ((p >= 160 && p <= 230) || (p >= 320 && p <= 614))) ||
+           (w >= 100 && w <= 126 && ((p >= 214 && p <= 307) || (p >= 320 && p <= 460))) ||
+           (w >= 159 && w <= 201 && ((p >= 107 && p <= 153) || (p >= 214 && p <= 307) || (p >= 427 && p <= 614))) ||
+           (w >= 176 && w <= 223 && p >= 320 && p <= 614) ||
+           (w >= 193 && w <= 244 && ((p >= 214 && p <= 300) || (p >= 344 && p <= 460)));
 }
 
-OT_FN int otFitting(int wt16, int p16) {
-    int first = otSlotFirst(OT_SLOT_THROUGH), count = otSlotCount(OT_SLOT_THROUGH), n = 0;
-    for (int i = 0; i < count; ++i) if (otFits(otPiece(first + i), wt16, p16)) n++;
-    return n;
-}
-
+/* A plate, planned: its rings and core, the stretch some of its floors open, and where the lifts let you out. The game's
+ * lobbies are planned round the same lifts (office_hall, floor_plate.c). */
 OT_FN OtPlate otPlan(uint seed, int section, int a16, int b16, int cut16, int core) {
     OtPlate p = otShape(seed, section, a16, b16, cut16, core);
     if (p.cls < 0) return p;
@@ -278,12 +275,27 @@ OT_FN OtPlate otPlan(uint seed, int section, int a16, int b16, int cut16, int co
     int k = r.k, run = (r.to - r.from) / 16;
     p.hall = p.longf + 2 * OT_I(h & 1u);
     p.tSide = OT_I((h >> 1) & 1u);
-    for (int m = otMin(4, k - 2); m >= 2 && p.tBays == 0; --m) if (otFitting(run * m / k, otMin(a16, b16)) > 0) p.tBays = m;
+    for (int m = otMin(4, k - 2); m >= 2 && p.tBays == 0; --m) if (otStretch(run * m / k, otMin(a16, b16))) p.tBays = m;
     /* the hall in the middle of the core's own stretch */
     int core_ = k - p.tBays, low = (p.tSide == 0) == (p.hall == p.longf) ? p.tBays : 0;
     p.hallBays = core_ >= 2 ? 2 : 1;
     p.hallAt = low + (core_ - p.hallBays) / 2;
     return p;
+}
+
+#endif
+#if !defined(OT_SHAPE_ONLY) && !defined(TILE_RULES)
+#define TILE_RULES
+
+/* Does through piece q fit a stretch wt16 wide on a plate p16 deep? */
+OT_FN bool otFits(OtPiece q, int wt16, int p16) {
+    return wt16 >= q.wide0 && wt16 <= q.wide1 && p16 >= q.deep0 && p16 <= q.deep1;
+}
+
+OT_FN int otFitting(int wt16, int p16) {
+    int first = otSlotFirst(OT_SLOT_THROUGH), count = otSlotCount(OT_SLOT_THROUGH), n = 0;
+    for (int i = 0; i < count; ++i) if (otFits(otPiece(first + i), wt16, p16)) n++;
+    return n;
 }
 
 /* Is this floor's stretch beside the core open from glass to glass? */

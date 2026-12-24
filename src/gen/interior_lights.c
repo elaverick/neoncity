@@ -5,7 +5,7 @@
  * ceilingFixture) set out on grids of IL_PITCH in the building frame, the
  * frame the ceilings' uv follow. The open floor (lobby, vestibule, halls and
  * secure sides) shares one grid, centred on the lobby; the floors carry its
- * offset so polished stone mirrors the fittings where they are
+ * offset (ILayout.lightGrid) so polished stone mirrors the fittings where they are
  * (ceilingPanel). Each enclosed room has its own grid, centred in it.
  *
  * A fitting is kept only where its whole tile, and a border of IL_TILE all
@@ -42,7 +42,9 @@ static void region_box(const ILayout *L, int r, float *x0, float *z0, float *x1,
     *x0 = minf(ax, bx); *x1 = maxf(ax, bx); *z0 = minf(az, bz); *z1 = maxf(az, bz);
 }
 
-void interior_light_grid(const ILayout *L, uint8_t q[2]) {
+void interior_light_grid(const ILayout *L, uint8_t q[2]) { q[0] = L->lightGrid[0]; q[1] = L->lightGrid[1]; }
+
+static void centred_grid(const ILayout *L, uint8_t q[2]) {
     float x0, z0, x1, z1;
     if (L->nreg > 0 && L->reg[0].cells) region_box(L, 0, &x0, &z0, &x1, &z1);
     else {
@@ -170,6 +172,31 @@ int interior_lights(const ILayout *L, ILight *out, int max) {
         }
     }
     return n;
+}
+
+/* The open floor's grid is centred on it. Round a tower's own core (ICore.section) the open floor is a ring a few metres
+ * wide, which such a grid can miss: there it is the one that keeps the most fittings, the nearest to centred of those. */
+void interior_set_light_grid(ILayout *L) {
+    enum { STEP = 18 };   /* a quarter of a metre, in 256ths of the pitch */
+    centred_grid(L, L->lightGrid);
+    int own = 0;
+    for (int k = 0; k < L->ncore; ++k) own |= L->core[k].section >= 0;
+    if (!own) return;
+    static const int8_t OFF[14] = { 0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7 };
+    const uint8_t mid[2] = { L->lightGrid[0], L->lightGrid[1] };
+    uint8_t best[2] = { mid[0], mid[1] };
+    int most = 0, clearVoid[2], nlev = levels(L, clearVoid);
+    ILight *lt = (ILight *)malloc(sizeof(ILight) * IL_MAX);
+    if (!lt) fatal("out of memory planning an interior");
+    for (int j = 0; j < 14; ++j)
+        for (int i = 0; i < 14; ++i) {
+            L->lightGrid[0] = (uint8_t)(mid[0] + OFF[i] * STEP); L->lightGrid[1] = (uint8_t)(mid[1] + OFF[j] * STEP);
+            int n = 0;
+            for (int level = 0; level < nlev; ++level) n = lay_open(L, level, clearVoid[level], lt, n, IL_MAX);
+            if (n > most) { most = n; best[0] = L->lightGrid[0]; best[1] = L->lightGrid[1]; }
+        }
+    free(lt);
+    L->lightGrid[0] = best[0]; L->lightGrid[1] = best[1];
 }
 
 int interior_lobby_lit(const ILayout *L) {

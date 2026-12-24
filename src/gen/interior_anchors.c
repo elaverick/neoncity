@@ -80,8 +80,8 @@ static int rot_dir(int o, int d) { return (d + 4 - (o & 3)) & 3; }
 
 /* Can the entrance reach the mouth strip through a corridor at least 1.5 m
  * wide, with the candidate core in place? (step 3.3) */
-static int core_reachable(Gen *G, int ci0, int cj0, int ci1, int cj1, int mi0, int mj0, int mi1, int mj1) {
-    ILayout *L = G->L;
+int core_reachable(const Gen *G, int ci0, int cj0, int ci1, int cj1, int mi0, int mj0, int mi1, int mj1) {
+    const ILayout *L = G->L;
     int N = L->nx * L->nz;
     for (int c = 0; c < N; ++c) {
         int i = c % L->nx, j = c / L->nx;
@@ -203,7 +203,7 @@ static int claim_core(Gen *G, int ci, const Tmpl *t, const Cand *c, int lifts, i
     memset(K, 0, sizeof(*K));
     K->lifts = (uint8_t)lifts; K->facing = (uint8_t)facing; K->mouth = (uint8_t)rot_dir(c->o, t->mouth);
     K->x0 = (int16_t)c->x; K->z0 = (int16_t)c->z; K->x1 = (int16_t)(c->x + W); K->z1 = (int16_t)(c->z + D);
-    K->hall = K->secure = -1;
+    K->hall = K->secure = K->section = -1;
     char by[24];
     snprintf(by, sizeof(by), "core %d", ci);
     absorb_columns(G, c->x, c->z, c->x + W, c->z + D, by);

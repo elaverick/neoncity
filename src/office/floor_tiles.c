@@ -111,6 +111,12 @@ bool floor_tiles_load(const char *assets) {
         const int slot = c < OT_CLASSES ? c * OT_CLASS_SLOTS + OT_SLOT_CORNER : OT_SLOT_UNEVEN, clear = otClear16(c < OT_CLASSES ? c : 0);
         if (g_piece[g_slot[slot * 2]].cut16 < clear) { fprintf(stderr, "tiles: no corner of slot %d is clear of a cut of %.1f m\n", slot, (float)clear / 16.0f); return false; }
     }
+    for (int w = 64; w < 320; ++w)
+        for (int d = 64; d < 700; ++d)
+            if (otStretch(w, d) != (otFitting(w, d) > 0)) {
+                fprintf(stderr, "tiles: otStretch (tile_rules.h) is wrong about a stretch %d wide on a plate %d deep (1/16 m)\n", w, d);
+                return false;
+            }
     loaded = true;
     return true;
 }
