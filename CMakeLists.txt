@@ -239,7 +239,7 @@ set(GEN_SOURCES src/city/city.c src/city/chunk_gen.c src/city/lots.c src/city/pl
                 src/gen/interior_fixtures.c src/gen/interior_validate.c src/gen/interior_lights.c src/gen/interior_doors.c
                 src/gen/arcology.c src/gen/arcology_anchors.c src/gen/arcology_subdivide.c src/gen/arcology_style.c
                 src/gen/vendor.c src/gen/vendor_structure.c src/gen/vendor_tables.c src/gen/vendor_mesh.c src/gen/vendor_validate.c
-                src/gen/pmodel.c src/gen/pmodel_parts.c src/gen/pmodel_kit.c src/gen/pmodel_food.c src/gen/pmodel_house.c src/gen/pmodel_retrofit.c src/gen/pmodel_region.c src/gen/pmodel_fence.c src/gen/pmodel_yard.c src/gen/pmodel_block.c src/gen/pmodel_bake.c src/gen/noodle_bar.c src/gen/vault.c
+                src/gen/pmodel.c src/gen/pmodel_parts.c src/gen/pmodel_kit.c src/gen/pmodel_food.c src/gen/pmodel_house.c src/gen/pmodel_retrofit.c src/gen/pmodel_region.c src/gen/pmodel_fence.c src/gen/pmodel_yard.c src/gen/pmodel_block.c src/gen/pmodel_office.c src/gen/pmodel_bake.c src/gen/noodle_bar.c src/gen/vault.c
                 src/office/floor_plate.c)   # the plates the towers' facades carry (EI1c)
 # The office floors' generator (src/office, EI1a): the planner, its kit and the scene a plan becomes, shared by the
 # interior baker and the game (docs/Neoncity-Explorable-Interiors-Roadmap.md, stage 1). A layout must come out of
@@ -285,11 +285,11 @@ target_include_directories(plant_lab PRIVATE ${SRC_DIRS} ${stb_SOURCE_DIR})
 # the mix by affluence; contact sheets (vendor_lab [seeds] [out_dir] [verbose_seed]).
 add_executable(vendor_lab tests/vendor_lab.c src/gen/vendor.c src/gen/vendor_structure.c src/gen/vendor_tables.c
                src/gen/vendor_mesh.c src/gen/vendor_validate.c src/gen/gen_common.c
-               src/gen/noodle_bar.c src/gen/vault.c src/gen/pmodel.c src/gen/pmodel_parts.c src/gen/pmodel_kit.c src/gen/pmodel_food.c src/gen/pmodel_house.c src/gen/pmodel_retrofit.c src/gen/pmodel_region.c src/gen/pmodel_fence.c src/gen/pmodel_yard.c src/gen/pmodel_block.c src/gen/pmodel_bake.c)
+               src/gen/noodle_bar.c src/gen/vault.c src/gen/pmodel.c src/gen/pmodel_parts.c src/gen/pmodel_kit.c src/gen/pmodel_food.c src/gen/pmodel_house.c src/gen/pmodel_retrofit.c src/gen/pmodel_region.c src/gen/pmodel_fence.c src/gen/pmodel_yard.c src/gen/pmodel_block.c src/gen/pmodel_office.c src/gen/pmodel_bake.c)
 target_include_directories(vendor_lab PRIVATE ${SRC_DIRS} ${stb_SOURCE_DIR})
 # The procedural modelling kit (src/gen/pmodel*.c; the noodle bar slice, NB1): determinism, closure, normals,
 # budgets per level; contact sheets lit with ray-traced shadows (pmodel_lab [out_dir] [--only NAME]).
-add_executable(pmodel_lab tests/pmodel_lab.c src/gen/pmodel.c src/gen/pmodel_parts.c src/gen/pmodel_kit.c src/gen/pmodel_food.c src/gen/pmodel_house.c src/gen/pmodel_retrofit.c src/gen/pmodel_region.c src/gen/pmodel_fence.c src/gen/pmodel_yard.c src/gen/pmodel_block.c src/gen/pmodel_bake.c src/gen/noodle_bar.c src/gen/vault.c)
+add_executable(pmodel_lab tests/pmodel_lab.c src/gen/pmodel.c src/gen/pmodel_parts.c src/gen/pmodel_kit.c src/gen/pmodel_food.c src/gen/pmodel_house.c src/gen/pmodel_retrofit.c src/gen/pmodel_region.c src/gen/pmodel_fence.c src/gen/pmodel_yard.c src/gen/pmodel_block.c src/gen/pmodel_office.c src/gen/pmodel_bake.c src/gen/noodle_bar.c src/gen/vault.c)
 target_include_directories(pmodel_lab PRIVATE ${SRC_DIRS} ${stb_SOURCE_DIR})
 # Terrain determinism, bounds, slopes, the city footprint, levels of detail and the clipmap
 # (terrain_test [--earth <test bake>] [--fingerprint]).
@@ -426,7 +426,7 @@ else()
 endif()
 add_executable(interior_bake tools/interior_bake/main.c tools/interior_bake/scene.c tools/interior_bake/gpu.c
                tools/interior_bake/pack.c tools/interior_bake/ktx2.c tools/interior_bake/lab.c tools/interior_bake/test.c
-               tools/interior_bake/bc.c tools/interior_bake/beauty.c tools/interior_bake/catalogue.c
+               tools/interior_bake/bc.c tools/interior_bake/beauty.c tools/interior_bake/compare.c tools/interior_bake/catalogue.c
                $<TARGET_OBJECTS:neoncity_office>
                src/render/vkcore.c src/city/models.c src/core/assets.c ${MATERIAL_SOURCES}
                src/gen/plant.c src/gen/plant_species.c src/gen/plant_grow.c src/gen/plant_mesh.c)
@@ -532,7 +532,7 @@ list(REMOVE_ITEM GAME_GEN_SOURCES ${WORLD_SOURCES} src/office/floor_plate.c)   #
 add_library(neoncity_world OBJECT ${WORLD_SOURCES})
 target_include_directories(neoncity_world PRIVATE ${SRC_DIRS})
 add_executable(NeonCity
-  src/app/main.c src/app/sky_clock.c src/app/weather.c src/app/frames.c src/render/vkcore.c src/render/renderer.c src/render/renderer_pipelines.c src/render/renderer_targets.c src/render/renderer_passes.c src/render/exposure_gpu.c src/render/atmosphere_gpu.c src/render/terrain_gpu.c src/render/terrain_rt.c src/render/road_gpu.c src/render/planet_gpu.c src/render/cave_gpu.c src/render/proxy_gpu.c src/render/grass_gpu.c src/grass/grass.c src/grass/grass_wake.c src/render/materials.c src/render/adverts.c src/render/interiors.c ${MATERIAL_SOURCES} ${GAME_GEN_SOURCES} $<TARGET_OBJECTS:neoncity_world> $<TARGET_OBJECTS:neoncity_office> ${TERRAIN_SOURCES} src/render/chunks.c src/render/kit_gpu.c src/render/rt.c src/app/player.c src/app/layouts.c src/app/lobby_doors.c src/app/house_gates.c src/app/vehicles.c)
+  src/app/main.c src/app/sky_clock.c src/app/weather.c src/app/frames.c src/render/vkcore.c src/render/renderer.c src/render/renderer_pipelines.c src/render/renderer_targets.c src/render/renderer_passes.c src/render/exposure_gpu.c src/render/atmosphere_gpu.c src/render/terrain_gpu.c src/render/terrain_rt.c src/render/road_gpu.c src/render/planet_gpu.c src/render/cave_gpu.c src/render/proxy_gpu.c src/render/grass_gpu.c src/grass/grass.c src/grass/grass_wake.c src/render/materials.c src/render/adverts.c src/render/interiors.c ${MATERIAL_SOURCES} ${GAME_GEN_SOURCES} $<TARGET_OBJECTS:neoncity_world> $<TARGET_OBJECTS:neoncity_office> ${TERRAIN_SOURCES} src/render/chunks.c src/render/kit_gpu.c src/render/rt.c src/app/player.c src/app/layouts.c src/app/lobby_doors.c src/app/house_gates.c src/app/vehicles.c src/app/office_set.c)
 add_dependencies(NeonCity shaders)
 target_include_directories(NeonCity PRIVATE ${SRC_DIRS} ${SHADER_OUT_DIR} ${stb_SOURCE_DIR})
 # Authored textures are loaded at run time from assets/ beside the executable.

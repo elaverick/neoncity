@@ -1,0 +1,8 @@
+// A blackboard on its stand on the office floors: a model (assets/models/office_blackboard.glb), baked with its maps by tools/office_pack.py. orm.b is its metalness, not a height.
+{
+  "maps": {
+    "albedo": "../textures/office_blackboard/albedo.ktx2",
+    "normal": "../textures/office_blackboard/normal.ktx2",
+    "orm": "../textures/office_blackboard/orm.ktx2"
+  }
+}

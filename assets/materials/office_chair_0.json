@@ -1,0 +1,8 @@
+// A desk chair on the office floors, look 1 of 3: a model (assets/models/office_chair.glb), baked with its maps by tools/office_pack.py. orm.b is its metalness, not a height.
+{
+  "maps": {
+    "albedo": "../textures/office_chair_0/albedo.ktx2",
+    "normal": "../textures/office_chair_0/normal.ktx2",
+    "orm": "../textures/office_chair_0/orm.ktx2"
+  }
+}

@@ -289,6 +289,7 @@ void kit_add(KitGpu *k, int slot, const KitInst *inst, uint32_t n, const KitLeaf
         float sc = sqrtf(x[0] * x[0] + x[4] * x[4] + x[8] * x[8]);
         /* its sphere for culling: stretched the most any way (a vine's card is stretched up a wall far more than across it) */
         float sMax = maxf(sc, maxf(sqrtf(x[1] * x[1] + x[5] * x[5] + x[9] * x[9]), sqrtf(x[2] * x[2] + x[6] * x[6] + x[10] * x[10])));
+        if (pm_module_is_office(m)) sc = sMax;   /* EI3: a wall is a box stretched along its length, whichever axis that is */
         /* its module's frame to camera-relative; its sphere's centre there */
         float row[3][4], c[3];
         for (int r = 0; r < 3; ++r) {

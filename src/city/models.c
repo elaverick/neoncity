@@ -15,6 +15,11 @@ const char *const MODEL_NAMES[PM_COUNT] = {
     "bollard", "litter_bin", "mailbox", "dumpster", "aircon", "crossing_sign", "crossing_button", "sofa",
     "urban_pod:body", "urban_pod:glass", "urban_pod:door_left", "urban_pod:door_left_glass", "urban_pod:door_right",
     "urban_pod:door_right_glass",
+#define LEVELS(N) "office_" N ":lod0", "office_" N ":lod1", "office_" N ":lod2"
+    LEVELS("chair"), LEVELS("desk"), LEVELS("computer"), LEVELS("lamp"), LEVELS("partition"), LEVELS("filing_cabinet"), LEVELS("blackboard"),
+    LEVELS("intray"), LEVELS("phone"), LEVELS("fountain_pen"), LEVELS("armchair"), LEVELS("printer"), LEVELS("side_table"), LEVELS("conference_table"),
+#undef LEVELS
+    "office_computer:screen", "office_lamp:diffuser",
 };
 /* the authored materials, by id (pbr.h), to find a model's by name */
 static const char *const MATERIAL_NAMES[PBR_MATERIAL_COUNT] = {

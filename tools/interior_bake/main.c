@@ -28,6 +28,8 @@
  *       --spp and the other settings above apply, and count as inputs
  *   interior_bake --check [--out dir]
  *       validates the bakes against the catalogue, without the GPU (ctest interior_catalogue)
+ *   interior_bake --compare <dir> --maps <build>/office [--only name] [--spp n]
+ *       the game's furniture (assets/models/office_*.glb) beside the high-poly models, from 1, 3 and 10 m (compare.c)
  *   interior_bake --list
  *   interior_bake --hash <name> [--state s]
  *       a hash of the scene's geometry and materials, without the GPU
@@ -49,13 +51,14 @@ static void usage(void) {
                     "       interior_bake --test <dir> [--write-ref] [--validation]\n"
                     "       interior_bake --catalogue [--dry-run] [--only name] [--also prefix] [--draft] [--force] [--adopt] [--out dir] [--assets dir]\n"
                     "       interior_bake --check [--out dir] [--assets dir]\n"
+                    "       interior_bake --compare <dir> --maps <build>/office [--only name] [--spp n]\n"
                     "       interior_bake --list\n"
                     "       interior_bake --hash <name> [--state s]\n");
 }
 
 int main(int argc, char **argv) {
     const char *scene = NULL, *out = NULL, *lab = NULL, *test = NULL, *preview = NULL, *assets = NEONCITY_ASSETS, *beauty = NULL, *image = NULL;
-    const char *only = NULL, *also = NULL;
+    const char *only = NULL, *also = NULL, *compare = NULL, *maps = NULL;
     bool validation = false, quick = false, writeRef = false, hashOnly = false, near = false;
     bool catalogue = false, check = false, dry = false, force = false, adopt = false, oneScene = false, draft = false;
     BakeSettings b = bake_settings_default();
@@ -74,6 +77,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--hash") && next) { scene = argv[++i]; hashOnly = true; }
         else if (!strcmp(a, "--out") && next) out = argv[++i];
         else if (!strcmp(a, "--lab") && next) lab = argv[++i];
+        else if (!strcmp(a, "--compare") && next) compare = argv[++i];
+        else if (!strcmp(a, "--maps") && next) maps = argv[++i];
         else if (!strcmp(a, "--test") && next) test = argv[++i];
         else if (!strcmp(a, "--write-ref")) writeRef = true;
         else if (!strcmp(a, "--preview") && next) preview = argv[++i];
@@ -126,6 +131,13 @@ int main(int argc, char **argv) {
     }
     bake_settings_finish(&b);
 
+    if (compare) {
+        if (!maps) { usage(); return 2; }
+        Gpu *g = gpu_create(validation);
+        int r = compare_run(g, compare, assets, maps, only, b.tc.spp > 2048 ? 512 : b.tc.spp);
+        gpu_destroy(g);
+        return r;
+    }
     if (lab || test) {
         Gpu *g = gpu_create(validation);
         int r = lab ? lab_run(g, lab, assets, quick) : test_run(g, test, writeRef);

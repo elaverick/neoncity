@@ -86,7 +86,7 @@ Memory and collision:
 
 | Part | Budget | Note |
 |---|---|---|
-| The active floor's meshes and instances (GPU) | 64 MB | the furniture's models are shared (EI3), loaded once |
+| The active floor's meshes and instances (GPU) | 64 MB | the furniture's models are shared (EI3), loaded once: 134 MB of textures and about 3 MB of meshes |
 | Its BLASes | 32 MB | |
 | DDGI probes | 24 MB | ~3,000 probes: irradiance 8x8 and depth 16x16 with borders, and the rays' scratch (256 a probe) about 6 KB each |
 | The outside cubemap (EI6) | 2 MB | radiance and depth, 128 a face |
@@ -314,6 +314,44 @@ LFS.
 three times each, came to 0.04 ms less on average, while the same build varied by up to 0.5 ms from run to run. Both builds
 read about 0.3 ms higher that day than the table (the worst view out 6.3 ms, against its 6.0), so compare builds side by side,
 never with these figures.
+
+## The furniture in the game
+
+EI3 (2026-12-24). The bakes' 14 high-poly models (`assets_src/interiors`, up to 1.3 million triangles) at a weight the game can draw,
+with the printed matter and the plain fittings that go with them, as modules of the instanced kit.
+
+**The models** (`tools/office_pack.py`, about 10 minutes for all of it; `tools/model_pack.c`). Each is `assets/models/office_<name>.glb`
+at three levels, about 2,000-5,000, 500-1,500 and 40-350 triangles. Each level is simplified from the original, not from the level
+before, and baked from it into its own part of one atlas (the coarser at half and a quarter of the density), so no level leans on
+another's texture coordinates. They keep the originals' frame, so what `floor_scene.c` stretches and stands by an original's bounds
+fits these too. What lights up (the computer's screen, the lamp's panel) is a mesh of its own.
+- **Checks.** The script fails if a level is out of the original's bounds by more than 3, 10 or 30 mm, or has lost more of the exposed
+  surface than its limit (`lost_surface`). The second was needed: the desk's kneehole panels are two faces at one place, welded they
+  have no edge, and the simplifier folded one away whole while reporting an error under a millimetre. `--sheets` keeps the two sides
+  apart; only the desk needs it, and scans simplify far worse with it.
+- **The middle level's size** is set by the kit's rule of 0.15 triangles a pixel at 10 m, where a chair may have 1,430: a little over
+  that and the coarsest is drawn instead, without its castors.
+
+**Their maps** are KTX2 files, block compressed with their mips: BC7, and BC5 for the normals, whose z the shader works out
+(`PBR_NORMAL_XY`). Albedo 2048 and the rest 1024 for the large pieces, 1024 for the small: 134 MB for 21 materials, where PNGs would
+take four times that on the GPU. All are loaded at the start for now.
+
+**In the kit** (`src/gen/pmodel_office.c`, `PMK_O_*`): the models, a card, a book lying and standing, the rug, the mug, the ceiling's panel,
+the hung light, the orb and a plain box. All are one kit material whose vertices say what they are (`OM_*`); an instance's part picks
+a chair's or a desk's look, a page or a screen's picture out of an atlas (`office_print`, `office_screen`), a colour or a light's
+temperature, and its flags' first bit is whether it is lit. They are culled, given a level, drawn and put in the TLAS as the rest of
+the kit is. `shaders/city/office.glsl` shades them; **its light is a stand-in** (the bakes' calibration room, without shadows) until EI4a.
+
+**Judged** by `interior_bake --compare`: each model beside its original, path traced alike from 1, 3 and 10 m at the game's own pixels, at
+the level the game would draw. In the game, `NeonCity --furniture [ROOMS]` sets it all out (`src/app/office_set.c`).
+
+**The cost** (medians of three, 1600 x 900, 4x MSAA): the kit's pass takes 0.14 ms for one room of 97 pieces and 0.16 ms for 16 (1,552
+pieces, 163,000 triangles, 55 draws). The city is as it was: 9.06 against 8.99 ms at the spawn at night, 9.66 against 9.67 at noon.
+
+**For EI4a.** A module's frame is left-handed in the world (x to the right seen from outside, y up, z inwards: `facade.glsl`'s T), so a
+tile that isn't mirrored shows its pieces the wrong way round, print and all, and a mirrored one the right way. Placing an item by
+its position and turn alone gives every piece the right way round, a mirror image of half the impostors' (a computer's cassette
+on the other side); matching them exactly needs instances with a negative determinant and the winding turned with them.
 
 ## Before: the impostors today
 

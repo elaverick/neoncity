@@ -1,0 +1,8 @@
+// A computer with its keyboard on the office floors: a model (assets/models/office_computer.glb), baked with its maps by tools/office_pack.py. orm.b is its metalness, not a height.
+{
+  "maps": {
+    "albedo": "../textures/office_computer/albedo.ktx2",
+    "normal": "../textures/office_computer/normal.ktx2",
+    "orm": "../textures/office_computer/orm.ktx2"
+  }
+}

@@ -1,0 +1,8 @@
+// The office floors' papers, charts and books, a cell each (tools/office_pack.py; src/gen/pmodel.h OFFICE_PRINT_*).
+{
+  "maps": {
+    "albedo": "../textures/office_print/albedo.ktx2",
+    "normal": "../textures/office_print/flat.ktx2",
+    "orm": "../textures/office_print/orm.ktx2"
+  }
+}

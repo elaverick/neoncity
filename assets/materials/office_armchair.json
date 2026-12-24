@@ -1,0 +1,8 @@
+// A lounge armchair on the office floors: a model (assets/models/office_armchair.glb), baked with its maps by tools/office_pack.py. orm.b is its metalness, not a height.
+{
+  "maps": {
+    "albedo": "../textures/office_armchair/albedo.ktx2",
+    "normal": "../textures/office_armchair/normal.ktx2",
+    "orm": "../textures/office_armchair/orm.ktx2"
+  }
+}

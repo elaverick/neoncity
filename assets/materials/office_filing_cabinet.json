@@ -1,0 +1,8 @@
+// A filing cabinet on the office floors: a model (assets/models/office_filing_cabinet.glb), baked with its maps by tools/office_pack.py. orm.b is its metalness, not a height.
+{
+  "maps": {
+    "albedo": "../textures/office_filing_cabinet/albedo.ktx2",
+    "normal": "../textures/office_filing_cabinet/normal.ktx2",
+    "orm": "../textures/office_filing_cabinet/orm.ktx2"
+  }
+}

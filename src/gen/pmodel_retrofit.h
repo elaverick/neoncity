@@ -170,6 +170,13 @@ void m_r_trough(Pm *pm); void m_h_bed_soil(Pm *pm);
 void m_r_vine(Pm *pm);
 void m_r_aerial_yagi(Pm *pm);  void m_r_aerial_cross(Pm *pm);
 /* HM6c1 (frames below) */
+/* the office floors' furniture and fittings (pmodel_office.c; pmodel.h PMK_O_*) */
+void m_o_chair(Pm *pm);     void m_o_desk(Pm *pm);       void m_o_computer(Pm *pm);   void m_o_lamp(Pm *pm);     void m_o_partition(Pm *pm);
+void m_o_cabinet(Pm *pm);   void m_o_blackboard(Pm *pm); void m_o_intray(Pm *pm);     void m_o_phone(Pm *pm);    void m_o_pen(Pm *pm);
+void m_o_armchair(Pm *pm);  void m_o_printer(Pm *pm);    void m_o_side_table(Pm *pm); void m_o_table(Pm *pm);    void m_o_screen(Pm *pm);
+void m_o_diffuser(Pm *pm);  void m_o_sofa(Pm *pm);       void m_o_card(Pm *pm);       void m_o_rug(Pm *pm);      void m_o_book_flat(Pm *pm);
+void m_o_book_up(Pm *pm);   void m_o_mug(Pm *pm);        void m_o_troffer(Pm *pm);    void m_o_pendant(Pm *pm);  void m_o_orb(Pm *pm);
+void m_o_box(Pm *pm);
 /* the urban pod's pieces (pmodel.h PMK_V_POD_*) */
 void m_v_pod_body(Pm *pm);  void m_v_pod_glass(Pm *pm);  void m_v_pod_door_l(Pm *pm);  void m_v_pod_door_l_glass(Pm *pm);
 void m_v_pod_door_r(Pm *pm);  void m_v_pod_door_r_glass(Pm *pm);

@@ -2224,6 +2224,25 @@ walking man); `--preview` draws it from four sides. The models' commands:
 | `crossing_button` | `--height 0.3 --tris 200 --tex 512` |
 | `sofa` | `--width 2.2 --tris 1600 --tex 1024 --floor` |
 
+`--lods N1,N2` makes coarser levels as well, each simplified and baked from the original rather than from the level before,
+all into one atlas (the coarser at a lower density); the file then holds named meshes, `lod0` to `lod2`, which `MODEL_NAMES`
+names as `<name>:lod0`. `--variant K NAME` bakes the file's own material K as a livery, `--panel M NAME` passes what wears
+material M through as a mesh of its own, `--frame` keeps the file's frame, and `--sheets` is for a file built of panels with two
+faces at one place, which otherwise fold away whole. Each level prints how much of the exposed surface it has lost.
+
+**The office floors' furniture** (`assets/models/office_*.glb`: 14 models at three levels, from the interior baker's high-poly
+ones in `assets_src/interiors`) is packed by one script, which also makes the papers, charts, books, screens and the rug:
+
+```
+python tools/office_pack.py [--only chair,desk] [--check]       # model_pack built; about 10 minutes for all of it
+build/interior_bake --compare <dir> --maps build/office         # each beside its high-poly model, path traced
+build/NeonCity --furniture [ROOMS]                              # all of it set out in a test room
+```
+
+Its maps are KTX2 files, already block compressed with their mips (BC7, and BC5 for the normals), a quarter of a PNG's memory
+on the GPU; a material may name either kind (`src/render/material_def.h`). They are in Git LFS. See
+`docs/explorable-interiors-target.md`, "The furniture in the game".
+
 **The urban pod** (`assets/models/urban_pod.glb`), the one test car, is a set: one file holding named meshes
 (`body`, `glass`, `door_left`, `door_left_glass`, `door_right`, `door_right_glass`), named in `MODEL_NAMES` as
 `urban_pod:body` and so on; a door's mesh node carries its hinge in its extras (`{ "hinge": [x, y, z], "axis":

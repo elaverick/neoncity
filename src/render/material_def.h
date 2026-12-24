@@ -1,6 +1,7 @@
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include "pbr.h"
 
 /* A material's definition: assets/materials/<name>.json, read without the GPU
@@ -29,7 +30,9 @@
  *
  * Only the albedo, normal and orm maps are required; every other key has a
  * default (tile 1, albedo_scale 1, albedo_mean 0.5, relief [0.5, 1], wet
- * [0, 0, 0], snow [1, 0], params 0). Only the land's shaders read wet and snow
+ * [0, 0, 0], snow [1, 0], params 0). A map is a PNG, or a KTX2 file already
+ * block compressed with its whole mip chain (tools/office_pack.py), a quarter
+ * of the memory: BC7 for the albedo, orm and emissive, BC5 (x and y) for the normal. Only the land's shaders read wet and snow
  * (shaders/terrain/ground.glsl, roads.glsl). The maps are formats the renderer knows (pbr.h); a material shares an
  * image with another by naming the same file, and the image loads once. */
 typedef struct MaterialDef {
@@ -56,3 +59,21 @@ bool material_map_required(int map);
  * error (the file unreadable or malformed, a required map missing, a key
  * unknown or of the wrong kind) returns false with the reason in err. */
 bool material_def_load(const char *path, MaterialDef *def, char *err, size_t errSize);
+
+/* A map's KTX2 file: one 2D image, BC7 (sRGB for the albedo and the emissive, linear for the orm) or BC5 (the normal), with its whole mip
+ * chain. */
+#define MATERIAL_KTX2_LEVELS 14
+typedef struct MaterialKtx2 {
+    uint32_t format;                              /* the VkFormat it holds: MATERIAL_BC* */
+    uint32_t width, height, levels;
+    uint64_t offset[MATERIAL_KTX2_LEVELS], length[MATERIAL_KTX2_LEVELS];   /* in data */
+    uint8_t *data;                                /* the whole file (free it) */
+    size_t   size;
+} MaterialKtx2;
+#define MATERIAL_BC5       141u   /* VK_FORMAT_BC5_UNORM_BLOCK */
+#define MATERIAL_BC7       145u   /* VK_FORMAT_BC7_UNORM_BLOCK */
+#define MATERIAL_BC7_SRGB  146u   /* VK_FORMAT_BC7_SRGB_BLOCK */
+/* Whether a map's file is a KTX2 one, by its name. */
+bool material_map_is_ktx2(const char *path);
+/* Reads and checks map (PBR_ALBEDO ...)'s file. On error returns false with the reason in err, k left empty. */
+bool material_ktx2_load(const char *path, int map, MaterialKtx2 *k, char *err, size_t errSize);

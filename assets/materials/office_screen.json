@@ -1,0 +1,9 @@
+// A computer's screen: its glass, and what it shows when it is on, a cell each (tools/office_pack.py).
+{
+  "maps": {
+    "albedo": "../textures/office_screen/glass.ktx2",
+    "normal": "../textures/office_print/flat.ktx2",
+    "orm": "../textures/office_screen/orm.ktx2",
+    "emissive": "../textures/office_screen/look.ktx2"
+  }
+}

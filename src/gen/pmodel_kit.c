@@ -1542,6 +1542,7 @@ const char *const PM_MAT_NAME[PMAT_COUNT] = {
     [PMAT_HOWN] = "h_own",
     [PMAT_HAIRCON] = "h_aircon",
     [PMAT_POD] = "pod", [PMAT_POD_DOOR] = "pod_door", [PMAT_POD_GLASS] = "pod_glass",
+    [PMAT_OFFICE] = "office",
 };
 /* Mirrored by kitSet in shaders/city/kit.glsl. Sets may serve two materials in different colours (the
  * rubber's grain under black plastic, the white paint's under red): the share check counts them together. */
@@ -2017,6 +2018,33 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_V_POD_DOOR_L_GLASS] = { "v_pod_door_l_glass", m_v_pod_door_l_glass, { 2500, 2500, 2500 }, 0 },
     [PMK_V_POD_DOOR_R]       = { "v_pod_door_r",       m_v_pod_door_r,       { 12000, 12000, 12000 }, 0 },
     [PMK_V_POD_DOOR_R_GLASS] = { "v_pod_door_r_glass", m_v_pod_door_r_glass, { 2500, 2500, 2500 }, 0 },
+    /* EI3: the office floors' (pmodel_office.c): the models' budgets are tools/office_pack.py's */
+    [PMK_O_CHAIR]      = { "o_chair",      m_o_chair,      { 5000, 1500, 350 }, 0 },
+    [PMK_O_DESK]       = { "o_desk",       m_o_desk,       { 2500, 800, 320 }, 0 },
+    [PMK_O_COMPUTER]   = { "o_computer",   m_o_computer,   { 5000, 1400, 300 }, 0 },
+    [PMK_O_LAMP]       = { "o_lamp",       m_o_lamp,       { 2500, 700, 160 }, 0 },
+    [PMK_O_PARTITION]  = { "o_partition",  m_o_partition,  { 2200, 600, 120 }, 0 },
+    [PMK_O_CABINET]    = { "o_cabinet",    m_o_cabinet,    { 1800, 500, 100 }, 0 },
+    [PMK_O_BLACKBOARD] = { "o_blackboard", m_o_blackboard, { 2200, 700, 150 }, 0 },
+    [PMK_O_INTRAY]     = { "o_intray",     m_o_intray,     { 2000, 600, 150 }, 0 },
+    [PMK_O_PHONE]      = { "o_phone",      m_o_phone,      { 3000, 900, 320 }, 0 },
+    [PMK_O_PEN]        = { "o_pen",        m_o_pen,        { 700, 200, 40 }, 0 },
+    [PMK_O_ARMCHAIR]   = { "o_armchair",   m_o_armchair,   { 4000, 1200, 250 }, 0 },
+    [PMK_O_PRINTER]    = { "o_printer",    m_o_printer,    { 5000, 1500, 350 }, 0 },
+    [PMK_O_SIDE_TABLE] = { "o_side_table", m_o_side_table, { 2200, 700, 150 }, 0 },
+    [PMK_O_TABLE]      = { "o_table",      m_o_table,      { 2500, 800, 200 }, 0 },
+    [PMK_O_SCREEN]     = { "o_screen",     m_o_screen,     { 40, 40, 40 }, 0 },
+    [PMK_O_DIFFUSER]   = { "o_diffuser",   m_o_diffuser,   { 40, 40, 40 }, 0 },
+    [PMK_O_SOFA]       = { "o_sofa",       m_o_sofa,       { 1600, 1600, 1600 }, 0 },
+    [PMK_O_CARD]       = { "o_card",       m_o_card,       { 12, 12, 12 }, 0 },
+    [PMK_O_RUG]        = { "o_rug",        m_o_rug,        { 12, 12, 12 }, 0 },
+    [PMK_O_BOOK_FLAT]  = { "o_book_flat",  m_o_book_flat,  { 12, 12, 12 }, 0 },
+    [PMK_O_BOOK_UP]    = { "o_book_up",    m_o_book_up,    { 12, 12, 12 }, 0 },
+    [PMK_O_MUG]        = { "o_mug",        m_o_mug,        { 160, 80, 40 }, 0 },
+    [PMK_O_TROFFER]    = { "o_troffer",    m_o_troffer,    { 12, 12, 12 }, 0 },
+    [PMK_O_PENDANT]    = { "o_pendant",    m_o_pendant,    { 36, 36, 36 }, 0 },
+    [PMK_O_ORB]        = { "o_orb",        m_o_orb,        { 1000, 400, 140 }, 0 },
+    [PMK_O_BOX]        = { "o_box",        m_o_box,        { 12, 12, 12 }, 0 },
 };
 
 int pm_module_is_icon(int id) { return (id >= PMK_ICON_BOWL && id <= PMK_ICON_CUP) || (id >= PMK_ICON_SKEWER && id <= PMK_ICON_FLAME); }
@@ -2028,6 +2056,7 @@ int pm_module_casts(int id) {
            id != PMK_R_LANTERN && id != PMK_R_BULKHEAD && id != PMK_H_LANTERN_IRON && id != PMK_H_LANTERN_PAPER &&
            /* HM6d2: a tarp lies on its roof: its BLAS (the coarser level) would shadow the drawn sheet's folds */
            id != PMK_R_TARP &&
+           id != PMK_O_SCREEN && id != PMK_O_DIFFUSER && id != PMK_O_ORB &&   /* EI3: the office's lights' own faces */
            !pm_module_cut(id) &&   /* a vine's card would cast its whole rectangle: its leaves shadow themselves (shadeVine) */
            !pm_module_glass(id);   /* the car's glass lets the light into its cabin */
 }
@@ -2062,5 +2091,5 @@ void pm_module_mesh(int id, int lod, PmMesh *out) {
     Pm pm;
     pm_begin(&pm, out, NULL, lod);
     d->build(&pm);
-    if (out->ni) pm_bake(out, 24, pm_reach(out));
+    if (out->ni && !pm_module_is_office(id)) pm_bake(out, 24, pm_reach(out));
 }

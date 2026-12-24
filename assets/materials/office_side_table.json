@@ -1,0 +1,8 @@
+// A lounge side table on the office floors: a model (assets/models/office_side_table.glb), baked with its maps by tools/office_pack.py. orm.b is its metalness, not a height.
+{
+  "maps": {
+    "albedo": "../textures/office_side_table/albedo.ktx2",
+    "normal": "../textures/office_side_table/normal.ktx2",
+    "orm": "../textures/office_side_table/orm.ktx2"
+  }
+}

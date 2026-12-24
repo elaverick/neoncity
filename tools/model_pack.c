@@ -18,6 +18,14 @@
  *   --material NAME  the material that shades it (default <name>)
  *   --livery IN NAME another file of the same shape, whose look is baked onto this mesh too, as
  *                    material NAME (maps in assets/textures/NAME): one mesh, several liveries
+ *   --variant K NAME the same file wearing its material K, baked onto this mesh as material NAME (a livery)
+ *   --lods N1,N2     coarser levels of about N1 and N2 triangles, in the same atlas: the file then holds
+ *                    named meshes, lod0 (--tris), lod1 and lod2
+ *   --panel M NAME   what wears the file's material M is no part of the shape: it goes in as it is, with its own
+ *                    texture coordinates, a mesh named M shaded by material NAME (a screen, a lamp's diffuser)
+ *   --frame          keep the file's own frame (else the result is stood on y = 0 and centred again)
+ *   --sheets         the file has panels with two sides at one place: keep each side's edges (else a whole panel can go)
+ *   --chart COST     xatlas's most a chart may cost (default 2; more: fewer, larger charts)
  *   --out FILE       write the model here (default assets/models/<name>.glb)
  *   --maps DIR       write the maps here (default assets/textures/<material>)
  *   --preview FILE   draw the result from the front, the side, above and three-quarters (PNG)
@@ -43,7 +51,12 @@
  * livery's file is placed as the first (turned, scaled, stood, stretched)
  * and baked by casting into it from this mesh, so it needs to be the same
  * shape near enough: what it has that this mesh hasn't, a dent or a bent
- * panel, comes out in its maps alone. */
+ * panel, comes out in its maps alone.
+ *
+ * Levels of detail (--lods) are each simplified from the original, not from the
+ * level before, and each unwrapped and baked for itself, but into one atlas, the
+ * coarser at a lower density (LOD_DENSITY): a level's texture coordinates never
+ * have to survive another's simplification, and one material shades them all. */
 #define CGLTF_IMPLEMENTATION
 #include <cgltf.h>
 #define STB_IMAGE_IMPLEMENTATION
@@ -55,6 +68,7 @@
 
 #include <float.h>
 #include <math.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -109,6 +123,10 @@ typedef struct High {
     int nm;
 } High;
 
+/* --panel: what is left out of the shape, whole */
+typedef struct Panel { const char *mat, *name; float *v; unsigned *ix; size_t nv, ni; } Panel;   /* v: position, normal, uv */
+static Panel g_panel;
+
 static Img load_image(const cgltf_texture_view *tv, const char *what) {
     Img im = { 0 };
     if (!tv->texture || !tv->texture->image) return im;
@@ -155,12 +173,14 @@ static void sample(const Img *im, float u, float v, float *out, int srgb) {
     for (int k = 0; k < 3; ++k) out[k] = acc[k];
 }
 
-static void read_file(const char *in, High *H) {
+/* variant >= 0: every primitive wears the file's material of that number, not its own. */
+static void read_file(const char *in, int variant, High *H) {
     cgltf_options opt;
     memset(&opt, 0, sizeof(opt));
     cgltf_data *data = NULL;
     if (cgltf_parse_file(&opt, in, &data) != cgltf_result_success) die("can't read", in);
     if (cgltf_load_buffers(&opt, data, in) != cgltf_result_success) die("can't load the buffers of", in);
+    if (variant >= 0 && (cgltf_size)variant >= data->materials_count) die("no such variant in", in);
     const cgltf_material *mats[16];
     memset(H, 0, sizeof(*H));
     size_t capv = 0, capt = 0;
@@ -189,14 +209,28 @@ static void read_file(const char *in, High *H) {
                 }
                 if (!pos || !nrm || !uv) die("a primitive lacks positions, normals or texture coordinates", NULL);
                 size_t nt = (pr->indices ? pr->indices->count : pos->count) / 3;
+                if (g_panel.mat && pr->material && pr->material->name && !strcmp(pr->material->name, g_panel.mat)) {
+                    if (pass == 0 || g_panel.v || !pr->indices) continue;
+                    g_panel.nv = pos->count; g_panel.ni = pr->indices->count;
+                    g_panel.v = (float *)xmalloc(sizeof(float) * 8 * g_panel.nv);
+                    g_panel.ix = (unsigned *)xmalloc(sizeof(unsigned) * g_panel.ni);
+                    for (size_t i = 0; i < g_panel.nv; ++i) {
+                        cgltf_accessor_read_float(pos, i, g_panel.v + i * 8, 3);
+                        cgltf_accessor_read_float(nrm, i, g_panel.v + i * 8 + 3, 3);
+                        cgltf_accessor_read_float(uv, i, g_panel.v + i * 8 + 6, 2);
+                    }
+                    for (size_t i = 0; i < g_panel.ni; ++i) g_panel.ix[i] = (unsigned)cgltf_accessor_read_index(pr->indices, i);
+                    continue;
+                }
                 if (pass == 0) { capv += pos->count; capt += nt; continue; }
+                const cgltf_material *wears = variant >= 0 ? &data->materials[variant] : pr->material;
                 int mi = 0;
-                while (mi < H->nm && mats[mi] != pr->material) mi++;
+                while (mi < H->nm && mats[mi] != wears) mi++;
                 if (mi == H->nm) {
                     if (H->nm == 16) die("too many materials", NULL);
                     printf("  material %d\n", mi);
-                    mats[H->nm] = pr->material;
-                    H->mats[H->nm++] = load_material(pr->material);
+                    mats[H->nm] = wears;
+                    H->mats[H->nm++] = load_material(wears);
                 }
                 size_t base = H->nv;
                 for (size_t i = 0; i < pos->count; ++i) {
@@ -301,9 +335,10 @@ static int slab(const Node *nd, v3 o, v3 inv, float t0, float t1) {
     return 1;
 }
 
-/* The hit along o + t d with t in [t0, t1] nearest t = 0 (any: the first one found). */
+/* The hit along o + t d with t in [t0, t1] nearest t = 0 (any: the first one found; facing: only surfaces
+ * whose outside looks along d, so a thin sheet's far side isn't taken for its near one). */
 typedef struct Hit { int tri; float t, b1, b2; } Hit;
-static Hit bvh_cast(const Bvh *B, v3 o, v3 d, float t0, float t1, int any) {
+static Hit bvh_cast(const Bvh *B, v3 o, v3 d, float t0, float t1, int any, int facing) {
     Hit h = { -1, FLT_MAX, 0, 0 };
     v3 inv = V3(1.0f / (fabsf(d.x) > 1e-12f ? d.x : 1e-12f), 1.0f / (fabsf(d.y) > 1e-12f ? d.y : 1e-12f), 1.0f / (fabsf(d.z) > 1e-12f ? d.z : 1e-12f));
     int stack[128], sp = 0;
@@ -320,7 +355,7 @@ static Hit bvh_cast(const Bvh *B, v3 o, v3 d, float t0, float t1, int any) {
             v3 a = H->p[H->ix[t * 3]], b = H->p[H->ix[t * 3 + 1]], c = H->p[H->ix[t * 3 + 2]];
             v3 e1 = sub(b, a), e2 = sub(c, a), pv = cross(d, e2);
             float det = dot(e1, pv);
-            if (fabsf(det) < 1e-14f) continue;
+            if (fabsf(det) < 1e-14f || (facing && det > 0.0f)) continue;   /* det = -d . (e1 x e2) */
             float id = 1.0f / det;
             v3 tv = sub(o, a);
             float u = dot(tv, pv) * id;
@@ -341,16 +376,45 @@ static Hit bvh_cast(const Bvh *B, v3 o, v3 d, float t0, float t1, int any) {
 
 typedef struct Low { v3 *p, *n; float (*uv)[2]; size_t nv; unsigned *ix; size_t ni; } Low;
 
+/* A sheet with two sides at one place (a panel's faces back to back) welds into something with no edges of its own, which
+ * the collapses may then fold away whole at no cost. So a vertex whose faces look opposite ways becomes one for each side,
+ * and each sheet keeps its border. Only for a file built of such sheets (--sheets): a scan's noise has faces opposed all
+ * over, and torn apart at them it simplifies far worse. p has room for twice nv; returns the vertices. */
+static int g_sheets;   /* --sheets */
+static size_t split_sides(v3 *p, size_t nv, unsigned *ix, size_t ni) {
+    v3 *side = (v3 *)calloc(nv, sizeof(v3));
+    unsigned *back = (unsigned *)calloc(nv, sizeof(unsigned));
+    if (!side || !back) die("out of memory", NULL);
+    const size_t first = nv;
+    for (size_t t = 0; t + 2 < ni; t += 3) {
+        v3 n = cross(sub(p[ix[t + 1]], p[ix[t]]), sub(p[ix[t + 2]], p[ix[t]]));
+        if (len(n) < 1e-14f) continue;
+        n = norm(n);
+        for (int c = 0; c < 3; ++c) {
+            unsigned v = ix[t + c];
+            if (dot(side[v], side[v]) == 0.0f) side[v] = n;
+            else if (dot(side[v], n) < -0.5f) {
+                if (!back[v]) { back[v] = (unsigned)nv; p[nv++] = p[v]; }
+                ix[t + c] = back[v];
+            }
+        }
+    }
+    if (nv > first) printf("  %zu vertices have two sides\n", nv - first);
+    free(side); free(back);
+    return nv;
+}
+
 /* The shape alone, simplified: positions welded, clustered down if the
  * collapses can't get there on their own (the islands' borders hold them), then collapsed. */
 static void simplify_shape(const High *H, size_t tris, v3 **outP, size_t *outNv, unsigned **outIx, size_t *outNi) {
     unsigned *remap = (unsigned *)xmalloc(sizeof(unsigned) * H->nv);
     size_t nv = meshopt_generateVertexRemap(remap, H->ix, H->nt * 3, H->p, H->nv, sizeof(v3));
-    v3 *p = (v3 *)xmalloc(sizeof(v3) * nv);
+    v3 *p = (v3 *)xmalloc(sizeof(v3) * nv * 2);
     unsigned *ix = (unsigned *)xmalloc(sizeof(unsigned) * H->nt * 3), *tmp = (unsigned *)xmalloc(sizeof(unsigned) * H->nt * 3);
     meshopt_remapVertexBuffer(p, H->p, H->nv, sizeof(v3), remap);
     meshopt_remapIndexBuffer(ix, H->ix, H->nt * 3, remap);
     free(remap);
+    if (g_sheets) nv = split_sides(p, nv, ix, H->nt * 3);
     size_t ni = H->nt * 3, target = tris * 3;
     float err = 0.0f;
     size_t n = meshopt_simplify(tmp, ix, ni, &p[0].x, nv, sizeof(v3), target, FLT_MAX, 0, &err);
@@ -419,18 +483,27 @@ static void crease_normals(const v3 *p, size_t nv, const unsigned *ix, size_t ni
     free(pn); free(w); free(remap);
 }
 
-/* A new atlas for the simplified shape. */
-static void unwrap(Low *L, int size, int padding) {
+/* A new atlas for the simplified shape: its levels side by side, each at its share of the first's density. */
+#define MAX_LODS 3
+static const float LOD_DENSITY[MAX_LODS] = { 1.0f, 0.5f, 0.25f };
+static void unwrap(Low *lod, int nlod, int size, int padding, float maxCost) {
     xatlasAtlas *atlas = xatlasCreate();
-    xatlasMeshDecl md;
-    xatlasMeshDeclInit(&md);
-    md.vertexPositionData = L->p; md.vertexPositionStride = sizeof(v3);
-    md.vertexNormalData = L->n; md.vertexNormalStride = sizeof(v3);
-    md.vertexCount = (uint32_t)L->nv;
-    md.indexData = L->ix; md.indexCount = (uint32_t)L->ni; md.indexFormat = XATLAS_INDEX_FORMAT_UINT32;
-    if (xatlasAddMesh(atlas, &md, 1) != XATLAS_ADD_MESH_ERROR_SUCCESS) die("xatlas won't take the mesh", NULL);
+    v3 *scaled[MAX_LODS] = { NULL };
+    for (int k = 0; k < nlod; ++k) {
+        const Low *L = &lod[k];
+        scaled[k] = (v3 *)xmalloc(sizeof(v3) * L->nv);
+        for (size_t i = 0; i < L->nv; ++i) scaled[k][i] = mul(L->p[i], LOD_DENSITY[k]);
+        xatlasMeshDecl md;
+        xatlasMeshDeclInit(&md);
+        md.vertexPositionData = scaled[k]; md.vertexPositionStride = sizeof(v3);
+        md.vertexNormalData = L->n; md.vertexNormalStride = sizeof(v3);
+        md.vertexCount = (uint32_t)L->nv;
+        md.indexData = L->ix; md.indexCount = (uint32_t)L->ni; md.indexFormat = XATLAS_INDEX_FORMAT_UINT32;
+        if (xatlasAddMesh(atlas, &md, (uint32_t)nlod) != XATLAS_ADD_MESH_ERROR_SUCCESS) die("xatlas won't take the mesh", NULL);
+    }
     xatlasChartOptions co;
     xatlasChartOptionsInit(&co);
+    if (maxCost > 0.0f) co.maxCost = maxCost;
     xatlasComputeCharts(atlas, &co);
     /* packed at a density that fills `size`, which xatlas can overshoot: then again, a little sparser */
     xatlasPackOptions po;
@@ -449,21 +522,26 @@ static void unwrap(Low *L, int size, int padding) {
     /* the texture coordinates are in texels of the whole map, which is `size` square */
     atlas->width = atlas->height = (uint32_t)size;
     if (atlas->atlasCount != 1) die("the charts didn't fit one atlas", NULL);
-    const xatlasMesh *m = &atlas->meshes[0];
-    printf("  atlas: %u charts, %ux%u, %.0f%% used, %u vertices\n", atlas->chartCount, atlas->width, atlas->height,
-           atlas->utilization[0] * 100.0f, m->vertexCount);
-    v3 *p = (v3 *)xmalloc(sizeof(v3) * m->vertexCount), *n = (v3 *)xmalloc(sizeof(v3) * m->vertexCount);
-    float (*uv)[2] = (float (*)[2])xmalloc(sizeof(float) * 2 * m->vertexCount);
-    for (uint32_t i = 0; i < m->vertexCount; ++i) {
-        const xatlasVertex *v = &m->vertexArray[i];
-        p[i] = L->p[v->xref]; n[i] = L->n[v->xref];
-        uv[i][0] = v->uv[0] / (float)atlas->width;
-        uv[i][1] = v->uv[1] / (float)atlas->height;
+    printf("  atlas: %u charts, %ux%u, %.0f%% used, %.0f texels a metre\n", atlas->chartCount, atlas->width, atlas->height,
+           atlas->utilization[0] * 100.0f, atlas->texelsPerUnit);
+    for (int k = 0; k < nlod; ++k) {
+        Low *L = &lod[k];
+        const xatlasMesh *m = &atlas->meshes[k];
+        v3 *p = (v3 *)xmalloc(sizeof(v3) * m->vertexCount), *n = (v3 *)xmalloc(sizeof(v3) * m->vertexCount);
+        float (*uv)[2] = (float (*)[2])xmalloc(sizeof(float) * 2 * m->vertexCount);
+        for (uint32_t i = 0; i < m->vertexCount; ++i) {
+            const xatlasVertex *v = &m->vertexArray[i];
+            p[i] = L->p[v->xref]; n[i] = L->n[v->xref];
+            uv[i][0] = v->uv[0] / (float)atlas->width;
+            uv[i][1] = v->uv[1] / (float)atlas->height;
+        }
+        free(L->p); free(L->n);
+        L->p = p; L->n = n; L->uv = uv; L->nv = m->vertexCount;
+        if (m->indexCount != L->ni) die("xatlas changed the triangles", NULL);
+        for (uint32_t i = 0; i < m->indexCount; ++i) L->ix[i] = m->indexArray[i];
+        if (nlod > 1) printf("  level %d: %zu triangles, %zu vertices\n", k, L->ni / 3, L->nv);
+        free(scaled[k]);
     }
-    free(L->p); free(L->n);
-    L->p = p; L->n = n; L->uv = uv; L->nv = m->vertexCount;
-    if (m->indexCount != L->ni) die("xatlas changed the triangles", NULL);
-    for (uint32_t i = 0; i < m->indexCount; ++i) L->ix[i] = m->indexArray[i];
     xatlasDestroy(atlas);
 }
 
@@ -530,9 +608,44 @@ static float occlusion(const Bvh *B, v3 p, v3 n, int rays, float reach, int floo
         float rr = sqrtf(u1), phi = 6.2831853f * u2;
         v3 d = norm(add(add(mul(t, rr * cosf(phi)), mul(b, rr * sinf(phi))), mul(n, sqrtf(fmaxf(0.0f, 1.0f - u1)))));
         if (floor_ && d.y < 0.0f && -o.y / d.y < reach) continue;   /* the ground it stands on */
-        if (bvh_cast(B, o, d, 0.0f, reach, 1).tri < 0) open++;
+        if (bvh_cast(B, o, d, 0.0f, reach, 1, 0).tri < 0) open++;
     }
     return (float)open / rays;
+}
+
+/* The share of the original's exposed surface that a level has lost: points spread evenly over it by area, those open to
+ * the air, with nothing of the level within `reach` of them along their normal. The simplifier's own error doesn't see a
+ * whole panel go. Where it was lost most, on stdout. */
+static float lost_surface(const High *H, const Bvh *B, const Low *L, float reach, float aoReach) {
+    High G;
+    memset(&G, 0, sizeof(G));
+    G.p = L->p; G.n = L->n; G.uv = L->uv; G.nv = L->nv; G.ix = L->ix; G.nt = L->ni / 3;
+    Bvh C;
+    bvh_build(&C, &G);
+    double area = 0.0;
+    for (size_t t = 0; t < H->nt; ++t) area += len(cross(sub(H->p[H->ix[t * 3 + 1]], H->p[H->ix[t * 3]]), sub(H->p[H->ix[t * 3 + 2]], H->p[H->ix[t * 3]])));
+    const int N = 40000;
+    double step = area / N, at = 0.5 * step, run = 0.0;
+    int seen = 0, lost = 0;
+    v3 sum = V3(0, 0, 0);
+    for (size_t t = 0; t < H->nt; ++t) {
+        v3 a = H->p[H->ix[t * 3]], b = H->p[H->ix[t * 3 + 1]], c = H->p[H->ix[t * 3 + 2]], n = cross(sub(b, a), sub(c, a));
+        run += len(n);
+        for (; at < run; at += step) {
+            uint32_t h = hash32((uint32_t)(seen + lost * 7 + t * 31) + (uint32_t)(at / step) * 2654435761u);
+            float u = (h & 0xFFFF) / 65536.0f, v = (h >> 16) / 65536.0f;
+            if (u + v > 1.0f) { u = 1.0f - u; v = 1.0f - v; }
+            v3 p = add(a, add(mul(sub(b, a), u), mul(sub(c, a), v))), nn = norm(n);
+            if (occlusion(B, p, nn, 16, aoReach, 0, h) < 0.2f) continue;
+            seen++;
+            if (bvh_cast(&C, p, nn, -reach, reach, 1, 0).tri < 0) { lost++; sum = add(sum, p); }
+        }
+    }
+    free(C.node); free(C.tri);
+    float share = seen ? (float)lost / seen : 0.0f;
+    if (lost) printf("  lost %.2f%% of the exposed surface (within %.0f mm), about (%.2f, %.2f, %.2f)\n", share * 100.0f, reach * 1000.0f, sum.x / lost, sum.y / lost, sum.z / lost);
+    else printf("  lost 0.00%% of the exposed surface\n");
+    return share;
 }
 
 /* The maps being baked; emis (--glow) is NULL unless asked for: R the figures
@@ -579,8 +692,10 @@ static void bake(const Low *L, const High *H, const Bvh *B, Out *O, float reach,
                         inside++;
                         v3 P = add(add(mul(L->p[ix[0]], w0), mul(L->p[ix[1]], w1)), mul(L->p[ix[2]], w2));
                         v3 N = norm(add(add(mul(L->n[ix[0]], w0), mul(L->n[ix[1]], w1)), mul(L->n[ix[2]], w2)));
-                        Hit h = bvh_cast(B, P, N, -reach, reach, 0);
-                        if (h.tri < 0) h = bvh_cast(B, P, fnrm, -reach, reach, 0);
+                        Hit h = bvh_cast(B, P, N, -reach, reach, 0, 1);
+                        if (h.tri < 0) h = bvh_cast(B, P, fnrm, -reach, reach, 0, 1);
+                        if (h.tri < 0) h = bvh_cast(B, P, N, -reach, reach, 0, 0);
+                        if (h.tri < 0) h = bvh_cast(B, P, fnrm, -reach, reach, 0, 0);
                         if (h.tri < 0) continue;
                         Sample s = surface(H, h.tri, h.b1, h.b2);
                         v3 T, Bt;
@@ -711,7 +826,7 @@ static void draw_view(unsigned char *rgb, float *zb, int W, int x0, int size, co
             sz[k] = dot(p, F);
         }
         float area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0]);
-        if (fabsf(area) < 1e-6f) continue;
+        if (fabsf(area) < 1e-6f || area > 0.0f) continue;   /* seen from behind: culled, as the city does */
         int bx0 = (int)fmaxf((float)x0, floorf(fminf(sx[0], fminf(sx[1], sx[2])))), bx1 = (int)fminf((float)(x0 + size - 1), ceilf(fmaxf(sx[0], fmaxf(sx[1], sx[2]))));
         int by0 = (int)fmaxf(0.0f, floorf(fminf(sy[0], fminf(sy[1], sy[2])))), by1 = (int)fminf((float)(size - 1), ceilf(fmaxf(sy[0], fmaxf(sy[1], sy[2]))));
         v3 N0 = norm(cross(sub(L->p[ix[1]], L->p[ix[0]]), sub(L->p[ix[2]], L->p[ix[0]])));
@@ -742,8 +857,9 @@ static void draw_view(unsigned char *rgb, float *zb, int W, int x0, int size, co
     }
 }
 
-static void preview(const char *path, const Low *L, const Out *O, const float mn[3], const float mx[3]) {
-    const int S = 420, W = S * 4;
+static void preview(const char *path, const Low *lod, int nlod, const Out *O, const float mn[3], const float mx[3]) {
+    const int S = 420, W = S * (3 + nlod);
+    const Low *L = &lod[0];
     unsigned char *rgb = (unsigned char *)xmalloc((size_t)W * S * 3);
     float *zb = (float *)xmalloc(sizeof(float) * W * S);
     for (int i = 0; i < W * S; ++i) { zb[i] = -FLT_MAX; rgb[i * 3] = 40; rgb[i * 3 + 1] = 44; rgb[i * 3 + 2] = 52; }
@@ -751,7 +867,8 @@ static void preview(const char *path, const Low *L, const Out *O, const float mn
     draw_view(rgb, zb, W, 0, S, L, O, V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1), cy, ext);        /* front */
     draw_view(rgb, zb, W, S, S, L, O, V3(0, 0, -1), V3(0, 1, 0), V3(1, 0, 0), cy, ext);       /* its right side */
     draw_view(rgb, zb, W, 2 * S, S, L, O, V3(1, 0, 0), V3(0, 0, -1), V3(0, 1, 0), 0.0f, ext); /* above, front at the foot */
-    draw_view(rgb, zb, W, 3 * S, S, L, O, V3(s, 0, -s), V3(-0.35f * s, 0.94f, -0.35f * s), V3(s * 0.94f, 0.35f, s * 0.94f), cy * 0.94f, ext);
+    for (int k = 0; k < nlod; ++k)   /* three-quarters, each level */
+        draw_view(rgb, zb, W, (3 + k) * S, S, &lod[k], O, V3(s, 0, -s), V3(-0.35f * s, 0.94f, -0.35f * s), V3(s * 0.94f, 0.35f, s * 0.94f), cy * 0.94f, ext);
     int bar = (int)(S / (2 * ext));   /* a metre, along the foot of the front view */
     for (int x = 10; x < 10 + bar && x < S; ++x)
         for (int y = S - 8; y < S - 5; ++y) { size_t o = (size_t)y * W + x; rgb[o * 3] = 255; rgb[o * 3 + 1] = 210; rgb[o * 3 + 2] = 0; }
@@ -762,75 +879,106 @@ static void preview(const char *path, const Low *L, const Out *O, const float mn
 
 /* ----------------------------------------------------------------- glb --- */
 
-/* The model as a glTF 2.0 binary: one node, one mesh of one indexed triangle
- * primitive (POSITION and NORMAL float3, TEXCOORD_0 float2, uint16 indices),
- * its materials only names, the first its own. Anything that reads glTF opens it. */
-static void write_glb(const char *path, const char *name, const Low *L, const char *const *mat, int nmat) {
-    if (L->nv > 65535) die("too many vertices for 16-bit indices", NULL);
-    size_t nv = L->nv, ni = L->ni;
-    size_t offN = nv * 12, offT = nv * 24, offI = nv * 32, binLen = (offI + ni * 2 + 3) & ~(size_t)3;
+/* The model as a glTF 2.0 binary: a node and a mesh for each part, a mesh being one
+ * indexed triangle primitive (POSITION and NORMAL float3, TEXCOORD_0 float2, uint16
+ * indices); the materials are only names. A part wearing material 0 wears the
+ * liveries too (KHR_materials_variants: variant k is material k). Anything that reads
+ * glTF opens it. keep: the parts stay where the original has them; else the first is
+ * stood on y = 0 and centred, which the simplified shape is a little short of. */
+typedef struct Part { const char *name; const Low *L; int mat; } Part;
+typedef struct Text { char *s; size_t n, cap; } Text;
+static void put(Text *t, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    char one[2048];
+    int k = vsnprintf(one, sizeof(one), fmt, ap);
+    va_end(ap);
+    if (k < 0 || k >= (int)sizeof(one)) die("the model's description is too long", NULL);
+    if (t->n + (size_t)k + 8 > t->cap) {
+        t->cap = (t->n + (size_t)k + 8) * 2;
+        t->s = (char *)realloc(t->s, t->cap);
+        if (!t->s) die("out of memory", NULL);
+    }
+    memcpy(t->s + t->n, one, (size_t)k + 1);
+    t->n += (size_t)k;
+}
+
+static void write_glb(const char *path, const Part *part, int nparts, const char *const *mat, int nliv, int nmat, int keep) {
+    size_t binLen = 0;
+    for (int k = 0; k < nparts; ++k) {
+        if (part[k].L->nv > 65535) die("too many vertices for 16-bit indices", NULL);
+        binLen += (part[k].L->nv * 32 + part[k].L->ni * 2 + 3) & ~(size_t)3;
+    }
     unsigned char *bin = (unsigned char *)calloc(binLen, 1);
     if (!bin) die("out of memory", NULL);
-    /* the simplified shape lies a little inside the original's bounds: stand it on y = 0, centred, again */
-    float lo[3] = { FLT_MAX, FLT_MAX, FLT_MAX }, hi[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
-    for (size_t i = 0; i < nv; ++i) {
-        const float *q = &L->p[i].x;
-        for (int k = 0; k < 3; ++k) { lo[k] = fminf(lo[k], q[k]); hi[k] = fmaxf(hi[k], q[k]); }
+    float off[3] = { 0.0f, 0.0f, 0.0f };
+    if (!keep) {
+        float lo[3] = { FLT_MAX, FLT_MAX, FLT_MAX }, hi[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
+        for (size_t i = 0; i < part[0].L->nv; ++i) {
+            const float *q = &part[0].L->p[i].x;
+            for (int k = 0; k < 3; ++k) { lo[k] = fminf(lo[k], q[k]); hi[k] = fmaxf(hi[k], q[k]); }
+        }
+        off[0] = -0.5f * (lo[0] + hi[0]); off[1] = -lo[1]; off[2] = -0.5f * (lo[2] + hi[2]);
     }
-    float off[3] = { -0.5f * (lo[0] + hi[0]), -lo[1], -0.5f * (lo[2] + hi[2]) };
-    float mn[3] = { FLT_MAX, FLT_MAX, FLT_MAX }, mx[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
-    for (size_t i = 0; i < nv; ++i) {
-        float p[3] = { L->p[i].x + off[0], L->p[i].y + off[1], L->p[i].z + off[2] }, n[3] = { L->n[i].x, L->n[i].y, L->n[i].z };
-        memcpy(bin + i * 12, p, 12);
-        memcpy(bin + offN + i * 12, n, 12);
-        memcpy(bin + offT + i * 8, L->uv[i], 8);
-        for (int k = 0; k < 3; ++k) { mn[k] = fminf(mn[k], p[k]); mx[k] = fmaxf(mx[k], p[k]); }
+    Text nodes = { 0 }, list = { 0 }, meshes = { 0 }, views = { 0 }, acc = { 0 }, mats = { 0 }, variants = { 0 }, mappings = { 0 }, json = { 0 };
+    for (int k = 0; k < nmat; ++k) put(&mats, "%s{\"name\":\"%s\"}", k ? "," : "", mat[k]);
+    for (int k = 0; k < nliv; ++k) {
+        put(&variants, "%s{\"name\":\"%s\"}", k ? "," : "", mat[k]);
+        put(&mappings, "%s{\"material\":%d,\"variants\":[%d]}", k ? "," : "", k, k);
     }
-    for (size_t i = 0; i < ni; ++i) { uint16_t x = (uint16_t)L->ix[i]; memcpy(bin + offI + i * 2, &x, 2); }
-    /* the materials, and with more than one the liveries (KHR_materials_variants): variant k is material k */
-    char mats[1024] = "", variants[1024] = "", mappings[1024] = "", ext[2400] = "";
-    for (int k = 0; k < nmat; ++k) {
-        size_t a = strlen(mats), b = strlen(variants), c = strlen(mappings);
-        snprintf(mats + a, sizeof(mats) - a, "%s{\"name\":\"%s\"}", k ? "," : "", mat[k]);
-        snprintf(variants + b, sizeof(variants) - b, "%s{\"name\":\"%s\"}", k ? "," : "", mat[k]);
-        snprintf(mappings + c, sizeof(mappings) - c, "%s{\"material\":%d,\"variants\":[%d]}", k ? "," : "", k, k);
+    size_t at = 0;
+    for (int k = 0; k < nparts; ++k) {
+        const Low *L = part[k].L;
+        size_t nv = L->nv, ni = L->ni, offN = at + nv * 12, offT = at + nv * 24, offI = at + nv * 32;
+        float mn[3] = { FLT_MAX, FLT_MAX, FLT_MAX }, mx[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
+        for (size_t i = 0; i < nv; ++i) {
+            float p[3] = { L->p[i].x + off[0], L->p[i].y + off[1], L->p[i].z + off[2] }, n[3] = { L->n[i].x, L->n[i].y, L->n[i].z };
+            memcpy(bin + at + i * 12, p, 12);
+            memcpy(bin + offN + i * 12, n, 12);
+            memcpy(bin + offT + i * 8, L->uv[i], 8);
+            for (int q = 0; q < 3; ++q) { mn[q] = fminf(mn[q], p[q]); mx[q] = fmaxf(mx[q], p[q]); }
+        }
+        for (size_t i = 0; i < ni; ++i) { uint16_t x = (uint16_t)L->ix[i]; memcpy(bin + offI + i * 2, &x, 2); }
+        const char *c = k ? "," : "";
+        put(&list, "%s%d", c, k);
+        put(&nodes, "%s{\"mesh\":%d,\"name\":\"%s\"}", c, k, part[k].name);
+        put(&meshes, "%s{\"name\":\"%s\",\"primitives\":[{\"attributes\":{\"POSITION\":%d,\"NORMAL\":%d,\"TEXCOORD_0\":%d},\"indices\":%d,\"material\":%d",
+            c, part[k].name, k * 4, k * 4 + 1, k * 4 + 2, k * 4 + 3, part[k].mat);
+        if (nliv > 1 && part[k].mat == 0) put(&meshes, ",\"extensions\":{\"KHR_materials_variants\":{\"mappings\":[%s]}}", mappings.s);
+        put(&meshes, "}]}");
+        put(&views, "%s{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":%zu,\"target\":34962},{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":%zu,\"target\":34962},"
+                    "{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":%zu,\"target\":34962},{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":%zu,\"target\":34963}",
+            c, at, nv * 12, offN, nv * 12, offT, nv * 8, offI, ni * 2);
+        put(&acc, "%s{\"bufferView\":%d,\"componentType\":5126,\"count\":%zu,\"type\":\"VEC3\",\"min\":[%.9g,%.9g,%.9g],\"max\":[%.9g,%.9g,%.9g]},"
+                  "{\"bufferView\":%d,\"componentType\":5126,\"count\":%zu,\"type\":\"VEC3\"},{\"bufferView\":%d,\"componentType\":5126,\"count\":%zu,\"type\":\"VEC2\"},"
+                  "{\"bufferView\":%d,\"componentType\":5123,\"count\":%zu,\"type\":\"SCALAR\"}",
+            c, k * 4, nv, mn[0], mn[1], mn[2], mx[0], mx[1], mx[2], k * 4 + 1, nv, k * 4 + 2, nv, k * 4 + 3, ni);
+        printf("  %s: %.3f x %.3f x %.3f m, foot at %.4f, %zu triangles, %zu vertices\n", part[k].name, mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2], mn[1], ni / 3, nv);
+        at += (nv * 32 + ni * 2 + 3) & ~(size_t)3;
     }
-    const char *used = "";
-    char primExt[1100] = "";
-    if (nmat > 1) {
-        used = "\"extensionsUsed\":[\"KHR_materials_variants\"],";
-        snprintf(ext, sizeof(ext), "\"extensions\":{\"KHR_materials_variants\":{\"variants\":[%s]}},", variants);
-        snprintf(primExt, sizeof(primExt), ",\"extensions\":{\"KHR_materials_variants\":{\"mappings\":[%s]}}", mappings);
+    put(&json, "{\"asset\":{\"version\":\"2.0\",\"generator\":\"NeonCity tools/model_pack.c\"},");
+    if (nliv > 1) put(&json, "\"extensionsUsed\":[\"KHR_materials_variants\"],\"extensions\":{\"KHR_materials_variants\":{\"variants\":[%s]}},", variants.s);
+    const char *const names[] = { "nodes", "meshes", "materials", "bufferViews", "accessors" };
+    const Text *const lists[] = { &nodes, &meshes, &mats, &views, &acc };
+    put(&json, "\"scene\":0,\"scenes\":[{\"nodes\":[%s]}],\"buffers\":[{\"byteLength\":%zu}]", list.s, binLen);
+    for (int k = 0; k < 5; ++k) {
+        put(&json, ",\"%s\":[", names[k]);
+        for (size_t i = 0; i < lists[k]->n; i += 1024) put(&json, "%.1024s", lists[k]->s + i);
+        put(&json, "]");
     }
-    char json[8192];
-    int jl = snprintf(json, sizeof(json),
-        "{\"asset\":{\"version\":\"2.0\",\"generator\":\"NeonCity tools/model_pack.c\"},%s%s\"scene\":0,\"scenes\":[{\"nodes\":[0]}],"
-        "\"nodes\":[{\"mesh\":0,\"name\":\"%s\"}],"
-        "\"meshes\":[{\"name\":\"%s\",\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2},\"indices\":3,\"material\":0%s}]}],"
-        "\"materials\":[%s],"
-        "\"buffers\":[{\"byteLength\":%zu}],"
-        "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":%zu,\"target\":34962},"
-        "{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":%zu,\"target\":34962},"
-        "{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":%zu,\"target\":34962},"
-        "{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":%zu,\"target\":34963}],"
-        "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":%zu,\"type\":\"VEC3\",\"min\":[%.9g,%.9g,%.9g],\"max\":[%.9g,%.9g,%.9g]},"
-        "{\"bufferView\":1,\"componentType\":5126,\"count\":%zu,\"type\":\"VEC3\"},"
-        "{\"bufferView\":2,\"componentType\":5126,\"count\":%zu,\"type\":\"VEC2\"},"
-        "{\"bufferView\":3,\"componentType\":5123,\"count\":%zu,\"type\":\"SCALAR\"}]}",
-        used, ext, name, name, primExt, mats, binLen, nv * 12, offN, nv * 12, offT, nv * 8, offI, ni * 2,
-        nv, mn[0], mn[1], mn[2], mx[0], mx[1], mx[2], nv, nv, ni);
-    if (jl <= 0 || jl >= (int)sizeof(json) - 4) die("the model's description is too long", NULL);
-    while (jl % 4) json[jl++] = ' ';
+    put(&json, "}");
+    while (json.n % 4) put(&json, " ");
     FILE *f = fopen(path, "wb");
     if (!f) die("can't write", path);
-    uint32_t hdr[3] = { 0x46546C67u, 2u, (uint32_t)(12 + 8 + jl + 8 + binLen) };
-    uint32_t jh[2] = { (uint32_t)jl, 0x4E4F534Au }, bh[2] = { (uint32_t)binLen, 0x004E4942u };
+    uint32_t hdr[3] = { 0x46546C67u, 2u, (uint32_t)(12 + 8 + json.n + 8 + binLen) };
+    uint32_t jh[2] = { (uint32_t)json.n, 0x4E4F534Au }, bh[2] = { (uint32_t)binLen, 0x004E4942u };
     fwrite(hdr, 4, 3, f);
-    fwrite(jh, 4, 2, f); fwrite(json, 1, (size_t)jl, f);
+    fwrite(jh, 4, 2, f); fwrite(json.s, 1, json.n, f);
     fwrite(bh, 4, 2, f); fwrite(bin, 1, binLen, f);
     fclose(f);
     free(bin);
-    printf("  wrote %s (%.3f x %.3f x %.3f m, %zu triangles, %zu vertices)\n", path, mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2], ni / 3, nv);
+    free(nodes.s); free(list.s); free(meshes.s); free(views.s); free(acc.s); free(mats.s); free(variants.s); free(mappings.s); free(json.s);
+    printf("  wrote %s\n", path);
 }
 
 /* ---------------------------------------------------------------- main --- */
@@ -863,7 +1011,7 @@ static void place(High *H, const Shape *S, float mn[3], float mx[3]) {
 
 /* Bakes one original's maps onto the low mesh into dir (and its preview, if asked). `slack`
  * widens the search for a livery's surface, which is the low mesh's original's only roughly. */
-static void bake_maps(const Low *L, High *H, int texSize, int aoRays, int floor_, int glowOn, float slack,
+static void bake_maps(const Low *lod, int nlod, High *H, int texSize, int aoRays, int floor_, int glowOn, float slack,
                       const float mn[3], const float mx[3], const char *dir, const char *prevPath) {
     float extent = fmaxf(mx[0] - mn[0], fmaxf(mx[1] - mn[1], mx[2] - mn[2]));
     Bvh B;
@@ -880,10 +1028,10 @@ static void bake_maps(const Low *L, High *H, int texSize, int aoRays, int floor_
     O.glowY0 = mn[1] + 0.14f * (mx[1] - mn[1]);
     O.glowY1 = mx[1] - 0.14f * (mx[1] - mn[1]);
     if (!O.albedo || !O.orm || !O.nrm || !O.mask) die("out of memory", NULL);
-    bake(L, H, &B, &O, extent * 0.04f * slack, aoRays, extent * 0.35f, floor_);
+    for (int k = 0; k < nlod; ++k) bake(&lod[k], H, &B, &O, extent * 0.04f * slack, aoRays, extent * 0.35f, floor_);
     dilate(&O);
     write_maps(&O, dir);
-    if (prevPath && prevPath[0]) preview(prevPath, L, &O, mn, mx);
+    if (prevPath && prevPath[0]) preview(prevPath, lod, nlod, &O, mn, mx);
     free(O.albedo); free(O.orm); free(O.nrm); free(O.mask); free(O.emis);
     free(B.node); free(B.tri);
 }
@@ -894,13 +1042,16 @@ int main(int argc, char **argv) {
     if (argc < 3) {
         fprintf(stderr, "usage: model_pack <in.glb> <name> [--height H | --width W | --depth D] [--yaw DEG] [--stretch Y DY]\n"
                         "                  [--tris N] [--tex PX] [--ao RAYS] [--floor] [--glow] [--material NAME]\n"
-                        "                  [--livery IN.glb NAME]... [--out FILE] [--maps DIR] [--preview FILE]\n");
+                        "                  [--livery IN.glb NAME]... [--variant K NAME]... [--lods N1,N2] [--panel MATERIAL NAME]\n"
+                        "                  [--frame] [--sheets] [--chart COST] [--out FILE] [--maps DIR] [--preview FILE]\n");
         return 1;
     }
     const char *in = argv[1], *name = argv[2];
-    int texSize = 1024, aoRays = 24, floor_ = 0, glowOn = 0, nl = 0;
+    int texSize = 1024, aoRays = 24, floor_ = 0, glowOn = 0, nl = 0, nlod = 1, keep = 0;
+    int variant[MAX_LIVERIES] = { -1, -1, -1, -1 };   /* a livery's material in its file, or -1: as each primitive has it */
+    float chart = 0.0f;
     Shape S = { -1, 0.0f, 0.0f, 0.0f, 0.0f };
-    size_t tris = 800;
+    size_t tris[MAX_LODS] = { 800 };
     const char *mat[MAX_LIVERIES] = { name }, *src[MAX_LIVERIES] = { in };
     char outPath[1024], mapsDir[1024] = "", prevPath[1024] = "";
     snprintf(outPath, sizeof(outPath), "assets/models/%s.glb", name);
@@ -912,7 +1063,16 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--depth") && more) { S.sizeAxis = 2; S.sizeM = (float)atof(argv[++i]); }
         else if (!strcmp(a, "--yaw") && more) S.yaw = (float)atof(argv[++i]);
         else if (!strcmp(a, "--stretch") && i + 2 < argc) { S.stretchY = (float)atof(argv[++i]); S.stretchD = (float)atof(argv[++i]); }
-        else if (!strcmp(a, "--tris") && more) tris = (size_t)atol(argv[++i]);
+        else if (!strcmp(a, "--tris") && more) tris[0] = (size_t)atol(argv[++i]);
+        else if (!strcmp(a, "--lods") && more) {
+            int one = 0, two = 0, got = sscanf(argv[++i], "%d,%d", &one, &two);
+            if (got < 1 || one < 4 || (got > 1 && two < 4)) die("--lods wants triangle counts:", argv[i]);
+            tris[1] = (size_t)one; tris[2] = (size_t)two; nlod = 1 + got;
+        }
+        else if (!strcmp(a, "--panel") && i + 2 < argc) { g_panel.mat = argv[++i]; g_panel.name = argv[++i]; }
+        else if (!strcmp(a, "--frame")) keep = 1;
+        else if (!strcmp(a, "--sheets")) g_sheets = 1;
+        else if (!strcmp(a, "--chart") && more) chart = (float)atof(argv[++i]);
         else if (!strcmp(a, "--tex") && more) texSize = atoi(argv[++i]);
         else if (!strcmp(a, "--ao") && more) aoRays = atoi(argv[++i]);
         else if (!strcmp(a, "--floor")) floor_ = 1;
@@ -921,6 +1081,10 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--livery") && i + 2 < argc) {
             if (++nl >= MAX_LIVERIES) die("too many liveries", NULL);
             src[nl] = argv[++i]; mat[nl] = argv[++i];
+        }
+        else if (!strcmp(a, "--variant") && i + 2 < argc) {
+            if (++nl >= MAX_LIVERIES) die("too many liveries", NULL);
+            src[nl] = in; variant[nl] = atoi(argv[++i]); mat[nl] = argv[++i];
         }
         else if (!strcmp(a, "--out") && more) snprintf(outPath, sizeof(outPath), "%s", argv[++i]);
         else if (!strcmp(a, "--maps") && more) snprintf(mapsDir, sizeof(mapsDir), "%s", argv[++i]);
@@ -934,25 +1098,39 @@ int main(int argc, char **argv) {
 
     printf("%s\n", in);
     High H;
-    read_file(in, &H);
+    read_file(in, -1, &H);
     printf("  %zu vertices, %zu triangles, %d material%s\n", H.nv, H.nt, H.nm, H.nm > 1 ? "s" : "");
     float mn[3], mx[3];
     place(&H, &S, mn, mx);
 
-    v3 *sp;
-    size_t snv, sni;
-    unsigned *six;
-    simplify_shape(&H, tris, &sp, &snv, &six, &sni);
-    Low L;
-    crease_normals(sp, snv, six, sni, 40.0f, &L);
-    free(sp); free(six);
-    unwrap(&L, texSize, 4);
-    bake_maps(&L, &H, texSize, aoRays, floor_, glowOn, 1.0f, mn, mx, mapsDir, prevPath);
+    Low L[MAX_LODS];
+    for (int k = 0; k < nlod; ++k) {
+        v3 *sp;
+        size_t snv, sni;
+        unsigned *six;
+        simplify_shape(&H, tris[k], &sp, &snv, &six, &sni);
+        crease_normals(sp, snv, six, sni, 40.0f, &L[k]);
+        free(sp); free(six);
+    }
+    {
+        float extent = fmaxf(mx[0] - mn[0], fmaxf(mx[1] - mn[1], mx[2] - mn[2]));
+        static const float REACH[MAX_LODS] = { 0.01f, 0.02f, 0.04f };   /* of its extent */
+        Bvh B;
+        bvh_build(&B, &H);
+        for (int k = 0; k < nlod; ++k) lost_surface(&H, &B, &L[k], extent * REACH[k], extent * 0.35f);
+        free(B.node); free(B.tri);
+    }
+    unwrap(L, nlod, texSize, 4, chart);
+    bake_maps(L, nlod, &H, texSize, aoRays, floor_, glowOn, 1.0f, mn, mx, mapsDir, prevPath);
 
     /* the liveries: other files of (nearly) the same shape, placed alike and baked onto this mesh, its texture coordinates */
     for (int k = 1; k <= nl; ++k) {
         char dir[1100], pv[1100] = "";
         snprintf(dir, sizeof(dir), "assets/textures/%s", mat[k]);
+        if (variant[k] >= 0) {   /* beside the first's */
+            const char *sl = strrchr(mapsDir, '/');
+            if (sl) snprintf(dir, sizeof(dir), "%.*s/%s", (int)(sl - mapsDir), mapsDir, mat[k]);
+        }
         if (prevPath[0]) {
             const char *dot_ = strrchr(prevPath, '.');
             int stem = dot_ ? (int)(dot_ - prevPath) : (int)strlen(prevPath);
@@ -961,12 +1139,33 @@ int main(int argc, char **argv) {
         printf("%s (livery %s)\n", src[k], mat[k]);
         High V;
         float vn[3], vx[3];
-        read_file(src[k], &V);
+        read_file(src[k], variant[k], &V);
         place(&V, &S, vn, vx);
-        bake_maps(&L, &V, texSize, aoRays, floor_, glowOn, 2.0f, mn, mx, dir, pv);
+        bake_maps(L, nlod, &V, texSize, aoRays, floor_, glowOn, variant[k] >= 0 ? 1.0f : 2.0f, mn, mx, dir, pv);
     }
 
-    write_glb(outPath, name, &L, mat, nl + 1);
+    /* one mesh by the model's name, or its levels by theirs, then the panel */
+    static const char *const LOD_NAMES[MAX_LODS] = { "lod0", "lod1", "lod2" };
+    Part part[MAX_LODS + 1];
+    const char *names[MAX_LIVERIES + 1];
+    int np = 0;
+    for (int k = 0; k <= nl; ++k) names[k] = mat[k];
+    for (int k = 0; k < nlod; ++k) { part[np].name = nlod > 1 ? LOD_NAMES[k] : name; part[np].L = &L[k]; part[np++].mat = 0; }
+    Low pan;
+    if (g_panel.mat) {
+        if (!g_panel.v) die("nothing in the file wears", g_panel.mat);
+        memset(&pan, 0, sizeof(pan));
+        pan.nv = g_panel.nv; pan.ni = g_panel.ni; pan.ix = g_panel.ix;
+        pan.p = (v3 *)xmalloc(sizeof(v3) * pan.nv); pan.n = (v3 *)xmalloc(sizeof(v3) * pan.nv);
+        pan.uv = (float (*)[2])xmalloc(sizeof(float) * 2 * pan.nv);
+        for (size_t i = 0; i < pan.nv; ++i) {
+            const float *v = g_panel.v + i * 8;
+            pan.p[i] = V3(v[0], v[1], v[2]); pan.n[i] = V3(v[3], v[4], v[5]); pan.uv[i][0] = v[6]; pan.uv[i][1] = v[7];
+        }
+        names[nl + 1] = g_panel.name;
+        part[np].name = g_panel.mat; part[np].L = &pan; part[np++].mat = nl + 1;
+    }
+    write_glb(outPath, part, np, names, nl + 1, nl + 1 + (g_panel.mat != NULL), keep);
     (void)lerpf;
     return 0;
 }

@@ -24,7 +24,7 @@ struct Material {
     vec4  params;   // the material's own (its file says what they are)
     vec4  wet;      // its file's wet and snow: read by the land's shaders
     vec4  snow;
-    uvec4 info;     // x PBR_LOADED | PBR_HAS_EMISSIVE
+    uvec4 info;     // x PBR_LOADED | PBR_HAS_EMISSIVE | PBR_NORMAL_XY
 };
 layout(std140, set = 0, binding = 8) uniform Materials { Material materials[PBR_MATERIAL_COUNT]; };
 
@@ -56,6 +56,7 @@ Surface samplePBR(int m, vec2 st, vec3 T, vec3 B, vec3 N) {
     Surface s;
     s.albedo = texture(pbrMaps[i + PBR_ALBEDO], st).rgb;
     vec3 tn = texture(pbrMaps[i + PBR_NORMAL], st).xyz * 2.0 - 1.0;
+    if ((materials[m].info.x & PBR_NORMAL_XY) != 0u) tn.z = sqrt(max(1.0 - dot(tn.xy, tn.xy), 0.0));
     s.n = normalize(T * tn.x + B * tn.y + N * tn.z);
     vec3 orm = texture(pbrMaps[i + PBR_ORM], st).rgb;
     s.ao = orm.r; s.rough = orm.g; s.height = orm.b;

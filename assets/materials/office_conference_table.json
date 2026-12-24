@@ -1,0 +1,8 @@
+// A meeting room's table on the office floors: a model (assets/models/office_conference_table.glb), baked with its maps by tools/office_pack.py. orm.b is its metalness, not a height.
+{
+  "maps": {
+    "albedo": "../textures/office_conference_table/albedo.ktx2",
+    "normal": "../textures/office_conference_table/normal.ktx2",
+    "orm": "../textures/office_conference_table/orm.ktx2"
+  }
+}

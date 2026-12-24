@@ -212,3 +212,5 @@ int  lab_run(Gpu *g, const char *outDir, const char *assets, bool quick);
 /* The path tracer's tests (test.c): a furnace, the Cornell box against dataDir's reference, and
  * determinism. writeRef: render the reference instead. 0 when they pass. */
 int  test_run(Gpu *g, const char *dataDir, bool writeRef);
+/* The game's furniture beside the high-poly models, path traced alike (compare.c). maps: tools/office_pack.py's PNGs. */
+int  compare_run(Gpu *g, const char *dir, const char *assets, const char *maps, const char *only, int spp);

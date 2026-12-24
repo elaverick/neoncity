@@ -61,7 +61,6 @@ void         chunks_draw_kit(ChunkSystem *cs, VkCommandBuffer cmd, int slot);
 void         chunks_draw_kit_glass(ChunkSystem *cs, VkCommandBuffer cmd, int slot);
 /* Kit instances of no chunk's making (the car, src/app/vehicles.c), set each frame before chunks_update: their
  * transforms (KitInst.xf) chunk-local to chunk (cx, cz), drawn with that chunk's ground while it is resident. */
-#define CHUNKS_LOOSE_KIT    16
 #define CHUNKS_LOOSE_GROUPS 8
 struct KitInst;
 void         chunks_clear_loose_kit(ChunkSystem *cs);

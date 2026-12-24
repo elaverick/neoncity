@@ -19,6 +19,7 @@
 #include "lobby_doors.h"
 #include "house_gates.h"
 #include "vehicles.h"
+#include "office_set.h"
 #include "grass_rules.h"
 #include "grass_wake.h"
 #include "sky_clock.h"
@@ -95,7 +96,7 @@ static void on_click(GLFWwindow *w, int button, int action, int mods) {
 }
 
 static void usage(void) {
-    printf("NeonCity [--validation] [--noshadows] [--city NAME] [--cam X Z YAW_DEG PITCH_DEG [HEIGHT]] [--walk SECONDS [--turn DEG_PER_S] [--walk-shot]] [--rain 0..1] [--time SECONDS] [--utc YYYY-MM-DDTHH:MM] [--ev EV100] [--preexpose STOPS] [--hdr [PAPER_NITS [PEAK_NITS]]] [--impostors [SHARE]] [--interior X Z FLOOR [CORNER]] [--lockdoors] [--gates open|shut] [--car-doors open|shut] [--kit off|slice|all] [--homes off|far|near|bare] [--bars all] [--vendor-debug] [--hours open|shut|clock] [--nbform straight|corner] [--trade noodles|soup|dumplings|skewers|kebab|burgers|fried|curry|tacos|crepes|roast|drinks] [--nograss] [--nowake] [--grass-cap N] [--grass-debug suit|density|species|clump|lod|cull|wind|wake|albedo] [--cave-debug normals|lit|lod] [--relief on|off|debug] [--shot FILE.bmp]\n"
+    printf("NeonCity [--validation] [--noshadows] [--city NAME] [--cam X Z YAW_DEG PITCH_DEG [HEIGHT]] [--walk SECONDS [--turn DEG_PER_S] [--walk-shot]] [--rain 0..1] [--time SECONDS] [--utc YYYY-MM-DDTHH:MM] [--ev EV100] [--preexpose STOPS] [--hdr [PAPER_NITS [PEAK_NITS]]] [--impostors [SHARE]] [--interior X Z FLOOR [CORNER]] [--furniture [ROOMS] [--furniture-at X Y Z YAW_DEG]] [--lockdoors] [--gates open|shut] [--car-doors open|shut] [--kit off|slice|all] [--homes off|far|near|bare] [--bars all] [--vendor-debug] [--hours open|shut|clock] [--nbform straight|corner] [--trade noodles|soup|dumplings|skewers|kebab|burgers|fried|curry|tacos|crepes|roast|drinks] [--nograss] [--nowake] [--grass-cap N] [--grass-debug suit|density|species|clump|lod|cull|wind|wake|albedo] [--cave-debug normals|lit|lod] [--relief on|off|debug] [--shot FILE.bmp]\n"
            "  --noshadows  no ray-traced shadows (nor the ray-query device features they need)\n"
            "  --relief  parallax occlusion (the materials with a depth): on, off (every relief flat, for A/B timing), or\n"
            "            debug (the layers a pixel stepped: blue few .. red the cap of 32)\n"
@@ -120,6 +121,8 @@ static void usage(void) {
            "          1000: the display's own). Otherwise SDR. A --shot of it saves FILE.hdr (linear, 1 = white paper) as well\n"
            "  --impostors  draw this share (default 0.4; 0 turns them off) of the office towers' floors behind curtain\n"
            "               walls and ribbon windows as baked interior impostors (docs/interior-impostors.md; F8 toggles)\n"
+           "  --furniture the office floors' furniture set out in a test room (or ROOMS of them) before the camera, or at\n"
+           "              --furniture-at's place, the middle of its near side (explorable interiors, EI3)\n"
            "  --interior  stand at a corner window (0 by default, of city_test --tower's) of floor FLOOR of the office tower\n"
            "              at X Z, in fly mode (explorable interiors, EI0: no floor is built yet, so the city shows through)\n"
            "  --lockdoors  lock every lobby's automatic doors: sliding ones stay shut, revolving ones stand still\n"
@@ -161,6 +164,9 @@ typedef struct Options {
     bool        haveInterior;    /* --interior X Z FLOOR [CORNER] (EI0): stand on an office tower's floor */
     double      interior[2];
     int         interiorFloor, interiorCorner;
+    bool        haveFurnitureAt; /* --furniture-at X Y Z YAW: where the first room stands, else a metre before the eye's feet */
+    double      furnitureAt[4];
+    int         furniture;       /* --furniture [ROOMS] (EI3): the office furniture's test rooms, before the camera */
     float       walkSeconds, turnRate, fixedRain;   /* turnRate: degrees a second while walking */
     bool        walkShot;        /* --walk-shot: the shot as the walk ends */
     bool        noWake;          /* --nowake: no wake through the grass */
@@ -343,6 +349,14 @@ static bool parse_args(int argc, char **argv, Options *o) {
             o->interior[1] = atof(argv[++i]);
             o->interiorFloor = atoi(argv[++i]);
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') o->interiorCorner = atoi(argv[++i]);
+        }
+        else if (strcmp(argv[i], "--furniture") == 0) {   /* EI3 */
+            o->furniture = 1;
+            if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') o->furniture = atoi(argv[++i]);
+        }
+        else if (strcmp(argv[i], "--furniture-at") == 0 && i + 4 < argc) {
+            for (int k = 0; k < 4; ++k) o->furnitureAt[k] = atof(argv[++i]);
+            o->haveFurnitureAt = true;
         }
         else if (strcmp(argv[i], "--cam") == 0 && i + 4 < argc) {
             o->haveCam = true;
@@ -780,6 +794,7 @@ static void run(GLFWwindow *win, VkCore *vk, ChunkSystem *chunks, Renderer *rend
             kit_set_gates(chunks_kit(chunks), gk, go, ng, house_gates_rest());
         }
         vehicles_kit(chunks);
+        office_set_kit(chunks);
         bool resized = g_resized;
         g_resized = false;
         renderer_frame(renderer, &ubo, player->eye, resized);
@@ -889,6 +904,11 @@ int main(int argc, char **argv) {
         player.yaw = (float)(cam[2] * PI_F / 180.0);
         player.pitch = (float)(cam[3] * PI_F / 180.0);
         player.fly = true;
+    }
+    if (opt.furniture) {   /* EI3 */
+        const float yaw = opt.haveFurnitureAt ? (float)(opt.furnitureAt[3] * PI_F / 180.0) : player.yaw;
+        if (opt.haveFurnitureAt) office_set_init(opt.furniture, opt.furnitureAt[0], opt.furnitureAt[1], opt.furnitureAt[2], yaw);
+        else office_set_init(opt.furniture, player.feet[0] + sinf(yaw), opt.haveInterior ? player.feet[1] - 1.7 : player.feet[1], player.feet[2] - cosf(yaw), yaw);
     }
     player.noclip = opt.caveDebug != 0;   /* the caves seen through the ground, from anywhere */
 

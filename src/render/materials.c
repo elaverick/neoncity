@@ -76,6 +76,31 @@ static Image upload(VkCore *vk, VkCommandBuffer cmd, Buffer *staging, const uint
     return im;
 }
 
+/* A block-compressed map with its mips as they are in its file, which is the staging buffer. */
+static Image upload_ktx2(VkCore *vk, VkCommandBuffer cmd, Buffer *staging, const MaterialKtx2 *k) {
+    Image im = vk_image(vk, k->width, k->height, k->levels, (VkFormat)k->format, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                        VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+    *staging = vk_buffer(vk, k->size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    memcpy(staging->mapped, k->data, k->size);
+    VkBufferImageCopy bc[MATERIAL_KTX2_LEVELS] = { 0 };
+    for (uint32_t l = 0; l < k->levels; ++l) {
+        bc[l].bufferOffset = k->offset[l];
+        bc[l].imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        bc[l].imageSubresource.mipLevel = l;
+        bc[l].imageSubresource.layerCount = 1;
+        bc[l].imageExtent.width = k->width >> l ? k->width >> l : 1;
+        bc[l].imageExtent.height = k->height >> l ? k->height >> l : 1;
+        bc[l].imageExtent.depth = 1;
+    }
+    const VkPipelineStageFlags2 XFER = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+    vk_image_barrier(cmd, im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                     VK_PIPELINE_STAGE_2_NONE, 0, XFER, VK_ACCESS_2_TRANSFER_WRITE_BIT, 0, k->levels);
+    vkCmdCopyBufferToImage(cmd, staging->buf, im.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, k->levels, bc);
+    vk_image_barrier(cmd, im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                     XFER, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, 0, k->levels);
+    return im;
+}
+
 /* The images already uploaded from files, so a file named again is shared. */
 typedef struct ImageCache {
     char     path[MAX_IMAGES][1024];
@@ -145,11 +170,18 @@ Materials *materials_create(VkCore *vk) {
         }
         /* All of its maps or none: read every one it names before uploading any. */
         uint8_t *px[PBR_MAPS_PER_MATERIAL] = { 0 };
+        MaterialKtx2 kt[PBR_MAPS_PER_MATERIAL] = { 0 };
         int w[PBR_MAPS_PER_MATERIAL], h[PBR_MAPS_PER_MATERIAL], have[PBR_MAPS_PER_MATERIAL];
         bool ok = true;
         for (int k = 0; k < PBR_MAPS_PER_MATERIAL && ok; ++k) {
             have[k] = def.maps[k][0] ? cache_find(cache, def.maps[k], MAPS[k].fmt) : k;
             if (have[k] >= 0) continue;
+            if (material_map_is_ktx2(def.maps[k])) {   /* block compressed (vk->adverts: the GPU has BC textures) */
+                if (!vk->adverts) snprintf(err, sizeof(err), "the GPU lacks BC textures");
+                ok = vk->adverts && material_ktx2_load(def.maps[k], k, &kt[k], err, sizeof(err));
+                if (!ok) fprintf(stderr, "Material %s: %s; keeping the procedural look\n", PBR_MATERIAL_NAMES[m], err);
+                continue;
+            }
             int c;
             px[k] = stbi_load(def.maps[k], &w[k], &h[k], &c, 4);
             if (!px[k]) {
@@ -159,15 +191,21 @@ Materials *materials_create(VkCore *vk) {
             }
         }
         for (int k = 0; k < PBR_MAPS_PER_MATERIAL; ++k) {
-            if (ok && px[k]) {
+            if (ok && (px[k] || kt[k].data)) {
                 int i = t->nImages++;
-                t->images[i] = upload(vk, cmd, &staging[i], px[k], (uint32_t)w[k], (uint32_t)h[k], MAPS[k].fmt);
-                gpuBytes += (size_t)w[k] * h[k] * 4 * 4 / 3;
+                if (kt[k].data) {
+                    t->images[i] = upload_ktx2(vk, cmd, &staging[i], &kt[k]);
+                    gpuBytes += kt[k].size;
+                } else {
+                    t->images[i] = upload(vk, cmd, &staging[i], px[k], (uint32_t)w[k], (uint32_t)h[k], MAPS[k].fmt);
+                    gpuBytes += (size_t)w[k] * h[k] * 4 * 4 / 3;
+                }
                 snprintf(cache->path[cache->n], sizeof(cache->path[0]), "%s", def.maps[k]);
                 cache->fmt[cache->n] = MAPS[k].fmt;
                 cache->image[cache->n++] = have[k] = i;
             }
             stbi_image_free(px[k]);
+            free(kt[k].data);
         }
         if (!ok) continue;
 
@@ -180,7 +218,8 @@ Materials *materials_create(VkCore *vk) {
         memcpy(g->params, def.params, sizeof(def.params));
         memcpy(g->wet, def.wet, sizeof(def.wet));
         g->snow[0] = def.snow[0]; g->snow[1] = def.snow[1];
-        g->info[0] = PBR_LOADED | (def.maps[PBR_EMISSIVE][0] ? PBR_HAS_EMISSIVE : 0u);
+        g->info[0] = PBR_LOADED | (def.maps[PBR_EMISSIVE][0] ? PBR_HAS_EMISSIVE : 0u) |
+                     (material_map_is_ktx2(def.maps[PBR_NORMAL]) ? PBR_NORMAL_XY : 0u);
         loaded++;
     }
     free(cache);

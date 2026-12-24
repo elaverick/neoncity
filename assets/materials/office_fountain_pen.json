@@ -1,0 +1,8 @@
+// A fountain pen on the office floors: a model (assets/models/office_fountain_pen.glb), baked with its maps by tools/office_pack.py. orm.b is its metalness, not a height.
+{
+  "maps": {
+    "albedo": "../textures/office_fountain_pen/albedo.ktx2",
+    "normal": "../textures/office_fountain_pen/normal.ktx2",
+    "orm": "../textures/office_fountain_pen/orm.ktx2"
+  }
+}

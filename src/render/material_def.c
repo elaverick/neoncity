@@ -1,6 +1,7 @@
 #include "material_def.h"
 #include "json.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 const char *const PBR_MATERIAL_NAMES[PBR_MATERIAL_COUNT] = {
@@ -111,4 +112,61 @@ bool material_def_load(const char *path, MaterialDef *def, char *err, size_t err
         if (def->albedoMean[i] <= 0.0f) { snprintf(err, errSize, "\"albedo_mean\" must be positive"); ok = false; }
     json_free(doc);
     return ok;
+}
+
+/* ---------------------------------------------------------------- KTX2 --- */
+
+bool material_map_is_ktx2(const char *path) {
+    size_t n = strlen(path);
+    return n > 5 && strcmp(path + n - 5, ".ktx2") == 0;
+}
+
+static uint32_t u32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+static uint64_t u64(const uint8_t *p) { return (uint64_t)u32(p) | (uint64_t)u32(p + 4) << 32; }
+
+/* The layout: src/render/advert_def.c (advert_frames_load). */
+bool material_ktx2_load(const char *path, int map, MaterialKtx2 *k, char *err, size_t errSize) {
+    static const uint8_t ID[12] = { 0xAB, 'K', 'T', 'X', ' ', '2', '0', 0xBB, '\r', '\n', 0x1A, '\n' };
+    memset(k, 0, sizeof(*k));
+    FILE *fp = fopen(path, "rb");
+    if (!fp) { snprintf(err, errSize, "can't open %s", path); return false; }
+    fseek(fp, 0, SEEK_END);
+    long size = ftell(fp);
+    fseek(fp, 0, SEEK_SET);
+    uint8_t *d = size > 0 ? (uint8_t *)malloc((size_t)size) : NULL;
+    bool ok = d && fread(d, 1, (size_t)size, fp) == (size_t)size;
+    fclose(fp);
+    if (!ok) { free(d); snprintf(err, errSize, "can't read %s", path); return false; }
+    const uint32_t want = map == PBR_NORMAL ? MATERIAL_BC5 : map == PBR_ORM ? MATERIAL_BC7 : MATERIAL_BC7_SRGB;
+    const char *why = NULL;
+    if (size < 80 || memcmp(d, ID, 12) != 0) why = "isn't a KTX2 file (is Git LFS pulled?)";
+    else {
+        k->format = u32(d + 12);
+        k->width = u32(d + 20); k->height = u32(d + 24);
+        k->levels = u32(d + 40);
+        const uint32_t depth = u32(d + 28), layers = u32(d + 32), faces = u32(d + 36), super = u32(d + 44);
+        const uint32_t most = k->width > k->height ? k->width : k->height;
+        uint32_t chain = 1;
+        while (most >> chain) chain++;
+        if (k->format != want) why = map == PBR_NORMAL ? "isn't BC5" : map == PBR_ORM ? "isn't BC7, linear" : "isn't BC7, sRGB";
+        else if (depth || layers > 1 || faces != 1 || super) why = "isn't one plain 2D image";
+        else if (!k->width || !k->height || most > 8192 || k->width % 4 || k->height % 4) why = "has a size out of range, or not of whole blocks";
+        else if (k->levels != chain || chain > MATERIAL_KTX2_LEVELS || (size_t)size < 80 + 24 * (size_t)k->levels) why = "doesn't have its whole mip chain";
+        for (uint32_t l = 0; l < k->levels && !why; ++l) {
+            const uint32_t w = k->width >> l ? k->width >> l : 1, h = k->height >> l ? k->height >> l : 1;
+            k->offset[l] = u64(d + 80 + 24 * l);
+            k->length[l] = u64(d + 88 + 24 * l);
+            if (k->length[l] != (uint64_t)((w + 3) / 4) * ((h + 3) / 4) * 16) why = "has a level of the wrong size";
+            else if (k->offset[l] % 16 || k->offset[l] + k->length[l] > (uint64_t)size) why = "has a level outside the file";
+        }
+    }
+    if (why) {
+        snprintf(err, errSize, "%s %s", path, why);
+        free(d);
+        memset(k, 0, sizeof(*k));
+        return false;
+    }
+    k->data = d;
+    k->size = (size_t)size;
+    return true;
 }

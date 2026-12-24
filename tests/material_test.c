@@ -26,6 +26,7 @@
 #include <stb_image.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int g_failures;
@@ -123,7 +124,11 @@ static void test_files(const char *assets) {
         for (int k = 0; k < PBR_MAPS_PER_MATERIAL; ++k) {
             if (!d.maps[k][0]) continue;
             int w, h, c;
-            CHECK(stbi_info(d.maps[k], &w, &h, &c), "%s: its %s map %s isn't a readable PNG", name, PBR_MAP_KEYS[k], d.maps[k]);
+            if (material_map_is_ktx2(d.maps[k])) {
+                MaterialKtx2 kt;
+                CHECK(material_ktx2_load(d.maps[k], k, &kt, err, sizeof(err)), "%s: its %s map: %s", name, PBR_MAP_KEYS[k], err);
+                free(kt.data);
+            } else CHECK(stbi_info(d.maps[k], &w, &h, &c), "%s: its %s map %s isn't a readable PNG", name, PBR_MAP_KEYS[k], d.maps[k]);
             bool dup = false;
             for (int i = 0; i < nSeen && !dup; ++i) dup = strcmp(seen[i], d.maps[k]) == 0;
             if (!dup) snprintf(seen[nSeen++], sizeof(seen[0]), "%s", d.maps[k]);
@@ -162,6 +167,7 @@ static void test_files(const char *assets) {
  * street furniture might be. */
 static void test_models(const char *assets) {
     int tris = 0, liveries = 0;
+    models_load(assets);   /* for the levels against each other (model_get) */
     for (int i = 0; i < PM_COUNT; ++i) {
         const char *name = MODEL_NAMES[i], *mesh;
         char path[1100], err[256], file[256];
@@ -178,11 +184,22 @@ static void test_models(const char *assets) {
             for (int j = 0; j < k; ++j) CHECK(m.pbr[j] != m.pbr[k], "model %s: liveries %d and %d are both %s", name, j, k, PBR_MATERIAL_NAMES[m.pbr[k]]);
         }
         liveries += m.liveries;
-        if (!piece) {
+        /* EI3: the office pieces keep their high-poly models' frame, a level simplified a little short of it
+         * (tools/office_pack.py --check holds each to its own tolerance); some are small things for a desk */
+        const bool office = i >= PM_OFFICE && i <= PM_O_DIFFUSER;
+        const bool levels = i >= PM_OFFICE && i < PM_O_SCREEN;
+        if (levels && !piece) {
+            CHECK(fabsf(m.mn[1]) < 3e-3f && fabsf(m.mn[0] + m.mx[0]) < 6e-3f && fabsf(m.mn[2] + m.mx[2]) < 6e-3f, "model %s: out of its frame", name);
+            const Model *lod[PM_OFFICE_LODS];
+            for (int l = 0; l < PM_OFFICE_LODS; ++l) lod[l] = model_get(i + l);
+            for (int l = 1; l < PM_OFFICE_LODS; ++l)
+                CHECK(lod[l - 1] && lod[l] && lod[l]->ni * 2 < lod[l - 1]->ni, "model %s: level %d isn't under half the triangles of the one before", name, l);
+        }
+        if (!piece && !office) {
             CHECK(fabsf(m.mn[1]) < 1e-3f, "model %s: its foot is at %g, not 0", name, m.mn[1]);
             CHECK(fabsf(m.mn[0] + m.mx[0]) < 1e-2f && fabsf(m.mn[2] + m.mx[2]) < 1e-2f, "model %s: not centred", name);
         }
-        for (int k = 0; k < 3; ++k) CHECK(m.mx[k] - m.mn[k] > 0.05f && m.mx[k] - m.mn[k] < 4.0f, "model %s: %g m along axis %d", name, m.mx[k] - m.mn[k], k);
+        for (int k = 0; k < 3; ++k) CHECK(m.mx[k] - m.mn[k] > (office ? 0.01f : 0.05f) && m.mx[k] - m.mn[k] < 4.0f, "model %s: %g m along axis %d", name, m.mx[k] - m.mn[k], k);
         for (uint32_t v = 0; v < m.nv; ++v) {
             float l = sqrtf(m.v[v].n[0] * m.v[v].n[0] + m.v[v].n[1] * m.v[v].n[1] + m.v[v].n[2] * m.v[v].n[2]);
             if (fabsf(l - 1.0f) > 0.01f) { CHECK(0, "model %s: vertex %u's normal isn't unit", name, v); break; }

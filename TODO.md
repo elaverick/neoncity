@@ -901,6 +901,14 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   ring, the uneven corners, the open stretches, the corners' inner sides and the light states is in, tried on drafts. Until the
   bakes are, floors fall back to one module a face, and `material_rules` and `interior_catalogue` fail. Then: the cost and the timings
   measured, the user's sign-off, and the target doc's figures brought up to date.
+- **The furniture is at game weight** (EI3: `tools/office_pack.py`, `NeonCity --furniture`). Left:
+  - Its light is a stand-in with no shadows until EI4a brings the floors' own fittings.
+  - Its 134 MB of maps load at the start; they could come and go with the lift ride (EI5b).
+  - The desks and the conference table have 380-400 texels a metre, half the smaller pieces', so their tops are a little soft at arm's
+    length; 4096 maps would add about 17 MB for each of the four.
+  - The in-tray loses about 6% of its surface, among its loose papers (`--sheets`, which would keep them, hangs on it).
+  - **Half the impostors' tiles show their pieces mirrored**, print included (the module frame is left-handed): EI4a has to choose between
+    matching that and readable print.
 - **Tiled floors' memory:** 1.7 GB on the GPU with every ring, side and light state (410 MB with the 6 m ring alone).
 - **Tiled floors' cost:** on the drafts no more than with the 6 m ring alone (5.90 ms against 5.91 at the worst view out, of 6.0), since
   a tile more than 55 m off marches one view instead of three.

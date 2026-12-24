@@ -27,5 +27,6 @@
  * placeholders and surfaces keep their procedural look. */
 #define PBR_LOADED            1u   /* its file and all its maps were read */
 #define PBR_HAS_EMISSIVE      2u   /* it has an emissive map */
+#define PBR_NORMAL_XY         4u   /* its normal map holds x and y alone (BC5): z is what is left of a unit vector */
 
 #endif
