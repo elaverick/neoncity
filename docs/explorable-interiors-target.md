@@ -301,11 +301,13 @@ state, to look at them. `NEONCITY_INTERIORS=<dir>` reads the bakes from `<dir>/i
 (`interior_bake --catalogue --draft --spp 1024 --ext-spp 512 --state-spp 512 --out <dir>/interiors`: about 25 minutes). Copy the catalogue there; never link
 the committed bakes into it, or the draft is written through the links.
 
-**Solids that never end.** The partitions, the desk lamps and the computers have pinholes, so a few of the capture's rays go into one and
-never come out: about one texel in a thousand says it is solid to the tile's end. The partitions' top edge is the brightest thing on a
+**Solids that never end.** A capture ray that clips an object's edge was out of it again within the step to its next hit, so the way out went
+unseen: about one texel in two thousand says it is solid to the tile's end. The capture ends every solid at its own bounds since the
+baker's "ei1cs-solids-1" (EI1c-s): three modules baked both ways had 151 such bright texels over the desks, and none. The bakes of 2026-12-25 are
+older, so they are mended as they are read. The partitions' top edge is the brightest thing on a
 floor in the level view, so such a texel drew a bright line in the air over the desks. `interior_depth_mend` (`src/render/interior_def.c`)
-ends them 0.3 m in as the bakes are read, 0.1 s in all; the slabs, the core, a wall that goes on up and what hangs overhead are left as they
-are. The same test in the march cost 2 ms. `material_rules` runs it over every bake.
+ends them 0.3 m in as the bakes are read, 0.1 s in all; the slabs, the core, columns, what stands on the floor and what hangs overhead are left as they
+are. `interior_bake --check` counts what it finds. The same test in the march cost 2 ms. `material_rules` runs it over every bake.
 
 **The cost of every ring** (EI1c2b, 2026-12-25; night rain, 1600 x 900). The city pass in GPU ms against the build before it, which drew only the
 6 m ring from tiles. The two were taken by turns; means of the runs that had streamed in the same chunks, 3 to 10 a side:

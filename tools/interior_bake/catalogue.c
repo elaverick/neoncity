@@ -127,7 +127,7 @@ static void tier_name(char *out, size_t size, const char *module, int side, int 
 }
 
 /* What a tier's files say of it. "" means they are whole and carry this hash; otherwise why not. */
-typedef struct TierState { char why[300]; InteriorModule m; bool loaded; double diskMb; } TierState;
+typedef struct TierState { char why[300]; InteriorModule m; bool loaded; double diskMb; int leaks; double texels; } TierState;   /* leaks: texels solid past their ends (interior_depth_mend) */
 
 /* Reads the tier's sidecar and each file's header. *hard: the files are broken, rather than just old. */
 static void tier_read(const char *out, const char *name, uint64_t hash, TierState *st, bool *hard) {
@@ -145,6 +145,10 @@ static void tier_read(const char *out, const char *name, uint64_t hash, TierStat
         InteriorImage img;
         if (!interior_image_load(&st->m, c, &img, err, sizeof(err))) { snprintf(st->why, sizeof(st->why), "%.280s", err); *hard = true; return; }
         st->diskMb += (double)img.size / 1e6;
+        if (c == INTERIOR_DEPTH) {
+            for (int v = 0; v < st->m.viewN[0] * st->m.viewN[1]; ++v) st->leaks += interior_depth_mend(&st->m, &img, v);
+            st->texels = (double)img.width * img.height * img.layers;
+        }
         interior_image_free(&img);
     }
     Json *doc = json_load(path, err, sizeof(err));
@@ -279,7 +283,7 @@ static const char *means_fault(const InteriorModule *m) {
 int catalogue_check(const BakeSettings *base, const char *assets, const char *out) {
     if (!floor_catalogue_load(assets)) return 1;
     int faults = 0, stale = 0, modules = 0;
-    double disk[2] = { 0, 0 };
+    double disk[2] = { 0, 0 }, leaks = 0.0, texels = 0.0;
     /* the same answers as the engine's reader, so what's in the file is what the engine will load */
     char path[1200], err[1400], names[FLOOR_CATALOGUE_MAX][64];
     int named = 0;   /* FLOOR_CATALOGUE_MAX modules at most, as the engine reads */
@@ -322,13 +326,15 @@ int catalogue_check(const BakeSettings *base, const char *assets, const char *ou
             if (fault) { printf("FAIL: %s %s\n", name, fault); faults++; }
             if (st.why[0]) stale++;
             disk[tier] += st.diskMb;
-            printf("%-28s %-11s %2d x %.1f m, %4.1f deep  %3d x %3d  %6.1f MB  %s\n", name, LIGHT_STATE_NAMES[e->state], m->bays, m->bayWidth, m->size[2],
-                   m->dim[0], m->dim[1], st.diskMb, fault ? "FAULT" : st.why[0] ? st.why : "up to date");
+            leaks += st.leaks; texels += st.texels;
+            printf("%-28s %-11s %2d x %.1f m, %4.1f deep  %3d x %3d  %6.1f MB  %5.2f per mille leak  %s\n", name, LIGHT_STATE_NAMES[e->state], m->bays, m->bayWidth, m->size[2],
+                   m->dim[0], m->dim[1], st.diskMb, 1000.0 * st.leaks / (st.texels > 0.0 ? st.texels : 1.0), fault ? "FAULT" : st.why[0] ? st.why : "up to date");
         }
         scene_free(&s);
     }
     if (named != modules) { printf("FAIL: the engine reads %d modules, the baker %d\n", named, modules); faults++; }
     printf("%d modules: base %.0f MB, near %.0f MB on disk\n", modules, disk[0], disk[1]);
+    printf("%.0f texels are solid past their ends, %.2f in a thousand: the engine mends them as it reads them (interior_depth_mend)\n", leaks, 1000.0 * leaks / (texels > 0.0 ? texels : 1.0));
     /* Old bakes aren't a fault: re-bakes are committed at a milestone's end, and a hash can differ on another compiler. */
     if (stale) printf("%d tiers out of date: interior_bake --catalogue bakes them\n", stale);
     printf(faults ? "%d faults\n" : "catalogue ok\n", faults);

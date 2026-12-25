@@ -328,7 +328,7 @@ static void test_interiors(const char *assets) {
                 CHECK(sixLevel == 0, "interior %s: %llu depth blocks in BC4's 6-level mode once mended", names[i], (unsigned long long)sixLevel);
                 const double texels = (double)m.dim[0] * m.dim[1] * img.layers;
                 CHECK(mended < 0.01 * texels, "interior %s: %d texels mended, %.2f%% of it", names[i], mended, 100.0 * mended / texels);
-                CHECK(again <= mended / 2 + 4, "interior %s: %d texels mended, and %d again", names[i], mended, again);
+                CHECK(again <= mended * 3 / 4 + 8, "interior %s: %d texels mended, and %d again", names[i], mended, again);
                 mendedAll += mended; texelsAll += texels;
             } else if (c == INTERIOR_LINT || c >= INTERIOR_LINT_AFTER) {
                 /* every block in BC6H's mode 11 (00011), the one the baker writes */

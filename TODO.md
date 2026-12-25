@@ -898,8 +898,9 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
 - **Glass lifts** (the user, 2026-12-23: definitely wanted, after the lifts work, EI5a): glass panels in place of that black
   glass, so you can see the lift cars moving behind them.
 - **Every ring is baked and drawn from tiles** (EI1c2b, 2026-12-25). Left, for the next time the bakes are made anyway:
-  - The partitions, the desk lamps and the computers have pinholes, so the capture never leaves them on a few rays in a thousand. The
-    shader ends such solids early (`impFetchDepth`); marking those meshes `BF_LEAKY` in `floor_scene.c` would mend the bakes themselves.
+  - The baker no longer leaves solids open to the tile's end (EI1c-s, "ei1cs-solids-1"), so all 252 tiers count as out of date. The bakes in
+    use are older and are mended as they are read (`interior_depth_mend`). Baking all again: 9 h 30 min and 4.1 GB more of LFS, which would
+    take the account past its free 10 GB.
   - Close to, a plant's or a chair's outline is in blocks of 4 texels, where a block's 8 depths (BC5) have to do for the leaf, the wall
     behind it and nothing at all.
   - The impostor squashes a whole floor to the building's floor height (partitions stand about a tenth low), and the floor you walk on doesn't, so

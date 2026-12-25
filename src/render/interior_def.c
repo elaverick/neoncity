@@ -230,9 +230,9 @@ void interior_image_free(InteriorImage *img) {
     memset(img, 0, sizeof(*img));
 }
 
-/* A mesh with a pinhole (a partition's joints, a lamp, a computer) may be entered by the capture's ray and never left, so a few
- * texels in a thousand say it is solid to where their ray leaves the module, by its back or its side, or to another mesh's far
- * face; and a bright one streaks over whatever stands behind it. Only the slabs, the core and what stands at its wall, and what
+/* For bakes made before the baker's "ei1cs-solids-1". A ray that clips a mesh's edge was out of it again unseen, within the capture's
+ * step to its next hit, so a texel in two thousand says it is solid to where its ray leaves the module, by its back or its side, or to
+ * another mesh's far face (capture.comp ends every solid at its bounds now); and a bright one streaks over whatever stands behind it. Only the slabs, the core and what stands at its wall, and what
  * hangs from the ceiling do run on that far, and nothing between the desks and LEAK_TOP is as deep as LEAK_DEEP but a row of
  * cabinets from its end. Such a solid is made to end LEAK_ENDS in. It is done here, as the bakes are read, and not where they are marched: there it cost 2 ms. */
 #define LEAK_ENDS  0.3f     /* metres */
@@ -310,14 +310,14 @@ int interior_depth_mend(const InteriorModule *m, InteriorImage *img, int view) {
                 if (in >= D - LEAK_BACK) continue;
                 const float px = m->origin[0] + ((float)(bx * 4 + (k & 3)) + 0.5f) / m->tpm, py = m->origin[1] + ((float)(by * 4 + (k >> 2)) + 0.5f) / m->tpm;
                 const float y = py + in * up;
-                if (y <= slab || y >= LEAK_TOP) continue;
+                if (y <= slab || y >= LEAK_TOP || y + LEAK_DEEP * up <= slab) continue;   /* or it stands on the floor, and the ray goes on down into that */
                 float side = (px + out * along) / m->size[0], from = (px + in * along) / m->size[0];
                 side -= floorf(side); from -= floorf(from);
                 if (m->type == INTERIOR_TILE && m->side != INTERIOR_FRONT && (1.0f - from) * m->size[0] < LEAK_CORE) continue;
                 if (side > 0.5f) side = 1.0f - side;
                 if (o[k] < 251 && side * m->size[0] >= LEAK_SIDE && !(y > LEAK_OVER && out - in > LEAK_DEEP)) continue;
-                /* a wall that stands out in the floor (through24_core's core) goes on up past the furniture */
-                if (solid_at(m, img, view, bx * 4 + (k & 3), by * 4 + (k >> 2) + (int)ceilf((LEAK_TOP + 0.1f - y) * m->tpm), e[k] + thin, e[k] + 2 * thin)) continue;
+                /* a column, or a wall that stands out in the floor (through24_core's core), goes on up past the furniture */
+                if (solid_at(m, img, view, bx * 4 + (k & 3), by * 4 + (k >> 2) + (int)ceilf((LEAK_TOP + 0.1f - y) * m->tpm), e[k] + thin / 2, o[k] < e[k] + 2 * thin ? o[k] - thin / 2 : e[k] + 2 * thin)) continue;
                 o[k] = (uint8_t)(e[k] + thin);
                 any = true;
                 mended++;

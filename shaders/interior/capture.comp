@@ -79,8 +79,9 @@ Layer shadeLayer(vec3 o, vec3 d, Hit h, bool startedInside, float glassT, vec3 g
     return l;
 }
 
-/* A BF_LEAKY mesh, as the ray entered it: how many of its fronts it has yet to leave by a back,
- * and where it leaves the mesh's bounds, past which it can't still be in that mesh. */
+/* A mesh as the ray entered it: how many of its fronts it has yet to leave by a back, and where it leaves the mesh's bounds,
+ * past which it can't still be in that mesh. A BF_LEAKY one has holes to enter by and never leave; but any solid can be left
+ * unseen, where the ray clips an edge and is out again within the step to its next hit (a level view along the partitions' tops). */
 struct Leak { uint inst; int count; float tExit; };
 #define MAX_LEAKS 8
 Leak gLeaks[MAX_LEAKS];
@@ -91,6 +92,23 @@ float leakExit(Hit h, vec3 o, vec3 d) {
     Inst in_ = insts[h.inst];
     vec3 a = (in_.bmin.xyz - ro) / rd, b = (in_.bmax.xyz - ro) / rd, far_ = max(a, b);
     return min(far_.x, min(far_.y, far_.z));
+}
+
+int leakOf(uint inst) {
+    int k = -1;
+    for (int l = 0; l < gNLeaks; ++l) if (gLeaks[l].inst == inst) k = l;
+    return k;
+}
+
+/* A solid's front, and its back, kept count of so that it ends at its bounds if nothing else ends it (one too many is let go). */
+void solidEnter(Hit h, vec3 o, vec3 d) {
+    int k = leakOf(h.inst);
+    if (k < 0 && gNLeaks < MAX_LEAKS) { k = gNLeaks++; gLeaks[k].inst = h.inst; gLeaks[k].count = 0; gLeaks[k].tExit = leakExit(h, o, d) + 1e-3; }
+    if (k >= 0) gLeaks[k].count++;
+}
+void solidLeave(Hit h) {
+    int k = leakOf(h.inst);
+    if (k >= 0 && gLeaks[k].count > 0) gLeaks[k].count--;
 }
 
 /* ------------------------------------------------------------ a ring tile --- */
@@ -201,8 +219,10 @@ void captureTile(vec3 of, vec3 df, uint texel, inout Layer L[SLOTS], inout int n
                 }
             } else if (h.front) {
                 fresh = false;
+                solidEnter(h, o, d);
                 if (inside++ == 0) begin = true;
             } else if (inside > 0) {
+                solidLeave(h);
                 if (--inside == 0) end = true;
             } else if (fresh) {   // the way out of a solid this stretch began in: solid from its start to here
                 begin = true; end = true; back = true;
@@ -340,8 +360,10 @@ void main() {
                 begin = true; end = true; x = z + thin;
             }
         } else if (h.front) {
+            solidEnter(h, o, d);
             if (inside++ == 0) begin = true;
         } else if (inside > 0) {
+            solidLeave(h);
             if (--inside == 0) end = true;
         }
         if (begin && !(n > 0 && e <= lastExit + 1e-3)) {   // else touching or overlapping the previous interval: one solid

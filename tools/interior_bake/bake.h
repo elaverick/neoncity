@@ -150,7 +150,7 @@ const char *gpu_name(const Gpu *g);
  * is the one thing that stands for the code of the bake: change it when the path tracer, the capture,
  * shaders/brdf.glsl or the encoders change what a bake comes out as, or the catalogue won't re-bake. */
 #define BAKE_FORMAT_VERSION 3
-#define BAKER_VERSION "im7-near-1"
+#define BAKER_VERSION "ei1cs-solids-1"
 #define TILE_VERSION  "ei1c-3"   /* the tiles' own capture (capture.comp: captureTile) and their light states, in their hashes only */
 
 /* Everything that says how a bake is made, apart from its scene. */
