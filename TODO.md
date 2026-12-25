@@ -897,11 +897,13 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - A core too small for a stair has it beside it in the lobby, and the office floors show none.
 - **Glass lifts** (the user, 2026-12-23: definitely wanted, after the lifts work, EI5a): glass panels in place of that black
   glass, so you can see the lift cars moving behind them.
-- **EI1c2b's bakes are to be made** (`interior_bake --catalogue`: all 252 tiers, about 12 hours, 4.4 GB of LFS). The code for every
-  ring, the uneven corners, the open stretches, the corners' inner sides and the light states is in, tried on drafts; so are EI4a's
-  ceilings, trunking, carpets, lamp and plants, which changed every module, the whole ones baked before too. Until the bakes are
-  made, floors fall back to one module a face, with the old layouts, and `material_rules` and `interior_catalogue` fail. Then: the cost
-  and the timings measured, the user's sign-off, and the target doc's figures brought up to date.
+- **Every ring is baked and drawn from tiles** (EI1c2b, 2026-12-25). Left, for the next time the bakes are made anyway:
+  - The partitions, the desk lamps and the computers have pinholes, so the capture never leaves them on a few rays in a thousand. The
+    shader ends such solids early (`impFetchDepth`); marking those meshes `BF_LEAKY` in `floor_scene.c` would mend the bakes themselves.
+  - Close to, a plant's or a chair's outline is in blocks of 4 texels, where a block's 8 depths (BC5) have to do for the leaf, the wall
+    behind it and nothing at all.
+  - The impostor squashes a whole floor to the building's floor height (partitions stand about a tenth low), and the floor you walk on doesn't, so
+    the two part a little there.
 - **The furniture is at game weight** (EI3: `tools/office_pack.py`, `NeonCity --furniture`). Left:
   - Its 134 MB of maps load at the start; they could come and go with the lift ride (EI5b).
   - The desks and the conference table have 380-400 texels a metre, half the smaller pieces', so their tops are a little soft at arm's
@@ -918,8 +920,8 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - Doors are shut and solid (EI5a opens the lifts'; stage 7 the rest).
   - Concrete seen from the street mirrors lamps and city only in the first tile a ray enters, and as plain images rather than streaks.
 - **Tiled floors' memory:** 1.7 GB on the GPU with every ring, side and light state (410 MB with the 6 m ring alone).
-- **Tiled floors' cost:** on the drafts no more than with the 6 m ring alone (5.90 ms against 5.91 at the worst view out, of 6.0), since
-  a tile more than 55 m off marches one view instead of three.
+- **Tiled floors' cost:** every ring against the 6 m one alone is +0.0 to 0.2 ms on the city pass, and +0.65 on the street
+  (`--cam 1139.3 262 1.7 0 20`: 3.62 to 4.27). The worst view out read 6.39 ms against its 6.0 (6.26 before, the same days).
 - **The cleaners' state is dimmer than after hours** (two to three times, in the bakes' means), and by day most office floors are in it.
 - **Round, L, T and U plates have no tiles, nor the thinnest** (6% of impostor floors downtown each; EI1c3). A core against a
   face took half the thin ones: what is left is under 9 m deep, or under 11.8 m both ways.

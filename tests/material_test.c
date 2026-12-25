@@ -270,6 +270,7 @@ static void test_adverts(const char *assets) {
  * layers); its depth blocks are the 8-level kind the baker writes, and its
  * radiance is finite. */
 static void test_interiors(const char *assets) {
+    double mendedAll = 0.0, texelsAll = 0.0;
     static char catalogued[INTERIOR_MAX_NAMES][64], names[INTERIOR_MAX_MODULES][64];
     char path[1100], err[1400];
     int kinds[INTERIOR_MAX_NAMES], nc = 0, n = 0;
@@ -318,6 +319,17 @@ static void test_interiors(const char *assets) {
                 uint64_t sixLevel = 0;
                 for (uint64_t h = 0; h < img.length / 8; ++h) sixLevel += d[h * 8] < d[h * 8 + 1];
                 CHECK(sixLevel == 0, "interior %s: %llu depth blocks in BC4's 6-level mode", names[i], (unsigned long long)sixLevel);
+                /* mended as the engine reads them (interior_depth_mend): few texels, all but those a block with a real far exit keeps rough, and still in that mode */
+                int mended = 0, again = 0;
+                for (int pass = 0; pass < 2; ++pass)
+                    for (int v = 0; v < m.viewN[0] * m.viewN[1]; ++v) *(pass ? &again : &mended) += interior_depth_mend(&m, &img, v);
+                sixLevel = 0;
+                for (uint64_t h = 0; h < img.length / 8; ++h) sixLevel += d[h * 8] < d[h * 8 + 1];
+                CHECK(sixLevel == 0, "interior %s: %llu depth blocks in BC4's 6-level mode once mended", names[i], (unsigned long long)sixLevel);
+                const double texels = (double)m.dim[0] * m.dim[1] * img.layers;
+                CHECK(mended < 0.01 * texels, "interior %s: %d texels mended, %.2f%% of it", names[i], mended, 100.0 * mended / texels);
+                CHECK(again <= mended / 2 + 4, "interior %s: %d texels mended, and %d again", names[i], mended, again);
+                mendedAll += mended; texelsAll += texels;
             } else if (c == INTERIOR_LINT || c >= INTERIOR_LINT_AFTER) {
                 /* every block in BC6H's mode 11 (00011), the one the baker writes */
                 uint64_t bad = 0;
@@ -333,6 +345,7 @@ static void test_interiors(const char *assets) {
         }
     }
     printf("%d interior modules, %.1f MB; %d near tiers, %.1f MB\n", n, mb, nears, nearMb);
+    printf("depth: %.0f texels whose solids never ended mended, %.3f%%\n", mendedAll, 100.0 * mendedAll / (texelsAll > 0.0 ? texelsAll : 1.0));
 }
 
 /* Every grass species' profile (assets/grass/<name>.json, src/grass/grass_species.h)

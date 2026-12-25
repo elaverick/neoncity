@@ -1342,15 +1342,16 @@ default 0.4; F8 toggles them) shows a deep open-plan floor instead: a module bak
 `tools/interior_bake` (`assets/interiors/`, `src/render/interiors.c`), seen through every
 window of the floor at once. Each module stores 50 views of the floor, each with three depth
 layers, and the facade shader marches the three views nearest the eye's direction and blends
-them (`shaders/city/impostors.glsl`, `impostor.glsl`). The facade's vertices carry the depth of the
-floor plate behind them, and each floor takes a module that suits it: a through module stretched so
-its far glass is the far face, or a core module where the plate has room for a core. Spans of bays
-restart and flip the tile, and a ray that reaches the building's side or far glass shows the view
+them (`shaders/city/impostors.glsl`, `impostor.glsl`). On a rectangular plate the floor is laid out from
+modules as tiles round the tower's core, the same from every side (baking, below). On the other shapes, and
+the thinnest, the facade's vertices carry the depth of the floor plate behind them, and each floor takes one
+module that suits it: a through module stretched so its far glass is the far face, or a core module where the
+plate has room for a core. Spans of bays restart and flip the tile, and a ray that reaches the building's side or far glass shows the view
 out. Blinds, film, frames and the glass's reflection are drawn over it as on any window, and from mid
 distance the floor glows with each bay's baked mean, settling to the tower's average further off.
 Within about 30 m of the eye a finer bake takes over (`<module>.near.*`, 32 texels a metre): a pass
-every 16 frames counts which modules are on show nearby, and the four most wanted stream in on a
-thread and over a few frames, so nothing hitches. The modules are twelve floors from a generator
+every 16 frames counts which modules are on show nearby, and the ten most wanted stream in on a
+thread and over a few frames, so nothing hitches. The modules are twelve floors and 44 tiles from a generator
 (`src/office/floor_gen.c`, checked by the `office_rules` test): a column grid, bands of
 desks, glass rooms, lounges and filing, in five styles, eight to 32 m deep, through to far glass or
 up to a core. They are path traced with full global illumination from their own lamps, pendants and
@@ -1385,8 +1386,8 @@ game never runs the baker.
 Whole floors are assembled from those modules placed as tiles (`src/office/floor_tiles.c`), by rules the CPU and
 the shaders share (`src/office/tile_rules.h`): a ring of office round a core, the same from every side of the
 building. The core stands in the middle, off it, against a face or in a corner, the same on every floor of a tower
-(`src/gen/building_core.c`); the glass it stands against is black. The facades draw the floors whose rings are all 6 m deep: each tile is baked from every side it is seen by (`<tile>`,
-`<tile>.left`, `<tile>.right`), and a ray goes on from tile to tile to the far glass (`tilesTrace`,
+(`src/gen/building_core.c`); the glass it stands against is black. The facades draw every rectangular floor so, its corners square or cut: each tile is baked from every side it is seen by (`<tile>`,
+`<tile>.left`, `<tile>.right`, `<tile>.back`) and in each light state, and a ray goes on from tile to tile to the far glass (`tilesTrace`,
 `shaders/city/impostors.glsl`). `NEONCITY_TILES=0` draws them the old way, to compare. See
 `docs/explorable-interiors-target.md`, "The tiled floor", "Where the core stands" and "Drawn from tiles".
 
@@ -1406,9 +1407,10 @@ The code that traces and encodes isn't in the hash: change `BAKER_VERSION` in `b
 bake's result. A bake that stops carries on from where it stopped when run again. The same inputs on the
 same GPU and driver give the same bytes.
 
-**How long.** About 3 h 25 min for the twelve modules' two tiers on an RTX 4080 SUPER, so run it
-overnight, and 615 MB, all in Git LFS. Every version of those files counts against the LFS quota, so
-commit re-bakes at the end of a piece of work, not as you go. `--only <name>` takes one module, and
+**How long.** About 9 h 30 min on an RTX 4080 SUPER for all 252 tiers (56 modules, their sides, in every
+light state), so run it overnight, and 4.1 GB, all in Git LFS. Every version of those files counts against
+the LFS quota, so look the bakes over in the game first, and commit re-bakes at the end of a piece of work,
+not as you go. `--only <name>` takes one module, and
 `--spp 64 --ext-spp 64 --out <dir>` makes a quick draft elsewhere. `--scene <name> --out <dir> --preview p.png`
 bakes a single floor and writes pictures of it.
 

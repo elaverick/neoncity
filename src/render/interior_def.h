@@ -99,6 +99,9 @@ bool interior_module_load(const char *path, InteriorModule *m, char *err, size_t
 /* Reads channel c's file of module m and checks it holds what the sidecar says. */
 bool interior_image_load(const InteriorModule *m, int c, InteriorImage *img, char *err, size_t errSize);
 void interior_image_free(InteriorImage *img);
+/* Mends a depth image's solids that never end (interior_def.c), a view's layers to a call: view 0 .. viewN[0] * viewN[1] - 1.
+ * Returns how many texels it changed. */
+int  interior_depth_mend(const InteriorModule *m, InteriorImage *img, int view);
 /* Layers in channel c's image. */
 int  interior_channel_layers(const InteriorModule *m, int c);
 /* Which of the n modules suit a floor plate d whole metres deep (0 .. INTERIOR_PLATE_METRES - 1), a bit each

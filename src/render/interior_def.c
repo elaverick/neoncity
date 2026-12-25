@@ -1,5 +1,6 @@
 #include "interior_def.h"
 #include "json.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -227,6 +228,104 @@ bool interior_image_load(const InteriorModule *m, int c, InteriorImage *img, cha
 void interior_image_free(InteriorImage *img) {
     free(img->data);
     memset(img, 0, sizeof(*img));
+}
+
+/* A mesh with a pinhole (a partition's joints, a lamp, a computer) may be entered by the capture's ray and never left, so a few
+ * texels in a thousand say it is solid to where their ray leaves the module, by its back or its side, or to another mesh's far
+ * face; and a bright one streaks over whatever stands behind it. Only the slabs, the core and what stands at its wall, and what
+ * hangs from the ceiling do run on that far, and nothing between the desks and LEAK_TOP is as deep as LEAK_DEEP but a row of
+ * cabinets from its end. Such a solid is made to end LEAK_ENDS in. It is done here, as the bakes are read, and not where they are marched: there it cost 2 ms. */
+#define LEAK_ENDS  0.3f     /* metres */
+#define LEAK_BACK  2.4f     /* from the module's end: the core's 1.5, and the deepest thing against its wall */
+#define LEAK_SIDE  0.35f    /* from its side: things stand further off it (half an aisle), and the exit is a rough one (BC5) */
+#define LEAK_CORE  1.6f     /* a tile's far side, seen from its ends, that is the core */
+#define LEAK_OVER  0.9f     /* higher than a desk's top */
+#define LEAK_TOP   1.8f     /* no furniture is higher */
+#define LEAK_DEEP  1.1f
+
+static void bc4_read(const uint8_t *b, uint8_t v[16]) {
+    int pal[8] = { b[0], b[1] };
+    if (b[0] > b[1]) for (int i = 1; i < 7; ++i) pal[i + 1] = ((7 - i) * b[0] + i * b[1] + 3) / 7;
+    else { for (int i = 1; i < 5; ++i) pal[i + 1] = ((5 - i) * b[0] + i * b[1] + 2) / 5; pal[6] = 0; pal[7] = 255; }
+    uint64_t bits = 0;
+    for (int i = 0; i < 6; ++i) bits |= (uint64_t)b[2 + i] << (8 * i);
+    for (int i = 0; i < 16; ++i) v[i] = (uint8_t)pal[(bits >> (3 * i)) & 7];
+}
+
+/* In the 8-level mode, as the bakes' (tools/interior_bake/bc.c). */
+static void bc4_write(uint8_t *b, const uint8_t v[16]) {
+    int lo = 255, hi = 0, pal[8];
+    for (int i = 0; i < 16; ++i) { if (v[i] < lo) lo = v[i]; if (v[i] > hi) hi = v[i]; }
+    if (hi == lo) { if (hi < 255) hi++; else lo--; }
+    pal[0] = hi; pal[1] = lo;
+    for (int i = 1; i < 7; ++i) pal[i + 1] = ((7 - i) * hi + i * lo + 3) / 7;
+    uint64_t bits = 0;
+    for (int i = 0; i < 16; ++i) {
+        int best = 0;
+        for (int k = 1; k < 8; ++k) if (abs(pal[k] - v[i]) < abs(pal[best] - v[i])) best = k;
+        bits |= (uint64_t)best << (3 * i);
+    }
+    b[0] = (uint8_t)hi; b[1] = (uint8_t)lo;
+    for (int i = 0; i < 6; ++i) b[2 + i] = (uint8_t)(bits >> (8 * i));
+}
+
+/* Is a view solid at column x, row y from depth a to b (0 to 255)? */
+static bool solid_at(const InteriorModule *m, const InteriorImage *img, int view, int x, int y, int a, int b) {
+    const int bw = (m->dim[0] + 3) / 4, bh = (m->dim[1] + 3) / 4;
+    if (y < 0 || y >= m->dim[1]) return false;
+    for (int l = 0; l < m->layers; ++l) {
+        const uint8_t *at = img->data + img->offset + ((size_t)(view * m->layers + l) * (size_t)bh + (size_t)(y / 4)) * (size_t)bw * 16 + (size_t)(x / 4) * 16;
+        uint8_t e[16], o[16];
+        bc4_read(at, e);
+        bc4_read(at + 8, o);
+        const int k = (y & 3) * 4 + (x & 3);
+        if (e[k] <= a && o[k] >= b) return true;
+    }
+    return false;
+}
+
+int interior_depth_mend(const InteriorModule *m, InteriorImage *img, int view) {
+    if (m->viewKind != 0 && m->viewKind != 2) return 0;   /* IMP_GRID_AZEL, IMP_GRID_SLOPE (shaders/city/impostor.glsl, impViewDir) */
+    const int W = m->dim[0], H = m->dim[1], bw = (W + 3) / 4, bh = (H + 3) / 4, i = view % m->viewN[0], j = view / m->viewN[0];
+    const float D = m->size[2], az = -m->viewRange[0] + 2.0f * m->viewRange[0] * (float)i / (float)(m->viewN[0] - 1);
+    float el = m->viewRange[1] + (m->viewRange[2] - m->viewRange[1]) * (float)j / (float)(m->viewN[1] - 1);
+    if (m->viewKind == 2) el = atanf(m->viewRange[3] * sinhf(el));
+    const float along = tanf(az), up = tanf(el) / cosf(az);   /* the view's way along the wall and up, a metre of depth */
+    const float slab = 0.1f + 0.02f * D * fabsf(up);   /* how near one a point may be of it: its depth is a rough one too */
+    const int thin = (int)(LEAK_ENDS / D * 255.0f + 0.5f);
+    int mended = 0;
+    for (int l = 0; l < m->layers; ++l) {
+        uint8_t *at = img->data + img->offset + (size_t)(view * m->layers + l) * (size_t)(bw * bh) * 16;
+        for (int by = 0; by < bh; ++by) for (int bx = 0; bx < bw; ++bx, at += 16) {
+            const uint8_t *x = at + 8;
+            const int most = x[0] > x[1] ? x[0] : 255, least = at[0] > at[1] ? at[1] : 0;   /* no more, no less than the block's ends */
+            if (most - least <= thin) continue;
+            uint8_t e[16], o[16];
+            bc4_read(at, e);
+            bc4_read(at + 8, o);
+            bool any = false;
+            for (int k = 0; k < 16; ++k) {
+                if ((int)o[k] - e[k] <= thin) continue;
+                const float in = (float)e[k] / 255.0f * D, out = (float)o[k] / 255.0f * D;
+                if (in >= D - LEAK_BACK) continue;
+                const float px = m->origin[0] + ((float)(bx * 4 + (k & 3)) + 0.5f) / m->tpm, py = m->origin[1] + ((float)(by * 4 + (k >> 2)) + 0.5f) / m->tpm;
+                const float y = py + in * up;
+                if (y <= slab || y >= LEAK_TOP) continue;
+                float side = (px + out * along) / m->size[0], from = (px + in * along) / m->size[0];
+                side -= floorf(side); from -= floorf(from);
+                if (m->type == INTERIOR_TILE && m->side != INTERIOR_FRONT && (1.0f - from) * m->size[0] < LEAK_CORE) continue;
+                if (side > 0.5f) side = 1.0f - side;
+                if (o[k] < 251 && side * m->size[0] >= LEAK_SIDE && !(y > LEAK_OVER && out - in > LEAK_DEEP)) continue;
+                /* a wall that stands out in the floor (through24_core's core) goes on up past the furniture */
+                if (solid_at(m, img, view, bx * 4 + (k & 3), by * 4 + (k >> 2) + (int)ceilf((LEAK_TOP + 0.1f - y) * m->tpm), e[k] + thin, e[k] + 2 * thin)) continue;
+                o[k] = (uint8_t)(e[k] + thin);
+                any = true;
+                mended++;
+            }
+            if (any) bc4_write(at + 8, o);
+        }
+    }
+    return mended;
 }
 
 /* A through module runs to the far glass, so it stretches in z to fit, by up to a fifth (or to the nearest, for a

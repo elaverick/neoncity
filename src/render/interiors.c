@@ -183,6 +183,9 @@ static double seconds(void) {
     return (double)t.tv_sec + (double)t.tv_nsec * 1e-9;
 }
 
+typedef struct MendJob { const InteriorModule *m; InteriorImage *img; } MendJob;
+static void mend_view(void *ctx, int view) { const MendJob *j = (const MendJob *)ctx; interior_depth_mend(j->m, j->img, view); }
+
 /* The loader's thread: reads a near tier's files into staging buffers and makes its images. */
 static bool near_read(Interiors *in, NearSlot *n) {
     char err[1400];
@@ -192,6 +195,7 @@ static bool near_read(Interiors *in, NearSlot *n) {
         n->layers[c] = 0;
         if (!interior_has_channel(&n->mod, c)) continue;
         if (!interior_image_load(&n->mod, c, &im, err, sizeof(err))) { fprintf(stderr, "Interior near tier: %s; left out\n", err); return false; }
+        if (c == INTERIOR_DEPTH) for (int v = 0; v < n->mod.viewN[0] * n->mod.viewN[1]; ++v) interior_depth_mend(&n->mod, &im, v);
         n->bytes += make_image(in->vk, NULL, &n->images[c], (VkFormat)im.format, im.width, im.height, im.layers);
         n->staging[c] = vk_buffer(in->vk, im.length, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         memcpy(n->staging[c].mapped, im.data + im.offset, (size_t)im.length);
@@ -536,6 +540,8 @@ Interiors *interiors_create(VkCore *vk) {
             for (int c = 0; c < INTERIOR_CHANNELS; ++c) interior_image_free(&imgs[c]);
             continue;
         }
+        MendJob mend = { &m, &imgs[INTERIOR_DEPTH] };
+        thread_parallel_for(m.viewN[0] * m.viewN[1], 8, mend_view, &mend);
         int slot = in->count;
         /* the bays' means of what is seen through its own glass: every front, a corner's other one, a through tile's back */
         if ((side == INTERIOR_FRONT || (side == INTERIOR_LEFT && kinds[i] == INTERIOR_CORNER_TILE) || (side == INTERIOR_BACK && kinds[i] == INTERIOR_WHOLE_THROUGH)) &&

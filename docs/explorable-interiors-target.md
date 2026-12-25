@@ -184,7 +184,7 @@ nor do plates under 11.8 m deep, unless their core can stand against a face: tha
 
 | | |
 |---|---|
-| Floors tiled | 6,235 (88%; 81% before cores could stand against a face), every one valid |
+| Floors tiled | 6,235 (88%; 81% before cores could stand against a face), all sound but two of one tower's, which have 4 and 5 desks for their 312 m2 (since EI4a's layouts) |
 | Left without tiles | 420 (6%) too thin, 432 (6%) not a rectangle |
 | A floor | 8 tiles, 17 desks, 17 m2 of ring a desk; the core 19% of the plate; 620 floors open from glass to glass |
 | Rings (a plate may have two) | 4.5 m on 552 plates, 6 m on 163, 8 m on 407 |
@@ -246,9 +246,8 @@ glass between two mullions, as it does from the street now; EI4b's shell closes 
 EI1c1 (2026-12-23) for the 6 m ring, EI1c2b for the rest. On a rectangular plate, its corners square or cut alike, every facade
 draws the same floor: the same desks in the same places from any side, seen on through the corner and down the next side of
 the ring, or across an open stretch, to the far glass, with the live city beyond it. The other shapes keep one module a face
-until EI1c3. **The bakes EI1c2b needs are still to be made** (`interior_bake --catalogue`, about 10 hours, 4.1 GB): until they are in
-`assets/interiors`, no floor is drawn from tiles, the 6 m ring's included, whose first bakes lack the light states below. The figures of
-the cost are EI1c1's.
+until EI1c3. Every ring's bakes are in `assets/interiors` since 2026-12-25. A ring any of whose tiles lacks a side isn't tiled: its plates
+fall back to one module a face.
 
 **The plate, from any facade.** Its vertices already carried their own width, the next face's and the previous one's.
 `office_facade` (`src/office/floor_plate.c`) makes those three the plate's own, in whole sixteenths of a metre and the
@@ -302,7 +301,31 @@ state, to look at them. `NEONCITY_INTERIORS=<dir>` reads the bakes from `<dir>/i
 (`interior_bake --catalogue --draft --spp 1024 --ext-spp 512 --state-spp 512 --out <dir>/interiors`: about 25 minutes). Copy the catalogue there; never link
 the committed bakes into it, or the draft is written through the links.
 
-**The cost.** The city pass in GPU ms, tiled floors against the old way (`NEONCITY_TILES=0`), 64-frame averages:
+**Solids that never end.** The partitions, the desk lamps and the computers have pinholes, so a few of the capture's rays go into one and
+never come out: about one texel in a thousand says it is solid to the tile's end. The partitions' top edge is the brightest thing on a
+floor in the level view, so such a texel drew a bright line in the air over the desks. `interior_depth_mend` (`src/render/interior_def.c`)
+ends them 0.3 m in as the bakes are read, 0.1 s in all; the slabs, the core, a wall that goes on up and what hangs overhead are left as they
+are. The same test in the march cost 2 ms. `material_rules` runs it over every bake.
+
+**The cost of every ring** (EI1c2b, 2026-12-25; night rain, 1600 x 900). The city pass in GPU ms against the build before it, which drew only the
+6 m ring from tiles. The two were taken by turns; means of the runs that had streamed in the same chunks, 3 to 10 a side:
+
+| View | Before | Every ring |
+|---|---|---|
+| The worst view out, floor 51, corner 1 | 6.26 | 6.39 |
+| The target tower's view out, floor 49, corner 1 | 5.77 | 5.79 |
+| The target tower (6 m ring) from 30 m | 6.17 | 6.21 |
+| A 4.5 m ring from 30 m, floor 51 | 7.02 | 7.16 |
+| An 8 m ring from 30 m, floor 19 | 3.85 | 4.02 |
+| IM's street view | 3.62 | 4.27 |
+
+The worst view out was 5.64-6.00 at EI1c1 and reads 0.3 higher on these days with either build, so it is about its whole budget still. The
+street pays most: its floors with 4.5 and 8 m rings were one module a face. A tile more than 55 m off marches one view, not three.
+
+The bases take 1.7 GB on the GPU (176 modules), read in 0.9 s at the start; near tiers are 26 to 100 MB each, at most ten at once. All
+252 tiers took 9 h 30 min to bake on the RTX 4080 SUPER, and are 4.1 GB of LFS.
+
+**What the 6 m ring alone cost** (EI1c1). The city pass in GPU ms, tiled floors against the old way (`NEONCITY_TILES=0`), 64-frame averages:
 
 | View | Old | Tiled |
 |---|---|---|
