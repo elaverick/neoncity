@@ -2,14 +2,15 @@
   // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
   "version": 3,
   "baker": "im7-near-1",
-  "input_hash": "0e8ff6f37cb57de6",
+  "input_hash": "4f4f136756a31cc4",
   "module": "ring6_nook_sofa",
   "type": "tile",
   "family": "office",
   "light_state": "after_hours",
-  "side": "front",          // of a ring tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side": "front",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 0.0000,
   "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
-  "floor": { "style": "exec", "core": "back", "seed": 21018, "attempts": 1, "layout": "0de7c4775732b444" },     // the generator's inputs (src/office/floor_gen.c)
+  "floor": { "style": "exec", "core": "back", "overhead": "over the line", "seed": 21018, "attempts": 1, "layout": "0de7c4775732b444" },     // the generator's inputs (src/office/floor_gen.c)
   "size": [3.125, 3.900, 6.500],        // W, H, D in metres
   "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
   "bays": 1,
@@ -25,8 +26,10 @@
   "bake_scale": 0.375,
   "ext_max": 2.000,
   "bay_means": {
-    "lint": [[0.12640, 0.07806, 0.04224]],
-    "ext": [[0.02116, 0.00993, 0.04654, 0.00000]]
+    "lint": [[0.27289, 0.18126, 0.10685]],
+    "lint_late": [[0.27301, 0.18135, 0.10689]],
+    "lint_cleaners": [[0.07241, 0.05429, 0.04000]],
+    "ext": [[0.01303, 0.00704, 0.02444, 0.00000]]
   },
-  "files": { "lint": "ring6_nook_sofa.lint.ktx2", "albedo": "ring6_nook_sofa.albedo.ktx2", "ext": "ring6_nook_sofa.ext.ktx2", "depth": "ring6_nook_sofa.depth.ktx2", "flags": "ring6_nook_sofa.flags.ktx2" }
+  "files": { "lint_late": "ring6_nook_sofa.lint_late.ktx2", "lint_cleaners": "ring6_nook_sofa.lint_cleaners.ktx2", "lint": "ring6_nook_sofa.lint.ktx2", "albedo": "ring6_nook_sofa.albedo.ktx2", "ext": "ring6_nook_sofa.ext.ktx2", "depth": "ring6_nook_sofa.depth.ktx2", "flags": "ring6_nook_sofa.flags.ktx2" }
 }

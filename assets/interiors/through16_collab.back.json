@@ -1,0 +1,35 @@
+{
+  // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
+  "version": 3,
+  "baker": "im7-near-1",
+  "input_hash": "aa98d013e132c15b",
+  "module": "through16_collab.back",
+  "type": "tile",
+  "family": "office",
+  "light_state": "after_hours",
+  "side": "back",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 16.0000,
+  "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
+  "floor": { "style": "collab", "core": "none", "overhead": "over the line", "seed": 20899, "attempts": 1, "layout": "8b0eefbdd59ed06f" },     // the generator's inputs (src/office/floor_gen.c)
+  "size": [13.200, 4.200, 16.000],        // W, H, D in metres
+  "ceiling": 3.600,                     // the slab's underside above the floor (y = 0)
+  "bays": 4,
+  "bay_width": 3.300,
+  "opening": [0.050, 3.550],     // sill, head
+  // the view grid as shaders/city/impostor.glsl reads it (ImpViews.range), and each row's elevation in degrees
+  "views": { "kind": "slope", "n": [5, 10], "range": [1.047198, -2.033101, 4.066203, 0.120000], "rows": [-24.25, -12.26, -5.01, 0.00, 5.01, 12.26, 24.25, 41.94, 60.61, 74.05] },
+  "layers": 3,
+  "last_slot": false,
+  // how the facade marches it (impMarch, IM1's choice)
+  "march": { "max_steps": 64, "texels_a_step": 1.0, "bisections": 6, "guess_weight": 0.15, "off_grid_weight": 0.10 },
+  "grid": { "origin": [0.0000, -1.0000], "texels_per_metre": 16.000, "size": [211, 90], "wrap_x": true },
+  "bake_scale": 0.375,
+  "ext_max": 2.000,
+  "bay_means": {
+    "lint": [[0.01460, 0.00741, 0.00345], [0.01066, 0.00542, 0.00264], [0.02254, 0.01086, 0.00478], [0.01630, 0.00797, 0.00360]],
+    "lint_late": [[0.00786, 0.00351, 0.00150], [0.00532, 0.00229, 0.00097], [0.00187, 0.00088, 0.00035], [0.00156, 0.00080, 0.00034]],
+    "lint_cleaners": [[0.01009, 0.00712, 0.00510], [0.00757, 0.00526, 0.00379], [0.02211, 0.01412, 0.00917], [0.01723, 0.01154, 0.00760]],
+    "ext": [[0.00347, 0.00552, 0.02459, 0.00003], [0.00241, 0.00374, 0.01570, 0.00003], [0.01239, 0.00564, 0.02906, 0.00003], [0.00365, 0.00437, 0.02123, 0.00004]]
+  },
+  "files": { "lint_late": "through16_collab.back.lint_late.ktx2", "lint_cleaners": "through16_collab.back.lint_cleaners.ktx2", "lint": "through16_collab.back.lint.ktx2", "albedo": "through16_collab.back.albedo.ktx2", "ext": "through16_collab.back.ext.ktx2", "depth": "through16_collab.back.depth.ktx2", "flags": "through16_collab.back.flags.ktx2" }
+}

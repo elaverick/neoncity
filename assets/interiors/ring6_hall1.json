@@ -2,14 +2,15 @@
   // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
   "version": 3,
   "baker": "im7-near-1",
-  "input_hash": "264e0f8f6e98b2bd",
+  "input_hash": "3fcb2477f6f78b6a",
   "module": "ring6_hall1",
   "type": "tile",
   "family": "office",
   "light_state": "after_hours",
-  "side": "front",          // of a ring tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side": "front",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 0.0000,
   "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
-  "floor": { "style": "exec", "core": "back", "seed": 21015, "attempts": 1, "layout": "c1bd5a490c13c9c0" },     // the generator's inputs (src/office/floor_gen.c)
+  "floor": { "style": "exec", "core": "back", "overhead": "over the line", "seed": 21015, "attempts": 1, "layout": "c1bd5a490c13c9c0" },     // the generator's inputs (src/office/floor_gen.c)
   "size": [3.125, 3.900, 6.500],        // W, H, D in metres
   "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
   "bays": 1,
@@ -25,8 +26,10 @@
   "bake_scale": 0.375,
   "ext_max": 2.000,
   "bay_means": {
-    "lint": [[0.16828, 0.10500, 0.05610]],
-    "ext": [[0.02176, 0.01496, 0.06165, 0.00000]]
+    "lint": [[0.30642, 0.20304, 0.11792]],
+    "lint_late": [[0.30654, 0.20312, 0.11796]],
+    "lint_cleaners": [[0.05355, 0.04190, 0.03126]],
+    "ext": [[0.01386, 0.01224, 0.04080, 0.00000]]
   },
-  "files": { "lint": "ring6_hall1.lint.ktx2", "albedo": "ring6_hall1.albedo.ktx2", "ext": "ring6_hall1.ext.ktx2", "depth": "ring6_hall1.depth.ktx2", "flags": "ring6_hall1.flags.ktx2" }
+  "files": { "lint_late": "ring6_hall1.lint_late.ktx2", "lint_cleaners": "ring6_hall1.lint_cleaners.ktx2", "lint": "ring6_hall1.lint.ktx2", "albedo": "ring6_hall1.albedo.ktx2", "ext": "ring6_hall1.ext.ktx2", "depth": "ring6_hall1.depth.ktx2", "flags": "ring6_hall1.flags.ktx2" }
 }

@@ -1,0 +1,35 @@
+{
+  // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
+  "version": 3,
+  "baker": "im7-near-1",
+  "input_hash": "1090830e71166611",
+  "module": "ring8_corner_desks.near",
+  "type": "tile",
+  "family": "office",
+  "light_state": "after_hours",
+  "side": "front",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 0.0000,
+  "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
+  "floor": { "style": "open", "core": "back", "overhead": "over the line", "seed": 21038, "attempts": 1, "layout": "d7a7df7618c64eab" },     // the generator's inputs (src/office/floor_gen.c)
+  "size": [9.500, 3.900, 9.500],        // W, H, D in metres
+  "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
+  "bays": 2,
+  "bay_width": 4.750,
+  "opening": [0.050, 3.250],     // sill, head
+  // the view grid as shaders/city/impostor.glsl reads it (ImpViews.range), and each row's elevation in degrees
+  "views": { "kind": "slope", "n": [5, 10], "range": [1.047198, -2.033101, 4.066203, 0.120000], "rows": [-24.25, -12.26, -5.01, 0.00, 5.01, 12.26, 24.25, 41.94, 60.61, 74.05] },
+  "layers": 3,
+  "last_slot": false,
+  // how the facade marches it (impMarch, IM1's choice)
+  "march": { "max_steps": 128, "texels_a_step": 1.0, "bisections": 6, "guess_weight": 0.15, "off_grid_weight": 0.10 },
+  "grid": { "origin": [0.0000, -1.0000], "texels_per_metre": 32.000, "size": [312, 170], "wrap_x": true },
+  "bake_scale": 0.375,
+  "ext_max": 2.000,
+  "bay_means": {
+    "lint": [[0.01507, 0.00828, 0.00399], [0.10403, 0.05762, 0.02865]],
+    "lint_late": [[0.00414, 0.00198, 0.00090], [0.11435, 0.06276, 0.03100]],
+    "lint_cleaners": [[0.01849, 0.01305, 0.00900], [0.03510, 0.02570, 0.01892]],
+    "ext": [[0.00392, 0.00202, 0.00876, 0.00000], [0.00817, 0.00377, 0.01569, 0.00003]]
+  },
+  "files": { "lint_late": "ring8_corner_desks.near.lint_late.ktx2", "lint_cleaners": "ring8_corner_desks.near.lint_cleaners.ktx2", "lint": "ring8_corner_desks.near.lint.ktx2", "albedo": "ring8_corner_desks.near.albedo.ktx2", "ext": "ring8_corner_desks.near.ext.ktx2", "depth": "ring8_corner_desks.near.depth.ktx2", "flags": "ring8_corner_desks.near.flags.ktx2" }
+}

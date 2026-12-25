@@ -2,13 +2,13 @@
   // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
   "version": 3,
   "baker": "im7-near-1",
-  "input_hash": "e4cd5f4484dd2a30",
+  "input_hash": "614d41f067c372a9",
   "module": "core8_exec.near",
   "type": "core",
   "family": "office",
   "light_state": "after_hours",
   "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
-  "floor": { "style": "exec", "core": "back", "seed": 20905, "attempts": 1, "layout": "e3574a198e4e0cb2" },     // the generator's inputs (tools/interior_bake/floor_gen.c)
+  "floor": { "style": "exec", "core": "back", "overhead": "over the line", "seed": 20905, "attempts": 1, "layout": "3f73849b41892194" },     // the generator's inputs (src/office/floor_gen.c)
   "size": [10.800, 4.200, 8.500],        // W, H, D in metres
   "ceiling": 3.600,                     // the slab's underside above the floor (y = 0)
   "bays": 3,
@@ -24,8 +24,10 @@
   "bake_scale": 0.375,
   "ext_max": 2.000,
   "bay_means": {
-    "lint": [[0.12131, 0.06183, 0.02819], [0.11328, 0.06665, 0.03346], [0.01008, 0.00616, 0.00334]],
-    "ext": [[0.01194, 0.00543, 0.02004, 0.00005], [0.01392, 0.00710, 0.02828, 0.00005], [0.01129, 0.00575, 0.02390, 0.00000]]
+    "lint": [[0.26042, 0.15361, 0.08214], [0.20228, 0.12052, 0.06697], [0.13479, 0.09052, 0.05389]],
+    "lint_late": [[0.30403, 0.17672, 0.09293], [0.21663, 0.12842, 0.07063], [0.13991, 0.09341, 0.05526]],
+    "lint_cleaners": [[0.04942, 0.03638, 0.02620], [0.06833, 0.05110, 0.03703], [0.04348, 0.03346, 0.02496]],
+    "ext": [[0.01178, 0.00588, 0.02017, 0.00003], [0.01376, 0.00681, 0.02213, 0.00001], [0.01071, 0.00494, 0.01582, 0.00000]]
   },
-  "files": { "lint": "core8_exec.near.lint.ktx2", "albedo": "core8_exec.near.albedo.ktx2", "ext": "core8_exec.near.ext.ktx2", "depth": "core8_exec.near.depth.ktx2", "flags": "core8_exec.near.flags.ktx2" }
+  "files": { "lint_late": "core8_exec.near.lint_late.ktx2", "lint_cleaners": "core8_exec.near.lint_cleaners.ktx2", "lint": "core8_exec.near.lint.ktx2", "albedo": "core8_exec.near.albedo.ktx2", "ext": "core8_exec.near.ext.ktx2", "depth": "core8_exec.near.depth.ktx2", "flags": "core8_exec.near.flags.ktx2" }
 }

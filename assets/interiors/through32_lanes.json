@@ -2,13 +2,13 @@
   // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
   "version": 3,
   "baker": "im7-near-1",
-  "input_hash": "414e1bbc6a3d3c49",
+  "input_hash": "28b1dceedcfef000",
   "module": "through32_lanes",
   "type": "through",
   "family": "office",
   "light_state": "screens",
   "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
-  "floor": { "style": "lanes", "core": "none", "seed": 20904, "attempts": 1, "layout": "2b4ebefd36468ea8" },     // the generator's inputs (tools/interior_bake/floor_gen.c)
+  "floor": { "style": "lanes", "core": "none", "overhead": "over the line", "seed": 20904, "attempts": 1, "layout": "c893c62a892a3ad9" },     // the generator's inputs (src/office/floor_gen.c)
   "size": [10.800, 4.200, 32.000],        // W, H, D in metres
   "ceiling": 3.600,                     // the slab's underside above the floor (y = 0)
   "bays": 3,
@@ -25,7 +25,10 @@
   "ext_max": 2.000,
   "bay_means": {
     "lint": [[0.00000, 0.00000, 0.00000], [0.00000, 0.00000, 0.00000], [0.00000, 0.00000, 0.00000]],
-    "ext": [[0.00701, 0.00195, 0.00715, 0.00005], [0.00838, 0.00243, 0.00945, 0.00011], [0.00746, 0.00222, 0.00912, 0.00007]]
+    "lint_after": [[0.00581, 0.00291, 0.00144], [0.02088, 0.01184, 0.00586], [0.01513, 0.00781, 0.00382]],
+    "lint_late": [[0.00068, 0.00040, 0.00020], [0.00388, 0.00223, 0.00110], [0.00264, 0.00159, 0.00076]],
+    "lint_cleaners": [[0.00745, 0.00577, 0.00438], [0.02237, 0.01725, 0.01299], [0.01206, 0.00928, 0.00682]],
+    "ext": [[0.00540, 0.00167, 0.00669, 0.00003], [0.00624, 0.00182, 0.00677, 0.00009], [0.00604, 0.00198, 0.00877, 0.00004]]
   },
-  "files": { "lint": "through32_lanes.lint.ktx2", "albedo": "through32_lanes.albedo.ktx2", "ext": "through32_lanes.ext.ktx2", "depth": "through32_lanes.depth.ktx2", "flags": "through32_lanes.flags.ktx2" }
+  "files": { "lint_after": "through32_lanes.lint_after.ktx2", "lint_late": "through32_lanes.lint_late.ktx2", "lint_cleaners": "through32_lanes.lint_cleaners.ktx2", "lint": "through32_lanes.lint.ktx2", "albedo": "through32_lanes.albedo.ktx2", "ext": "through32_lanes.ext.ktx2", "depth": "through32_lanes.depth.ktx2", "flags": "through32_lanes.flags.ktx2" }
 }

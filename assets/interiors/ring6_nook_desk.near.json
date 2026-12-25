@@ -2,14 +2,15 @@
   // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
   "version": 3,
   "baker": "im7-near-1",
-  "input_hash": "0df34aa7206cdeee",
+  "input_hash": "237ff6e0cf7af1fc",
   "module": "ring6_nook_desk.near",
   "type": "tile",
   "family": "office",
   "light_state": "after_hours",
-  "side": "front",          // of a ring tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side": "front",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 0.0000,
   "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
-  "floor": { "style": "open", "core": "back", "seed": 21017, "attempts": 1, "layout": "f1a5f16f1e250674" },     // the generator's inputs (src/office/floor_gen.c)
+  "floor": { "style": "open", "core": "back", "overhead": "over the line", "seed": 21017, "attempts": 1, "layout": "cba0641944cd000e" },     // the generator's inputs (src/office/floor_gen.c)
   "size": [3.125, 3.900, 6.500],        // W, H, D in metres
   "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
   "bays": 1,
@@ -25,8 +26,10 @@
   "bake_scale": 0.375,
   "ext_max": 2.000,
   "bay_means": {
-    "lint": [[0.23399, 0.14456, 0.08037]],
-    "ext": [[0.01401, 0.00774, 0.02635, 0.00004]]
+    "lint": [[0.19716, 0.11534, 0.06068]],
+    "lint_late": [[0.28391, 0.16144, 0.08201]],
+    "lint_cleaners": [[0.07252, 0.05137, 0.03708]],
+    "ext": [[0.01355, 0.00712, 0.02395, 0.00000]]
   },
-  "files": { "lint": "ring6_nook_desk.near.lint.ktx2", "albedo": "ring6_nook_desk.near.albedo.ktx2", "ext": "ring6_nook_desk.near.ext.ktx2", "depth": "ring6_nook_desk.near.depth.ktx2", "flags": "ring6_nook_desk.near.flags.ktx2" }
+  "files": { "lint_late": "ring6_nook_desk.near.lint_late.ktx2", "lint_cleaners": "ring6_nook_desk.near.lint_cleaners.ktx2", "lint": "ring6_nook_desk.near.lint.ktx2", "albedo": "ring6_nook_desk.near.albedo.ktx2", "ext": "ring6_nook_desk.near.ext.ktx2", "depth": "ring6_nook_desk.near.depth.ktx2", "flags": "ring6_nook_desk.near.flags.ktx2" }
 }

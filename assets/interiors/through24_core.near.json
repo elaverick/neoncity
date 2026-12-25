@@ -2,13 +2,13 @@
   // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
   "version": 3,
   "baker": "im7-near-1",
-  "input_hash": "7a75ebd87d85308e",
+  "input_hash": "836620e56176b6d7",
   "module": "through24_core.near",
   "type": "through",
   "family": "office",
   "light_state": "after_hours",
   "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
-  "floor": { "style": "collab", "core": "centre", "seed": 20902, "attempts": 6, "layout": "a022fdecf91c200c" },     // the generator's inputs (tools/interior_bake/floor_gen.c)
+  "floor": { "style": "collab", "core": "centre", "overhead": "over the line", "seed": 20902, "attempts": 6, "layout": "8d162a11c1a2e683" },     // the generator's inputs (src/office/floor_gen.c)
   "size": [12.000, 3.900, 24.000],        // W, H, D in metres
   "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
   "bays": 4,
@@ -24,8 +24,8 @@
   "bake_scale": 0.375,
   "ext_max": 2.000,
   "bay_means": {
-    "lint": [[0.03199, 0.01656, 0.00752], [0.16989, 0.08473, 0.03729], [0.01445, 0.00864, 0.00441], [0.01437, 0.00814, 0.00406]],
-    "ext": [[0.00888, 0.00365, 0.01436, 0.00001], [0.01198, 0.00561, 0.02462, 0.00004], [0.01335, 0.00745, 0.02187, 0.00002], [0.01779, 0.01106, 0.03084, 0.00001]]
+    "lint": [[0.03593, 0.01864, 0.00858], [0.17112, 0.08440, 0.03710], [0.02567, 0.01520, 0.00771], [0.02584, 0.01456, 0.00721]],
+    "ext": [[0.00796, 0.00318, 0.01203, 0.00001], [0.01149, 0.00536, 0.02264, 0.00003], [0.01387, 0.00734, 0.02032, 0.00002], [0.01819, 0.01073, 0.02865, 0.00000]]
   },
   "files": { "lint": "through24_core.near.lint.ktx2", "albedo": "through24_core.near.albedo.ktx2", "ext": "through24_core.near.ext.ktx2", "depth": "through24_core.near.depth.ktx2", "flags": "through24_core.near.flags.ktx2" }
 }

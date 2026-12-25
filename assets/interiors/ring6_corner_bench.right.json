@@ -1,0 +1,35 @@
+{
+  // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
+  "version": 3,
+  "baker": "im7-near-1",
+  "input_hash": "65a4b7783c4e40a1",
+  "module": "ring6_corner_bench.right",
+  "type": "tile",
+  "family": "office",
+  "light_state": "after_hours",
+  "side": "right",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 7.2500,
+  "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
+  "floor": { "style": "open", "core": "back", "overhead": "over the line", "seed": 21028, "attempts": 1, "layout": "da684cb94a2d833a" },     // the generator's inputs (src/office/floor_gen.c)
+  "size": [7.250, 3.900, 7.250],        // W, H, D in metres
+  "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
+  "bays": 2,
+  "bay_width": 3.625,
+  "opening": [0.050, 3.250],     // sill, head
+  // the view grid as shaders/city/impostor.glsl reads it (ImpViews.range), and each row's elevation in degrees
+  "views": { "kind": "slope", "n": [3, 5], "range": [0.610865, -2.274734, 2.274734, 0.120000], "rows": [-30.00, -9.53, 0.00, 9.53, 30.00] },
+  "layers": 3,
+  "last_slot": false,
+  // how the facade marches it (impMarch, IM1's choice)
+  "march": { "max_steps": 64, "texels_a_step": 1.0, "bisections": 6, "guess_weight": 0.15, "off_grid_weight": 0.10 },
+  "grid": { "origin": [0.0000, -1.0000], "texels_per_metre": 16.000, "size": [120, 85], "wrap_x": true },
+  "bake_scale": 0.375,
+  "ext_max": 2.000,
+  "bay_means": {
+    "lint": [[0.00714, 0.00305, 0.00144], [0.02209, 0.01344, 0.00723]],
+    "lint_late": [[0.00582, 0.00276, 0.00133], [0.01615, 0.01005, 0.00562]],
+    "lint_cleaners": [[0.00681, 0.00384, 0.00238], [0.01783, 0.01374, 0.01035]],
+    "ext": [[0.00202, 0.00067, 0.00332, 0.00000], [0.00229, 0.00151, 0.00616, 0.00003]]
+  },
+  "files": { "lint_late": "ring6_corner_bench.right.lint_late.ktx2", "lint_cleaners": "ring6_corner_bench.right.lint_cleaners.ktx2", "lint": "ring6_corner_bench.right.lint.ktx2", "albedo": "ring6_corner_bench.right.albedo.ktx2", "ext": "ring6_corner_bench.right.ext.ktx2", "depth": "ring6_corner_bench.right.depth.ktx2", "flags": "ring6_corner_bench.right.flags.ktx2" }
+}

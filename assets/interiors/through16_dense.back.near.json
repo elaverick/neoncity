@@ -1,0 +1,35 @@
+{
+  // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
+  "version": 3,
+  "baker": "im7-near-1",
+  "input_hash": "a41482a820f551ed",
+  "module": "through16_dense.back.near",
+  "type": "tile",
+  "family": "office",
+  "light_state": "cleaners",
+  "side": "back",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 16.0000,
+  "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
+  "floor": { "style": "dense", "core": "none", "overhead": "over the line", "seed": 20900, "attempts": 1, "layout": "05ae10121969e962" },     // the generator's inputs (src/office/floor_gen.c)
+  "size": [10.800, 3.700, 16.000],        // W, H, D in metres
+  "ceiling": 3.100,                     // the slab's underside above the floor (y = 0)
+  "bays": 3,
+  "bay_width": 3.600,
+  "opening": [0.050, 3.050],     // sill, head
+  // the view grid as shaders/city/impostor.glsl reads it (ImpViews.range), and each row's elevation in degrees
+  "views": { "kind": "slope", "n": [5, 10], "range": [1.047198, -2.033101, 4.066203, 0.120000], "rows": [-24.25, -12.26, -5.01, 0.00, 5.01, 12.26, 24.25, 41.94, 60.61, 74.05] },
+  "layers": 3,
+  "last_slot": false,
+  // how the facade marches it (impMarch, IM1's choice)
+  "march": { "max_steps": 128, "texels_a_step": 1.0, "bisections": 6, "guess_weight": 0.15, "off_grid_weight": 0.10 },
+  "grid": { "origin": [0.0000, -1.0000], "texels_per_metre": 32.000, "size": [346, 163], "wrap_x": true },
+  "bake_scale": 0.375,
+  "ext_max": 2.000,
+  "bay_means": {
+    "lint": [[0.02888, 0.02181, 0.01621], [0.03300, 0.02353, 0.01705], [0.01383, 0.01023, 0.00736]],
+    "lint_after": [[0.08102, 0.04037, 0.01730], [0.11561, 0.05597, 0.02292], [0.05914, 0.03146, 0.01453]],
+    "lint_late": [[0.08246, 0.04126, 0.01776], [0.13744, 0.06626, 0.02713], [0.12589, 0.06274, 0.02691]],
+    "ext": [[0.00167, 0.00271, 0.01277, 0.00000], [0.00158, 0.00222, 0.01117, 0.00003], [0.00149, 0.00215, 0.01181, 0.00000]]
+  },
+  "files": { "lint_after": "through16_dense.back.near.lint_after.ktx2", "lint_late": "through16_dense.back.near.lint_late.ktx2", "lint": "through16_dense.back.near.lint.ktx2", "albedo": "through16_dense.back.near.albedo.ktx2", "ext": "through16_dense.back.near.ext.ktx2", "depth": "through16_dense.back.near.depth.ktx2", "flags": "through16_dense.back.near.flags.ktx2" }
+}

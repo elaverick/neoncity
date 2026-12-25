@@ -1,0 +1,35 @@
+{
+  // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
+  "version": 3,
+  "baker": "im7-near-1",
+  "input_hash": "0526bf6f38550919",
+  "module": "ring4_lounge3.near",
+  "type": "tile",
+  "family": "office",
+  "light_state": "after_hours",
+  "side": "front",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 0.0000,
+  "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
+  "floor": { "style": "exec", "core": "back", "overhead": "over the line", "seed": 21010, "attempts": 1, "layout": "8a4ccfeb27c220a4" },     // the generator's inputs (src/office/floor_gen.c)
+  "size": [9.375, 3.900, 5.000],        // W, H, D in metres
+  "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
+  "bays": 3,
+  "bay_width": 3.125,
+  "opening": [0.050, 3.250],     // sill, head
+  // the view grid as shaders/city/impostor.glsl reads it (ImpViews.range), and each row's elevation in degrees
+  "views": { "kind": "slope", "n": [5, 10], "range": [1.047198, -2.033101, 4.066203, 0.120000], "rows": [-24.25, -12.26, -5.01, 0.00, 5.01, 12.26, 24.25, 41.94, 60.61, 74.05] },
+  "layers": 3,
+  "last_slot": false,
+  // how the facade marches it (impMarch, IM1's choice)
+  "march": { "max_steps": 128, "texels_a_step": 1.0, "bisections": 6, "guess_weight": 0.15, "off_grid_weight": 0.10 },
+  "grid": { "origin": [0.0000, -1.0000], "texels_per_metre": 32.000, "size": [300, 170], "wrap_x": true },
+  "bake_scale": 0.375,
+  "ext_max": 2.000,
+  "bay_means": {
+    "lint": [[0.10742, 0.06883, 0.03903], [0.15065, 0.09303, 0.05054], [0.22050, 0.12440, 0.06292]],
+    "lint_late": [[0.13435, 0.08620, 0.04881], [0.16655, 0.10334, 0.05642], [0.22482, 0.12704, 0.06442]],
+    "lint_cleaners": [[0.00863, 0.00652, 0.00484], [0.02225, 0.01689, 0.01191], [0.03860, 0.02810, 0.02026]],
+    "ext": [[0.02337, 0.00747, 0.03525, 0.00000], [0.02009, 0.00690, 0.03013, 0.00000], [0.02128, 0.00720, 0.03234, 0.00004]]
+  },
+  "files": { "lint_late": "ring4_lounge3.near.lint_late.ktx2", "lint_cleaners": "ring4_lounge3.near.lint_cleaners.ktx2", "lint": "ring4_lounge3.near.lint.ktx2", "albedo": "ring4_lounge3.near.albedo.ktx2", "ext": "ring4_lounge3.near.ext.ktx2", "depth": "ring4_lounge3.near.depth.ktx2", "flags": "ring4_lounge3.near.flags.ktx2" }
+}

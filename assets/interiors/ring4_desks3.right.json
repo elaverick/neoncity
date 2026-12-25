@@ -1,0 +1,35 @@
+{
+  // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
+  "version": 3,
+  "baker": "im7-near-1",
+  "input_hash": "4be25eb11660e267",
+  "module": "ring4_desks3.right",
+  "type": "tile",
+  "family": "office",
+  "light_state": "after_hours",
+  "side": "right",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 9.3750,
+  "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
+  "floor": { "style": "open", "core": "back", "overhead": "over the line", "seed": 21008, "attempts": 1, "layout": "d7887e5163b5a845" },     // the generator's inputs (src/office/floor_gen.c)
+  "size": [5.000, 3.900, 9.375],        // W, H, D in metres
+  "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
+  "bays": 1,
+  "bay_width": 5.000,
+  "opening": [0.050, 3.250],     // sill, head
+  // the view grid as shaders/city/impostor.glsl reads it (ImpViews.range), and each row's elevation in degrees
+  "views": { "kind": "slope", "n": [3, 5], "range": [0.610865, -2.274734, 2.274734, 0.120000], "rows": [-30.00, -9.53, 0.00, 9.53, 30.00] },
+  "layers": 3,
+  "last_slot": false,
+  // how the facade marches it (impMarch, IM1's choice)
+  "march": { "max_steps": 64, "texels_a_step": 1.0, "bisections": 6, "guess_weight": 0.15, "off_grid_weight": 0.10 },
+  "grid": { "origin": [0.0000, -1.0000], "texels_per_metre": 16.000, "size": [84, 85], "wrap_x": true },
+  "bake_scale": 0.375,
+  "ext_max": 2.000,
+  "bay_means": {
+    "lint": [[0.01256, 0.00731, 0.00386]],
+    "lint_late": [[0.01655, 0.00920, 0.00472]],
+    "lint_cleaners": [[0.00553, 0.00396, 0.00290]],
+    "ext": [[0.00355, 0.00140, 0.00788, 0.00003]]
+  },
+  "files": { "lint_late": "ring4_desks3.right.lint_late.ktx2", "lint_cleaners": "ring4_desks3.right.lint_cleaners.ktx2", "lint": "ring4_desks3.right.lint.ktx2", "albedo": "ring4_desks3.right.albedo.ktx2", "ext": "ring4_desks3.right.ext.ktx2", "depth": "ring4_desks3.right.depth.ktx2", "flags": "ring4_desks3.right.flags.ktx2" }
+}

@@ -2,14 +2,15 @@
   // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
   "version": 3,
   "baker": "im7-near-1",
-  "input_hash": "9248f4040e68502f",
+  "input_hash": "28ccd8410ccff8d2",
   "module": "ring6_lounge2.right",
   "type": "tile",
   "family": "office",
   "light_state": "after_hours",
-  "side": "right",          // of a ring tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side": "right",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 6.2500,
   "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
-  "floor": { "style": "exec", "core": "back", "seed": 21021, "attempts": 1, "layout": "f30c4e6ce513aa6e" },     // the generator's inputs (src/office/floor_gen.c)
+  "floor": { "style": "exec", "core": "back", "overhead": "over the line", "seed": 21021, "attempts": 1, "layout": "b8dc7df5f599af97" },     // the generator's inputs (src/office/floor_gen.c)
   "size": [6.500, 3.900, 6.250],        // W, H, D in metres
   "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
   "bays": 1,
@@ -25,8 +26,10 @@
   "bake_scale": 0.375,
   "ext_max": 2.000,
   "bay_means": {
-    "lint": [[0.04603, 0.02953, 0.01614]],
-    "ext": [[0.00327, 0.00135, 0.00726, 0.00000]]
+    "lint": [[0.03313, 0.01581, 0.00766]],
+    "lint_late": [[0.03317, 0.01583, 0.00767]],
+    "lint_cleaners": [[0.00520, 0.00409, 0.00301]],
+    "ext": [[0.00301, 0.00114, 0.00615, 0.00000]]
   },
-  "files": { "lint": "ring6_lounge2.right.lint.ktx2", "albedo": "ring6_lounge2.right.albedo.ktx2", "ext": "ring6_lounge2.right.ext.ktx2", "depth": "ring6_lounge2.right.depth.ktx2", "flags": "ring6_lounge2.right.flags.ktx2" }
+  "files": { "lint_late": "ring6_lounge2.right.lint_late.ktx2", "lint_cleaners": "ring6_lounge2.right.lint_cleaners.ktx2", "lint": "ring6_lounge2.right.lint.ktx2", "albedo": "ring6_lounge2.right.albedo.ktx2", "ext": "ring6_lounge2.right.ext.ktx2", "depth": "ring6_lounge2.right.depth.ktx2", "flags": "ring6_lounge2.right.flags.ktx2" }
 }

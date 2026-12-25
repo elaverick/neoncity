@@ -1,0 +1,35 @@
+{
+  // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
+  "version": 3,
+  "baker": "im7-near-1",
+  "input_hash": "8edc9339a3702b6c",
+  "module": "through24_lanes.left",
+  "type": "tile",
+  "family": "office",
+  "light_state": "late_shift",
+  "side": "left",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": -0.7500,
+  "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
+  "floor": { "style": "lanes", "core": "none", "overhead": "over the line", "seed": 20901, "attempts": 1, "layout": "15ea78da753dee79" },     // the generator's inputs (src/office/floor_gen.c)
+  "size": [24.000, 4.000, 13.200],        // W, H, D in metres
+  "ceiling": 3.400,                     // the slab's underside above the floor (y = 0)
+  "bays": 1,
+  "bay_width": 24.000,
+  "opening": [0.050, 3.350],     // sill, head
+  // the view grid as shaders/city/impostor.glsl reads it (ImpViews.range), and each row's elevation in degrees
+  "views": { "kind": "slope", "n": [3, 5], "range": [0.610865, -2.274734, 2.274734, 0.120000], "rows": [-30.00, -9.53, 0.00, 9.53, 30.00] },
+  "layers": 3,
+  "last_slot": false,
+  // how the facade marches it (impMarch, IM1's choice)
+  "march": { "max_steps": 64, "texels_a_step": 1.0, "bisections": 6, "guess_weight": 0.15, "off_grid_weight": 0.10 },
+  "grid": { "origin": [0.0000, -1.0000], "texels_per_metre": 16.000, "size": [388, 86], "wrap_x": true },
+  "bake_scale": 0.375,
+  "ext_max": 2.000,
+  "bay_means": {
+    "lint": [[0.00713, 0.00351, 0.00164]],
+    "lint_after": [[0.01677, 0.00838, 0.00393]],
+    "lint_cleaners": [[0.02608, 0.01823, 0.01309]],
+    "ext": [[0.00105, 0.00065, 0.00297, 0.00011]]
+  },
+  "files": { "lint_after": "through24_lanes.left.lint_after.ktx2", "lint_cleaners": "through24_lanes.left.lint_cleaners.ktx2", "lint": "through24_lanes.left.lint.ktx2", "albedo": "through24_lanes.left.albedo.ktx2", "ext": "through24_lanes.left.ext.ktx2", "depth": "through24_lanes.left.depth.ktx2", "flags": "through24_lanes.left.flags.ktx2" }
+}

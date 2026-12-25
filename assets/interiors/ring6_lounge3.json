@@ -2,14 +2,15 @@
   // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
   "version": 3,
   "baker": "im7-near-1",
-  "input_hash": "fa25a30cd73f83c0",
+  "input_hash": "cc6a88c1ea702ea6",
   "module": "ring6_lounge3",
   "type": "tile",
   "family": "office",
   "light_state": "after_hours",
-  "side": "front",          // of a ring tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side": "front",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 0.0000,
   "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
-  "floor": { "style": "exec", "core": "back", "seed": 21024, "attempts": 1, "layout": "99fa4ae3e8e46a9b" },     // the generator's inputs (src/office/floor_gen.c)
+  "floor": { "style": "exec", "core": "back", "overhead": "over the line", "seed": 21024, "attempts": 1, "layout": "815126eff6ce3f07" },     // the generator's inputs (src/office/floor_gen.c)
   "size": [9.375, 3.900, 6.500],        // W, H, D in metres
   "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
   "bays": 3,
@@ -25,8 +26,10 @@
   "bake_scale": 0.375,
   "ext_max": 2.000,
   "bay_means": {
-    "lint": [[0.21399, 0.13394, 0.07328], [0.08606, 0.05629, 0.03255], [0.08129, 0.05221, 0.02962]],
-    "ext": [[0.01485, 0.00647, 0.02619, 0.00000], [0.01559, 0.00550, 0.02348, 0.00000], [0.01414, 0.00570, 0.02261, 0.00000]]
+    "lint": [[0.27871, 0.17446, 0.10116], [0.21022, 0.14328, 0.08637], [0.22140, 0.15073, 0.09083]],
+    "lint_late": [[0.28472, 0.17745, 0.10252], [0.22603, 0.15235, 0.09057], [0.24602, 0.16316, 0.09658]],
+    "lint_cleaners": [[0.02776, 0.01743, 0.01169], [0.02136, 0.01603, 0.01071], [0.03217, 0.02360, 0.01691]],
+    "ext": [[0.01575, 0.00609, 0.02265, 0.00000], [0.01621, 0.00546, 0.02294, 0.00000], [0.01451, 0.00552, 0.02170, 0.00000]]
   },
-  "files": { "lint": "ring6_lounge3.lint.ktx2", "albedo": "ring6_lounge3.albedo.ktx2", "ext": "ring6_lounge3.ext.ktx2", "depth": "ring6_lounge3.depth.ktx2", "flags": "ring6_lounge3.flags.ktx2" }
+  "files": { "lint_late": "ring6_lounge3.lint_late.ktx2", "lint_cleaners": "ring6_lounge3.lint_cleaners.ktx2", "lint": "ring6_lounge3.lint.ktx2", "albedo": "ring6_lounge3.albedo.ktx2", "ext": "ring6_lounge3.ext.ktx2", "depth": "ring6_lounge3.depth.ktx2", "flags": "ring6_lounge3.flags.ktx2" }
 }

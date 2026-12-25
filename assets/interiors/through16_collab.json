@@ -2,13 +2,13 @@
   // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
   "version": 3,
   "baker": "im7-near-1",
-  "input_hash": "2803076f21d9e92b",
+  "input_hash": "2dc69519da8bbde4",
   "module": "through16_collab",
   "type": "through",
   "family": "office",
   "light_state": "after_hours",
   "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
-  "floor": { "style": "collab", "core": "none", "seed": 20899, "attempts": 1, "layout": "bb04981d0192584f" },     // the generator's inputs (tools/interior_bake/floor_gen.c)
+  "floor": { "style": "collab", "core": "none", "overhead": "over the line", "seed": 20899, "attempts": 1, "layout": "8b0eefbdd59ed06f" },     // the generator's inputs (src/office/floor_gen.c)
   "size": [13.200, 4.200, 16.000],        // W, H, D in metres
   "ceiling": 3.600,                     // the slab's underside above the floor (y = 0)
   "bays": 4,
@@ -24,8 +24,10 @@
   "bake_scale": 0.375,
   "ext_max": 2.000,
   "bay_means": {
-    "lint": [[0.02426, 0.01209, 0.00566], [0.01819, 0.00965, 0.00466], [0.11721, 0.06890, 0.03461], [0.01368, 0.00769, 0.00387]],
-    "ext": [[0.01165, 0.00562, 0.02590, 0.00017], [0.00948, 0.00424, 0.01855, 0.00010], [0.01577, 0.00759, 0.03211, 0.00007], [0.01306, 0.00581, 0.02370, 0.00008]]
+    "lint": [[0.02813, 0.01333, 0.00629], [0.02095, 0.01026, 0.00496], [0.06485, 0.02593, 0.01014], [0.01436, 0.00769, 0.00375]],
+    "lint_late": [[0.02672, 0.01196, 0.00548], [0.01893, 0.00875, 0.00412], [0.05407, 0.02023, 0.00725], [0.00698, 0.00362, 0.00164]],
+    "lint_cleaners": [[0.02546, 0.01906, 0.01417], [0.01917, 0.01453, 0.01084], [0.04365, 0.02787, 0.01730], [0.02820, 0.02038, 0.01387]],
+    "ext": [[0.01138, 0.00538, 0.02419, 0.00017], [0.00928, 0.00401, 0.01715, 0.00011], [0.01505, 0.00677, 0.02562, 0.00007], [0.01238, 0.00526, 0.01962, 0.00006]]
   },
-  "files": { "lint": "through16_collab.lint.ktx2", "albedo": "through16_collab.albedo.ktx2", "ext": "through16_collab.ext.ktx2", "depth": "through16_collab.depth.ktx2", "flags": "through16_collab.flags.ktx2" }
+  "files": { "lint_late": "through16_collab.lint_late.ktx2", "lint_cleaners": "through16_collab.lint_cleaners.ktx2", "lint": "through16_collab.lint.ktx2", "albedo": "through16_collab.albedo.ktx2", "ext": "through16_collab.ext.ktx2", "depth": "through16_collab.depth.ktx2", "flags": "through16_collab.flags.ktx2" }
 }

@@ -2,14 +2,15 @@
   // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
   "version": 3,
   "baker": "im7-near-1",
-  "input_hash": "ed7752b50f739247",
+  "input_hash": "8990a0da7cbd9813",
   "module": "ring6_corner_bench.near",
   "type": "tile",
   "family": "office",
   "light_state": "after_hours",
-  "side": "front",          // of a ring tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side": "front",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 0.0000,
   "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
-  "floor": { "style": "open", "core": "back", "seed": 21028, "attempts": 1, "layout": "100821c828f6072c" },     // the generator's inputs (src/office/floor_gen.c)
+  "floor": { "style": "open", "core": "back", "overhead": "over the line", "seed": 21028, "attempts": 1, "layout": "da684cb94a2d833a" },     // the generator's inputs (src/office/floor_gen.c)
   "size": [7.250, 3.900, 7.250],        // W, H, D in metres
   "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
   "bays": 2,
@@ -25,8 +26,10 @@
   "bake_scale": 0.375,
   "ext_max": 2.000,
   "bay_means": {
-    "lint": [[0.02403, 0.01266, 0.00585], [0.08337, 0.05268, 0.02942]],
-    "ext": [[0.00752, 0.00357, 0.01925, 0.00000], [0.00998, 0.00486, 0.01888, 0.00005]]
+    "lint": [[0.02426, 0.01271, 0.00588], [0.06905, 0.04094, 0.02151]],
+    "lint_late": [[0.00153, 0.00067, 0.00028], [0.06797, 0.04025, 0.02125]],
+    "lint_cleaners": [[0.02063, 0.01457, 0.01047], [0.02839, 0.02114, 0.01566]],
+    "ext": [[0.00813, 0.00376, 0.01933, 0.00000], [0.00988, 0.00443, 0.01790, 0.00001]]
   },
-  "files": { "lint": "ring6_corner_bench.near.lint.ktx2", "albedo": "ring6_corner_bench.near.albedo.ktx2", "ext": "ring6_corner_bench.near.ext.ktx2", "depth": "ring6_corner_bench.near.depth.ktx2", "flags": "ring6_corner_bench.near.flags.ktx2" }
+  "files": { "lint_late": "ring6_corner_bench.near.lint_late.ktx2", "lint_cleaners": "ring6_corner_bench.near.lint_cleaners.ktx2", "lint": "ring6_corner_bench.near.lint.ktx2", "albedo": "ring6_corner_bench.near.albedo.ktx2", "ext": "ring6_corner_bench.near.ext.ktx2", "depth": "ring6_corner_bench.near.depth.ktx2", "flags": "ring6_corner_bench.near.flags.ktx2" }
 }

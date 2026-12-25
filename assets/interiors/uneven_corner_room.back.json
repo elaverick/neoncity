@@ -1,0 +1,35 @@
+{
+  // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
+  "version": 3,
+  "baker": "im7-near-1",
+  "input_hash": "a82544288b677ad6",
+  "module": "uneven_corner_room.back",
+  "type": "tile",
+  "family": "office",
+  "light_state": "after_hours",
+  "side": "back",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 6.0000,
+  "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
+  "floor": { "style": "collab", "core": "back", "overhead": "over the line", "seed": 21044, "attempts": 1, "layout": "59bf2f406fde4be4" },     // the generator's inputs (src/office/floor_gen.c)
+  "size": [9.250, 3.900, 6.000],        // W, H, D in metres
+  "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
+  "bays": 2,
+  "bay_width": 4.625,
+  "opening": [0.050, 3.250],     // sill, head
+  // the view grid as shaders/city/impostor.glsl reads it (ImpViews.range), and each row's elevation in degrees
+  "views": { "kind": "slope", "n": [3, 5], "range": [0.610865, -2.274734, 2.274734, 0.120000], "rows": [-30.00, -9.53, 0.00, 9.53, 30.00] },
+  "layers": 3,
+  "last_slot": false,
+  // how the facade marches it (impMarch, IM1's choice)
+  "march": { "max_steps": 64, "texels_a_step": 1.0, "bisections": 6, "guess_weight": 0.15, "off_grid_weight": 0.10 },
+  "grid": { "origin": [0.0000, -1.0000], "texels_per_metre": 16.000, "size": [152, 85], "wrap_x": true },
+  "bake_scale": 0.375,
+  "ext_max": 2.000,
+  "bay_means": {
+    "lint": [[0.01408, 0.00805, 0.00416], [0.07524, 0.05062, 0.03021]],
+    "lint_late": [[0.00372, 0.00219, 0.00118], [0.06909, 0.04711, 0.02844]],
+    "lint_cleaners": [[0.01551, 0.01220, 0.00948], [0.01098, 0.00857, 0.00657]],
+    "ext": [[0.00333, 0.00208, 0.00967, 0.00000], [0.00362, 0.00192, 0.00735, 0.00003]]
+  },
+  "files": { "lint_late": "uneven_corner_room.back.lint_late.ktx2", "lint_cleaners": "uneven_corner_room.back.lint_cleaners.ktx2", "lint": "uneven_corner_room.back.lint.ktx2", "albedo": "uneven_corner_room.back.albedo.ktx2", "ext": "uneven_corner_room.back.ext.ktx2", "depth": "uneven_corner_room.back.depth.ktx2", "flags": "uneven_corner_room.back.flags.ktx2" }
+}

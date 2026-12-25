@@ -2,18 +2,19 @@
   // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
   "version": 3,
   "baker": "im7-near-1",
-  "input_hash": "867f8321291a67da",
+  "input_hash": "9c3c6134aa68e08c",
   "module": "ring6_nook_sofa.left",
   "type": "tile",
   "family": "office",
   "light_state": "after_hours",
-  "side": "left",          // of a ring tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side": "left",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 0.0000,
   "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
-  "floor": { "style": "exec", "core": "back", "seed": 21018, "attempts": 1, "layout": "0de7c4775732b444" },     // the generator's inputs (src/office/floor_gen.c)
+  "floor": { "style": "exec", "core": "back", "overhead": "over the line", "seed": 21018, "attempts": 1, "layout": "0de7c4775732b444" },     // the generator's inputs (src/office/floor_gen.c)
   "size": [6.500, 3.900, 3.125],        // W, H, D in metres
   "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
   "bays": 1,
-  "bay_width": 3.125,
+  "bay_width": 6.500,
   "opening": [0.050, 3.250],     // sill, head
   // the view grid as shaders/city/impostor.glsl reads it (ImpViews.range), and each row's elevation in degrees
   "views": { "kind": "slope", "n": [3, 5], "range": [0.610865, -2.274734, 2.274734, 0.120000], "rows": [-30.00, -9.53, 0.00, 9.53, 30.00] },
@@ -25,8 +26,10 @@
   "bake_scale": 0.375,
   "ext_max": 2.000,
   "bay_means": {
-    "lint": [[0.00860, 0.00519, 0.00260]],
-    "ext": [[0.00174, 0.00063, 0.00441, 0.00000]]
+    "lint": [[0.00462, 0.00291, 0.00157]],
+    "lint_late": [[0.00462, 0.00291, 0.00157]],
+    "lint_cleaners": [[0.00150, 0.00122, 0.00096]],
+    "ext": [[0.00098, 0.00070, 0.00371, 0.00000]]
   },
-  "files": { "lint": "ring6_nook_sofa.left.lint.ktx2", "albedo": "ring6_nook_sofa.left.albedo.ktx2", "ext": "ring6_nook_sofa.left.ext.ktx2", "depth": "ring6_nook_sofa.left.depth.ktx2", "flags": "ring6_nook_sofa.left.flags.ktx2" }
+  "files": { "lint_late": "ring6_nook_sofa.left.lint_late.ktx2", "lint_cleaners": "ring6_nook_sofa.left.lint_cleaners.ktx2", "lint": "ring6_nook_sofa.left.lint.ktx2", "albedo": "ring6_nook_sofa.left.albedo.ktx2", "ext": "ring6_nook_sofa.left.ext.ktx2", "depth": "ring6_nook_sofa.left.depth.ktx2", "flags": "ring6_nook_sofa.left.flags.ktx2" }
 }

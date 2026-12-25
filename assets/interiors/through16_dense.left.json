@@ -1,0 +1,35 @@
+{
+  // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
+  "version": 3,
+  "baker": "im7-near-1",
+  "input_hash": "5c7c4a212ae316c5",
+  "module": "through16_dense.left",
+  "type": "tile",
+  "family": "office",
+  "light_state": "cleaners",
+  "side": "left",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": -0.7500,
+  "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
+  "floor": { "style": "dense", "core": "none", "overhead": "over the line", "seed": 20900, "attempts": 1, "layout": "05ae10121969e962" },     // the generator's inputs (src/office/floor_gen.c)
+  "size": [16.000, 3.700, 10.800],        // W, H, D in metres
+  "ceiling": 3.100,                     // the slab's underside above the floor (y = 0)
+  "bays": 1,
+  "bay_width": 16.000,
+  "opening": [0.050, 3.050],     // sill, head
+  // the view grid as shaders/city/impostor.glsl reads it (ImpViews.range), and each row's elevation in degrees
+  "views": { "kind": "slope", "n": [3, 5], "range": [0.610865, -2.274734, 2.274734, 0.120000], "rows": [-30.00, -9.53, 0.00, 9.53, 30.00] },
+  "layers": 3,
+  "last_slot": false,
+  // how the facade marches it (impMarch, IM1's choice)
+  "march": { "max_steps": 64, "texels_a_step": 1.0, "bisections": 6, "guess_weight": 0.15, "off_grid_weight": 0.10 },
+  "grid": { "origin": [0.0000, -1.0000], "texels_per_metre": 16.000, "size": [260, 82], "wrap_x": true },
+  "bake_scale": 0.375,
+  "ext_max": 2.000,
+  "bay_means": {
+    "lint": [[0.01617, 0.01192, 0.00807]],
+    "lint_after": [[0.01301, 0.00704, 0.00334]],
+    "lint_late": [[0.01735, 0.00930, 0.00436]],
+    "ext": [[0.00096, 0.00064, 0.00224, 0.00002]]
+  },
+  "files": { "lint_after": "through16_dense.left.lint_after.ktx2", "lint_late": "through16_dense.left.lint_late.ktx2", "lint": "through16_dense.left.lint.ktx2", "albedo": "through16_dense.left.albedo.ktx2", "ext": "through16_dense.left.ext.ktx2", "depth": "through16_dense.left.depth.ktx2", "flags": "through16_dense.left.flags.ktx2" }
+}

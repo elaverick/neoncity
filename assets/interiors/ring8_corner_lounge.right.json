@@ -1,0 +1,35 @@
+{
+  // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
+  "version": 3,
+  "baker": "im7-near-1",
+  "input_hash": "0cf69ae0b274f26c",
+  "module": "ring8_corner_lounge.right",
+  "type": "tile",
+  "family": "office",
+  "light_state": "after_hours",
+  "side": "right",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 9.5000,
+  "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
+  "floor": { "style": "exec", "core": "back", "overhead": "over the line", "seed": 21039, "attempts": 1, "layout": "8d9cb8a275d81a49" },     // the generator's inputs (src/office/floor_gen.c)
+  "size": [9.500, 3.900, 9.500],        // W, H, D in metres
+  "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
+  "bays": 2,
+  "bay_width": 4.750,
+  "opening": [0.050, 3.250],     // sill, head
+  // the view grid as shaders/city/impostor.glsl reads it (ImpViews.range), and each row's elevation in degrees
+  "views": { "kind": "slope", "n": [3, 5], "range": [0.610865, -2.274734, 2.274734, 0.120000], "rows": [-30.00, -9.53, 0.00, 9.53, 30.00] },
+  "layers": 3,
+  "last_slot": false,
+  // how the facade marches it (impMarch, IM1's choice)
+  "march": { "max_steps": 64, "texels_a_step": 1.0, "bisections": 6, "guess_weight": 0.15, "off_grid_weight": 0.10 },
+  "grid": { "origin": [0.0000, -1.0000], "texels_per_metre": 16.000, "size": [156, 85], "wrap_x": true },
+  "bake_scale": 0.375,
+  "ext_max": 2.000,
+  "bay_means": {
+    "lint": [[0.00109, 0.00058, 0.00029], [0.04805, 0.02250, 0.01070]],
+    "lint_late": [[0.00065, 0.00033, 0.00017], [0.02196, 0.01345, 0.00764]],
+    "lint_cleaners": [[0.00254, 0.00213, 0.00136], [0.01837, 0.01401, 0.01029]],
+    "ext": [[0.00149, 0.00042, 0.00148, 0.00000], [0.00133, 0.00095, 0.00359, 0.00000]]
+  },
+  "files": { "lint_late": "ring8_corner_lounge.right.lint_late.ktx2", "lint_cleaners": "ring8_corner_lounge.right.lint_cleaners.ktx2", "lint": "ring8_corner_lounge.right.lint.ktx2", "albedo": "ring8_corner_lounge.right.albedo.ktx2", "ext": "ring8_corner_lounge.right.ext.ktx2", "depth": "ring8_corner_lounge.right.depth.ktx2", "flags": "ring8_corner_lounge.right.flags.ktx2" }
+}
