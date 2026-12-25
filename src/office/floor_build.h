@@ -31,6 +31,7 @@ typedef struct OfficePart {
     uint16_t module;         /* PMK_O_* */
     uint8_t  part;           /* its look, print, finish or temperature (pmodel.h OFFICE_*) */
     uint8_t  lit, laid, use; /* 1 a light that is on; OK_*; OU_* */
+    uint8_t  film;           /* a window's privacy film: how far up it, of 255 */
     uint32_t id;             /* the tile's key, the item and the piece of it: the same whenever the floor is built */
 } OfficePart;
 
@@ -65,12 +66,38 @@ typedef struct OfficeBuild {
     OfficeSolid *solid; int nsolid, csolid;
     float ceil;              /* the slab's underside over the floor */
     float top;               /* what is seen overhead: that, or a suspended ceiling's tiles */
+    float sill, head;        /* the windows' foot and head over the slab (0 and ceil without a shell) */
 } OfficeBuild;
 
 /* What the whole of a floor is finished with (src/core/office_finish.h): a suspended ceiling of tiles, or the slab and its services; carpet, or polished concrete. */
 typedef struct OfficeFinish { bool tiles, carpet; } OfficeFinish;
+
+/* The facade from inside (EI4b): the windows its tower's faces show at this floor (shaders/city/facade.glsl shadeFacade), so that a
+ * bay's glass, its bars, its film and its blind stand where they do from the street. */
+typedef struct OfficeShell {
+    bool     ribbon;          /* a strip of windows over a spandrel, else a curtain wall from near the floor */
+    float    bay;             /* a bay before it is stretched to its face (bgen_bay_width), m */
+    float    winW, sill, head;   /* a window's width, of its bay's; its foot and head, of the floor's height */
+    int      tint;            /* 0 clear, 1 blue, 2 grey, 3 bronze (office.glsl OFFICE_TINTED) */
+    bool     lights;          /* its bays are glazed in several lights (reliefLights) */
+    uint32_t seed;            /* the tower's, its section, the floor, and the outline's face that is the plate's first, of n */
+    int      section, floorIdx, face0, n;
+} OfficeShell;
+OfficeShell office_shell(uint32_t seed, int section, bool ribbon, int palette, bool fine, int floorIdx, int face0, int n);
+/* A face of the plate from inside: from (x, z), len metres along (ex, ez); its inside is towards (-ez, ex). */
+typedef struct OfficeSide { float x, z, ex, ez, len; int outline; } OfficeSide;   /* outline: of the faces from face0 on */
+int office_sides(const OfficeFloor *f, OfficeSide side[8]);   /* four, or eight with cut corners */
+#define OFFICE_PORTALS 16
+struct OfficeBuild;
+/* What of a built floor can be seen out of: its stretches of windows between the core's black glass, sill to head, their corners in order
+ * round each in the plate's frame; returns how many. */
+int office_portals(const OfficeFloor *f, const OfficeShell *shell, const struct OfficeBuild *o, float out[OFFICE_PORTALS][4][3]);
+/* PMK_O_PANE's part: a meeting room's glass (1: with a frosted band), or the building's: OPANE_WINDOW | its tint, or a blind before it. */
+#define OPANE_BAND   1
+#define OPANE_WINDOW 0x80
+#define OPANE_BLIND  0x40
 /* Builds a floor (office_floor), floorH from slab to slab. leftHanded: whether the plate's frame is so in the world (it is). */
-void office_build(const OfficeFloor *f, float floorH, bool leftHanded, OfficeFinish finish, const OfficeBounds *b, OfficeBuild *out);
+void office_build(const OfficeFloor *f, float floorH, bool leftHanded, OfficeFinish finish, const OfficeShell *shell, const OfficeBounds *b, OfficeBuild *out);   /* shell: NULL for none */
 /* One module alone, in its own frame at its own height, its lights in a state: what floor_scene.c makes of it, but for what
  * the floor supplies (the slabs, the core and the building's glass). For the check against it. */
 void office_build_module(const FloorPlan *P, int state, const OfficeBounds *b, OfficeBuild *out);
@@ -83,5 +110,5 @@ void office_push(const OfficeFloor *f, const OfficeBuild *o, float r, float *x, 
  * there (x and z of each). */
 typedef struct OfficeStand { float x, y, z, xx, xz, zx, zz; } OfficeStand;
 /* The floor's light table (floor_light.c, shaders/office_light.glsl): into recs, four words each, at most max of them; how
- * many, or 0 if they don't fit. dim: how far its own lights are on; hash: the floor's, for its screens' colour. */
-uint32_t office_light_table(const OfficeFloor *f, const OfficeBuild *o, const OfficeStand *at, float dim, uint32_t hash, uint32_t *recs, uint32_t max);
+ * many, or 0 if they don't fit. dim: how far its own lights are on; hash: the floor's, for its screens' colour; tint: its glass's (OfficeShell). */
+uint32_t office_light_table(const OfficeFloor *f, const OfficeBuild *o, const OfficeStand *at, float dim, uint32_t hash, int tint, uint32_t *recs, uint32_t max);

@@ -1,5 +1,6 @@
 #include "office_floor.h"
 #include "assets.h"
+#include "building.h"
 #include "chunks.h"
 #include "city_hours.h"
 #include "floor_build.h"
@@ -18,6 +19,7 @@ static struct {
     OfficeFloor f;
     OfficeBuild b;
     OfficeFinish finish;
+    OfficeShell shell;
     OfficeBounds bounds;
     double      ox, oz;           /* the plate's origin in the world, */
     double      slab;             /* its floor's height there, */
@@ -29,6 +31,8 @@ static struct {
     uint32_t   *recs;
     uint32_t    nrecs, version;
     float       mn[3], mx[3];
+    int         nportal;
+    float       portal[OFFICE_PORTALS][4][3];   /* its windows, chunk-local */
     int         state;            /* LIGHTS_*, and how far its own lights are on */
     float       dim, hour;
     double      ms;
@@ -91,7 +95,7 @@ static void instances(void) {
         k->xf[3] += g.at.x; k->xf[7] += g.at.y; k->xf[11] += g.at.z;
         k->module = p->module;
         k->part = p->part;
-        k->flags = p->lit;
+        k->flags = (uint16_t)(p->lit | p->film << 8);
         k->show = NB_SHOW_ALWAYS;
         k->base = (float)g.slab;
         k->seed = hash_u32(p->id ^ g.t.seed);
@@ -104,11 +108,11 @@ static void build(int state) {
     office_floor(&g.plate, g.k, state, &g.f);
     const uint32_t hash = hash3i(g.t.seed ^ 0xF100u, g.k, 64, g.t.section);   /* the floor's: as tiledFloorHash (shaders/city/impostor_pick.glsl) */
     g.finish = (OfficeFinish){ FINISH_TILES(hash), FINISH_CARPET(hash) };
-    office_build(&g.f, g.t.floorH, g.left, g.finish, &g.bounds, &g.b);
+    office_build(&g.f, g.t.floorH, g.left, g.finish, &g.shell, &g.bounds, &g.b);
     instances();
     if (!g.recs) g.recs = (uint32_t *)malloc(sizeof(uint32_t) * 4 * OFFICE_LIGHT_RECS);
     if (!g.recs) fatal("out of memory lighting an office floor");
-    g.nrecs = office_light_table(&g.f, &g.b, &g.at, g.dim, hash, g.recs, OFFICE_LIGHT_RECS);
+    g.nrecs = office_light_table(&g.f, &g.b, &g.at, g.dim, hash, g.shell.tint, g.recs, OFFICE_LIGHT_RECS);
     if (!g.nrecs) fprintf(stderr, "office floor: its lights overrun their table\n");
     g.version++;
     g.ms = (glfwGetTime() - t0) * 1000.0;
@@ -129,6 +133,7 @@ bool office_floor_open(const CityTower *t, int k, char *why, size_t whySize) {
     if (g.plate.cls < 0) { snprintf(why, whySize, "tower %08x/%d's plate has no tiles", t->seed, t->section); return false; }
     g.t = *t;
     g.k = k;
+    g.shell = office_shell(t->seed, t->section, t->win == WIN_RIBBON, t->palette, t->fine != 0, k, place.face0, t->n);
     g.at.xx = t->c * place.ex - t->s * place.ez; g.at.xz = t->s * place.ex + t->c * place.ez;
     g.at.zx = t->c * place.nx - t->s * place.nz; g.at.zz = t->s * place.nx + t->c * place.nz;
     g.ox = t->ox + (double)t->c * place.ox - (double)t->s * place.oz;
@@ -145,6 +150,13 @@ bool office_floor_open(const CityTower *t, int k, char *why, size_t whySize) {
         g.mn[2] = i ? minf(g.mn[2], wz) : wz; g.mx[2] = i ? maxf(g.mx[2], wz) : wz;
     }
     g.mn[1] = (float)g.slab - 0.3f; g.mx[1] = (float)g.slab + g.b.ceil + 0.3f;
+    g.nportal = office_portals(&g.f, &g.shell, &g.b, g.portal);
+    for (int i = 0; i < g.nportal; ++i)
+        for (int c = 0; c < 4; ++c) {
+            float *p = g.portal[i][c];
+            const float px = p[0], pz = p[2];
+            p[0] = g.at.x + g.at.xx * px + g.at.zx * pz; p[1] += g.at.y; p[2] = g.at.z + g.at.xz * px + g.at.zz * pz;
+        }
     g.open = true;
     return true;
 }
@@ -213,8 +225,12 @@ void office_floor_frame(ChunkSystem *cs, const double eye[3], float hour, int we
         char line[400];
         if (office_floor_stats(line, sizeof(line))) printf("%s\n", line);
     }
-    if (!g.open || (!open_view() && !office_floor_at(eye[0], eye[2], eye[1] - 0.1, 0.3, NULL))) { chunks_set_office(cs, NULL); return; }
-    ChunksOffice o = { g.cx, g.cz, g.inst, g.ninst, g.recs, g.nrecs, g.version, { g.mn[0], g.mn[1], g.mn[2] }, { g.mx[0], g.mx[1], g.mx[2] } };
+    const bool inside = g.open && office_floor_at(eye[0], eye[2], eye[1] - 0.1, 0.3, NULL);
+    if (!g.open || (!open_view() && !inside)) { chunks_set_office(cs, NULL); return; }
+    ChunksOffice o = { g.cx, g.cz, g.inst, g.ninst, g.recs, g.nrecs, g.version, { g.mn[0], g.mn[1], g.mn[2] }, { g.mx[0], g.mx[1], g.mx[2] },
+                       inside && office_floor_at(eye[0], eye[2], eye[1] - 0.1, -0.05, NULL), g.nportal, { { { 0 } } } };
+    _Static_assert(sizeof(o.portal) == sizeof(g.portal), "ChunksOffice's portals are OFFICE_PORTALS");
+    memcpy(o.portal, g.portal, sizeof(o.portal));
     chunks_set_office(cs, &o);
 }
 

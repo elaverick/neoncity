@@ -82,19 +82,18 @@ float ceilingPanel(vec2 q, vec2 off, float aa) {
 // The troffer's height at st in its panel, 1 at the frame and the ceiling round it.
 float fixtureHeight(vec2 st, vec2 gx, vec2 gy) { return sunkHeight(PBR_LIGHT_FIXTURE, FIXTURE_FRAME, st, gx, gy); }
 
-// A fitting's radiance at st (0..1 across it, along the building's x and z):
-// gx and gy st's screen derivatives, V toward the eye, Lc the lobby's light,
-// diff the room's light on the ceiling.
-vec3 ceilingFixture(vec2 st, vec2 gx, vec2 gy, vec3 V, mat2 toFrame, vec3 Lc, vec3 diff) {
+// A fitting's radiance at st (0..1 across it): gx and gy st's screen derivatives,
+// V toward the eye, T and Bd the ways st's x and y run in the world, depth the
+// tray's in metres, Lc the light of its tubes (0: off), diff the room's light on
+// the ceiling. The lobbies' and the office floors' (office.glsl) alike.
+vec3 ceilingFixture(vec2 st, vec2 gx, vec2 gy, vec3 V, vec3 T, vec3 Bd, float depth, vec3 Lc, vec3 diff) {
     const int F = PBR_LIGHT_FIXTURE * PBR_MAPS_PER_MATERIAL, D = PBR_LIGHT_DIFFUSER * PBR_MAPS_PER_MATERIAL;
-    // the image's right and down in the world (the ceiling faces down)
-    vec2 rx = vec2(1.0, 0.0) * toFrame, dz = vec2(0.0, 1.0) * toFrame;
-    vec3 T = vec3(rx.x, 0.0, rx.y), Bd = vec3(dz.x, 0.0, dz.y), N = vec3(0.0, -1.0, 0.0);
+    const vec3 N = vec3(0.0, -1.0, 0.0);   // the ceiling faces down
 
     // the tray, as the ray into it finds it: shallow looks need more layers
     vec3 r = -V;
     float up = max(r.y, 0.12);
-    vec2 dir = toFrame * (r.xz / up) * (FIXTURE_DEPTH / 1.2);
+    vec2 dir = vec2(dot(r, T), dot(r, Bd)) / up * (depth / 1.2);
     vec2 sp = clamp(steepParallax(PBR_LIGHT_FIXTURE, FIXTURE_FRAME, st, dir, mix(64.0, 16.0, up), gx, gy).xy, 0.0, 1.0);
     vec3 alb = textureGrad(pbrMaps[F + PBR_ALBEDO], sp, gx, gy).rgb;
     vec3 orm = textureGrad(pbrMaps[F + PBR_ORM], sp, gx, gy).rgb;
@@ -576,7 +575,11 @@ vec3 shadeInterior(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
         // sub 2: a light fitting, its uv 0..1 across it
         alb = vec3(0.045, 0.044, 0.042);
         if (sub == 2u) {
-            if (pbrLoaded(PBR_LIGHT_FIXTURE) && pbrLoaded(PBR_LIGHT_DIFFUSER)) return ceilingFixture(uv, uvx, uvy, V, toFrame, Lc, diff);
+            if (pbrLoaded(PBR_LIGHT_FIXTURE) && pbrLoaded(PBR_LIGHT_DIFFUSER)) {
+                // the image's right and down in the world
+                vec2 rx = vec2(1.0, 0.0) * toFrame, dz = vec2(0.0, 1.0) * toFrame;
+                return ceilingFixture(uv, uvx, uvy, V, vec3(rx.x, 0.0, rx.y), vec3(dz.x, 0.0, dz.y), FIXTURE_DEPTH, Lc, diff);
+            }
             emit = Lc * 2.6;
         }
     } else if (surf == IS_CORE || surf == IS_EMBLEM) {

@@ -73,4 +73,8 @@ void     kit_end(KitGpu *k, int slot);
 void     kit_draw(KitGpu *k, VkCommandBuffer cmd, int slot);
 /* The frame's glass (pmodel.h pm_module_glass: the car's), with the kit's glass pipeline bound, after the sky. */
 void     kit_draw_glass(KitGpu *k, VkCommandBuffer cmd, int slot);
+/* EI4b: the explored office floor for its room cube (office_gpu.c): a face's instances of inst, all but the glass, culled to its view
+ * (camera-relative) and written to buffers of their own, before kit_draw_cube draws them with the cube's pipeline bound. */
+void     kit_cube_face(KitGpu *k, int slot, int face, const struct KitInst *inst, uint32_t n, const float origin[3], int rec, const mat4 *viewProj);
+void     kit_draw_cube(KitGpu *k, VkCommandBuffer cmd, int slot, int face);
 KitStats kit_stats(const KitGpu *k);

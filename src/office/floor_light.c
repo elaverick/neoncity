@@ -50,7 +50,7 @@ static float glass_share(float d, float high, float a, float b) {
     return ((atanf(b / d) - atanf(a / d)) - d / s * (atanf(b / s) - atanf(a / s))) / (2.0f * PI_F);
 }
 
-uint32_t office_light_table(const OfficeFloor *f, const OfficeBuild *o, const OfficeStand *at, float dim, uint32_t hash, uint32_t *recs, uint32_t max) {
+uint32_t office_light_table(const OfficeFloor *f, const OfficeBuild *o, const OfficeStand *at, float dim, uint32_t hash, int tint, uint32_t *recs, uint32_t max) {
     const float a = f->a, b = f->b;
     const int nx = (int)ceilf(a / OFFICE_CELL), nz = (int)ceilf(b / OFFICE_CELL), nc = nx * nz;
     const uint32_t words = (uint32_t)((nc + 3) / 4), bounce = OFFICE_LIGHT_HEAD + words;
@@ -75,13 +75,14 @@ uint32_t office_light_table(const OfficeFloor *f, const OfficeBuild *o, const Of
     put4(recs + 4, at->xx, at->xz, at->zx, at->zz);
     put4(recs + 8, 1.0f / OFFICE_CELL, dim, a, b);
     recs[12] = (uint32_t)nx; recs[13] = (uint32_t)nz; recs[14] = OFFICE_LIGHT_HEAD; recs[15] = bounce;
-    put4(recs + 16, f->cut, 0.0f, 0.0f, 0.0f);   /* no black glass is in reach: the core stands before it */
+    put4(recs + 16, f->cut, 0.0f, 0.0f, o->sill);   /* no black glass is in reach: the core stands before it */
+    recs[17] = (uint32_t)tint << 8;
     recs[18] = hash;
     /* the screens' colour, as the floor's impostor has it (impostorLight): mostly cool, some warmer or green; at luminance 0.8 */
     const float k = hash_float(hash_combine(hash, 30u));
     static const float S[3][3] = { { 0.30f, 0.50f, 0.85f }, { 0.62f, 0.70f, 0.80f }, { 0.32f, 0.72f, 0.55f } };
     const float *sc = S[k < 0.65f ? 0 : k < 0.85f ? 1 : 2], sl = 0.8f / (0.2126f * sc[0] + 0.7152f * sc[1] + 0.0722f * sc[2]);
-    put4(recs + 20, sc[0] * sl, sc[1] * sl, sc[2] * sl, 0.0f);
+    put4(recs + 20, sc[0] * sl, sc[1] * sl, sc[2] * sl, minf(o->head, o->top));
 
     static const float TINT[4][3] = { { 1.4725f, 0.9130f, 0.4712f }, { 1.3580f, 0.9370f, 0.5703f }, { 1.1594f, 0.9739f, 0.7884f }, { 0.9650f, 1.0065f, 1.0377f } };   /* OFFICE_TINT */
     for (int c = 0; c < nc; ++c) {
@@ -123,9 +124,14 @@ uint32_t office_light_table(const OfficeFloor *f, const OfficeBuild *o, const Of
         }
         recs[OFFICE_LIGHT_HEAD * 4 + c] = first << 12 | count;
         /* the glass a desk's height of it sees, past the core */
-        const float up = o->top - 0.75f;
-        const float share = (blocked(f, mx, mz, mx, 0.0f) ? 0.0f : glass_share(mz, up, -mx, a - mx)) + (blocked(f, mx, mz, mx, b) ? 0.0f : glass_share(b - mz, up, -mx, a - mx)) +
-                            (blocked(f, mx, mz, 0.0f, mz) ? 0.0f : glass_share(mx, up, -mz, b - mz)) + (blocked(f, mx, mz, a, mz) ? 0.0f : glass_share(a - mx, up, -mz, b - mz));
+        float share = 0.0f;   /* from the windows' head down to their sill, or the desk's height */
+        for (int e = 0; e < 2; ++e) {
+            const float up = e ? maxf(o->sill - 0.75f, 0.0f) : minf(o->head, o->top) - 0.75f;
+            if (up <= 0.0f) continue;
+            share += (e ? -1.0f : 1.0f) *
+                     ((blocked(f, mx, mz, mx, 0.0f) ? 0.0f : glass_share(mz, up, -mx, a - mx)) + (blocked(f, mx, mz, mx, b) ? 0.0f : glass_share(b - mz, up, -mx, a - mx)) +
+                      (blocked(f, mx, mz, 0.0f, mz) ? 0.0f : glass_share(mx, up, -mz, b - mz)) + (blocked(f, mx, mz, a, mz) ? 0.0f : glass_share(a - mx, up, -mz, b - mz)));
+        }
         put4(&recs[((size_t)bounce + (size_t)c) * 4], back[0] * OFFICE_LUX * dim, back[1] * OFFICE_LUX * dim, back[2] * OFFICE_LUX * dim, clampf(share, 0.0f, 1.0f));
     }
     free(l);

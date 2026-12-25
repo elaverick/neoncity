@@ -113,6 +113,8 @@ void create_targets(Renderer *r) {
     r->hdr = vk_image(vk, w, h, 1, HDR_FORMAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                       VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
 
+    office_gpu_targets(r);
+
     uint32_t bw = w / 2 > 1 ? w / 2 : 1, bh = h / 2 > 1 ? h / 2 : 1;
     r->bloomMips = 1;
     while (r->bloomMips < BLOOM_MIPS && (bw >> r->bloomMips) >= 4 && (bh >> r->bloomMips) >= 4) r->bloomMips++;
@@ -249,6 +251,7 @@ void destroy_targets(Renderer *r) {
     VkCore *vk = r->vk;
     vkDestroyDescriptorPool(vk->device, r->targetPool, NULL);
     for (uint32_t i = 0; i < r->bloomMips; ++i) vkDestroyImageView(vk->device, r->bloomMip[i], NULL);
+    office_gpu_free_targets(r);
     vk_image_destroy(vk, &r->bloom);
     vk_image_destroy(vk, &r->hdr);
     vk_image_destroy(vk, &r->depth);

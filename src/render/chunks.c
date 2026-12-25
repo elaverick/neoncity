@@ -821,10 +821,19 @@ static void want_chunks(ChunkSystem *cs, const Frustum *frp, const double cam[3]
             float kf = d + 40.0f + (inView ? 0.0f : d * 2.0f);
             if (d < INTERIOR_DISTANCE) push_want(cs, cx, cz, 1, kl, kl * f, inView);
             if (d < INTERIOR_DISTANCE) push_want(cs, cx, cz, LAYER_PLANTS, kp, kp * f, inView);
-            if (d < LITTER_DISTANCE) push_want(cs, cx, cz, 2, kt, kt * f, inView);
-            if (d < PROPS_DISTANCE) push_want(cs, cx, cz, LAYER_PROPS, kf, kf * f, inView);
+            /* EI4b: from an office floor high over the street, how far down the detail lies counts too: the litter on the ground,
+             * the furniture (its condensers up the walls to 60 m), the houses (blocks to 90 m) */
+            float up = 0.0f;
+            if (cs->hasOffice && cs->office.inside && d < PROPS_DISTANCE) {
+                float g0, g1;
+                city_ground_range(cx, cz, &g0, &g1);
+                up = maxf((float)cam[1] - g1, 0.0f);
+            }
+            const float dLitter = hypotf(d, maxf(up - 12.0f, 0.0f)), dProps = hypotf(d, maxf(up - 60.0f, 0.0f)), dHomes = hypotf(d, maxf(up - 90.0f, 0.0f));
+            if (dLitter < LITTER_DISTANCE) push_want(cs, cx, cz, 2, kt, kt * f, inView);
+            if (dProps < PROPS_DISTANCE) push_want(cs, cx, cz, LAYER_PROPS, kf, kf * f, inView);
             /* HM3a: the houses' near shells, where the base layer holds houses */
-            if (d < HOME_NEAR_DISTANCE && idx >= 0 && cs->entries[idx].state == CS_RESIDENT && cs->entries[idx].nhome) {
+            if (dHomes < HOME_NEAR_DISTANCE && idx >= 0 && cs->entries[idx].state == CS_RESIDENT && cs->entries[idx].nhome) {
                 /* drawn just before its chunk's base layer (its key a hair under the chunk's), so the lawns under the
                  * houses go unshaded; queued after it */
                 const float kh = d - 0.01f + (inView ? 0.0f : d * 2.0f), ph = d + 20.0f + (inView ? 0.0f : d * 2.0f);
@@ -840,7 +849,8 @@ static void want_chunks(ChunkSystem *cs, const Frustum *frp, const double cam[3]
                 for (uint32_t b = 0; b < eb->nvbody; ++b) {
                     const VendorBodySpot *v = &eb->vbody[b];
                     const float bx = x0 + v->x, bz = z0 + v->z;
-                    const float bd = maxf(sqrtf(bx * bx + bz * bz) - v->r, 0.0f);
+                    const float bh = maxf((float)cam[1] - v->y - 6.0f, 0.0f);
+                    const float bd = maxf(sqrtf(bx * bx + bz * bz + bh * bh) - v->r, 0.0f);
                     if (bd > VENDOR_BODY_DISTANCE) continue;
                     const float by = v->y - (float)cam[1];
                     const int bin = frustum_test_aabb(&fr, v3(bx - v->r, by - 0.5f, bz - v->r), v3(bx + v->r, by + 6.0f, bz + v->r));
@@ -1086,6 +1096,47 @@ static int upload_ready(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t
     return uploads;
 }
 
+/* EI4b: from inside the office floor being explored the city is seen by its windows alone. Each of them that is in view makes a
+ * pyramid from the eye: a chunk's box outside all of them is not drawn. NEONCITY_OFFICE_PORTALS=0 turns it off, to compare. */
+typedef struct Portals { int n; bool on; float p[16][4][3]; } Portals;
+static Portals office_portals_seen(const ChunkSystem *cs, const Frustum *fr, const double cam[3]) {
+    static int off = -1;
+    if (off < 0) { const char *e = getenv("NEONCITY_OFFICE_PORTALS"); off = e && atoi(e) == 0; }
+    Portals out;
+    out.n = 0;
+    out.on = cs->hasOffice && cs->office.inside && !off;
+    for (int i = 0; out.on && i < cs->office.nportal; ++i) {
+        const float o[3] = { (float)(cs->office.cx * (double)CHUNK_SIZE - cam[0]), -(float)cam[1], (float)(cs->office.cz * (double)CHUNK_SIZE - cam[2]) };
+        float c[4][3], mn[3] = { 1e9f, 1e9f, 1e9f }, mx[3] = { -1e9f, -1e9f, -1e9f }, mid[3] = { 0, 0, 0 };
+        for (int k = 0; k < 4; ++k)
+            for (int a = 0; a < 3; ++a) {
+                c[k][a] = cs->office.portal[i][k][a] + o[a];
+                mn[a] = minf(mn[a], c[k][a]); mx[a] = maxf(mx[a], c[k][a]); mid[a] += 0.25f * c[k][a];
+            }
+        if (!frustum_test_aabb(fr, v3(mn[0], mn[1], mn[2]), v3(mx[0], mx[1], mx[2]))) continue;
+        for (int k = 0; k < 4; ++k) {   /* the plane by the eye and an edge, its inside the window's middle's side, a hair wider than it */
+            const float *u = c[k], *v = c[(k + 1) & 3];
+            float n[3] = { u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0] };
+            const float side = n[0] * mid[0] + n[1] * mid[1] + n[2] * mid[2], len = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+            for (int a = 0; a < 3; ++a) out.p[out.n][k][a] = len > 1e-6f ? n[a] * (side < 0.0f ? -1.0f : 1.0f) / len : 0.0f;
+        }
+        out.n++;
+    }
+    return out;
+}
+static bool portals_see(const Portals *q, vec3 mn, vec3 mx) {
+    if (!q->on) return true;
+    for (int i = 0; i < q->n; ++i) {
+        bool in = true;
+        for (int k = 0; k < 4 && in; ++k) {
+            const float *p = q->p[i][k];
+            in = p[0] * (p[0] >= 0 ? mx.x : mn.x) + p[1] * (p[1] >= 0 ? mx.y : mn.y) + p[2] * (p[2] >= 0 ? mx.z : mn.z) > -0.5f;
+        }
+        if (in) return true;
+    }
+    return false;
+}
+
 /* 5. Build the indirect draw list from resident, visible chunks (front to
  *    back), the plants' layer last: it is drawn with its own pipeline.
  *    Returns the draws; *nchunkOut, the chunk records used. */
@@ -1096,6 +1147,7 @@ static uint32_t build_draw_list(ChunkSystem *cs, int slot, const Frustum *frp, c
     ChunkGPU *gpu = (ChunkGPU *)cs->chunkData[slot].mapped;
     uint32_t ndraw = 0, nchunk = 0;
     uint32_t seen[4] = { 0, 0, 0, 0 };   /* SF4 */
+    const Portals portals = office_portals_seen(cs, &fr, cam);
     cs->plantFirst[slot] = UINT32_MAX;
     for (int k = 0; k < 2 * cs->wantCount && nchunk < MAX_DRAW_CHUNKS; ++k) {
         if (k == cs->wantCount) cs->plantFirst[slot] = ndraw;
@@ -1108,7 +1160,7 @@ static uint32_t build_draw_list(ChunkSystem *cs, int slot, const Frustum *frp, c
         float y0 = -(float)cam[1];
         vec3 mn = v3(x0 + e->mn[0], y0 + e->mn[1], z0 + e->mn[2]);
         vec3 mx = v3(x0 + e->mx[0], y0 + e->mx[1], z0 + e->mx[2]);
-        if (!frustum_test_aabb(&fr, mn, mx)) continue;
+        if (!frustum_test_aabb(&fr, mn, mx) || !portals_see(&portals, mn, mx)) continue;
 
         e->drawn = cs->frame + 1;
         e->drawRec = (int)nchunk;
@@ -1672,6 +1724,10 @@ void chunks_add_loose_kit(ChunkSystem *cs, int cx, int cz, const KitInst *inst, 
 void chunks_set_office(ChunkSystem *cs, const ChunksOffice *o) {
     cs->hasOffice = o != NULL;
     if (o) cs->office = *o;
+}
+const ChunksOffice *chunks_office(const ChunkSystem *cs, int *rec) {
+    *rec = cs->officeRec;
+    return cs->hasOffice && cs->officeRec >= 0 ? &cs->office : NULL;
 }
 KitGpu *chunks_kit(ChunkSystem *cs) { return cs->kit; }
 

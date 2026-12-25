@@ -1,5 +1,6 @@
 #include "floor_build.h"
 #include "floor_plate.h"
+#include "hash.h"
 #include "pmodel.h"
 #include <math.h>
 #include <stdio.h>
@@ -39,6 +40,7 @@ typedef struct B {
     float hand;                      /* -1 where the plate's frame is left-handed in the world */
     float cut;                       /* how far a corner tile's corner is cut off along each face (0: it isn't one, or square) */
     int   state;
+    const OfficeTile *tile;          /* (build_casings) */
     uint32_t key; int item, sub;     /* the next part's id */
 } B;
 
@@ -50,6 +52,7 @@ static void *grow(void *p, int n, int *cap, size_t size) {
     return p;
 }
 
+#define OFFICE_SHELL_IN 0.12f   /* how far in from the glass the facade's bars stand */
 #define FIXINGS 4095   /* the item the overhead fixings' ids are under */
 static uint32_t part_id(B *b) { return b->key << 21 | (uint32_t)(b->item & 4095) << 9 | (uint32_t)(b->sub++ & 511); }
 
@@ -737,10 +740,164 @@ static void build_tile(B *b, const OfficeFloor *f, const OfficeTile *T, float ce
             if (P->item[i].kind == FI_CORE && on(b, &P->item[i], 0)) { core_cove(b, false, d, x0, x1); break; }
 }
 
-/* The key the floor's own parts have: its slabs and the core. */
+/* The key the floor's own parts have: its slabs, the core and the facade's inside. */
 #define SHELL_KEY 2047u
 
-void office_build(const OfficeFloor *f, float floorH, bool leftHanded, OfficeFinish finish, const OfficeBounds *g, OfficeBuild *o) {
+/* ------------------------------------------------------------- the facade --- */
+
+static float hf(uint32_t h, uint32_t k) { return hash_float(hash_combine(h, k)); }
+
+OfficeShell office_shell(uint32_t seed, int section, bool ribbon, int palette, bool fine, int floorIdx, int face0, int n) {
+    const uint32_t sh = hash_u32(seed ^ 0x5f3759dfu);   /* styleHash */
+    OfficeShell s;
+    memset(&s, 0, sizeof(s));
+    const float h = hf(sh, 4u), winH = ribbon ? 0.4f + 0.15f * hf(sh, 9u) : 0.86f;
+    s.ribbon = ribbon;
+    s.bay = fine ? 1.6f + 0.8f * h : 2.4f + 2.6f * h;
+    s.winW = ribbon ? 1.0f : 0.94f;
+    s.sill = (1.0f - winH) * 0.42f; s.head = s.sill + winH;
+    s.tint = palette == 7 ? 1 : palette == 4 ? 2 : palette == 6 ? 3 : 0;
+    s.lights = !ribbon && hf(sh, 76u) < 1.0f / 6.0f;
+    s.seed = seed; s.section = section; s.floorIdx = floorIdx; s.face0 = face0; s.n = n;
+    return s;
+}
+
+int office_sides(const OfficeFloor *f, OfficeSide side[8]) {
+    const float a = f->a, b = f->b, c = f->cut, q = 0.70710678f;
+    const float C[4][2] = { { 0, 0 }, { a, 0 }, { a, b }, { 0, b } }, E[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+    int n = 0;
+    for (int k = 0; k < 4; ++k) {
+        const float len = (k & 1 ? b : a) - 2.0f * c, ex = E[k][0], ez = E[k][1];
+        side[n] = (OfficeSide){ C[k][0] + ex * c, C[k][1] + ez * c, ex, ez, len, n }; n++;
+        if (c <= 0.0f) continue;
+        side[n] = (OfficeSide){ C[k][0] + ex * (len + c), C[k][1] + ez * (len + c), q * (ex - ez), q * (ez + ex), c * 1.41421356f, n }; n++;
+    }
+    return n;
+}
+
+/* A box, or a pane, against side s: u0 to u1 along it, y0 to y1, and d0 to d1 in from the glass's plane. */
+static OfficePart *against(B *b, const OfficeSide *s, int module, int part, float u0, float u1, float y0, float y1, float d0, float d1) {
+    const float u = 0.5f * (u0 + u1), d = 0.5f * (d0 + d1);
+    return put(b, module, part, 0, OK_RIGID, OU_STATIC, s->x + s->ex * u - s->ez * d, 0.5f * (y0 + y1), s->z + s->ez * u + s->ex * d, atan2f(-s->ez, s->ex), u1 - u0, y1 - y0,
+               module == PMK_O_PANE ? 1.0f : d1 - d0);
+}
+
+/* Is it black glass at u along side s? The core stands against it there. */
+static bool behind_core(const OfficeFloor *f, const OfficeSide *s, float u) {
+    const float x = s->x + s->ex * u - s->ez * 0.3f, z = s->z + s->ez * u + s->ex * 0.3f;
+    for (int c = 0; c < f->nblock; ++c) if (x > f->block[c].x0 && x < f->block[c].x1 && z > f->block[c].z0 && z < f->block[c].z1) return true;
+    return false;
+}
+static int side_bays(const OfficeShell *S, const OfficeSide *s) { return (int)maxf_(1.0f, floorf(s->len / S->bay + 0.5f)); }
+
+/* The next stretch of side s, from bay *k, whose bays have windows: u0 to u1 along it. */
+static bool side_run(const OfficeFloor *f, const OfficeShell *S, const OfficeSide *s, int *k, float *u0, float *u1) {
+    const int bays = side_bays(S, s);
+    const float bay = s->len / (float)bays;
+    while (*k < bays && behind_core(f, s, ((float)*k + 0.5f) * bay)) ++*k;
+    if (*k >= bays) return false;
+    *u0 = (float)*k * bay;
+    while (*k < bays && !behind_core(f, s, ((float)*k + 0.5f) * bay)) ++*k;
+    *u1 = (float)*k * bay;
+    return true;
+}
+
+int office_portals(const OfficeFloor *f, const OfficeShell *S, const OfficeBuild *o, float out[OFFICE_PORTALS][4][3]) {
+    OfficeSide side[8];
+    const int n = office_sides(f, side);
+    int np = 0;
+    for (int i = 0; i < n; ++i) {
+        float u[2];
+        for (int k = 0; np < OFFICE_PORTALS && side_run(f, S, &side[i], &k, &u[0], &u[1]); ++np)
+            for (int c = 0; c < 4; ++c) {   /* round it */
+                const float at = u[c == 1 || c == 2];
+                out[np][c][0] = side[i].x + side[i].ex * at; out[np][c][1] = c < 2 ? o->sill : o->head; out[np][c][2] = side[i].z + side[i].ez * at;
+            }
+    }
+    return np;
+}
+
+/* The facade from inside: in each bay its glass in a frame, the bars between, and what is under and over it. The glass comes first, then the
+ * blinds, then all else see-through (the rooms' glass, in the tiles): the way they lie from anywhere on the floor (kit_gpu.c keeps the order). */
+static void build_facade(B *b, const OfficeFloor *f, const OfficeShell *S, float floorH) {
+    OfficeSide side[8];
+    const int n = office_sides(f, side);
+    const float y0 = b->o->sill, y1 = b->o->head, ceil = b->o->ceil, fr = 0.05f;   /* the frame round each window */
+    const int frame = OFFICE_PLAIN_MULLION, wall = S->ribbon ? OFFICE_PLAIN_EDGE : OFFICE_PLAIN_MULLION;
+    for (int pass = 0; pass < 3; ++pass)
+        for (int i = 0; i < n; ++i) {
+            const OfficeSide *s = &side[i];
+            const int bays = side_bays(S, s), out = (S->face0 + s->outline) % S->n, next = (out + 1) % S->n;
+            const float bay = s->len / (float)bays, gap = 0.5f * (1.0f - S->winW) * bay;
+            b->item = 3000 + pass * 16 + i; b->sub = 0;
+            for (int k = 0; k < bays; ++k) {
+                const float u0 = (float)k * bay, u1 = u0 + bay, w0 = u0 + gap, w1 = u1 - gap;
+                if (behind_core(f, s, 0.5f * (u0 + u1))) continue;
+                /* the bay's room, as the facade numbers it (cornerKey): its film and its blind */
+                const bool last = k == bays - 1 && k > 0;
+                const uint32_t h = hash3i(S->seed ^ (uint32_t)(last ? next : out) * 0x9E3779B1u, last ? 0 : k, S->floorIdx, S->section);
+                if (pass == 0) {
+                    OfficePart *p = against(b, s, PMK_O_PANE, OPANE_WINDOW | S->tint, w0 + 0.02f, w1 - 0.02f, y0 + 0.02f, y1, 0.03f, 0.03f);
+                    if (hf(h, 52u) < 0.3f) p->film = (uint8_t)(255.0f * minf_((0.2f + 0.18f * hf(h, 53u)) * (S->head - S->sill) * floorH / (y1 - y0), 1.0f));
+                    continue;
+                }
+                if (pass == 1) {   /* let down from the window's head: behind a ceiling lower than that, less of it is seen */
+                    const float foot = S->head * floorH - (hf(h, 7u) < 0.45f ? 0.15f + 0.8f * hf(h, 8u) : 0.0f) * (S->head - S->sill) * floorH;
+                    if (foot < y1 - 0.05f) against(b, s, PMK_O_PANE, OPANE_BLIND, w0 + fr, w1 - fr, foot, y1, 0.085f, 0.085f);
+                    continue;
+                }
+                /* between two bays, half of it in each; the frame; bars where the facade has them */
+                const float post = gap + 0.005f;
+                if (gap > 0.01f) { against(b, s, PMK_O_BOX, frame, u0, u0 + post, y0, ceil, 0.004f, 0.115f); against(b, s, PMK_O_BOX, frame, u1 - post, u1, y0, ceil, 0.004f, 0.115f); }
+                against(b, s, PMK_O_BOX, frame, w0, w0 + fr, y0, y1, 0.008f, 0.062f);
+                against(b, s, PMK_O_BOX, frame, w1 - fr, w1, y0, y1, 0.008f, 0.062f);
+                against(b, s, PMK_O_BOX, frame, w0 + fr, w1 - fr, y0, y0 + fr, 0.008f, 0.060f);
+                if (y1 < ceil - 0.02f) against(b, s, PMK_O_BOX, frame, w0 + fr, w1 - fr, y1 - fr, y1, 0.008f, 0.060f);
+                if (S->ribbon) {
+                    for (float u = 1.25f * ceilf((w0 + fr) / 1.25f); u < w1 - fr - 0.04f; u += 1.25f) against(b, s, PMK_O_BOX, frame, u, u + 0.0375f, y0 + fr, y1 - fr, 0.010f, 0.055f);
+                } else if (S->lights) {
+                    const int m = bay >= 3.6f ? 3 : bay >= 2.4f ? 2 : 1;
+                    for (int q = 1; q < m; ++q) against(b, s, PMK_O_BOX, frame, u0 + bay * (float)q / (float)m - 0.035f, u0 + bay * (float)q / (float)m + 0.035f, y0 + fr, y1, 0.010f, 0.075f);
+                }
+            }
+            if (pass < 2) continue;
+            /* under the windows and over them, a stretch between the core's ends at a time */
+            float from, u;
+            for (int k = 0; side_run(f, S, s, &k, &from, &u);) {
+                against(b, s, PMK_O_BOX, wall, from, u, -0.03f, y0 - 0.02f, 0.002f, 0.110f);
+                against(b, s, PMK_O_BOX, S->ribbon ? OFFICE_PLAIN_WOOD : frame, from, u, y0 - 0.02f, y0 + 0.002f, 0.001f, S->ribbon ? 0.160f : 0.125f);   /* the ledge over it */
+                if (S->ribbon) against(b, s, PMK_O_BOX, OFFICE_PLAIN_DARK, from, u, 0.0f, 0.09f, 0.108f, 0.120f);   /* a skirting */
+                if (y1 < ceil - 0.02f) against(b, s, PMK_O_BOX, wall, from, u, y1, ceil + 0.02f, 0.002f, 0.110f);
+            }
+        }
+}
+
+/* What the shell adds to a tile's own things: a glass room's walls carried on to the facade, whose bars are where they are; and the columns'
+ * feet cased against trolleys. */
+static void build_casings(B *b) {
+    const FloorPlan *P = b->P;
+    const float top = floor_room_top(P) * b->k;
+    for (int i = 0; i < P->nitem; ++i) {
+        const FloorItem *it = &P->item[i];
+        if (!office_item_on(b->tile, it, &b->shift)) continue;
+        b->item = 2900 - i; b->sub = 0;
+        if (it->kind == FI_ROOM && it->variant) {
+            const float m = OFFICE_SHELL_IN;
+            if (it->variant < 2) box(b, OFFICE_PLAIN_MULLION, it->x0 - 0.03f, 0.0f, 0.02f, it->x0 + 0.03f, top, m);
+            box(b, OFFICE_PLAIN_MULLION, it->x1 - 0.03f, 0.0f, 0.02f, it->x1 + 0.03f, top, m);
+            if (it->variant == 2) box(b, OFFICE_PLAIN_MULLION, 0.02f, 0.0f, it->z1 - 0.03f, m, top, it->z1 + 0.03f);
+        } else if (it->kind == FI_COLUMN) {
+            const float o = 0.006f, h = 0.14f;
+            box(b, OFFICE_PLAIN_STEEL, it->x0 - o, 0.0f, it->z0 - o, it->x1 + o, h, it->z0);
+            box(b, OFFICE_PLAIN_STEEL, it->x0 - o, 0.0f, it->z1, it->x1 + o, h, it->z1 + o);
+            box(b, OFFICE_PLAIN_STEEL, it->x0 - o, 0.0f, it->z0, it->x0, h, it->z1);
+            box(b, OFFICE_PLAIN_STEEL, it->x1, 0.0f, it->z0, it->x1 + o, h, it->z1);
+        }
+    }
+    b->shift = 0.0f;
+}
+
+void office_build(const OfficeFloor *f, float floorH, bool leftHanded, OfficeFinish finish, const OfficeShell *shell, const OfficeBounds *g, OfficeBuild *o) {
     o->npart = o->nlight = o->nsolid = 0;
     B b;
     memset(&b, 0, sizeof(b));
@@ -757,6 +914,8 @@ void office_build(const OfficeFloor *f, float floorH, bool leftHanded, OfficeFin
     o->ceil = floorH * ratio;
     o->top = finish.tiles ? floor_line(o->ceil) : o->ceil;
     b.tiles = finish.tiles;
+    o->sill = shell ? shell->sill * floorH : 0.0f;
+    o->head = shell ? minf_(shell->head * floorH, o->ceil) : o->ceil;
 
     /* the slabs, and what stands in the ring */
     b.key = SHELL_KEY;
@@ -772,7 +931,12 @@ void office_build(const OfficeFloor *f, float floorH, bool leftHanded, OfficeFin
         plate_slab(&b, f, OFFICE_PLAIN_CORE, k->x0, k->z0, k->x1, k->z1, -0.1f, o->ceil + 0.1f);
         solid(&b, k->x0, k->z0, k->x1, k->z1);
     }
-    for (int t = 0; t < f->ntile; ++t) build_tile(&b, f, &f->tile[t], o->ceil);
+    if (shell) build_facade(&b, f, shell, floorH);
+    for (int t = 0; t < f->ntile; ++t) {
+        build_tile(&b, f, &f->tile[t], o->ceil);
+        b.tile = &f->tile[t];
+        if (shell) build_casings(&b);
+    }
 }
 
 void office_build_module(const FloorPlan *P, int state, const OfficeBounds *g, OfficeBuild *o) {

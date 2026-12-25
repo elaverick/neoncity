@@ -131,6 +131,7 @@ layout(set = 0, binding = 0) uniform Frame {
     uvec4 vendorOpen; // SF4: the vendors' hours codes shown open (bit c of word c >> 5: code c; vendorOpen)
     vec4 smog;       // the smog's top over the cities' cloud (hazeAmount), in the haze's heights: x over the eye, y the deck's cover over the eye (whatever its height), z the lowest over any city drawn (1e9: none) (src/app/weather.c)
     uvec4 office;    // EI4a: the band of a facade left out (officeBand): its building's seed, section and floor; w 1, or 0 for none (src/app/office_floor.c)
+    vec4 officeCube[6];   // EI4b: the room cube's faces: where the eye was as each was drawn, camera-relative; w one over its pre-exposure, 0 for none (src/render/office_gpu.c)
 } frame;
 
 /* Pre-exposure (Frostbite's: Lagarde and de Rousiers 2014). The lighting

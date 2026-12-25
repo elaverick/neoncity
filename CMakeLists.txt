@@ -176,6 +176,8 @@ set(SHADERS city.vert kit.vert city.frag fullscreen.vert sky.frag composite.frag
 # shadows need ray queries in the scene pass, and a depth prepass.
 set(SHADER_VARIANTS city_rt.frag:city.frag:RT_SHADOWS city_pre.vert:city.vert:PREPASS
                     kit.frag:city.frag:KIT_FRAG kit_rt.frag:city.frag:RT_SHADOWS+KIT_FRAG   # the vendors' kit: early depth tests
+                    kit_cube.vert:kit.vert:CUBE_VIEW kit_cube.frag:city.frag:KIT_FRAG+CUBE_VIEW   # the explored office floor's room cube
+                    office_glass.frag:city.frag:KIT_FRAG+GLASS_PASS office_glass_rt.frag:city.frag:RT_SHADOWS+KIT_FRAG+GLASS_PASS   # and its glass
                     grass/blade_rt.frag:grass/blade.frag:GRASS_SLOTS   # a city blade reads its root's shadow slots
                     terrain/terrain_cut.frag:terrain/terrain.frag:CAVE_CUT   # the caves' mouths cut: only the tiles near one
                     terrain/terrain_rt.frag:terrain/terrain.frag:RT_SHADOWS   # the land beside the city: its lamps' shadows
@@ -534,7 +536,7 @@ list(REMOVE_ITEM GAME_GEN_SOURCES ${WORLD_SOURCES} src/office/floor_plate.c)   #
 add_library(neoncity_world OBJECT ${WORLD_SOURCES})
 target_include_directories(neoncity_world PRIVATE ${SRC_DIRS})
 add_executable(NeonCity
-  src/app/main.c src/app/sky_clock.c src/app/weather.c src/app/frames.c src/render/vkcore.c src/render/renderer.c src/render/renderer_pipelines.c src/render/renderer_targets.c src/render/renderer_passes.c src/render/exposure_gpu.c src/render/atmosphere_gpu.c src/render/terrain_gpu.c src/render/terrain_rt.c src/render/road_gpu.c src/render/planet_gpu.c src/render/cave_gpu.c src/render/proxy_gpu.c src/render/grass_gpu.c src/grass/grass.c src/grass/grass_wake.c src/render/materials.c src/render/adverts.c src/render/interiors.c ${MATERIAL_SOURCES} ${GAME_GEN_SOURCES} $<TARGET_OBJECTS:neoncity_world> $<TARGET_OBJECTS:neoncity_office> ${TERRAIN_SOURCES} src/render/chunks.c src/render/kit_gpu.c src/render/rt.c src/app/player.c src/app/layouts.c src/app/lobby_doors.c src/app/house_gates.c src/app/vehicles.c src/app/office_set.c src/app/office_floor.c)
+  src/app/main.c src/app/sky_clock.c src/app/weather.c src/app/frames.c src/render/vkcore.c src/render/renderer.c src/render/renderer_pipelines.c src/render/renderer_targets.c src/render/renderer_passes.c src/render/exposure_gpu.c src/render/atmosphere_gpu.c src/render/terrain_gpu.c src/render/terrain_rt.c src/render/road_gpu.c src/render/planet_gpu.c src/render/cave_gpu.c src/render/proxy_gpu.c src/render/grass_gpu.c src/render/office_gpu.c src/grass/grass.c src/grass/grass_wake.c src/render/materials.c src/render/adverts.c src/render/interiors.c ${MATERIAL_SOURCES} ${GAME_GEN_SOURCES} $<TARGET_OBJECTS:neoncity_world> $<TARGET_OBJECTS:neoncity_office> ${TERRAIN_SOURCES} src/render/chunks.c src/render/kit_gpu.c src/render/rt.c src/app/player.c src/app/layouts.c src/app/lobby_doors.c src/app/house_gates.c src/app/vehicles.c src/app/office_set.c src/app/office_floor.c)
 add_dependencies(NeonCity shaders)
 target_include_directories(NeonCity PRIVATE ${SRC_DIRS} ${SHADER_OUT_DIR} ${stb_SOURCE_DIR})
 # Authored textures are loaded at run time from assets/ beside the executable.

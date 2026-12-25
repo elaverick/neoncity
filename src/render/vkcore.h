@@ -37,6 +37,7 @@ typedef struct VkCore {
      * shaderSampledImageArrayNonUniformIndexing. Without them the screens show only
      * the procedural scenes. */
     bool             adverts;
+    bool     dualBlend;   /* a fragment may give what it lets through as a colour (dual-source blending) */
 
     /* The display (DN8): HDR only when asked (--hdr) and the surface offers it, which on Windows
      * needs its HDR switch on (Settings > Display). paperWhite: the nits the tone curve's 1.0

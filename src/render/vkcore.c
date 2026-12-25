@@ -194,6 +194,8 @@ static void create_device(VkCore *vk, bool wantRt) {
     f2.features.multiDrawIndirect = vk->mdi ? VK_TRUE : VK_FALSE;
     f2.features.drawIndirectFirstInstance = vk->mdi ? VK_TRUE : VK_FALSE;
     f2.features.samplerAnisotropy = supported.samplerAnisotropy;
+    f2.features.dualSrcBlend = supported.dualSrcBlend;   /* the office floors' coloured glass (office_gpu.c) */
+    vk->dualBlend = supported.dualSrcBlend;
     f2.features.textureCompressionBC = vk->adverts ? VK_TRUE : VK_FALSE;
     f2.features.fragmentStoresAndAtomics = supported.fragmentStoresAndAtomics;   /* city.frag counts the interior modules drawn near the eye */
 

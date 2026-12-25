@@ -74,7 +74,7 @@ typedef struct CaveGpu CaveGpu;
  * (GT_SCENE), the caves (GT_CAVES), the terrain (GT_TERRAIN), the grass (GT_GRASS), then the sky
  * and the resolve (GT_SKY). GT_GRASS_PREP: the grass's compute passes. */
 enum { GT_START = 0, GT_AIR, GT_STREAM, GT_TERRAIN_UPLOAD, GT_GRASS_PREP, GT_SHELTER, GT_PREPASS, GT_TRACE, GT_DENOISE, GT_CITY, GT_PLANTS, GT_KIT, GT_SCENE,
-       GT_CAVES, GT_TERRAIN, GT_GRASS, GT_SKY, GT_CLOUDS, GT_FLAMES, GT_POST, GT_COUNT };   /* GT_CAVES: the caves' bricks, before the terrain */   /* GT_CLOUDS: the reflections and the clouds; GT_FLAMES: the smoke and flame pass */
+       GT_CAVES, GT_TERRAIN, GT_GRASS, GT_SKY, GT_CLOUDS, GT_FLAMES, GT_GLASS, GT_POST, GT_COUNT };   /* GT_CAVES: the caves' bricks, before the terrain */   /* GT_CLOUDS: the reflections and the clouds; GT_FLAMES: the smoke and flame pass; GT_GLASS: the explored office floor's glass and its room cube */
 struct Renderer {
     VkCore      *vk;
     ChunkSystem *chunks;
@@ -122,6 +122,7 @@ struct Renderer {
     VkPipelineLayout      planetPL;
     VkPipeline            planetPipe;
     GrassGpu    *grass;     /* grass_gpu.c */
+    struct OfficeGpu *office;   /* office_gpu.c */
     CaveGpu     *caves;     /* cave_gpu.c */
     VkDescriptorSetLayout caveLayout;
     VkPipelineLayout      cavePL;
@@ -217,6 +218,7 @@ typedef struct GfxDesc {
     bool positionOnly;       /* the vertex shader reads only the position attribute */
     bool noColor;            /* writes no colour */
     bool kit;                /* a second, per-instance vertex binding: KitInstGPU (kit.vert; kit_gpu.h) */
+    bool dual;               /* out = src.rgb + dst.rgb * src1.rgb (dual-source blending; vk->dualBlend) */
     bool keepColor2;         /* leaves the second colour attachment as it is (the car's glass: the reflections there stay) */
 } GfxDesc;
 VkPipeline make_graphics(VkCore *vk, const GfxDesc *d);
@@ -249,6 +251,19 @@ void record_reflections(Renderer *r, VkCommandBuffer cmd, int slot);
 void record_scene(Renderer *r, VkCommandBuffer cmd, int slot, bool shadows);
 void record_composite(Renderer *r, VkCommandBuffer cmd, uint32_t imageIndex, const FrameUBO *ubo);
 
+/* office_gpu.c: the glass of the office floor being explored (EI4b): its room cube, and its pass over the finished scene.
+ * Create before the layouts are used; targets with the others (after destroy_targets freed them: office_gpu_free_targets);
+ * update after chunks_update (it writes the frame's uniforms' officeCube); active: this frame the kit's glass is drawn by
+ * office_gpu_record, after the clouds, and not in the scene pass. */
+typedef struct OfficeGpu OfficeGpu;
+void office_gpu_create(Renderer *r);
+void office_gpu_destroy(Renderer *r);
+void office_gpu_pipelines(Renderer *r, const GfxDesc *kit);
+void office_gpu_targets(Renderer *r);
+void office_gpu_free_targets(Renderer *r);
+void office_gpu_update(Renderer *r, int slot, const double cam[3], FrameUBO *u);
+bool office_gpu_active(const Renderer *r);
+void office_gpu_record(Renderer *r, VkCommandBuffer cmd, int slot);
 /* exposure_gpu.c */
 void exposure_gpu_create(Renderer *r);
 void exposure_gpu_destroy(Renderer *r);

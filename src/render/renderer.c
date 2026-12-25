@@ -6,7 +6,7 @@
 #include "noodle_bar.h"
 
 static const char *const GT_NAMES[GT_COUNT] = { "", "air", "streaming", "terrain upload", "grass prepare", "shelter", "prepass", "shadow rays", "shadow filter",
-                                                "city", "plants", "kit", "proxies", "caves", "terrain", "grass", "sky", "clouds", "flames", "post" };
+                                                "city", "plants", "kit", "proxies", "caves", "terrain", "grass", "sky", "clouds", "flames", "glass", "post" };
 
 void renderer_set_shadows(Renderer *r, bool on) { r->shadowsOn = on && r->rt; }
 bool renderer_shadows(Renderer *r) { return r->shadowsOn; }
@@ -232,6 +232,7 @@ Renderer *renderer_create(VkCore *vk, ChunkSystem *chunks) {
                           VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                           VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
     create_layouts(r);
+    office_gpu_create(r);
     create_pipelines(r);
     exposure_gpu_create(r);
     atmosphere_gpu_create(r);
@@ -251,6 +252,7 @@ void renderer_destroy(Renderer *r) {
     VkCore *vk = r->vk;
     vkDeviceWaitIdle(vk->device);
     destroy_targets(r);
+    office_gpu_destroy(r);
     exposure_gpu_destroy(r);
     atmosphere_gpu_destroy(r);
     grass_gpu_destroy(r);
@@ -512,6 +514,7 @@ void renderer_frame(Renderer *r, const FrameUBO *uboIn, const double cam[3], boo
     timestamp(r, cmd, slot, GT_AIR);
     interiors_update(r->interiors, cmd, slot);
     chunks_update(r->chunks, cmd, slot, r->frameIndex, cam, &ubo.viewProj);
+    office_gpu_update(r, slot, cam, (FrameUBO *)r->ubo[slot].mapped);
     {   /* the land's lamps' chunks (the uniforms are written, but still the CPU's until the submit) */
         const LandLights *ll = chunks_land_lights(r->chunks);
         FrameUBO *u = (FrameUBO *)r->ubo[slot].mapped;
@@ -557,6 +560,8 @@ void renderer_frame(Renderer *r, const FrameUBO *uboIn, const double cam[3], boo
     /* ---- screen-space reflections, then clouds, blended into r->hdr ---- */
     record_reflections(r, cmd, slot);
     record_clouds(r, cmd, slot);
+    office_gpu_record(r, cmd, slot);   /* the explored office floor's glass, over all of it */
+    timestamp(r, cmd, slot, GT_GLASS);
 
     vk_image_barrier(cmd, r->hdr.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                      COLOR, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,

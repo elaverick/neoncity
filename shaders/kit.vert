@@ -35,6 +35,9 @@ layout(location = 8) flat out uint  vAux;
 layout(location = 9) out vec3 vLitter;   // the kit: baked occlusion, wear, the cooking's grime (NB7)
 layout(location = 10) out float vBase;
 invariant gl_Position;
+#ifdef CUBE_VIEW
+layout(push_constant) uniform Cube { mat4 viewProj; } cube;   // EI4b: a face of the explored office floor's room cube (src/render/office_gpu.c)
+#endif
 
 void main() {
     vec4 p = vec4(inPos, 1.0);
@@ -59,6 +62,12 @@ void main() {
     vLitter = vec3(vec2(float(inParams.z), float(inParams.w)) / 255.0, float(int(inInst.z) >> 24) / 127.0);   // grime: the instance's (kit_gpu.c)
     if ((inParams.y & 255u) == 72u)   // HMv, a vine's card (PMAT_HVINE): its width and height, the module's unit square stretched (house.glsl shadeVine)
         vLitter.yz = vec2(length(vec3(inRow0.x, inRow1.x, inRow2.x)), length(vec3(inRow0.y, inRow1.y, inRow2.y)));
+    if ((inParams.y & 255u) == 94u && inAux == 23u)   // EI4b, an office pane (PMAT_OFFICE, OM_GLASS): its width and height, the same way
+        vLitter.xy = vec2(length(vec3(inRow0.x, inRow1.x, inRow2.x)), length(vec3(inRow0.y, inRow1.y, inRow2.y)));
     vBase = uintBitsToFloat(inInst.w);
+#ifdef CUBE_VIEW
+    gl_Position = cube.viewProj * vec4(rel, 1.0);
+#else
     gl_Position = frame.viewProj * vec4(rel, 1.0);
+#endif
 }

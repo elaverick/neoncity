@@ -9,8 +9,9 @@
  *   1   the plate's x axis and its z axis in the world, x and z of each
  *   2   cells a metre, how far this floor's own lights are on, the plate's size a, b (m)
  *   3   cells across, cells deep, where the cells' words start, where the cells' bounce does (records from the base)
- *   4   the corners' cut (m), the faces that are black glass (a bit each), the floor's hash, unused
- *   5   its screens' colour, unused
+ *   4   the corners' cut (m), the faces that are black glass (a bit each) | its glass's tint << 8, the floor's hash, the
+ *       windows' sill over the slab (m)
+ *   5   its screens' colour, the windows' head (m)
  *   then the cells' words, four to a record: first light << 12 | how many; a record a cell of what comes back off the
  *   floor's surfaces there (rgb) and how much of the window a level surface sees (w); and each cell's lights:
  *   xyz (chunk-local), w: OL_* | facing << 3 (4096ths of a turn from +x towards +z) | length << 15 (1/16 m) |
@@ -34,7 +35,7 @@ float olLumens(uint w) { return exp2(float(w >> 25) * 0.125); }
 bool  olLine(uint k)   { return k != OL_LAMP && k != OL_ORB && k != OL_SCREEN; }
 uint  olId(uvec4 r)    { uint h = r.x * 73856093u ^ r.y * 19349663u ^ r.z * 83492791u ^ r.w * 2654435761u; return clamp((h ^ (h >> 16)) & 0xFFFFu, 1u, CEIL_ID - 1u); }
 
-struct OfficeTable { vec4 at, axes, size, more; ivec4 cells; vec3 screens; uint hash; };
+struct OfficeTable { vec4 at, axes, size, more; ivec4 cells; vec3 screens; uint hash, flags; float sill, head; };
 OfficeTable officeTable(int base) {
     OfficeTable t;
     t.at = uintBitsToFloat(lightRec[base]);
@@ -44,6 +45,9 @@ OfficeTable officeTable(int base) {
     t.more = uintBitsToFloat(lightRec[base + 4]);
     t.screens = uintBitsToFloat(lightRec[base + 5].xyz);
     t.hash = lightRec[base + 4].z;
+    t.flags = lightRec[base + 4].y;
+    t.sill = t.more.w;
+    t.head = uintBitsToFloat(lightRec[base + 5].w);
     return t;
 }
 // p (chunk-local) on the plate: metres along its x and z, and over its slab (y)
@@ -67,6 +71,9 @@ vec4 officeBounce(int base, OfficeTable t, vec3 plate) {
     vec4 v = mix(uintBitsToFloat(lightRec[o + b.y * t.cells.x + a.x]), uintBitsToFloat(lightRec[o + b.y * t.cells.x + b.x]), f.x);
     return mix(u, v, f.y);
 }
+// The building's glass, by its facade's cladding (shadeFacade's tints): clear, blue, grey, bronze.
+const vec3 OFFICE_TINTED[4] = vec3[4](vec3(0.87, 0.89, 0.86), vec3(0.72, 0.79, 0.86), vec3(0.58, 0.59, 0.60), vec3(0.86, 0.74, 0.58));
+vec3 officeWindow(OfficeTable t) { return OFFICE_TINTED[(t.flags >> 8) & 3u]; }
 /* How far a ray from the plate's point q along d (the world's; turned here) runs to the glass, and whether that glass is
  * the core's black. */
 float officeToGlass(OfficeTable t, vec3 q, vec3 dir, out bool black) {
@@ -81,7 +88,7 @@ float officeToGlass(OfficeTable t, vec3 q, vec3 dir, out bool black) {
             float g = ((i & 1) != 0 ? -d.x : d.x) + ((i & 2) != 0 ? -d.y : d.y), c = g < -1e-5 ? max((cut - e.x - e.y) / g, 0.0) : 1e9;
             s = min(s, c);
         }
-    black = ((floatBitsToUint(t.more.y) >> uint(face)) & 1u) != 0u;
+    black = ((t.flags >> uint(face)) & 1u) != 0u;
     return s;
 }
 

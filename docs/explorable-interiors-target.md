@@ -32,8 +32,8 @@ If the city's plan moves it, `city_test --tower 826.4 727.7 visit` fails with "n
 - `NeonCity --interior X Z FLOOR [CORNER]`: builds that floor and stands on it, to walk round, where its lifts let you
   out or 3 m in from both faces of a corner, looking out along the corner's bisector; logs the tower, the floor, its
   `--cam` and, on a `--shot`, what the floor holds. With `--cam` the floor is built and the camera is put elsewhere
-  (the views above). The tower's own glass isn't drawn from inside until EI4b, so the city shows through every pane:
-  the view out's upper bound.
+  (the views above).
+  - `NEONCITY_OFFICE_PORTALS=0`: the city isn't culled to the floor's windows, to compare (EI4b).
   - `NEONCITY_OFFICE_STATE=0` to `3`: its lights lit, in that state (after hours, late, cleaners, screens), and its
     impostor's with them.
   - `NEONCITY_OFFICE_OPEN=1`: leaves out that floor's band of the tower's facade, to look at the floor from outside
@@ -73,7 +73,7 @@ GPU at the worst view, inside 16.7 ms:
 
 | Part | Budget | Today / note |
 |---|---|---|
-| The city through the glass | 6.0 ms | 6.0 at most with every pane open (5.9 before the tiled floors); the floor drawn first (depth prepass) and portal culling (EI4b) only lower it |
+| The city through the glass | 6.0 ms | 6.0 at most with every pane open (5.9 before the tiled floors); EI4b: 2.3-3.7 looking out, but up to 7.6 looking down from floor 49 at a window; the frame is 10.1 there |
 | The rest of today's frame (prepass, shadows, proxies, sky, clouds, post) | 2.5 ms | about 2.3 |
 | The floor: shell, glass, fittings, instanced furniture (EI4a/b) | 3.0 ms | |
 | DDGI update (EI7) | 1.5 ms | the doc's 1-1.5 ms; sampling it is in the floor's pass |
@@ -392,7 +392,7 @@ way. What is left is a computer's lit screen about 18 cm to the other side of it
 
 EI4a (2026-12-24). `--interior` builds the whole floor from its tiles, where it stands in the tower: the same plans and
 the same places as the impostor's, so it is the floor the street sees. It can be walked round. Its glass, and the city
-through it, are EI4b's.
+through it, are in "The glass and the city outside" below (EI4b).
 
 **From tiles to parts** (`src/office/floor_build.c`; `src/app/office_floor.c` stands it in its tower). Every item of every
 tile's plan becomes modules of the instanced kit: EI3's furniture, and boxes, panes and wedges for the rest: both
@@ -458,13 +458,16 @@ strips are integrated along their length. State and dimming are the impostor's a
 soaked in; plaster with scuffs low down and water marks from above; doors dark at the foot, steel fingered at a hand's height. The
 city's glow lies on the polished floor.
 
+**The ceiling panels** are the lobbies' fitting whole (`ceilingFixture`, `shaders/city/lobby.glsl`): the tubes back in their tray, 8 cm deep, and
+the prismatic diffuser over them (the user, 2026-12-25). The bakes have only the tray's picture, flat and with no diffuser, and are left so.
+
 **The desk's maps were wrong** and are repacked. Its panels are flat but the original shades them round, so the baked
 normals bent light over them; and the two faces it has at each place hid each other, which left black squares on its ends and in
 its kneeholes. `model_pack --flat DEG` takes a flat panel's own normal, and with `--sheets` only a surface facing back blocks light.
 
 **The cost** (floor 49, after hours, night rain, 1600 x 900, 4x MSAA; medians of two runs, before the finishes were made one to a floor). The
-furniture and walls hide more of the city than they cost, so the frame is cheaper than with no floor at all; the glass (EI4b) is
-still to be added. Views that look out, GPU ms:
+furniture and walls hide more of the city than they cost, so the frame is cheaper than with no floor at all; the glass (EI4b, below)
+was not there yet. Views that look out, GPU ms:
 
 | View | Frame, no floor | Frame | City, no floor | City | The kit | Shadow rays | Shadow filter |
 |---|---|---|---|---|---|---|---|
@@ -477,6 +480,53 @@ still to be added. Views that look out, GPU ms:
 The kit (all the floor's shading) reaches 1.1 ms with a desk filling the view, of the floor's 3.0. The shadow rays reach 0.69 ms there
 and about 0.6 before the lifts, over their 0.5 (they are 0.1 with no floor), and their filter 0.8; both are in TODO. Building a floor takes 0.1-0.2 ms on
 these towers and 1.4 ms on the largest shot (2,796 parts, 238 lights).
+
+## The glass and the city outside
+
+EI4b (2026-12-25). From inside, the floor is closed by its own windows, and the city through them is the live one.
+
+**The shell** (`build_facade`, `build_casings` in `src/office/floor_build.c`). The facade's bays, sill and head (`office_shell`, from the
+tower's own style and seed) as seen from inside: a pane to a bay, posts, sill and head, a wall under a raised sill, and the
+rooms' walls and columns carried out to the glass. The film and the blinds are the ones the facade shows in that bay from the street. Black glass, where the
+core stands, has neither. The parts are kit instances, so the shell is in the shadow TLAS with the furniture; panes and blinds are not in it.
+The impostor and the facade's band are left out for that floor alone.
+
+**A pass of its own** (`src/render/office_gpu.c`, `shaders/city/office_glass.glsl`). While a floor is drawn, the kit's glass is drawn after
+the clouds, one sample a pixel, over the finished scene, so it dims and colours the city with its haze and weather. Dual-source blending
+gives each pixel a coloured transmittance. A copy of the scene at half size, with mips, is what drops bend and film blurs.
+The copy is made with the bloom's filter, which weighs a pixel less the brighter it is: averaged plainly, one lone bright pixel became a glowing
+block that flashed with the camera's sway (the user, 2026-12-25). The worst of those pixels were faults of the towers' trim (`shadeTrim`: a depth
+under zero, off the edge of an edge-on sliver, in an `exp`), some of them infinite, which made black blocks; that is mended too.
+- **Tint** by the facade's palette, dirt along the foot, in the corners and in streaks from the head, and film up some panes.
+- **Rain** follows `frame.weather`: beads that stand and shrink, runs that stick and slip down and leave a wet track. Further
+  off, where a drop is under a pixel or so, the view is softened instead.
+- **Blinds** are the facade's own (`blindAt`), lit by the room. They cast no shadows.
+
+**What the glass mirrors.** The room behind the viewer is on no screen, so instead of SSR with a cubemap behind it, the floor is drawn
+into a 512-pixel cube round the eye, a face a frame (all six on arrival). A ray through the floor's TLAS finds what the pane mirrors, and
+that point is looked up in the cube. Without ray tracing the plate's box stands in for the ray. What the eye itself cannot see, behind a
+beam or a partition, smears.
+
+**The city's cost.** The floor is drawn first. Chunks outside every window in view are skipped. Litter, street furniture and
+houses are streamed by their distance in 3D while the eye is on a floor.
+
+Portal culling on and off, after hours, night rain, floor 49, 1600 x 900, 4x MSAA. The chunk pool is full here and settles at one of two
+reaches from run to run, so only runs with the same reach and about the same chunks resident are compared (GPU ms, means; five runs of each,
+of which these are the matched ones):
+
+| View (reach) | Runs on / off | Chunks drawn, on / off | Prepass, on / off | City, on / off | Frame, on / off |
+|---|---|---|---|---|---|
+| Corner 0 (883 m) | 4 / 4 | 86 / 107 | 0.18 / 0.33 | 2.53 / 2.58 | 5.63 / 5.85 |
+| Deep in the floor (1047 m) | 3 / 3 | 126 / 154 | 0.20 / 0.35 | 2.98 / 2.93 | 6.66 / 6.82 |
+| At a window, looking down (828 m) | 2 / 3 | 131 / 140 | 0.45 / 0.45 | 6.24 / 6.47 | 8.89 / 9.09 |
+| The same (1039 m) | 1 / 1 | 174 / 181 | 0.40 / 0.54 | 7.58 / 7.44 | 10.10 / 10.31 |
+
+Culling saves about 0.2 ms, nearly all in the prepass. It does nothing measurable for the city pass, whose hidden pixels the floor's depth had
+already saved. The glass pass, cube and copy included, takes 0.4-0.5 ms.
+
+**The worst view is over the city's budget**: 7.6 ms of 6.0, at a window looking down. The whole frame is 10.1 of 13.5, but the probes (EI7) have
+yet to be added.
+
 ## Before: the impostors today
 
 Floor 21 from 30 m off each corner (`out_f21_c0..3`) and each face (`face_f21_k0..3`), noon and night:

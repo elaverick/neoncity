@@ -184,10 +184,12 @@ void record_prepass(Renderer *r, VkCommandBuffer cmd, int slot) {
     vkCmdBeginRendering(cmd, &ri);
     set_viewport(cmd, vk->extent.width, vk->extent.height);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->scenePL, 0, 1, &r->sceneSet[slot], 0, NULL);
+    /* from inside an office floor (EI4b) its kit first: the city then costs only what its windows show of it */
+    const bool inside = office_gpu_active(r);
+    if (inside) { vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->kitPrePipe); chunks_draw_kit(r->chunks, cmd, slot); }
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->prepassPipe);
     chunks_draw_prepass(r->chunks, cmd, slot);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->kitPrePipe);
-    chunks_draw_kit(r->chunks, cmd, slot);
+    if (!inside) { vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->kitPrePipe); chunks_draw_kit(r->chunks, cmd, slot); }
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->prepassPlantPipe);
     chunks_draw_plants(r->chunks, cmd, slot);
     terrain_gpu_draw_prepass(r, cmd, slot);   /* the land near the city's lamps (terrain_pre.frag) */
@@ -355,6 +357,8 @@ void record_scene(Renderer *r, VkCommandBuffer cmd, int slot, bool shadows) {
     vkCmdBeginRendering(cmd, &ri);
     set_viewport(cmd, W, H);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->scenePL, 0, 1, &r->sceneSet[slot], 0, NULL);
+    const bool kitFirst = office_gpu_active(r) && !shadows;   /* (with shadows the prepass has laid its depth) */
+    if (kitFirst) { vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->kitPipe); chunks_draw_kit(r->chunks, cmd, slot); }
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->cityPipe);
     chunks_draw(r->chunks, cmd, slot);
     if (interiors_streaming(r->interiors) && r->frameIndex % 16 == 0) {
@@ -365,8 +369,7 @@ void record_scene(Renderer *r, VkCommandBuffer cmd, int slot, bool shadows) {
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->plantPipe);
     chunks_draw_plants(r->chunks, cmd, slot);
     timestamp(r, cmd, slot, GT_PLANTS);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->kitPipe);
-    chunks_draw_kit(r->chunks, cmd, slot);
+    if (!kitFirst) { vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->kitPipe); chunks_draw_kit(r->chunks, cmd, slot); }
     timestamp(r, cmd, slot, GT_KIT);
     proxy_gpu_draw(r, cmd, slot);
     timestamp(r, cmd, slot, GT_SCENE);
@@ -385,9 +388,11 @@ void record_scene(Renderer *r, VkCommandBuffer cmd, int slot, bool shadows) {
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->scenePL, 0, 1, &r->sceneSet[slot], 0, NULL);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->skyPipe);
     vkCmdDraw(cmd, 3, 1, 0, 0);
-    /* the kit's glass (the car's) over everything behind it, the sky included */
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->kitGlassPipe);
-    chunks_draw_kit_glass(r->chunks, cmd, slot);
+    /* the kit's glass (the car's) over everything behind it, the sky included; with an office floor's, after the clouds (office_gpu.c) */
+    if (!office_gpu_active(r)) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->kitGlassPipe);
+        chunks_draw_kit_glass(r->chunks, cmd, slot);
+    }
     vkCmdEndRendering(cmd);
 }
 

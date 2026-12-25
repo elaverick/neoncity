@@ -25,14 +25,25 @@ layout(location = 8) flat in uint  vAux;
 layout(location = 9) in vec3 vLitter;     // litter: ambient occlusion, how soaked (city.vert: litter); the kit's grime
 layout(location = 10) in float vBase;     // the ground its heights count from (city.vert)
 
+#ifdef GLASS_PASS
+// The kit's glass over the finished scene while an office floor is explored (city/office_glass.glsl): out = outColor + scene * outThrough.
+layout(location = 0, index = 0) out vec4 outColor;
+layout(location = 0, index = 1) out vec4 outThrough;
+vec4 outRefl;
+#else
 layout(location = 0) out vec4 outColor;
+#endif
 // Reflection G-buffer for screen-space reflections (ssr.comp): world normal
 // x and z, roughness, and the weight of the sky reflection this pixel added
 // (zero where nothing reflective was drawn). The first three are multiplied by
 // the weight, so the MSAA resolve's average weighs each sample by how much it
 // reflects: a pane covering one sample over a matt room keeps its own normal
 // (readers divide by the weight: reflSample in common.glsl).
+#if defined(CUBE_VIEW)
+vec4 outRefl;              // the office's room cube has no reflections of its own
+#elif !defined(GLASS_PASS)
 layout(location = 1) out vec4 outRefl;
+#endif
 
 ChunkGPU gC;
 float gTime;
@@ -109,6 +120,9 @@ float sdBox(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.0)) + 
 /* ====================================================================== */
 
 void shadePixel() {
+#ifdef GLASS_PASS
+    outThrough = vec4(0.0);    // (the debug views: opaque)
+#endif
     gl_SampleMask[0] = -1;     // glass over real interiors covers fewer samples (paneCoverage)
     gC = chunks[vChunk];
     gTime = frame.camPos.w;
@@ -161,6 +175,10 @@ void shadePixel() {
     if (mat == MAT_FACADE && officeBand(vSeed, vParams, vLocal.y - vBase)) discard;   // EI4a: the floor behind is drawn itself
 
     vec3 col;
+#ifdef GLASS_PASS
+    if ((vParams.y & 255u) == PMAT_OFFICE) col = shadeOffice(vLocal, vRel, n, vUV, vSeed, vParams, vAux);
+    else col = shadeCar(vLocal, vRel, n, vUV, vSeed, vParams.y & 255u, vLitter.x);
+#else
     if (mat <= MAT_LOT)            col = shadeGround(mat, vLocal, n, V, vUV, vSeed, vParams);
     else if (mat == MAT_FACADE)    col = shadeFacade(vLocal, vRel, n, vUV, vSeed, vParams);
     else if (mat == MAT_TRIM)      col = shadeTrim(vLocal, vRel, n, vUV, vSeed, vParams);
@@ -186,6 +204,7 @@ void shadePixel() {
         float chase = vParams.z == 1u ? 0.25 + 0.75 * step(0.5, fract(vUV.x / 6.0 - gTime * 0.7)) : 1.0;
         col = neonColor(vParams.y) * (6.0 * chase * signDayGain());
     }
+#endif
 
     if (mat == MAT_KIT && (vAux & KIT_AUX_FAR) != 0u && (uint(frame.shadow.y) & VENDOR_DEBUG) != 0u) {
         // --vendor-debug: a bar's far shell, drawn while its near body isn't resident (still baking, or past KIT_DISTANCE)
@@ -212,6 +231,9 @@ void shadePixel() {
     outColor = vec4(airFog(col, vRel, dist, fog), gTransmit);
     float reflW = gRefl.w * (1.0 - fog);
     outRefl = vec4(gRefl.xyz * reflW, reflW);
+#ifdef GLASS_PASS
+    outThrough = vec4(gThrough.x >= 0.0 ? gThrough : vec3(gTransmit), 1.0);
+#endif
 }
 
 EXPOSE_OUT   // main: shadePixel, its colour pre-exposed (common.glsl)

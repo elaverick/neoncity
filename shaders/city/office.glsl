@@ -157,7 +157,7 @@ vec3 officeOutside() {
     vec3 across = vec3(0.11, 0.085, 0.06) * mix(0.35, 1.0, exp(-h / 80.0)) + day * DAY_FACADES;
     vec3 signs = neonHue(gWorld) * mix(0.4, 1.0, neonDensity(gWorld)) * mix(0.35, 1.0, exp(-h / 40.0)) * 0.25;
     vec3 sky = mix(CLOUD_DECK, vec3(0.03, 0.035, 0.045), 0.5) * 1.4 + dayOvercast(gSkyCover);
-    return (0.5 * (across + sky) + signs) * vec3(0.87, 0.89, 0.86);
+    return (0.5 * (across + sky) + signs) * officeWindow(gOff);
 }
 
 /* The light a surface of the floor sends to the eye. n: with its relief; alb: what it scatters; f0, rough: its shine; coat: a
@@ -194,7 +194,7 @@ vec3 officeLit(vec3 p, vec3 n, vec3 V, vec3 alb, vec3 f0, float rough, float coa
     // what it mirrors: the room about it, or the city where the ray gets to the glass
     bool black;
     float g = officeToGlass(gOff, gOffP, R, black), y = gOffP.y + R.y * g, blur = 0.05 + g * rough * rough * 1.5;   // as wide as the lobe is by then
-    float out_ = black ? 0.0 : smoothstep(-blur, blur, y) * (1.0 - smoothstep(gOff.at.w - blur, gOff.at.w + blur, y));
+    float out_ = black ? 0.0 : smoothstep(gOff.sill - blur, gOff.sill + blur, y) * (1.0 - smoothstep(gOff.head - blur, gOff.head + blur, y));
     vec3 env = mix(round_, outside, out_ * clamp(gOffOpen * 2.5, 0.0, 1.0));
     float bias = envBRDF(0.0, rough, ndv);
     vec3 F = f0 * (envBRDF(1.0, rough, ndv) - bias) + bias;
@@ -317,9 +317,9 @@ vec3 officeBox(vec3 p, vec3 V, vec3 n, uint part, uint seed) {
         vec3 R = reflect(-V, n);
         bool black;
         float g = officeToGlass(gOff, gOffP, R, black), y = gOffP.y + R.y * g;
-        if (!black && y > 0.0 && y < gOff.at.w) {
+        if (!black && y > gOff.sill && y < gOff.head) {
             float k = shine * clamp(gOffOpen * 3.0, 0.0, 1.0);
-            col += envReflection(normalize(mix(R, n, coatRough * coatRough))) * k;
+            col += envReflection(normalize(mix(R, n, coatRough * coatRough))) * officeWindow(gOff) * k;
             ssrRefl(n, n, coatRough, k);
         } else gRefl = vec4(n.x, n.z, INDOOR_ROUGH, shine);
     }
@@ -335,11 +335,17 @@ vec3 officePane(vec3 p, vec3 V, vec3 n, uint part) {
     float aa = fwidth(h), smear = smoothstep(0.45, 0.8, fbm(q * vec2(2.3, 1.4), 0x0FFAu)) * smoothstep(0.5, 1.1, h) * smoothstep(2.0, 1.4, h);
     float film = 0.02 + 0.05 * smear, frost = part == 1u ? band(h, 1.0, 1.1, aa + 0.002) : 0.0;
     vec3 light = gOffice ? officeLit(p, nv, V, vec3(1.0), vec3(0.0), 1.0, 0.0, 0.1, 1.0, 1.0) : vec3(0.3);
+#ifdef GLASS_PASS
+    vec3 shine = vec3(0.0);   // the room itself, mirrored (officeGlass)
+#else
     vec3 shine = gOffice ? officeLit(p, nv, V, vec3(0.0), vec3(0.04), 0.06, 0.0, 0.1, 1.0, 0.0) : vec3(0.0);
+#endif
     float cover = mix(film, 0.72, frost);
     gTransmit = dot(OFFICE_GLASS, vec3(1.0 / 3.0)) * (1.0 - F) * (1.0 - cover);
     return shine * (1.0 - 0.7 * frost) + light * cover * 0.5;
 }
+
+#include "office_glass.glsl"
 
 vec3 officePlant(vec3 p, vec3 V, vec3 n, vec2 uv, uint seed, uint what) {
     bool leaf = what < OM_BARK, under = dot(n, V) < 0.0;
@@ -363,7 +369,7 @@ vec3 shadeOffice(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint w
     }
     if (what == OM_PLAIN) return officeBox(p, V, n, part, seed);
     bool lamp = what == OM_TABLE_LAMP || what == OM_SHADE;
-    if (what == OM_GLASS) return officePane(p, V, n, part);
+    if (what == OM_GLASS) return officeGlass(p, rel, V, n, part, prm.w);
     if (what >= OM_LEAF && !lamp) return officePlant(p, V, n, uv, seed, what);
     if (what >= OM_METAL && !lamp) {
         vec4 c = what == OM_MUG ? vec4(0.05, 0.05, 0.055, 0.25) : vec4(0.03, 0.03, 0.033, 0.4);
@@ -376,6 +382,11 @@ vec3 shadeOffice(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint w
     int i = m * PBR_MAPS_PER_MATERIAL;
     if (what == OM_TROFFER) {   // the fitting's front on its lit face, its body elsewhere
         if (n.y > -0.5) return officeShade(p, n, V, vec3(0.55) * (n.y > 0.5 ? 0.4 : 1.0), vec3(0.04), 0.5, 1.0);
+        if (pbrLoaded(PBR_LIGHT_FIXTURE) && pbrLoaded(PBR_LIGHT_DIFFUSER)) {   // the lobbies' fitting whole: its tubes back in the tray, the prismatic sheet over them
+            vec3 T, B, tubes = lit ? kelvin(OFFICE_KELVIN[min(part, 3u)]) * 1.1 : vec3(0.0);
+            modelFrame(p, uv, n, T, B);
+            return ceilingFixture(uv, dFdx(uv), dFdy(uv), V, T, -B, 0.08, tubes, officeShade(p, n, V, vec3(1.0), vec3(0.0), 1.0, 1.0));   // 8 cm: its box's depth
+        }
         if (lit) return kelvin(OFFICE_KELVIN[min(part, 3u)]) * 4.0 * max(texture(pbrMaps[nonuniformEXT(i + PBR_EMISSIVE)], st).rgb, vec3(0.02));
     }
     vec3 T, B;

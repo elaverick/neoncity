@@ -188,7 +188,7 @@ void traceOffice(ivec2 px, vec3 rel, float dist, vec3 p, vec3 n, vec3 V, ChunkGP
         vec3 d = normalize(t1 * (r * cos(ang)) + t2 * (r * sin(ang)) + n * sqrt(max(1.0 - xi.x, 0.0)));
         bool black;
         float g = officeToGlass(t, plate, d, black), y = plate.y + d.y * g;
-        bool out_ = !black && y > 0.05 && y < t.at.w - 0.05;   // it leaves by the glass, not the slabs
+        bool out_ = !black && y > t.sill + 0.05 && y < t.head - 0.05;   // it leaves by a window, not by the slabs or what is under and over it
         float tmax = out_ ? g : min(g, SKY_NEAR + 0.1);
         rayQueryEXT q;
         rayQueryInitializeEXT(q, tlas, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsOpaqueEXT, RT_MASK_OFFICE, rel + lift, 0.0, d, max(tmax - 0.08, 0.0));

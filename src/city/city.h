@@ -365,6 +365,7 @@ typedef struct CityTower {
     uint32_t seed;            /* the building's: with the section, which floors show impostors (impostorModule) */
     int      archetype, section, plant;   /* ARCH_*, its section in the graph, the section's plant code (no impostor on a plant floor) */
     int      core;            /* where its core stands (BSection.core) */
+    int      win, palette, fine;   /* its facades' windows (building.h WIN_*), cladding and bays, as the shader has them (EI4b) */
     double   ox, oz;          /* the frame */
     float    c, s, base;      /* (base: world Y of the frame's 0) */
     float    floorH, groundH; /* groundH doubled for a double-height ground floor, as the shader's */

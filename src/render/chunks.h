@@ -79,8 +79,13 @@ typedef struct ChunksOffice {
     const uint32_t       *recs;
     uint32_t              nrecs, version;
     float                 mn[3], mx[3];
+    bool                  inside;   /* EI4b: the eye is on it: the city is seen by its portals only, their corners in order round each */
+    int                   nportal;
+    float                 portal[16][4][3];
 } ChunksOffice;
 void         chunks_set_office(ChunkSystem *cs, const ChunksOffice *o);
+/* This frame's, once chunks_update has it in view (else NULL), and its chunk record. */
+const ChunksOffice *chunks_office(const ChunkSystem *cs, int *rec);
 /* Draws resident chunks overlapping the shelter map square (SHELTER_RADIUS around the camera). */
 void         chunks_draw_shelter(ChunkSystem *cs, VkCommandBuffer cmd, int slot);
 VkBuffer     chunks_gpu_buffer(ChunkSystem *cs, int slot);

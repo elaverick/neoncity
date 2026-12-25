@@ -347,9 +347,10 @@ static bool parts_ok(const OfficeFloor *f, float floorH, const OfficeBounds *g, 
 #define BAD(...) do { snprintf(why, (size_t)whySize, __VA_ARGS__); return false; } while (0)
     const clock_t t0 = clock();
     const OfficeFinish finish = { sum->floors & 1, sum->floors >> 1 & 1 };   /* each way by turns */
-    office_build(f, floorH, true, finish, g, o);
+    const OfficeShell shell = office_shell(0x9E3779B1u * (uint32_t)(sum->floors + 1), 0, sum->floors % 3 == 2, sum->floors % 8, sum->floors % 5 == 4, f->floorIdx, 0, f->cut > 0.0f ? 8 : 4);
+    office_build(f, floorH, true, finish, &shell, g, o);
     const OfficeStand at = { 3.0f, 170.0f, 90.0f, 1.0f, 0.0f, 0.0f, -1.0f };
-    const uint32_t nrec = office_light_table(f, o, &at, 1.0f, 7u, recs, RECS);
+    const uint32_t nrec = office_light_table(f, o, &at, 1.0f, 7u, 0, recs, RECS);
     sum->ms += 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC;
     if (!nrec) BAD("its %d lights overrun their table", o->nlight);
     for (int i = 0; i < o->npart; ++i) {

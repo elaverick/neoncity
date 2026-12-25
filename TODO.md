@@ -920,6 +920,15 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - Its lights stay in the state they had when the floor was first drawn; they don't follow the clock while you are on it.
   - Doors are shut and solid (EI5a opens the lifts'; stage 7 the rest).
   - Concrete seen from the street mirrors lamps and city only in the first tile a ray enters, and as plain images rather than streaks.
+- **The bakes' ceiling panels have no diffuser** (the floor you walk on has, as the lobbies do): add it to `src/office/furniture.c` when the floors are next baked
+  for another reason; not worth a bake of its own (the user, 2026-12-25).
+- **The floor's glass and the city through it** (EI4b). Left:
+  - **At a window looking down from floor 49 the city takes up to 7.6 ms**, over its 6.0 (the frame 10.1 of 13.5). Culling to the windows doesn't help
+    there: it is the towers' own shading.
+  - By day a stepped white band shows along the horizon, over the distant proxies and under the cloud (orange at dusk). It was there before EI4b.
+  - Reflections smear where the eye can't see what the glass mirrors (behind beams, partitions, hanging lights).
+  - Blinds cast no shadows, and the sun and moon don't come in through the windows (EI7b).
+  - A floor the street sees as interior-mapped rooms (no impostor) shows curtains in some bays; the floor you walk on has only blinds and film there.
 - **Tiled floors' memory:** 1.7 GB on the GPU with every ring, side and light state (410 MB with the 6 m ring alone).
 - **Tiled floors' cost:** every ring against the 6 m one alone is +0.0 to 0.2 ms on the city pass, and +0.65 on the street
   (`--cam 1139.3 262 1.7 0 20`: 3.62 to 4.27). The worst view out read 6.39 ms against its 6.0 (6.26 before, the same days).

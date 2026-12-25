@@ -1373,8 +1373,12 @@ does for every finish: the engine lays them (`shaders/city/finish.glsl`), on the
 Its lit fittings are in a table of their own in the light buffer (`src/office/floor_light.c`, `shaders/office_light.glsl`):
 2.5 m cells, each with the lights that reach it, in lumens on the bakes' scale. `shaders/city/office.glsl` lights the floor
 with them and wears its finishes. The light that comes back off its surfaces is one value a cell until the floors get
-probes. The lifts, the glass and the city through it are still to come, so the city shows through every pane. See
-`docs/explorable-interiors-target.md`, "The floor in the game".
+probes. The lifts are still to come. See `docs/explorable-interiors-target.md`, "The floor in the game".
+
+Its windows are the facade's from inside, bay for bay, with their film and blinds, and the city through them is the live one.
+While a floor is drawn, the kit's glass has a pass of its own after the clouds (`src/render/office_gpu.c`,
+`shaders/city/office_glass.glsl`): it tints the finished scene, bends it through rain, and mirrors the room from a cube drawn round the
+eye a face a frame. The city is culled to the windows. See the same document, "The glass and the city outside".
 
 #### Interior impostors: baking (`tools/interior_bake`)
 The floors' generator is shared with the game (`src/office`, since EI1a of the explorable interiors): the

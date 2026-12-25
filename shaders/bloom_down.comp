@@ -15,7 +15,9 @@ float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 karis(vec3 a, vec3 b, vec3 c, vec3 d) {
     float u = 1.0 / pc.exposure;   // luma(x) * u: the exposed image's
     // nothing below zero: a negative pixel near luma -1 would blow its weight up into a black disc
-    a = max(a, vec3(0.0)); b = max(b, vec3(0.0)); c = max(c, vec3(0.0)); d = max(d, vec3(0.0));
+    // (nor an infinite one, which would spread to every average it is in)
+    const vec3 TOP = vec3(60000.0);
+    a = clamp(a, vec3(0.0), TOP); b = clamp(b, vec3(0.0), TOP); c = clamp(c, vec3(0.0), TOP); d = clamp(d, vec3(0.0), TOP);
     vec4 s = vec4(a, 1.0) / (1.0 + luma(a) * u) + vec4(b, 1.0) / (1.0 + luma(b) * u) +
              vec4(c, 1.0) / (1.0 + luma(c) * u) + vec4(d, 1.0) / (1.0 + luma(d) * u);
     return s.rgb / s.a;

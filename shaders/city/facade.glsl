@@ -624,7 +624,7 @@ vec3 shadeTrim(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
     }
 
     // how far out of the glass this is (city.vert): the sky and street reach less of a reveal's depths
-    float z = vLitter.x * 0.6;   // RELIEF_Z_UNIT
+    float z = max(vLitter.x, 0.0) * 0.6;   // RELIEF_Z_UNIT; never under 0, where an edge-on sliver's pixel lies off its triangle: the glow below is an exp of it
     float ao = facing == 0u ? mix(0.72, 1.0, smoothstep(0.1, 0.35, z)) : mix(0.38, 0.9, smoothstep(0.0, 0.3, z));
     if (facing == 3u) ao = mix(0.6, 1.0, ao);   // a sill looks up at the sky
     // the stone's or metal's authored grain (granite.json, brushed_metal.json), in the world on each face

@@ -12,6 +12,8 @@
 #define KIT_MAX_INST  65536   /* a frame's drawn instances at most (4 MB a frame in flight) */
 #define KIT_GROUPS    (PMK_COUNT * PM_LODS)
 #define KIT_DRAWS     (KIT_GROUPS * 2)   /* and each again for its mirrored instances (EI4a) */
+#define KIT_CUBE_INST  6144              /* a room cube's face's instances at most (EI4b) */
+#define KIT_CUBE_DRAWS 512
 #define KIT_L0_FAR    8.0f    /* m: L0 to here, */
 #define KIT_L1_FAR    30.0f   /* L1 to here, L2 beyond (docs/noodle-bar-target.md) */
 #define KIT_TRI_PX    0.15f   /* triangles a pixel a module's level may put on the screen (its bounding disc) */
@@ -48,6 +50,10 @@ struct KitGpu {
     uint32_t nmirror[MAX_FRAMES];   /* those of mirrored instances, */
     uint32_t ncut[MAX_FRAMES];      /* what is cut by its alpha, */
     uint32_t nglass[MAX_FRAMES];    /* then the glass's */
+
+    /* EI4b: the office floor as a face of its room cube sees it (kit_cube_*) */
+    Buffer   cubeInst[MAX_FRAMES], cubeCmds[MAX_FRAMES];
+    uint32_t ncube[6][2];           /* this frame's draws a face, plain and mirrored */
 
     /* this frame (kit_begin .. kit_end) */
     uint64_t frame;
@@ -156,6 +162,8 @@ KitGpu *kit_create(VkCore *vk, Rt *rt) {
     for (int s = 0; s < MAX_FRAMES; ++s) {
         k->inst[s] = vk_buffer(vk, sizeof(KitInstGPU) * KIT_MAX_INST, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, host);
         k->cmds[s] = vk_buffer(vk, sizeof(VkDrawIndexedIndirectCommand) * KIT_DRAWS, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, host);
+        k->cubeInst[s] = vk_buffer(vk, sizeof(KitInstGPU) * KIT_CUBE_INST * 6, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, host);
+        k->cubeCmds[s] = vk_buffer(vk, sizeof(VkDrawIndexedIndirectCommand) * KIT_CUBE_DRAWS * 6, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, host);
     }
     k->cand = (KitInstGPU *)malloc(sizeof(KitInstGPU) * KIT_MAX_INST);
     k->key = (uint16_t *)malloc(sizeof(uint16_t) * KIT_MAX_INST);
@@ -181,6 +189,8 @@ void kit_destroy(KitGpu *k) {
     for (int s = 0; s < MAX_FRAMES; ++s) {
         vk_buffer_destroy(k->vk, &k->inst[s]);
         vk_buffer_destroy(k->vk, &k->cmds[s]);
+        vk_buffer_destroy(k->vk, &k->cubeInst[s]);
+        vk_buffer_destroy(k->vk, &k->cubeCmds[s]);
     }
     free(k->cand);
     free(k->key);
@@ -331,6 +341,8 @@ void kit_add(KitGpu *k, int slot, const KitInst *inst, uint32_t n, const KitLeaf
             if (next >= PM_LODS || (float)(k->group[m][lod].indexCount / 3) <= KIT_TRI_PX * area) break;
             lod = next;
         }
+        const int pane = m == PMK_O_PANE;   /* one draw of them, in the order they were given (EI4b: the windows, then what stands before them) */
+        if (pane) lod = PM_LOD0;
         if (k->group[m][lod].indexCount == 0) continue;
         if (k->ncand >= KIT_MAX_INST) continue;
         /* shrinking into its centre over the last quarter of its fade distance (a stand-in for the shell's part not) */
@@ -345,7 +357,7 @@ void kit_add(KitGpu *k, int slot, const KitInst *inst, uint32_t n, const KitLeaf
         o->chunk = (uint32_t)rec | (open ? 0u : KIT_INST_SHUT);   /* kit.vert: its lit glass dark */
         o->part = ki->part | (uint32_t)ki->flags << 8 | (uint32_t)(uint8_t)ki->grime << 24;   /* NB7: the cooking's grime, kit.vert */
         memcpy(&o->base, &ki->base, 4);
-        k->key[k->ncand++] = (uint16_t)(m * PM_LODS + lod + (pm_module_is_office(m) && mirrored(x) ? KIT_GROUPS : 0));
+        k->key[k->ncand++] = (uint16_t)(m * PM_LODS + lod + (pm_module_is_office(m) && !pane && mirrored(x) ? KIT_GROUPS : 0));
         k->st.drawn[lod]++;
         k->st.tris += k->group[m][lod].indexCount / 3;
     }
@@ -386,19 +398,74 @@ void kit_end(KitGpu *k, int slot) {
     k->st.draws = (int)nc;
 }
 
-static void draw_range(KitGpu *k, VkCommandBuffer cmd, int slot, uint32_t first, uint32_t n) {
+static void draw_of(KitGpu *k, VkCommandBuffer cmd, const Buffer *inst, const Buffer *cmds, uint32_t first, uint32_t n) {
     if (!n || !k->uploaded) return;
-    VkBuffer bufs[2] = { k->verts.buf, k->inst[slot].buf };
+    VkBuffer bufs[2] = { k->verts.buf, inst->buf };
     VkDeviceSize offs[2] = { 0, 0 };
     vkCmdBindVertexBuffers(cmd, 0, 2, bufs, offs);
     vkCmdBindIndexBuffer(cmd, k->idx.buf, 0, VK_INDEX_TYPE_UINT16);
     if (k->vk->mdi) {
-        vkCmdDrawIndexedIndirect(cmd, k->cmds[slot].buf, (VkDeviceSize)first * sizeof(VkDrawIndexedIndirectCommand), n,
+        vkCmdDrawIndexedIndirect(cmd, cmds->buf, (VkDeviceSize)first * sizeof(VkDrawIndexedIndirectCommand), n,
                                  sizeof(VkDrawIndexedIndirectCommand));
     } else {
-        const VkDrawIndexedIndirectCommand *c = (const VkDrawIndexedIndirectCommand *)k->cmds[slot].mapped + first;
+        const VkDrawIndexedIndirectCommand *c = (const VkDrawIndexedIndirectCommand *)cmds->mapped + first;
         for (uint32_t i = 0; i < n; ++i)
             vkCmdDrawIndexed(cmd, c[i].indexCount, c[i].instanceCount, c[i].firstIndex, c[i].vertexOffset, c[i].firstInstance);
+    }
+}
+
+static void draw_range(KitGpu *k, VkCommandBuffer cmd, int slot, uint32_t first, uint32_t n) {
+    draw_of(k, cmd, &k->inst[slot], &k->cmds[slot], first, n);
+}
+
+/* EI4b: the opaque instances a face of the room cube sees, at the level a picture so small needs, grouped as kit_end does. */
+void kit_cube_face(KitGpu *k, int slot, int face, const KitInst *inst, uint32_t n, const float origin[3], int rec, const mat4 *viewProj) {
+    static uint32_t count[KIT_DRAWS], at[KIT_DRAWS];
+    static uint16_t key[KIT_CUBE_INST];
+    static KitInstGPU cand[KIT_CUBE_INST];
+    const Frustum fr = frustum_from_matrix(*viewProj);
+    uint32_t nc = 0;
+    memset(count, 0, sizeof(count));
+    for (uint32_t i = 0; i < n && nc < KIT_CUBE_INST; ++i) {
+        const KitInst *ki = &inst[i];
+        const int m = ki->module;
+        if (m >= PMK_COUNT || pm_module_glass(m)) continue;
+        const float *x = ki->xf, *ce = k->centre[m];
+        float s2 = 0.0f, c[3];
+        for (int a = 0; a < 3; ++a) s2 = maxf(s2, x[a] * x[a] + x[4 + a] * x[4 + a] + x[8 + a] * x[8 + a]);
+        for (int r = 0; r < 3; ++r) c[r] = x[r * 4] * ce[0] + x[r * 4 + 1] * ce[1] + x[r * 4 + 2] * ce[2] + x[r * 4 + 3] + origin[r];
+        const float rad = k->radius[m] * sqrtf(s2), d = sqrtf(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
+        if (rad < 0.004f * d || !frustum_test_aabb(&fr, v3(c[0] - rad, c[1] - rad, c[2] - rad), v3(c[0] + rad, c[1] + rad, c[2] + rad))) continue;
+        int lod = d < 3.0f ? PM_LOD1 : PM_LOD2;
+        while (lod > 0 && !k->group[m][lod].indexCount) lod--;
+        if (!k->group[m][lod].indexCount) continue;
+        KitInstGPU *o = &cand[nc];
+        for (int r = 0; r < 3; ++r) { memcpy(o->row[r], x + r * 4, sizeof(o->row[r])); o->row[r][3] += origin[r]; }
+        o->seed = ki->seed; o->chunk = (uint32_t)rec;
+        o->part = ki->part | (uint32_t)ki->flags << 8 | (uint32_t)(uint8_t)ki->grime << 24;
+        memcpy(&o->base, &ki->base, 4);
+        key[nc] = (uint16_t)(m * PM_LODS + lod + (mirrored(x) ? KIT_GROUPS : 0));
+        count[key[nc++]]++;
+    }
+    VkDrawIndexedIndirectCommand *c = (VkDrawIndexedIndirectCommand *)k->cubeCmds[slot].mapped + face * KIT_CUBE_DRAWS;
+    KitInstGPU *dst = (KitInstGPU *)k->cubeInst[slot].mapped;
+    uint32_t first = (uint32_t)face * KIT_CUBE_INST, nd = 0;
+    k->ncube[face][0] = 0;
+    for (int g = 0; g < KIT_DRAWS; ++g) {
+        if (g == KIT_GROUPS) k->ncube[face][0] = nd;
+        at[g] = first;
+        if (!count[g] || nd >= KIT_CUBE_DRAWS) continue;
+        const KitGroup *gr = &k->group[g % KIT_GROUPS / PM_LODS][g % PM_LODS];
+        c[nd++] = (VkDrawIndexedIndirectCommand){ gr->indexCount, count[g], gr->firstIndex, gr->vertexOffset, first };
+        first += count[g];
+    }
+    k->ncube[face][1] = nd - k->ncube[face][0];
+    for (uint32_t i = 0; i < nc; ++i) dst[at[key[i]]++] = cand[i];
+}
+void kit_draw_cube(KitGpu *k, VkCommandBuffer cmd, int slot, int face) {
+    for (int m = 0; m < 2; ++m) {
+        vkCmdSetFrontFace(cmd, m ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE);
+        draw_of(k, cmd, &k->cubeInst[slot], &k->cubeCmds[slot], (uint32_t)face * KIT_CUBE_DRAWS + (m ? k->ncube[face][0] : 0), k->ncube[face][m]);
     }
 }
 
