@@ -902,6 +902,10 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
 - **The ride is the loading** (EI5b; "The lifts" in the target doc). Left:
   - Once in most runs, 20-30 s after the start, one frame takes 150-230 ms, with or without a lift: the wait is in `vkWaitForFences` while our own
     passes on the GPU take 4.6 ms, so it looks like the driver's. When it falls in a ride, the ride's longest frame is that one.
+- **The outside cube is in** (EI6: `src/render/outside_gpu.c`). Left:
+  - It takes 1.1 ms of GPU time every frame on a floor, which no budget has. To try: a face every second or third frame, no 4x MSAA under its 2x
+    supersampling, fewer proxies.
+  - Its update takes the main thread up to 1.0 ms, the whole of a ride's share.
 - **Glass lifts** (the user, 2026-12-23: definitely wanted, now that the lifts work): glass panels in place of that black
   glass, so you can see the lift cars moving behind them.
 - **Every ring is baked and drawn from tiles** (EI1c2b, 2026-12-25). Left, for the next time the bakes are made anyway:

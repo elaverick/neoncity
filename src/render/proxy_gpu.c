@@ -95,6 +95,14 @@ typedef struct PJob { int tx, tz, settlement; const TerrainFrame *frame; ProxyTi
 typedef struct PFree { uint16_t page; uint64_t frame; } PFree;
 typedef struct PCand { int layer, slot; float d; } PCand;
 
+/* An eye's draws: its tiles' origins, relative to it, and the boxes' and the prisms' lists. */
+typedef struct PView {
+    Buffer          indirect[MAX_FRAMES], hindirect[MAX_FRAMES], origins[MAX_FRAMES];
+    uint32_t        ndraw[MAX_FRAMES], nhdraw[MAX_FRAMES];
+    VkDescriptorSet set[MAX_FRAMES];
+    int             tiles, boxes, prisms;   /* drawn, this frame */
+} PView;
+
 struct ProxyGpu {
     PLayer   layer[PROXY_LAYERS];
     int      nset;                                     /* settlements, and the discs their footprints lie in */
@@ -105,11 +113,11 @@ struct ProxyGpu {
     int      nfree;
     PFree    pending[POOL_PAGES_P];
     int      npending;
-    Buffer   staging[MAX_FRAMES], indirect[MAX_FRAMES], hindirect[MAX_FRAMES], origins[MAX_FRAMES];
+    Buffer   staging[MAX_FRAMES];
+    PView    view[2];                            /* the frame's, and the outside cube's (proxy_gpu_outside) */
+    double   cam[3];                             /* the frame's eye */
     VkBufferCopy copies[MAX_JOBS_P * TILE_PAGES];   /* one per page uploaded */
-    uint32_t ndraw[MAX_FRAMES], nhdraw[MAX_FRAMES];   /* the boxes' draws, the prisms' */
     VkDescriptorPool pool;
-    VkDescriptorSet  set[MAX_FRAMES];
 
     /* The worker's ring of jobs, counted from the start (slot = count % MAX_JOBS_P):
      * [head, done) generated, waiting to be taken; [done, started) being generated;
@@ -124,7 +132,7 @@ struct ProxyGpu {
     PCand    cand[PROXY_LAYERS * PT_SLOTS];
 
     const TerrainFrame *tf;     /* the active frame (proxy_gpu_set_frame) */
-    int      inRange, readyTiles, drawnTiles, drawnBoxes, drawnPrisms, residentBoxes, layers;
+    int      inRange, readyTiles, residentBoxes, layers;
     int      starved;           /* tiles generated that the pool had no room for, so far */
     int      turnedAway;        /* tiles in range not ready that the pool has turned away (PTile.turnedAway), this frame */
     bool     settled;           /* renderer_proxies_settled, this frame */
@@ -178,29 +186,33 @@ void proxy_gpu_create(Renderer *r) {
     VkMemoryPropertyFlags host = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
     for (int i = 0; i < MAX_FRAMES; ++i) {
         p->staging[i] = vk_buffer(vk, (VkDeviceSize)(UPLOAD_BOXES + TILE_PAGES * PAGE_BOXES) * sizeof(ProxyBox), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, host);
-        p->indirect[i] = vk_buffer(vk, sizeof(VkDrawIndirectCommand) * MAX_DRAWS, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, host);
-        p->hindirect[i] = vk_buffer(vk, sizeof(VkDrawIndirectCommand) * MAX_DRAWS, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, host);
-        p->origins[i] = vk_buffer(vk, sizeof(float) * 4 * PROXY_LAYERS * PT_SLOTS, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, host);
+        for (int v = 0; v < 2; ++v) {
+            p->view[v].indirect[i] = vk_buffer(vk, sizeof(VkDrawIndirectCommand) * MAX_DRAWS, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, host);
+            p->view[v].hindirect[i] = vk_buffer(vk, sizeof(VkDrawIndirectCommand) * MAX_DRAWS, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, host);
+            p->view[v].origins[i] = vk_buffer(vk, sizeof(float) * 4 * PROXY_LAYERS * PT_SLOTS, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, host);
+        }
     }
 
     VkDescriptorPoolSize sizes[2] = {
-        { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, MAX_FRAMES },
-        { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2 * MAX_FRAMES },
+        { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2 * MAX_FRAMES },
+        { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 4 * MAX_FRAMES },
     };
     VkDescriptorPoolCreateInfo pci = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
-    pci.maxSets = MAX_FRAMES;
+    pci.maxSets = 2 * MAX_FRAMES;
     pci.poolSizeCount = 2;
     pci.pPoolSizes = sizes;
     VK_CHECK(vkCreateDescriptorPool(vk->device, &pci, NULL, &p->pool));
-    for (int i = 0; i < MAX_FRAMES; ++i) {
+    for (int k = 0; k < 2 * MAX_FRAMES; ++k) {
+        const int i = k % MAX_FRAMES;
+        PView *w = &p->view[k / MAX_FRAMES];
         VkDescriptorSetAllocateInfo ai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
         ai.descriptorPool = p->pool;
         ai.descriptorSetCount = 1;
         ai.pSetLayouts = &r->proxyLayout;
-        VK_CHECK(vkAllocateDescriptorSets(vk->device, &ai, &p->set[i]));
-        write_buf_set(vk, p->set[i], 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, r->ubo[i].buf, sizeof(FrameUBO));
-        write_buf_set(vk, p->set[i], 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, p->boxes.buf, boxBytes);
-        write_buf_set(vk, p->set[i], 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, p->origins[i].buf, p->origins[i].size);
+        VK_CHECK(vkAllocateDescriptorSets(vk->device, &ai, &w->set[i]));
+        write_buf_set(vk, w->set[i], 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, r->ubo[i].buf, sizeof(FrameUBO));
+        write_buf_set(vk, w->set[i], 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, p->boxes.buf, boxBytes);
+        write_buf_set(vk, w->set[i], 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, w->origins[i].buf, w->origins[i].size);
     }
 
     for (int l = 0; l < PROXY_LAYERS; ++l) p->layer[l].settlement = -1;
@@ -234,9 +246,11 @@ void proxy_gpu_destroy(Renderer *r) {
     vkDestroyDescriptorPool(vk->device, p->pool, NULL);
     for (int i = 0; i < MAX_FRAMES; ++i) {
         vk_buffer_destroy(vk, &p->staging[i]);
-        vk_buffer_destroy(vk, &p->indirect[i]);
-        vk_buffer_destroy(vk, &p->hindirect[i]);
-        vk_buffer_destroy(vk, &p->origins[i]);
+        for (int v = 0; v < 2; ++v) {
+            vk_buffer_destroy(vk, &p->view[v].indirect[i]);
+            vk_buffer_destroy(vk, &p->view[v].hindirect[i]);
+            vk_buffer_destroy(vk, &p->view[v].origins[i]);
+        }
     }
     vk_buffer_destroy(vk, &p->boxes);
     free(p);
@@ -320,15 +334,15 @@ static float tile_dist(int tx, int tz, const double cam[3]) {
 }
 
 /* Draws for tile t's runs (first, lod: its boxes' or its prisms') of `verts` vertices each, leaving out the
- * chunks the active frame draws in full, at level of detail bin (-1: all), into cmds (nd so far, at most
+ * chunks drawn in full (outside: into the outside cube; else into the view), at level of detail bin (-1: all), into cmds (nd so far, at most
  * MAX_DRAWS); returns the records drawn. */
-static int tile_runs(Renderer *r, const PLayer *L, const PTile *t, int inst, int bin, const int *first,
+static int tile_runs(Renderer *r, bool outside, const PLayer *L, const PTile *t, int inst, int bin, const int *first,
                      const uint16_t (*lod)[PROXY_LOD_BINS], uint32_t verts, VkDrawIndirectCommand *cmds, uint32_t *nd) {
     int drawn = 0, run0 = -1, run1 = -1;
     for (int k = 0; k <= PROXY_TILE_CELLS; ++k) {
         /* the active frame's chunks drawn in full are left out; no other frame's are drawn */
-        int keep = k < PROXY_TILE_CELLS && (!L->active || !chunks_drawn(r->chunks, t->tx * PROXY_TILE_CHUNKS + k % PROXY_TILE_CHUNKS,
-                                                                           t->tz * PROXY_TILE_CHUNKS + k / PROXY_TILE_CHUNKS));
+        int keep = k < PROXY_TILE_CELLS && (!L->active || !(outside ? chunks_outside_drew : chunks_drawn)(r->chunks, t->tx * PROXY_TILE_CHUNKS + k % PROXY_TILE_CHUNKS,
+                                                                                                             t->tz * PROXY_TILE_CHUNKS + k / PROXY_TILE_CHUNKS));
         int end = keep ? first[k] + (bin < 0 ? first[k + 1] - first[k] : lod[k][bin]) : 0;
         if (keep && end == first[k]) keep = 0;   /* nothing big enough */
         if (keep && run0 >= 0 && run1 == first[k]) { run1 = end; continue; }   /* runs on from the last chunk */
@@ -349,6 +363,63 @@ static int tile_runs(Renderer *r, const PLayer *L, const PTile *t, int inst, int
         if (keep) { run0 = first[k]; run1 = end; }
     }
     return drawn;
+}
+
+/* Draws for an eye at `from` in the active frame: the tiles in its view, less
+ * the chunks drawn in full. A tile's origin and its boxes are turned into the
+ * active frame by its layer's (c, s) about the camera. K is the viewport's
+ * pixels per unit of tangent (as terrain_gpu.c's). */
+static void plan_view(Renderer *r, int slot, PView *w, const double from[3], const mat4 *viewProj, uint32_t height) {
+    ProxyGpu *p = r->proxies;
+    const bool outside = w == &p->view[1];
+    Frustum fr = frustum_from_matrix(*viewProj);
+    const float *vm = viewProj->m;
+    float K = 0.5f * (float)height * sqrtf(vm[1] * vm[1] + vm[5] * vm[5] + vm[9] * vm[9]);
+    VkDrawIndirectCommand *cmds = (VkDrawIndirectCommand *)w->indirect[slot].mapped;
+    VkDrawIndirectCommand *hcmds = (VkDrawIndirectCommand *)w->hindirect[slot].mapped;
+    float (*org)[4] = (float (*)[4])w->origins[slot].mapped;
+    uint32_t nd = 0, nhd = 0;
+    w->tiles = w->boxes = w->prisms = 0;
+    for (int l = 0; l < PROXY_LAYERS; ++l) {
+        const PLayer *L = &p->layer[l];
+        if (L->settlement < 0) continue;
+        float c = L->c, sn = L->s;
+        /* the eye in the layer's frame: the camera's place there, and the way between them turned back into it */
+        const double ex = from[0] - p->cam[0], ez = from[2] - p->cam[2];
+        const double at[3] = { L->cam[0] + c * ex + sn * ez, from[1], L->cam[2] - sn * ex + c * ez };
+        for (int s = 0; s < PT_SLOTS; ++s) {
+            const PTile *t = &L->tiles[s];
+            if (t->state != PT_READY || t->n == 0) continue;
+            double rx = t->tx * PROXY_TILE - at[0], rz = t->tz * PROXY_TILE - at[2];
+            float ox = (float)(c * rx - sn * rz), oz = (float)(sn * rx + c * rz);
+            float bmn[3] = { ox + t->mn[0], t->mn[1] - (float)from[1], oz + t->mn[2] };
+            float bmx[3] = { ox + t->mx[0], t->mx[1] - (float)from[1], oz + t->mx[2] };
+            if (!L->active) {   /* the turned box's bounds on the ground */
+                float x0 = 1e30f, z0 = 1e30f, x1 = -1e30f, z1 = -1e30f;
+                for (int q = 0; q < 4; ++q) {
+                    float u = q & 1 ? t->mx[0] : t->mn[0], v = q & 2 ? t->mx[2] : t->mn[2];
+                    float x = ox + c * u - sn * v, z = oz + sn * u + c * v;
+                    x0 = fminf(x0, x); x1 = fmaxf(x1, x);
+                    z0 = fminf(z0, z); z1 = fmaxf(z1, z);
+                }
+                bmn[0] = x0; bmx[0] = x1; bmn[2] = z0; bmx[2] = z1;
+            }
+            terrain_bend_bounds(bmn, bmx);   /* proxy.vert bends the boxes over the planet */
+            if (!frustum_test_aabb(&fr, v3(bmn[0], bmn[1], bmn[2]), v3(bmx[0], bmx[1], bmx[2]))) continue;
+            int inst = l * PT_SLOTS + s;
+            org[inst][0] = ox; org[inst][1] = oz; org[inst][2] = c; org[inst][3] = sn;
+            /* Level of detail: each chunk's boxes at least `need` metres (a pixel
+             * or so at the tile's nearest), counted by the largest bin under it. */
+            float need = PROXY_LOD_PX * tile_dist(t->tx, t->tz, at) / K;
+            int bin = -1;
+            while (bin + 1 < PROXY_LOD_BINS && PROXY_LOD_SIZE(bin + 1) <= need) bin++;
+            w->boxes += tile_runs(r, outside, L, t, inst, bin, t->first, (const uint16_t (*)[PROXY_LOD_BINS])t->lod, BOX_VERTS, cmds, &nd);
+            w->prisms += tile_runs(r, outside, L, t, inst, bin, t->hfirst, (const uint16_t (*)[PROXY_LOD_BINS])t->hlod, PRISM_VERTS, hcmds, &nhd);
+            w->tiles++;
+        }
+    }
+    w->ndraw[slot] = nd;
+    w->nhdraw[slot] = nhd;
 }
 
 /* Takes the generated tiles off the front of the queue while their uploads fit
@@ -466,55 +537,8 @@ void proxy_gpu_update(Renderer *r, VkCommandBuffer cmd, int slot, uint64_t frame
         mutex_unlock(&p->lock);
     }
 
-    /* 3. Draws: the tiles in view, less the chunks drawn in full. A tile's
-     *    origin and its boxes are turned into the active frame by its layer's
-     *    (c, s) about the camera. K is the viewport's pixels per unit of
-     *    tangent (as terrain_gpu.c's). */
-    Frustum fr = frustum_from_matrix(*viewProj);
-    const float *vm = viewProj->m;
-    float K = 0.5f * (float)r->vk->extent.height * sqrtf(vm[1] * vm[1] + vm[5] * vm[5] + vm[9] * vm[9]);
-    VkDrawIndirectCommand *cmds = (VkDrawIndirectCommand *)p->indirect[slot].mapped;
-    VkDrawIndirectCommand *hcmds = (VkDrawIndirectCommand *)p->hindirect[slot].mapped;
-    float (*org)[4] = (float (*)[4])p->origins[slot].mapped;
-    uint32_t nd = 0, nhd = 0;
-    p->drawnTiles = p->drawnBoxes = p->drawnPrisms = 0;
-    for (int l = 0; l < PROXY_LAYERS; ++l) {
-        const PLayer *L = &p->layer[l];
-        if (L->settlement < 0) continue;
-        float c = L->c, sn = L->s;
-        for (int s = 0; s < PT_SLOTS; ++s) {
-            const PTile *t = &L->tiles[s];
-            if (t->state != PT_READY || t->n == 0) continue;
-            double rx = t->tx * PROXY_TILE - L->cam[0], rz = t->tz * PROXY_TILE - L->cam[2];
-            float ox = (float)(c * rx - sn * rz), oz = (float)(sn * rx + c * rz);
-            float bmn[3] = { ox + t->mn[0], t->mn[1] - (float)cam[1], oz + t->mn[2] };
-            float bmx[3] = { ox + t->mx[0], t->mx[1] - (float)cam[1], oz + t->mx[2] };
-            if (!L->active) {   /* the turned box's bounds on the ground */
-                float x0 = 1e30f, z0 = 1e30f, x1 = -1e30f, z1 = -1e30f;
-                for (int q = 0; q < 4; ++q) {
-                    float u = q & 1 ? t->mx[0] : t->mn[0], v = q & 2 ? t->mx[2] : t->mn[2];
-                    float x = ox + c * u - sn * v, z = oz + sn * u + c * v;
-                    x0 = fminf(x0, x); x1 = fmaxf(x1, x);
-                    z0 = fminf(z0, z); z1 = fmaxf(z1, z);
-                }
-                bmn[0] = x0; bmx[0] = x1; bmn[2] = z0; bmx[2] = z1;
-            }
-            terrain_bend_bounds(bmn, bmx);   /* proxy.vert bends the boxes over the planet */
-            if (!frustum_test_aabb(&fr, v3(bmn[0], bmn[1], bmn[2]), v3(bmx[0], bmx[1], bmx[2]))) continue;
-            int inst = l * PT_SLOTS + s;
-            org[inst][0] = ox; org[inst][1] = oz; org[inst][2] = c; org[inst][3] = sn;
-            /* Level of detail: each chunk's boxes at least `need` metres (a pixel
-             * or so at the tile's nearest), counted by the largest bin under it. */
-            float need = PROXY_LOD_PX * tile_dist(t->tx, t->tz, L->cam) / K;
-            int bin = -1;
-            while (bin + 1 < PROXY_LOD_BINS && PROXY_LOD_SIZE(bin + 1) <= need) bin++;
-            p->drawnBoxes += tile_runs(r, L, t, inst, bin, t->first, (const uint16_t (*)[PROXY_LOD_BINS])t->lod, BOX_VERTS, cmds, &nd);
-            p->drawnPrisms += tile_runs(r, L, t, inst, bin, t->hfirst, (const uint16_t (*)[PROXY_LOD_BINS])t->hlod, PRISM_VERTS, hcmds, &nhd);
-            p->drawnTiles++;
-        }
-    }
-    p->ndraw[slot] = nd;
-    p->nhdraw[slot] = nhd;
+    memcpy(p->cam, cam, sizeof(p->cam));
+    plan_view(r, slot, &p->view[0], cam, viewProj, r->vk->extent.height);
 }
 
 static void draw_list(Renderer *r, VkCommandBuffer cmd, const Buffer *list, uint32_t n) {
@@ -529,8 +553,7 @@ static void draw_list(Renderer *r, VkCommandBuffer cmd, const Buffer *list, uint
     }
 }
 
-void proxy_gpu_draw(Renderer *r, VkCommandBuffer cmd, int slot) {
-    ProxyGpu *p = r->proxies;
+static void draw_view(Renderer *r, VkCommandBuffer cmd, int slot, const PView *p) {
     uint32_t n = p->ndraw[slot], nh = p->nhdraw[slot];
     if (!n && !nh) return;
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->proxyPL, 0, 1, &p->set[slot], 0, NULL);
@@ -544,12 +567,22 @@ void proxy_gpu_draw(Renderer *r, VkCommandBuffer cmd, int slot) {
     }
 }
 
+void proxy_gpu_draw(Renderer *r, VkCommandBuffer cmd, int slot) { draw_view(r, cmd, slot, &r->proxies->view[0]); }
+void proxy_gpu_draw_outside(Renderer *r, VkCommandBuffer cmd, int slot) { draw_view(r, cmd, slot, &r->proxies->view[1]); }
+void proxy_gpu_outside_ubo(Renderer *r, int slot, VkBuffer ubo) {
+    write_buf_set(r->vk, r->proxies->view[1].set[slot], 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, ubo, sizeof(FrameUBO));
+}
+void proxy_gpu_outside(Renderer *r, int slot, const double from[3], const mat4 *viewProj, uint32_t size) {
+    plan_view(r, slot, &r->proxies->view[1], from, viewProj, size);
+}
+
 /* Every tile in range is ready, or is no nearer than one a full pool has
  * turned away: nothing more will fit until the camera moves. */
 bool renderer_proxies_settled(Renderer *r) { return r->proxies->settled; }
 
 void renderer_proxy_stats(Renderer *r, char *buf, size_t n) {
     const ProxyGpu *p = r->proxies;
+    const PView *w = &p->view[0];
     char filled[48] = "";
     if (p->filled > 0.0) snprintf(filled, sizeof(filled), ", all first ready after %.2f s", p->filled);
     char starved[96] = "";
@@ -558,5 +591,5 @@ void renderer_proxy_stats(Renderer *r, char *buf, size_t n) {
     const int last = (r->frameIndex + MAX_FRAMES - 1) % MAX_FRAMES;
     snprintf(buf, n, "proxies: %d of %d tiles in range of %d cities ready%s (%d boxes and prisms, %d of %d pages%s), %d tiles, %d boxes and %d house prisms drawn in %u draws",
              p->readyTiles, p->inRange, p->layers, filled, p->residentBoxes, POOL_PAGES_P - p->nfree - p->npending, POOL_PAGES_P, starved,
-             p->drawnTiles, p->drawnBoxes, p->drawnPrisms, p->ndraw[last] + p->nhdraw[last]);
+             w->tiles, w->boxes, w->prisms, w->ndraw[last] + w->nhdraw[last]);
 }

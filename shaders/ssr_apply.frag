@@ -11,11 +11,16 @@
  * lit shopfronts into tall bars of colour. The scene pass already added the
  * sky reflection (envReflection) with this pixel's weight; the blend swaps it
  * for the screen's reflection in proportion to the confidence:
- *     out += weight * confidence * (ssr - sky). */
+ *     out += weight * confidence * (ssr - sky).
+ * On an explored office floor what it added is the outside cube's (outside.glsl). */
 layout(location = 0) in vec2 vUV;
 layout(location = 0) out vec4 outColor;
 layout(set = 0, binding = 3) uniform sampler2D ssrTex;
 layout(set = 0, binding = 4) uniform sampler2D reflTex;
+layout(set = 0, binding = 5) uniform sampler2D sceneDepth;
+layout(set = 0, binding = 6) uniform sampler2DArray outsideCube;
+#define OUTSIDE_CUBE outsideCube
+#include "outside.glsl"
 
 const int TAPS = 12;   // either side
 
@@ -26,7 +31,9 @@ void main() {
     if (g.a <= 1e-3) return;
     float rough = max(g.b, 0.0);   // glass is marked negative (city.frag: GLASS_ROUGH)
     bool indoor = g.b < -2.0;      // a lobby floor (city.frag: INDOOR_ROUGH): polished, with no sky added
-    if (indoor) rough = 0.06;
+    bool office = g.b < -3.9;      // the explored office floor's, mirroring the city by its glass (city.frag: OUTSIDE_ROUGH)
+    if (indoor) rough = office ? -4.0 - g.b : 0.06;
+    if (office) rough = max(rough, 0.0);
 
     ivec2 size = textureSize(ssrTex, 0);
     float len = float(size.y) * 0.11 * smoothstep(0.04, 0.4, rough);   // streak half-length, pixels
@@ -51,6 +58,8 @@ void main() {
     vec2 ndc = vUV * 2.0 - 1.0;
     vec3 dir = normalize(frame.rayBasis[2].xyz + ndc.x * frame.rayBasis[0].xyz - ndc.y * frame.rayBasis[1].xyz);
     vec3 n = vec3(g.x, sqrt(max(1.0 - g.x * g.x - g.y * g.y, 0.0)), g.y);
-    vec3 sky = indoor ? vec3(0.0) : envReflection(normalize(mix(reflect(dir, n), n, rough * rough)));
+    vec3 mirrored = normalize(mix(reflect(dir, n), n, rough * rough)), sky = vec3(0.0);
+    if (office) sky = outsideLook(dir * (forwardDist(texelFetch(sceneDepth, px, 0).r) / max(dot(dir, frame.camFwd.xyz), 1e-4)), mirrored);
+    else if (!indoor) sky = envReflection(mirrored);
     outColor = vec4(g.a * conf * (col - EXPOSE(sky)), 0.0);   // ssr.comp's colour is pre-exposed, as the scene is
 }

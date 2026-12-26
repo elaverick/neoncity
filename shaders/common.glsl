@@ -130,8 +130,9 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 clock;      // x the local mean solar time at the camera (hours), y the day of the week (0 Monday .. 6 Sunday) (src/app/main.c: frame_ubo; cityHours)
     uvec4 vendorOpen; // SF4: the vendors' hours codes shown open (bit c of word c >> 5: code c; vendorOpen)
     vec4 smog;       // the smog's top over the cities' cloud (hazeAmount), in the haze's heights: x over the eye, y the deck's cover over the eye (whatever its height), z the lowest over any city drawn (1e9: none) (src/app/weather.c)
-    uvec4 office;    // EI4a: the band of a facade left out (officeBand): its building's seed, section and floor; w 1, or 0 for none (src/app/office_floor.c)
+    uvec4 office;    // EI4a: the band of a facade left out (officeBand): its building's seed, section and floor; w 1, or 0 for none (src/app/office_floor.c), or 2 in the outside cube's faces: the explored floor's tower's relief is left out too (city.vert)
     vec4 officeCube[6];   // EI4b: the room cube's faces: where the eye was as each was drawn, camera-relative; w one over its pre-exposure, 0 for none (src/render/office_gpu.c)
+    vec4 outside;    // EI6: the outside cube (outside.glsl): the explored floor's middle, camera-relative, where it is seen from; w 1 once it is filled, 0 for none, 2 to show it in the windows (src/render/outside_gpu.c)
 } frame;
 
 /* Pre-exposure (Frostbite's: Lagarde and de Rousiers 2014). The lighting

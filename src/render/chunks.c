@@ -14,6 +14,8 @@
 #define MAX_JOBS       1024
 #define MAX_WORKERS    16
 #define KNOWN_BOUNDS   16384              /* chunks whose true bounds have been seen (a power of two) */
+#define OUTSIDE_RECS   256    /* the outside cube's chunks and draws a face, at most (chunks_outside) */
+#define OUTSIDE_DRAWS  4096
 #define INDIRECT_CAP   (POOL_PAGES * 3)   /* the view's draws, the shelter map's, then the depth prepass's */
 
 enum { CS_QUEUED = 1, CS_READY, CS_RESIDENT };
@@ -70,6 +72,7 @@ typedef struct Entry {
     int      next;          /* hash chain */
     uint64_t lastSeen;
     uint64_t drawn;         /* 1 + the last frame the view drew it in */
+    uint64_t drawnOut;      /* ...and the outside cube (chunks_outside) */
     Mesh     mesh;          /* CPU mesh while READY */
     uint16_t pages[MAX_CHUNK_PAGES];
     int      npages;
@@ -156,6 +159,8 @@ struct ChunkSystem {
     Buffer   staging[MAX_FRAMES];
     Buffer   indirect[MAX_FRAMES];
     Buffer   chunkData[MAX_FRAMES];
+    Buffer   outDraws[MAX_FRAMES], outData[MAX_FRAMES];   /* the outside cube's (chunks_outside) */
+    uint32_t outCount[MAX_FRAMES];
     uint32_t drawCount[MAX_FRAMES], plantFirst[MAX_FRAMES];
     uint32_t shelterFirst[MAX_FRAMES], shelterCount[MAX_FRAMES];
     uint32_t preFirst[MAX_FRAMES], preCount[MAX_FRAMES];
@@ -362,6 +367,8 @@ ChunkSystem *chunks_create(VkCore *vk) {
         cs->staging[i]   = vk_buffer(vk, STAGING_BYTES, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, host);
         cs->indirect[i]  = vk_buffer(vk, sizeof(VkDrawIndirectCommand) * INDIRECT_CAP, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, host);
         cs->chunkData[i] = vk_buffer(vk, chunks_gpu_buffer_size(), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, host);
+        cs->outDraws[i]  = vk_buffer(vk, sizeof(VkDrawIndirectCommand) * OUTSIDE_DRAWS, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, host);
+        cs->outData[i]   = vk_buffer(vk, sizeof(ChunkGPU) * OUTSIDE_RECS, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, host);
     }
 
     mutex_init(&cs->jobLock);
@@ -396,6 +403,8 @@ void chunks_destroy(ChunkSystem *cs) {
         vk_buffer_destroy(cs->vk, &cs->staging[i]);
         vk_buffer_destroy(cs->vk, &cs->indirect[i]);
         vk_buffer_destroy(cs->vk, &cs->chunkData[i]);
+        vk_buffer_destroy(cs->vk, &cs->outDraws[i]);
+        vk_buffer_destroy(cs->vk, &cs->outData[i]);
     }
     vk_buffer_destroy(cs->vk, &cs->pool);
     vk_buffer_destroy(cs->vk, &cs->lightPool);
@@ -1717,7 +1726,7 @@ uint32_t chunks_plumes(ChunkSystem *cs, const double cam[3], PlumeSet *dst) {
     return n;
 }
 
-static void draw_range(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint32_t start, uint32_t n) {
+static void draw_list(ChunkSystem *cs, VkCommandBuffer cmd, const Buffer *list, uint32_t start, uint32_t n) {
     if (!n) return;
     VkDeviceSize off = 0;
     vkCmdBindVertexBuffers(cmd, 0, 1, &cs->pool.buf, &off);
@@ -1725,15 +1734,16 @@ static void draw_range(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint32_t 
         uint32_t maxCount = cs->vk->props.limits.maxDrawIndirectCount;
         for (uint32_t first = 0; first < n; first += maxCount) {
             uint32_t cnt = n - first < maxCount ? n - first : maxCount;
-            vkCmdDrawIndirect(cmd, cs->indirect[slot].buf, (start + first) * sizeof(VkDrawIndirectCommand), cnt,
+            vkCmdDrawIndirect(cmd, list->buf, (start + first) * sizeof(VkDrawIndirectCommand), cnt,
                               sizeof(VkDrawIndirectCommand));
         }
     } else {
-        const VkDrawIndirectCommand *c = (const VkDrawIndirectCommand *)cs->indirect[slot].mapped + start;
+        const VkDrawIndirectCommand *c = (const VkDrawIndirectCommand *)list->mapped + start;
         for (uint32_t i = 0; i < n; ++i)
             vkCmdDraw(cmd, c[i].vertexCount, 1, c[i].firstVertex, c[i].firstInstance);
     }
 }
+static void draw_range(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint32_t start, uint32_t n) { draw_list(cs, cmd, &cs->indirect[slot], start, n); }
 
 bool chunks_drawn(ChunkSystem *cs, int cx, int cz) {
     int idx = table_find(cs, cx, cz, 0);
@@ -1781,7 +1791,43 @@ const ChunksOffice *chunks_office(const ChunkSystem *cs, int *rec) {
     *rec = cs->officeRec;
     return cs->hasOffice && cs->officeRec >= 0 ? &cs->office : NULL;
 }
+const ChunksOffice *chunks_office_set(const ChunkSystem *cs) { return cs->hasOffice ? &cs->office : NULL; }
 KitGpu *chunks_kit(ChunkSystem *cs) { return cs->kit; }
+
+int chunks_outside(ChunkSystem *cs, int slot, const double eye[3], const mat4 *viewProj, float reach) {
+    const double P = CHUNK_SIZE;
+    const Frustum fr = frustum_from_matrix(*viewProj);
+    VkDrawIndirectCommand *cmds = (VkDrawIndirectCommand *)cs->outDraws[slot].mapped;
+    ChunkGPU *gpu = (ChunkGPU *)cs->outData[slot].mapped;
+    uint32_t ndraw = 0, nrec = 0;
+    const int x0 = (int)floor((eye[0] - reach) / P), x1 = (int)floor((eye[0] + reach) / P);
+    const int z0 = (int)floor((eye[2] - reach) / P), z1 = (int)floor((eye[2] + reach) / P);
+    for (int cz = z0; cz <= z1; ++cz)
+        for (int cx = x0; cx <= x1 && nrec < OUTSIDE_RECS; ++cx) {
+            const int i = table_find(cs, cx, cz, 0);
+            if (i < 0 || cs->entries[i].state != CS_RESIDENT || !cs->entries[i].npages) continue;
+            Entry *e = &cs->entries[i];
+            if (ndraw + (uint32_t)e->npages > OUTSIDE_DRAWS) continue;
+            const float o[3] = { (float)(cx * P - eye[0]), -(float)eye[1], (float)(cz * P - eye[2]) };
+            if (!frustum_test_aabb(&fr, v3(o[0] + e->mn[0], o[1] + e->mn[1], o[2] + e->mn[2]), v3(o[0] + e->mx[0], o[1] + e->mx[1], o[2] + e->mx[2]))) continue;
+            ChunkGPU g = { { o[0], o[1], o[2], 0.0f }, { cx, cz, e->lightPage >= 0 ? e->lightPage * LIGHT_PAGE_RECS : -1, (int32_t)e->graffiti }, { 0 } };
+            gpu[nrec] = g;
+            for (int p = 0; p < e->npages; ++p) {
+                const uint32_t first = (uint32_t)p * PAGE_VERTS;
+                cmds[ndraw++] = (VkDrawIndirectCommand){ e->vcount - first < PAGE_VERTS ? e->vcount - first : PAGE_VERTS, 1, (uint32_t)e->pages[p] * PAGE_VERTS, nrec };
+            }
+            e->drawnOut = cs->frame + 1;
+            nrec++;
+        }
+    cs->outCount[slot] = ndraw;
+    return (int)nrec;
+}
+bool chunks_outside_drew(ChunkSystem *cs, int cx, int cz) {
+    const int i = table_find(cs, cx, cz, 0);
+    return i >= 0 && cs->entries[i].drawnOut == cs->frame + 1;
+}
+void chunks_draw_outside(ChunkSystem *cs, VkCommandBuffer cmd, int slot) { draw_list(cs, cmd, &cs->outDraws[slot], 0, cs->outCount[slot]); }
+VkBuffer chunks_outside_buffer(ChunkSystem *cs, int slot, VkDeviceSize *size) { *size = cs->outData[slot].size; return cs->outData[slot].buf; }
 
 void chunks_draw_shelter(ChunkSystem *cs, VkCommandBuffer cmd, int slot) {
     draw_range(cs, cmd, slot, cs->shelterFirst[slot], cs->shelterCount[slot]);

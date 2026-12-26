@@ -380,7 +380,7 @@ void office_floor_frame(ChunkSystem *cs, const double eye[3], float hour, int we
     if (!g->open || (!g->hidden && !open_view() && !inside)) { chunks_set_office(cs, NULL); return; }
     place_leaves();
     ChunksOffice o = { g->cx, g->cz, g->inst, g->ninst, g->recs, g->nrecs, g->version, { g->mn[0], g->mn[1], g->mn[2] }, { g->mx[0], g->mx[1], g->mx[2] },
-                       !g->hidden && inside && office_floor_at(eye[0], eye[2], eye[1] - 0.1, -0.05, NULL), g->hidden, g->nportal, { { { 0 } } } };
+                       !g->hidden && inside && office_floor_at(eye[0], eye[2], eye[1] - 0.1, -0.05, NULL), g->hidden, g->nportal, { { { 0 } } }, g->t.seed };
     _Static_assert(sizeof(o.portal) == sizeof(g->portal), "ChunksOffice's portals are OFFICE_PORTALS");
     memcpy(o.portal, g->portal, sizeof(o.portal));
     chunks_set_office(cs, &o);

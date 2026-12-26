@@ -12,7 +12,7 @@
  * A pane mirrors the room behind the viewer: a ray finds what it meets
  * (RT_MASK_OFFICE), and that place is looked up in roomCube, the room as seen
  * from near the eye, a face of it redrawn each frame. Where that is a window
- * too the city is mirrored, faintly (envReflection).
+ * too the city is mirrored, faintly, as the outside cube has it (outside.glsl).
  * ==================================================================== */
 #ifdef GLASS_PASS
 layout(set = 0, binding = 16) uniform sampler2D behindTex;
@@ -51,10 +51,10 @@ vec3 roomMirrored(vec3 rel, vec3 n, vec3 R) {
     if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT) t = rayQueryGetIntersectionTEXT(q, true);
 #endif
     vec4 c = roomLook(rel + R * t);
-    return c.rgb + (1.0 - clamp(c.a, 0.0, 1.0)) * envReflection(R) * officeWindow(gOff);
+    return c.rgb + (1.0 - clamp(c.a, 0.0, 1.0)) * outsideLook(rel + R * t, R) * officeWindow(gOff);
 }
 
-// Two panes' four faces, at an angle: a window's; a meeting room's one pane's is less.
+// A pane's faces, at an angle: a meeting room's glass, and each of a window's two panes.
 float paneMirror(float ndv, float head) { return head + (0.75 - head) * pow(1.0 - clamp(ndv, 0.0, 1.0), 5.0); }
 
 /* Rain on the outside of a window. q: metres along it and up; amount 0..1; px: a pixel, in metres. xy: how the water there
@@ -115,13 +115,19 @@ vec3 rainOnGlass(vec2 q, float amount, float time, float px) {
     return best;
 }
 
+/* A window's, both panes: the outer one's comes back through the tint twice. Head on it is WINDOW_MIRROR, less than plain glass's
+ * 0.13 (the user, 2026-12-26: the room mirrored was too strong): the panes have a light coating against it. */
+const float WINDOW_MIRROR = 0.10;
+vec3 windowMirror(float ndv, vec3 tint) { return paneMirror(ndv, WINDOW_MIRROR) * 0.5 * (1.0 + tint * tint); }
+
 // The building's own window, from inside (or, of a floor seen through its facade, from outside).
 vec3 windowPane(vec3 p, vec3 rel, vec3 V, vec3 n, float film) {
+    if (frame.outside.w > 1.5) { gThrough = vec3(0.0); return outsideLook(rel, -V); }   // NEONCITY_OUTSIDE=2: the cube in place of the city
     float side = dot(n, V) < 0.0 ? -1.0 : 1.0, h = vLitter.y * (1.0 - vUV.y), wide = vLitter.x, x = vUV.x * wide;
     vec3 nv = n * side, T = vec3(n.z, 0.0, -n.x), tint = officeWindow(gOff);
     vec2 q = vec2(dot(gWorld, T), p.y), uv = gl_FragCoord.xy * frame.screen.zw;
     float px = max(length(dFdx(q)), length(dFdy(q)));
-    float F = paneMirror(dot(nv, V), 0.13);
+    vec3 F = windowMirror(dot(nv, V), tint);
     vec3 room = officeBounce(gOffBase, gOff, gOffP).rgb, outside = officeOutside();
 
     // the years' dirt on its outside, where no one reaches: thick along the foot and into the corners, streaked down from the head

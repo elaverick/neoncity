@@ -42,6 +42,7 @@ If the city's plan moves it, `city_test --tower 826.4 727.7 visit` fails with "n
   same keys and steps as anyone (EI5a), and says whether it got there, whether FLOOR was the same to the bit the second time, and what each ride
   waited for (EI5b); with `--shot`, STAGE 1-9 is where it stops for the picture (`src/app/lifts.h`).
   - `NEONCITY_OFFICE_SLOW=S`: holds each floor's laying out up S seconds, to see a ride wait for it.
+- `NEONCITY_OUTSIDE=0`: no outside cube, the shaders' stand-in for the city in its place; `=2`: the cube shown in the windows, to hold against the city (EI6).
 - `city_test --legs`: the lifts' legs, with banks and sky lobbies no tower has yet (EI5a).
 - `interior_bake --parts [--only NAME]`: the floor the game builds against the scenes the baker does (EI4a).
 - `interior_bake --match [--only NAME] [--out DIR] [--quick]`: the baked pictures against whole floors ("The bakes against the floor", EI1d).
@@ -85,6 +86,7 @@ GPU at the worst view, inside 16.7 ms:
 | The floor: shell, glass, fittings, instanced furniture (EI4a/b) | 3.0 ms | |
 | DDGI update (EI7) | 1.5 ms | the doc's 1-1.5 ms; sampling it is in the floor's pass |
 | The floor's shadow and glass rays (in the TLAS) | 0.5 ms | |
+| The outside cube (EI6), a face a frame | none set | 1.1 ms, out of the 3.2 left over |
 | **GPU total** | **13.5 ms** | 3.2 ms left for the CPU, presentation and frame-to-frame variance |
 
 The lift ride (EI5b, EI6, EI7c), off the main thread:
@@ -103,7 +105,7 @@ Memory and collision:
 | The active floor's meshes and instances (GPU) | 64 MB | the furniture's models are shared (EI3), loaded once: 134 MB of textures and about 3 MB of meshes |
 | Its BLASes | 32 MB | |
 | DDGI probes | 24 MB | ~3,000 probes: irradiance 8x8 and depth 16x16 with borders, and the rays' scratch (256 a probe) about 6 KB each |
-| The outside cubemap (EI6) | 2 MB | radiance and depth, 128 a face |
+| The outside cubemap (EI6) | 2 MB | radiance and depth, 128 a face: 0.8 MB; what a face is drawn in takes about 6 MB more |
 | Collision for the walker | 0.1 ms a frame (CPU); built in 50 ms | from the layout, as the lobbies' |
 
 ## The tiled floor
@@ -585,7 +587,8 @@ under zero, off the edge of an edge-on sliver, in an `exp`), some of them infini
 **What the glass mirrors.** The room behind the viewer is on no screen, so instead of SSR with a cubemap behind it, the floor is drawn
 into a 512-pixel cube round the eye, a face a frame (all six on arrival). A ray through the floor's TLAS finds what the pane mirrors, and
 that point is looked up in the cube. Without ray tracing the plate's box stands in for the ray. What the eye itself cannot see, behind a
-beam or a partition, smears.
+beam or a partition, smears. Head on, a window mirrors 0.10 of it, less what the tint takes of the outer pane's (`windowMirror`): 0.07-0.09.
+It was 0.13 at first, too strong for the user (EI6).
 
 **The city's cost.** The floor is drawn first. Chunks outside every window in view are skipped. Litter, street furniture and
 houses are streamed by their distance in 3D while the eye is on a floor.
@@ -606,6 +609,28 @@ already saved. The glass pass, cube and copy included, takes 0.4-0.5 ms.
 
 **The worst view is over the city's budget**: 7.6 ms of 6.0, at a window looking down. The whole frame is 10.1 of 13.5, but the probes (EI7) have
 yet to be added.
+
+## The outside cube
+
+EI6 (2026-12-26). `src/render/outside_gpu.c`, `shaders/outside.glsl`. What a ray that leaves by the floor's glass meets, wherever you look: a cube of
+128 texels a face, seen from the middle of the floor at 1.6 m, with the light from each way (its haze and clouds in it) and one over its distance.
+
+**A face is the scene's own passes** from there: the chunks within 250 m, the proxies for the rest, the land, the sky, then the clouds, at twice the
+size and averaged. One is drawn each frame, so the cube is never more than six frames behind the clock, the signs and the weather. Nothing nearer
+than the plate's edge is drawn, nor the tower's own piers and sills. It has no ray-traced shadows, lamps on the land, street furniture or litter.
+
+**It is filled on the ride.** It starts when the floor ahead is laid out, and was whole 0.02-0.03 s later on each of the three floors of a `--lift` run.
+
+**Looked up with its distance** (`outsideLook`): the ray is followed from where it leaves to what the cube shows there, three times over, so near walls
+move against far ones. What the middle of the floor can't see smears; hence the live city in the windows, and this only behind them.
+
+**What uses it.** The room mirrored in a pane has the city in its windows, where there was a flat stand-in, and so has a polished floor where
+screen-space reflections miss. The rays of the floor's light will (EI7b). The first frames on a floor have no need of it: the ride waits for the
+city's near chunks (EI5b), and the proxies stand for any still to come.
+
+**The cost** (floor 49, corner 0, night rain, 1600 x 900, 4x MSAA; on and off by turns, four runs each, matched by reach): the frame's GPU time is
+6.08 ms against 5.00 at a reach of 883 m, and 7.04-7.12 against 5.99 at 1042 m, so **+1.1 ms**, all of it the cube's pass. The main thread spends
+0.2-0.4 ms a frame on it, 1.0 at most.
 
 ## The lifts
 

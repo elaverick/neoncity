@@ -64,6 +64,9 @@ void glassRefl(vec3 n, float w) { gRefl = vec4(n.x, n.z, GLASS_ROUGH, w); }
 // Indoors (a lobby's polished floor) the scene pass adds no sky reflection for
 // the screen's to replace (ssr_apply.frag), and the reflection streaks only a little.
 const float INDOOR_ROUGH = -3.0;
+// The explored office floor's polish where it mirrors the city by the glass: less its roughness. What the scene pass adds there is
+// the outside cube's (outside.glsl), which ssr_apply.frag swaps for the screen's.
+const float OUTSIDE_ROUGH = -4.0;
 float gStreak = 1.0;      // wet surfaces: how far GGX highlights stretch toward the viewer    // chunk-local position + wrapped chunk offset: continuous for noise
 // The normal a rough surface's screen-space reflection traces along: its flat
 // one. ssr.comp casts one ray a pixel, so tracing along the stone's grain sends
@@ -115,6 +118,9 @@ float sdBox(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.0)) + 
 #include "city/props.glsl"
 #include "city/kit.glsl"
 #include "city/house.glsl"
+layout(set = 0, binding = 18) uniform sampler2DArray outsideCube;   // the city round the explored office floor (src/render/outside_gpu.c)
+#define OUTSIDE_CUBE outsideCube
+#include "outside.glsl"
 #include "city/office.glsl"
 
 /* ====================================================================== */

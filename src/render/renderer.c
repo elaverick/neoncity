@@ -5,7 +5,7 @@
 #include "atmosphere.h"
 #include "noodle_bar.h"
 
-static const char *const GT_NAMES[GT_COUNT] = { "", "air", "streaming", "terrain upload", "grass prepare", "shelter", "prepass", "shadow rays", "shadow filter",
+static const char *const GT_NAMES[GT_COUNT] = { "", "air", "streaming", "terrain upload", "grass prepare", "shelter", "outside", "prepass", "shadow rays", "shadow filter",
                                                 "city", "plants", "kit", "proxies", "caves", "terrain", "grass", "sky", "clouds", "flames", "glass", "post" };
 
 void renderer_set_shadows(Renderer *r, bool on) { r->shadowsOn = on && r->rt; }
@@ -244,6 +244,7 @@ Renderer *renderer_create(VkCore *vk, ChunkSystem *chunks) {
     r->frame = terrain_frame();
     proxy_gpu_create(r);
     build_cloud_noise(r);
+    outside_gpu_create(r);   /* it binds what all of those made */
     create_targets(r);
     return r;
 }
@@ -252,6 +253,7 @@ void renderer_destroy(Renderer *r) {
     VkCore *vk = r->vk;
     vkDeviceWaitIdle(vk->device);
     destroy_targets(r);
+    outside_gpu_destroy(r);
     office_gpu_destroy(r);
     exposure_gpu_destroy(r);
     atmosphere_gpu_destroy(r);
@@ -336,6 +338,25 @@ static bool frame_acquire(Renderer *r, int slot, uint32_t *imageIndex) {
     return true;
 }
 
+void frame_ground(const double cam[3], FrameUBO *ubo) {
+    /* The camera's x, z wrapped to 64 chunks, as the city's world coordinates
+     * wrap (city.frag gWorld), from the doubles: the terrain maps its ground
+     * cover's textures in world x and z (shaders/terrain/ground.glsl) without
+     * the float camera's jitter, and in step with the city's. */
+    const double WRAP = 64.0 * CHUNK_SIZE;
+    ubo->ground[0] = (float)(cam[0] - floor(cam[0] / WRAP) * WRAP);
+    ubo->ground[1] = (float)(cam[2] - floor(cam[2] / WRAP) * WRAP);
+    ubo->ground[2] = ubo->ground[3] = 0.0f;
+    /* The camera's grass patch and its place in it, from the doubles: the
+     * grass's identities are world-aligned (src/grass/grass_rules.h), and a
+     * pixel's patch is the camera's plus whole patches. */
+    double gpx = floor(cam[0] / GRASS_PATCH_M), gpz = floor(cam[2] / GRASS_PATCH_M);
+    ubo->grassPatch[0] = (int32_t)gpx; ubo->grassPatch[1] = (int32_t)gpz;
+    ubo->grassPatch[2] = ubo->grassPatch[3] = 0;
+    ubo->grass[0] = (float)(cam[0] - gpx * GRASS_PATCH_M);
+    ubo->grass[1] = (float)(cam[2] - gpz * GRASS_PATCH_M);
+}
+
 /* The frame's uniforms: screen size, the shelter map's frame (and its top-down
  * projection), the shadow parameters and last frame's view for reprojection. */
 static void frame_uniforms(Renderer *r, int slot, const FrameUBO *uboIn, const double cam[3], FrameUBO *ubo, mat4 *topDown) {
@@ -356,22 +377,7 @@ static void frame_uniforms(Renderer *r, int slot, const FrameUBO *uboIn, const d
     td.m[9] = 1.0f / SHELTER_RADIUS;  td.m[13] = -scz / SHELTER_RADIUS;
     td.m[6] = 1.0f / (SHELTER_HI - SHELTER_LO);  td.m[14] = -SHELTER_LO / (SHELTER_HI - SHELTER_LO);
     td.m[15] = 1.0f;
-    /* The camera's x, z wrapped to 64 chunks, as the city's world coordinates
-     * wrap (city.frag gWorld), from the doubles: the terrain maps its ground
-     * cover's textures in world x and z (shaders/terrain/ground.glsl) without
-     * the float camera's jitter, and in step with the city's. */
-    const double WRAP = 64.0 * CHUNK_SIZE;
-    ubo->ground[0] = (float)(cam[0] - floor(cam[0] / WRAP) * WRAP);
-    ubo->ground[1] = (float)(cam[2] - floor(cam[2] / WRAP) * WRAP);
-    ubo->ground[2] = ubo->ground[3] = 0.0f;
-    /* The camera's grass patch and its place in it, from the doubles: the
-     * grass's identities are world-aligned (src/grass/grass_rules.h), and a
-     * pixel's patch is the camera's plus whole patches. */
-    double gpx = floor(cam[0] / GRASS_PATCH_M), gpz = floor(cam[2] / GRASS_PATCH_M);
-    ubo->grassPatch[0] = (int32_t)gpx; ubo->grassPatch[1] = (int32_t)gpz;
-    ubo->grassPatch[2] = ubo->grassPatch[3] = 0;
-    ubo->grass[0] = (float)(cam[0] - gpx * GRASS_PATCH_M);
-    ubo->grass[1] = (float)(cam[2] - gpz * GRASS_PATCH_M);
+    frame_ground(cam, ubo);
     ubo->grass[2] = (float)r->grassDebug;
     ubo->grass[3] = grass_gpu_drawn(r) ? 1.0f : 0.0f;
     grass_profiles_gpu(ubo->grassSpecies);   /* read by grass_gpu_create */
@@ -541,10 +547,13 @@ void renderer_frame(Renderer *r, const FrameUBO *uboIn, const double cam[3], boo
     road_gpu_update(r, slot, cam);
     planet_gpu_update(r, cmd, slot, cam, &ubo.viewProj, ubo.smog[0] + ubo.weather[2], ubo.smog[1]);   /* the smog's top over the eye, world Y */
     timestamp(r, cmd, slot, GT_TERRAIN_UPLOAD);
+    outside_gpu_update(r, slot, cam, &ubo, (FrameUBO *)r->ubo[slot].mapped);
     grass_gpu_prepare(r, cmd, slot, cam, &ubo.viewProj);
     timestamp(r, cmd, slot, GT_GRASS_PREP);
     record_shelter(r, cmd, slot, &topDown);
     timestamp(r, cmd, slot, GT_SHELTER);
+    outside_gpu_record(r, cmd, slot);
+    timestamp(r, cmd, slot, GT_OUTSIDE);
     if (shadows) record_prepass(r, cmd, slot);
     timestamp(r, cmd, slot, GT_PREPASS);
     if (shadows) {

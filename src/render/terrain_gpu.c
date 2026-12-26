@@ -562,6 +562,50 @@ void terrain_gpu_draw(Renderer *r, VkCommandBuffer cmd, int slot) {
     }
 }
 
+void terrain_gpu_draw_from(Renderer *r, VkCommandBuffer cmd, const VkDescriptorSet sets[2], const double cam[3], const double from[3], const mat4 *viewProj) {
+    TerrainGpu *t = r->terrain;
+    const TerrainClipmap *c = &t->shown;
+    if (c->finest >= TERRAIN_CLIP_LEVELS || t->drawn >= TERRAIN_CLIP_LEVELS) return;
+    const Frustum fr = frustum_from_matrix(*viewProj);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->terrainPipe);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->terrainPL, 0, 2, sets, 0, NULL);
+    vkCmdBindIndexBuffer(cmd, t->indices.buf, 0, VK_INDEX_TYPE_UINT16);
+    for (int l = t->drawn; l < TERRAIN_CLIP_LEVELS; ++l) {
+        const TerrainClipLevel *lv = &c->level[l];
+        int list = LIST_WINDOW;
+        if (l > t->drawn) {   /* (plan_draws has checked them) */
+            const TerrainClipLevel *fine = &c->level[l - 1];
+            list = (int)((fine->origin[0] / 2 - lv->origin[0] - HOLE / 2) + 2 * (fine->origin[1] / 2 - lv->origin[1] - HOLE / 2));
+        }
+        TerrainPush pc = t->push[l];
+        pc.anchor[0] += (float)(cam[0] - from[0]);
+        pc.anchor[1] += (float)(cam[2] - from[2]);
+        bool pushed = false;
+        uint32_t first = 0, count = 0;   /* a run of tiles, one after another in the list */
+        for (int tile = 0; tile <= TILES * TILES; ++tile) {
+            bool in = false;
+            if (tile < TILES * TILES && t->count[list][tile]) {
+                const int64_t i0 = lv->origin[0] + (tile % TILES) * TILE, j0 = lv->origin[1] + (tile / TILES) * TILE;
+                float lo, hi;
+                terrain_clip_bounds(lv, i0, j0, i0 + TILE, j0 + TILE, &lo, &hi);
+                float mn[3] = { (float)((double)i0 * lv->spacing - from[0]) - TILE_MARGIN, (float)(lo - from[1]) - TILE_MARGIN, (float)((double)j0 * lv->spacing - from[2]) - TILE_MARGIN };
+                float mx[3] = { (float)((double)(i0 + TILE) * lv->spacing - from[0]) + TILE_MARGIN, (float)(hi - from[1]) + TILE_MARGIN,
+                                (float)((double)(j0 + TILE) * lv->spacing - from[2]) + TILE_MARGIN };
+                terrain_bend_bounds(mn, mx);
+                in = frustum_test_aabb(&fr, v3(mn[0], mn[1], mn[2]), v3(mx[0], mx[1], mx[2]));
+            }
+            if (in && count && first + count == t->first[list][tile]) { count += t->count[list][tile]; continue; }
+            if (count) {
+                if (!pushed) vkCmdPushConstants(cmd, r->terrainPL, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pc), &pc);
+                pushed = true;
+                vkCmdDrawIndexed(cmd, count, 1, first, 0, 0);
+                count = 0;
+            }
+            if (in) { first = t->first[list][tile]; count = t->count[list][tile]; }
+        }
+    }
+}
+
 /* The depth prepass (renderer_passes.c: record_prepass): the plan's tiles
  * near the city's lamps (tile_lit), after the city, the same draws with the
  * same pushes, so the scene pass meets their depth (terrain.vert's position

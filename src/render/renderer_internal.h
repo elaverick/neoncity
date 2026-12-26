@@ -73,7 +73,7 @@ typedef struct CaveGpu CaveGpu;
  * pass is stamped inside: the city (GT_CITY), plants (GT_PLANTS), the vendors' kit (GT_KIT) and proxies
  * (GT_SCENE), the caves (GT_CAVES), the terrain (GT_TERRAIN), the grass (GT_GRASS), then the sky
  * and the resolve (GT_SKY). GT_GRASS_PREP: the grass's compute passes. */
-enum { GT_START = 0, GT_AIR, GT_STREAM, GT_TERRAIN_UPLOAD, GT_GRASS_PREP, GT_SHELTER, GT_PREPASS, GT_TRACE, GT_DENOISE, GT_CITY, GT_PLANTS, GT_KIT, GT_SCENE,
+enum { GT_START = 0, GT_AIR, GT_STREAM, GT_TERRAIN_UPLOAD, GT_GRASS_PREP, GT_SHELTER, GT_OUTSIDE, GT_PREPASS, GT_TRACE, GT_DENOISE, GT_CITY, GT_PLANTS, GT_KIT, GT_SCENE,
        GT_CAVES, GT_TERRAIN, GT_GRASS, GT_SKY, GT_CLOUDS, GT_FLAMES, GT_GLASS, GT_POST, GT_COUNT };   /* GT_CAVES: the caves' bricks, before the terrain */   /* GT_CLOUDS: the reflections and the clouds; GT_FLAMES: the smoke and flame pass; GT_GLASS: the explored office floor's glass and its room cube */
 struct Renderer {
     VkCore      *vk;
@@ -123,6 +123,7 @@ struct Renderer {
     VkPipeline            planetPipe;
     GrassGpu    *grass;     /* grass_gpu.c */
     struct OfficeGpu *office;   /* office_gpu.c */
+    struct OutsideGpu *outside; /* outside_gpu.c */
     CaveGpu     *caves;     /* cave_gpu.c */
     VkDescriptorSetLayout caveLayout;
     VkPipelineLayout      cavePL;
@@ -200,6 +201,8 @@ struct Renderer {
 };
 
 /* renderer.c */
+/* What of the frame's uniforms places the ground's and the grass's textures under the eye (FrameUBO ground, grass's x y, grassPatch). */
+void frame_ground(const double cam[3], FrameUBO *ubo);
 void timestamp(Renderer *r, VkCommandBuffer cmd, int slot, int which);
 
 /* renderer_pipelines.c */
@@ -264,6 +267,15 @@ void office_gpu_free_targets(Renderer *r);
 void office_gpu_update(Renderer *r, int slot, const double cam[3], FrameUBO *u);
 bool office_gpu_active(const Renderer *r);
 void office_gpu_record(Renderer *r, VkCommandBuffer cmd, int slot);
+/* outside_gpu.c: the city round the office floor being explored, a low cube of light and distance seen from the floor's middle (EI6).
+ * Create before the targets, after all else; update once the frame's chunks, proxies and terrain are (u: the frame's uniforms as
+ * frame_uniforms made them; it writes their outside into the GPU's, mapped, and chooses the face); record outside any rendering, before the scene pass. */
+typedef struct OutsideGpu OutsideGpu;
+void outside_gpu_create(Renderer *r);
+void outside_gpu_destroy(Renderer *r);
+VkImageView outside_gpu_cube(const Renderer *r);
+void outside_gpu_update(Renderer *r, int slot, const double cam[3], const FrameUBO *u, FrameUBO *mapped);
+void outside_gpu_record(Renderer *r, VkCommandBuffer cmd, int slot);
 /* exposure_gpu.c */
 void exposure_gpu_create(Renderer *r);
 void exposure_gpu_destroy(Renderer *r);
@@ -291,6 +303,8 @@ void terrain_gpu_set_frame(Renderer *r, const struct TerrainFrame *f, const doub
 /* The frame to make the clipmap ready in, or NULL (cam in the active frame). */
 void terrain_gpu_ahead(Renderer *r, const struct TerrainFrame *f, const double cam[3]);
 void terrain_gpu_draw(Renderer *r, VkCommandBuffer cmd, int slot);
+/* The levels drawn this frame, whole, as seen from `from` with viewProj (outside_gpu.c), by sets of the caller's: cam is the frame's eye. */
+void terrain_gpu_draw_from(Renderer *r, VkCommandBuffer cmd, const VkDescriptorSet sets[2], const double cam[3], const double from[3], const mat4 *viewProj);
 /* The tiles near the city's lamps into the depth prepass (ray-traced shadows), after the city's. */
 void terrain_gpu_draw_prepass(Renderer *r, VkCommandBuffer cmd, int slot);
 /* The coarsest drawn level's window, world x0, z0, x1, z1; 0 if none is drawn. */
@@ -383,3 +397,8 @@ void proxy_gpu_update(Renderer *r, VkCommandBuffer cmd, int slot, uint64_t frame
 /* The active frame is f from now: every tile stands (each is made in its settlement's frame). */
 void proxy_gpu_set_frame(Renderer *r, const struct TerrainFrame *f);
 void proxy_gpu_draw(Renderer *r, VkCommandBuffer cmd, int slot);
+/* The same tiles from another eye (outside_gpu.c), in a view `size` pixels high, less the chunks chunks_outside drew: after
+ * proxy_gpu_update; ubo, that eye's uniforms, is bound by proxy_gpu_outside_ubo once. */
+void proxy_gpu_outside_ubo(Renderer *r, int slot, VkBuffer ubo);
+void proxy_gpu_outside(Renderer *r, int slot, const double from[3], const mat4 *viewProj, uint32_t size);
+void proxy_gpu_draw_outside(Renderer *r, VkCommandBuffer cmd, int slot);

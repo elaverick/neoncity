@@ -319,8 +319,9 @@ vec3 officeBox(vec3 p, vec3 V, vec3 n, uint part, uint seed) {
         float g = officeToGlass(gOff, gOffP, R, black), y = gOffP.y + R.y * g;
         if (!black && y > gOff.sill && y < gOff.head) {
             float k = shine * clamp(gOffOpen * 3.0, 0.0, 1.0);
-            col += envReflection(normalize(mix(R, n, coatRough * coatRough))) * officeWindow(gOff) * k;
-            ssrRefl(n, n, coatRough, k);
+            k *= dot(officeWindow(gOff), vec3(1.0 / 3.0));
+            col += outsideLook(vRel, normalize(mix(R, n, coatRough * coatRough))) * k;   // what the screen doesn't show (EI6)
+            gRefl = vec4(n.x, n.z, OUTSIDE_ROUGH - coatRough, k);
         } else gRefl = vec4(n.x, n.z, INDOOR_ROUGH, shine);
     }
     return col;

@@ -245,6 +245,8 @@ void main() {
         if ((c.bodies[b >> 5] & (1u << (b & 31u))) != 0u) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     }
     if (kitShutOpen) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    // EI6: the explored floor's own tower's piers and sills, in the city as its outside cube sees it from within (src/render/outside_gpu.c)
+    if (inParams.x == MAT_TRIM && frame.office.w == 2u && inSeed == frame.office.x) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     // HM3a: a house's far shell where the chunk's near shells are drawn (src/core/house_surf.h CHUNK_HOMES_NEAR_BIT)
     if (inParams.x == MAT_HOUSE && (inAux & HOUSE_AUX_FAR) != 0u && (c.bodies[CHUNK_HOMES_NEAR_BIT >> 5] & (1u << (CHUNK_HOMES_NEAR_BIT & 31))) != 0u)
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);

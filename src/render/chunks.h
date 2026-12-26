@@ -86,6 +86,7 @@ typedef struct ChunksOffice {
     bool                  coming;   /* EI5b: a lift is on its way to it: its table goes to the GPU, and nothing of it is drawn or casts yet */
     int                   nportal;
     float                 portal[16][4][3];
+    uint32_t              tower;    /* EI6: its building's seed */
 } ChunksOffice;
 void         chunks_set_office(ChunkSystem *cs, const ChunksOffice *o);
 /* EI5a: the lifts' cars (src/app/lifts.c), set each frame like the floor, or NULL: a record and a light table of their own, the
@@ -109,6 +110,15 @@ typedef struct ChunksLift {
 void         chunks_set_lift(ChunkSystem *cs, const ChunksLift *l);
 /* This frame's, once chunks_update has it in view (else NULL), and its chunk record. */
 const ChunksOffice *chunks_office(const ChunkSystem *cs, int *rec);
+/* The floor set, in view or not, a lift still on its way to it or not (NULL: none). */
+const ChunksOffice *chunks_office_set(const ChunkSystem *cs);
+/* The resident chunks' city layers within `reach` metres of another eye than the frame's and in its view, for the outside cube
+ * (outside_gpu.c), after chunks_update: their records (relative to that eye) in a buffer of their own, chunks_outside_buffer, and
+ * their draws, the city pipeline's. Returns how many. chunks_outside_drew: whether chunk (cx, cz) is among them. */
+int          chunks_outside(ChunkSystem *cs, int slot, const double eye[3], const mat4 *viewProj, float reach);
+bool         chunks_outside_drew(ChunkSystem *cs, int cx, int cz);
+void         chunks_draw_outside(ChunkSystem *cs, VkCommandBuffer cmd, int slot);
+VkBuffer     chunks_outside_buffer(ChunkSystem *cs, int slot, VkDeviceSize *size);
 /* Draws resident chunks overlapping the shelter map square (SHELTER_RADIUS around the camera). */
 void         chunks_draw_shelter(ChunkSystem *cs, VkCommandBuffer cmd, int slot);
 VkBuffer     chunks_gpu_buffer(ChunkSystem *cs, int slot);

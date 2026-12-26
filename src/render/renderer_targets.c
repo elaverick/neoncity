@@ -140,7 +140,7 @@ void create_targets(Renderer *r) {
     }
 
     VkDescriptorPoolSize sizes[5] = {
-        { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * BLOOM_MIPS + 7 + 2 * MAX_FRAMES + 4 + 5 * MAX_FRAMES + 4 * MAX_FRAMES + 2 * MAX_FRAMES + 1 },
+        { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * BLOOM_MIPS + 7 + 2 * MAX_FRAMES + 2 * MAX_FRAMES + 4 + 5 * MAX_FRAMES + 4 * MAX_FRAMES + 2 * MAX_FRAMES + 1 },
         { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 2 * BLOOM_MIPS + 3 * MAX_FRAMES + MAX_FRAMES + 3 * MAX_FRAMES },
         { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 3 * MAX_FRAMES + MAX_FRAMES + MAX_FRAMES + MAX_FRAMES },
         { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, MAX_FRAMES + 2 * MAX_FRAMES + MAX_FRAMES + 2 },
@@ -213,6 +213,8 @@ void create_targets(Renderer *r) {
         write_tex_set(vk, r->ssrSet[i], 6, SI, VK_NULL_HANDLE, r->ssr.view, VK_IMAGE_LAYOUT_GENERAL);
         write_tex_set(vk, r->ssrApplySet[i], 3, CIS, r->nearestClamp, r->ssr.view, VK_IMAGE_LAYOUT_GENERAL);
         write_tex_set(vk, r->ssrApplySet[i], 4, CIS, r->nearestClamp, r->refl.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        write_tex_set(vk, r->ssrApplySet[i], 5, CIS, r->nearestClamp, sceneDepth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        write_tex_set(vk, r->ssrApplySet[i], 6, CIS, r->linearClamp, outside_gpu_cube(r), VK_IMAGE_LAYOUT_GENERAL);
     }
     for (int i = 0; i < MAX_FRAMES; ++i) {
         VkDescriptorSet set = r->flameSet[i] = alloc_set(r, r->flameLayout);

@@ -1,0 +1,28 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+
+/* A face of the outside cube (src/render/outside_gpu.c; read by shaders/outside.glsl) from the scene as it was drawn for it, at twice
+ * the size: its light, out of the pre-exposure, and one over how far off it is. frame is the face's own. */
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 3) uniform sampler2D sceneTex;
+layout(set = 0, binding = 4) uniform sampler2D sceneDepth;
+layout(set = 0, binding = 5, rgba16f) uniform writeonly image2DArray cube;
+layout(push_constant) uniform Push { int face; } pc;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy), size = imageSize(cube).xy;
+    if (any(greaterThanEqual(p, size))) return;
+    vec4 sum = vec4(0.0);
+    for (int k = 0; k < 4; ++k) {
+        ivec2 q = p * 2 + ivec2(k & 1, k >> 1);
+        vec3 c = texelFetch(sceneTex, q, 0).rgb;
+        // no sun's disc nor glint so bright that a texel of it lights a room (and nothing that isn't a number)
+        if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
+        c = clamp(UNEXPOSE(c), vec3(0.0), vec3(64.0 / EXPOSURE));
+        float z = texelFetch(sceneDepth, q, 0).r;
+        vec2 ndc = (vec2(q) + 0.5) / vec2(size) - 1.0;   // (the face is 90 degrees across, and drawn at twice the size)
+        sum += vec4(c, z > 0.0 ? 1.0 / (forwardDist(z) * length(vec3(ndc, 1.0))) : 0.0);
+    }
+    imageStore(cube, ivec3(p, pc.face), sum * 0.25);
+}

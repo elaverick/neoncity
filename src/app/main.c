@@ -508,6 +508,8 @@ static void capture_step(Capture *c, GLFWwindow *win, ChunkSystem *chunks, Rende
         if (c->liftStage == LSTAGE_RIDE || c->liftFrames > 150) {   /* (on the way it is shot as it goes; else once the view has stood) */
             if (c->path) renderer_request_screenshot(renderer, c->path);
             printf("lift: %s; frame time %.2f ms (avg), drawn chunks %d, resident %d\n", ok ? "all right" : "FAILED", emaDt * 1000.0f, s.drawnChunks, s.resident);
+            char cube[512];
+            if (renderer_outside_stats(renderer, cube, sizeof(cube))) printf("%s\n", cube);
             c->shotTaken = true;
         }
     }
@@ -543,6 +545,7 @@ static void capture_step(Capture *c, GLFWwindow *win, ChunkSystem *chunks, Rende
         printf("%s\n", gpu);
         renderer_proxy_stats(renderer, gpu, sizeof(gpu));
         printf("%s\n", gpu);
+        if (renderer_outside_stats(renderer, gpu, sizeof(gpu))) printf("%s\n", gpu);
         renderer_grass_stats(renderer, gpu, sizeof(gpu));
         printf("%s\n", gpu);
         layouts_stats(gpu, sizeof(gpu));
