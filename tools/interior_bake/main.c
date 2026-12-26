@@ -33,6 +33,11 @@
  *   interior_bake --parts [--only name]
  *       the floor the game walks on (src/office/floor_build.c) against the scenes that are baked, piece by piece, without the
  *       GPU (parts.c, ctest office_parts)
+ *   interior_bake --match [--only name] [--out dir] [--quick] [--spp n]
+ *       the bakes on disk against the same tiles of whole floors as the game builds them, traced from the bakes' own views (floor.c;
+ *       ctest interior_match does one module in nine); --out draws each side: the bake, the floor, and where they part
+ *   interior_bake --floor <spec> --beauty x,z,yaw,pitch,y --image out.png [--fov f] [--size WxH] [--spp n]
+ *       a still in a whole floor, by its own lights: spec as the game's log gives it when it opens one, the camera as its --cam
  *   interior_bake --list
  *   interior_bake --hash <name> [--state s]
  *       a hash of the scene's geometry and materials, without the GPU
@@ -56,15 +61,18 @@ static void usage(void) {
                     "       interior_bake --check [--out dir] [--assets dir]\n"
                     "       interior_bake --compare <dir> --maps <build>/office [--only name] [--spp n]\n"
                     "       interior_bake --parts [--only name]\n"
+                    "       interior_bake --match [--only name] [--out dir] [--quick] [--spp n]\n"
+                    "       interior_bake --floor spec --beauty x,z,yaw,pitch,y --image png [--fov f] [--size WxH] [--spp n]\n"
                     "       interior_bake --list\n"
                     "       interior_bake --hash <name> [--state s]\n");
 }
 
 int main(int argc, char **argv) {
     const char *scene = NULL, *out = NULL, *lab = NULL, *test = NULL, *preview = NULL, *assets = NEONCITY_ASSETS, *beauty = NULL, *image = NULL;
-    const char *only = NULL, *also = NULL, *compare = NULL, *maps = NULL;
+    const char *only = NULL, *also = NULL, *compare = NULL, *maps = NULL, *floor = NULL;
+    float fov = 55.0f;
     bool validation = false, quick = false, writeRef = false, hashOnly = false, near = false;
-    bool parts = false, catalogue = false, check = false, dry = false, force = false, adopt = false, oneScene = false, draft = false;
+    bool match = false, parts = false, catalogue = false, check = false, dry = false, force = false, adopt = false, oneScene = false, draft = false;
     BakeSettings b = bake_settings_default();
     int state = -1, imgW = 1280, imgH = 534;
     for (int i = 1; i < argc; ++i) {
@@ -73,6 +81,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--catalogue")) catalogue = true;
         else if (!strcmp(a, "--check")) check = true;
         else if (!strcmp(a, "--parts")) parts = true;
+        else if (!strcmp(a, "--match")) match = true;
+        else if (!strcmp(a, "--floor") && next) floor = argv[++i];
+        else if (!strcmp(a, "--fov") && next) fov = (float)atof(argv[++i]);
         else if (!strcmp(a, "--dry-run")) dry = true;
         else if (!strcmp(a, "--force")) force = true;
         else if (!strcmp(a, "--adopt")) adopt = true;
@@ -135,8 +146,25 @@ int main(int argc, char **argv) {
         return catalogue_bake(&b, &run);
     }
     if (parts) return parts_check(assets, only);
+    if (match) {
+        char dir[1100];
+        snprintf(dir, sizeof(dir), "%s/interiors", assets);
+        if (b.tc.spp > 2048) b.tc.spp = 64;
+        if (b.tc.batch > b.tc.spp) b.tc.batch = b.tc.spp;
+        Gpu *g = gpu_create(validation);
+        int r = match_run(g, &b, assets, dir, only, out, quick);
+        gpu_destroy(g);
+        return r;
+    }
     bake_settings_finish(&b);
 
+    if (floor) {
+        if (!beauty || !image) { usage(); return 2; }
+        Gpu *g = gpu_create(validation);
+        int r = floor_still(g, assets, floor, beauty, &b.tc, imgW, imgH, image, fov);
+        gpu_destroy(g);
+        return r;
+    }
     if (compare) {
         if (!maps) { usage(); return 2; }
         Gpu *g = gpu_create(validation);

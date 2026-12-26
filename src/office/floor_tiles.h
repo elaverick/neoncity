@@ -27,6 +27,7 @@ int     office_state(const OtPlate *p, int floorIdx, uint32_t c0, uint32_t c1, u
 int     office_tile_state(const OtPlate *p, int floorIdx, const OtTile *t, int state);
 OtTile  office_tile_at(const OtPlate *p, int floorIdx, int face, int uq);
 int     office_ring16(int cls);
+OtTile  office_tile_onward(const OtPlate *p, int floorIdx, int face, float at, float v);   /* the one a ray goes into (otOnward) */
 OtRun   office_run(const OtPlate *p, int face);
 bool    office_party_at(const OtPlate *p, int face, float u);   /* is the building's next part behind a wall there (u: m along the face)? */
 int     office_class(const OtPlate *p, int face);   /* the ring behind a face */

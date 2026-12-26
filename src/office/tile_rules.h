@@ -660,6 +660,13 @@ OT_FN OtTile otEdge(OtPlate p, int floorIdx, int face, int lo, int hi, int bay) 
     return t;
 }
 
+/* Where to ask otTileAt for the tile a ray goes into, from at (m) along a face len16 long, running v along it. Between
+ * tiles the ray stands on their border, which need not be a whole 1/256 m: the next one on, or it stays in the tile it leaves. */
+OT_FN int otOnward(float at, float v, int len16) {
+    float u = at * 256.0f;
+    return otMin(otMax(OT_I(v > 0.0f ? u + 0.96875f : u - 0.03125f), 0), len16 * 16);
+}
+
 /* The tile behind u (in 1/256 m, from the face's start) on a face of a floor. */
 OT_FN OtTile otTileAt(OtPlate p, int floorIdx, int face, int uq) {
     OtRun r = otRun(p, face);

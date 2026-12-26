@@ -905,6 +905,10 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
     behind it and nothing at all.
   - The impostor squashes a whole floor to the building's floor height (partitions stand about a tenth low), and the floor you walk on doesn't, so
     the two part a little there.
+- **The bakes are held against whole floors** (EI1d: `interior_bake --match`, `--check`; "The bakes against the floor" in the target doc). Left:
+  - On a late shift a dark corner room is 2 to 4 times as bright in its bake as on the floor, being lit by copies of itself with their one lamp on
+    (`ring6_corner_room`, `ring8_corner_room`): nearly black either way, and only new bakes could mend it.
+  - `--floor`, the path-traced reference, does rectangular floors only: no drums, nor floors in two compartments.
 - **The furniture is at game weight** (EI3: `tools/office_pack.py`, `NeonCity --furniture`). Left:
   - Its 134 MB of maps load at the start; they could come and go with the lift ride (EI5b).
   - The desks and the conference table have 380-400 texels a metre, half the smaller pieces', so their tops are a little soft at arm's

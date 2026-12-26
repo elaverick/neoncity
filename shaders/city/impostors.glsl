@@ -419,8 +419,7 @@ vec3 tilesTrace(uint seed, ImpPlate plate, int floorIdx, float u, float y, vec3 
     [[loop]] for (int i = 0; i < TILE_MAX; ++i) {
         float nearK = 1.0 - smoothstep(whole, whole * 1.5, dist), filt = reach > 0.0 ? 1.0 - smoothstep(reach * 0.75, reach, dist) : 0.0;
         float len = float(otLen16(P, face)) / 16.0, wide = float(otLen16(P, face + 1)) / 16.0, ring = float(otRing16(otClass(P, face))) / 16.0;
-        vec2 at = q + v * (1e-3 / max(max(abs(v.x), abs(v.y)), 1e-3));   // just past the line it stands on
-        OtTile t = otTileAt(P, floorIdx, face, int(clamp(at.x, 0.0, len) * 256.0));
+        OtTile t = otTileAt(P, floorIdx, face, otOnward(q.x, v.x, otLen16(P, face)));
         bool corner = t.kind == OT_CORNER, atEnd = corner && t.lo > 0.0, through = t.kind == OT_THROUGH;
         int state = otTileState(P, floorIdx, t, floorState);
         // where the ray leaves the tile: along the face, or out by the glass; an edge tile's wall stops it, and a corner's runs on into the next face's arm

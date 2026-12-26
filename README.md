@@ -32,6 +32,7 @@ build/city_test --visits 1000            # the towers that can be visited, and w
 python tools/interior_models.py check    # the bake-only furniture (assets_src/interiors): stance and leaks
 build/interior_bake --check              # the baked office floors against assets/interiors/catalogue.json
 build/interior_bake --parts              # the office floors the game builds to walk on against the scenes that were baked
+build/interior_bake --match              # the baked pictures against whole floors, ray by ray, from every side (GPU, 90 s; --quick: 20 s)
 build/plant_lab 12 out         # lobby plants: validity, determinism, budgets, timings; contact sheets
 build/vendor_lab 60 out        # street vendors: validity, determinism, budgets, neighbours, the mix by affluence; contact sheets
 build/city_test --props        # --cam views of the street furniture near the spawn

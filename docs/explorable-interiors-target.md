@@ -39,6 +39,8 @@ If the city's plan moves it, `city_test --tower 826.4 727.7 visit` fails with "n
   - `NEONCITY_OFFICE_OPEN=1`: leaves out that floor's band of the tower's facade, to look at the floor from outside
     beside its impostor.
 - `interior_bake --parts [--only NAME]`: the floor the game builds against the scenes the baker does (EI4a).
+- `interior_bake --match [--only NAME] [--out DIR] [--quick]`: the baked pictures against whole floors ("The bakes against the floor", EI1d).
+- `interior_bake --floor SPEC --beauty X,Z,YAW,PITCH,Y --image PNG`: a path-traced still in a whole floor, the reference for its light (EI1d).
 - `tools/interior_capture.py X Z [FLOOR...]`: takes every view at noon and in night rain into
   `build/interior/<label>/`, with `times.csv` of each shot's GPU passes.
 - Code: `src/city/towers.c` (`city_towers`, `city_tower_at`, `city_tower_view`), `tests/city_test_tower.c`.
@@ -379,6 +381,46 @@ LFS.
 three times each, came to 0.04 ms less on average, while the same build varied by up to 0.5 ms from run to run. Both builds
 read about 0.3 ms higher that day than the table (the worst view out 6.3 ms, against its 6.0), so compare builds side by side,
 never with these figures.
+
+## The bakes against the floor
+
+What keeps a tower's impostors, and the floors to be walked on, one and the same (EI1d; the roadmap's "Maintain consistency"). Three tests, all in ctest:
+
+**The hashes agree** (`interior_bake --check`, ctest `interior_catalogue`; no GPU). For each of the 326 baked tiers that are tiles of floors, the
+layout's hash in its sidecar must be that of the plan `floor_tiles.c` assembles floors from, and its input hash what the inputs give today, worked out
+with the name of the baker that made it: 240 of them are an older baker's, whose bakes are kept on purpose. Every tile a floor can have must be among them.
+
+**The same from every side** (`interior_lab floors`, `city_test --floors`; ctest `office_tiles`). For places all over a floor, rays come in at them
+through all four sides and the four corners, by the shader's own rules for finding the tile (`tile_rules.h`). Every ray must come to the same tile, and
+the same place in it to 15 cm. Of 640,000 rays on 3,200 floors, the 469,000 that get there past cores and walls all do, 127 mm apart at most: a sixteenth of a metre is the tiles' own rounding.
+It found one fault in the game: a ray crossing from one tile to the next rightwards, over an edge that isn't on a whole 1/256 m, looked the same tile
+up again and used up all its eight steps there. The step on (`otOnward`) is now one rule for the shader and the test.
+
+**The pictures agree** (`interior_bake --match`, 90 s on the GPU; ctest `interior_match` does one module in nine). For each of the 67 modules a floor
+can have, a whole floor with a tile of it is laid out and built as the game builds it (`office_floor`, `office_build`), dressed in the
+bakes' models, and captured by the bakes' own capture from the bakes' own views, side by side with the file as the engine reads it. Each
+ray is followed through that tile alone, since past it a bake has copies of itself and the floor its neighbours.
+
+| Tolerance, a side of a tile | Allowed | Measured over 230 sides, 9.8 million rays |
+|---|---|---|
+| Rays that come to something else: over 12 cm + 1.2% of the side's depth apart | 11% | 2.7%; 9.3% at worst (`through24_lanes`) |
+| Half the rays within | 3 cm + 0.16% of the depth | 7.3 cm at worst, 32 m deep |
+| Colour, on average | 0.05 | 0.013; 0.030 at worst |
+| Light, the side as a whole | 1.6 times either way | 0.72 to 1.47 |
+| Light on a late shift | 5 times | 4.3 at worst |
+
+- What differs is at the outlines of things, chairs' most: pieces keep their size where their tile is stretched, and a texel is 4 to 6 cm wide.
+- A bake is lit by copies of itself. On a late shift a dark room's neighbours may be dark on the floor and never are in its bake: three
+  corner rooms' sides are 2 to 4 times as bright as they should be, all of them nearly black.
+- How much it notices: with every floor moved sideways by 25 cm, 179 of the 230 sides and 60 of the 67 modules fail; by 10 cm, 76 and 33. What is
+  finer than that is for `--parts`, which has every piece's place to 0.01 mm.
+- Left out: rays past a bake's layers (0.2%), and 25 cm behind the glass, where only the bakes have glazing bars.
+
+**The reference for the floor's light** (stage 5b). `--floor` traces a whole floor from a camera in it, with the game's layout, finishes, ceiling,
+heights and lights, closed to the outside: no city, sun or sky. Finishes are their plain colours, without the
+game's carpet and concrete grain, and blinds are solid. The game logs the `SPEC` when it builds a floor (`--interior`), and the camera is given as its `--cam`.
+**The tolerance for the game's own light (EI7c):** after the same exposure, the mean brightness of each of floor, ceiling, core wall and desks
+within 1.5 times of the reference, and of the whole picture within 1.25; no light through a wall that the reference has dark.
 
 ## The furniture in the game
 

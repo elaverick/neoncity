@@ -14,7 +14,7 @@ typedef struct Extra {
     int steel, liftLamp;   /* a ring tile's: the lifts' doors, and the lamp over each */
 } Extra;
 
-static int cylinder_mesh(Scene *s) {
+int cylinder_mesh(Scene *s) {
     enum { N = 14 };
     float v[(N * 2 + 2) * 3];
     uint32_t ix[N * 12], n = 0;

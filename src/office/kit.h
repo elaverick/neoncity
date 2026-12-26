@@ -32,6 +32,7 @@ void  box(Scene *s, int mat, uint32_t flags, float x0, float y0, float z0, float
 void  box_local(Scene *s, int mat, uint32_t flags, float ox, float oz, float yaw, float lx, float ly, float lz, float sx, float sy, float sz, float spin);
 void  cube_mesh(Scene *s);
 int   orb_mesh(Scene *s);
+int   cylinder_mesh(Scene *s);   /* a mug's: 1 m high, 1 m in radius (floor_scene.c) */
 
 /* The kit */
 Kit   kit_make(Scene *s, int state, float W, float D);

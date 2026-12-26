@@ -224,6 +224,9 @@ void office_floor_frame(ChunkSystem *cs, const double eye[3], float hour, int we
         build(g.state);
         char line[400];
         if (office_floor_stats(line, sizeof(line))) printf("%s\n", line);
+        if (!g.plate.round_)   /* the same floor on the baker's path tracer (tools/interior_bake/floor.c floor_still) */
+            printf("office floor: interior_bake --floor %08x,%d,%d,%d,%d,%d,%d,%d,%.4f,%d,%d,%d,%d,%d,%.4f,%.4f,%.4f,%.6f,%.6f,%.6f,%.6f\n", g.t.seed, g.t.section, g.plate.a16, g.plate.b16, g.plate.cut16, g.t.core, g.k, g.state,
+                   g.t.floorH, g.t.win == WIN_RIBBON, g.t.palette, g.t.fine != 0, g.shell.face0, g.t.n, g.ox, g.oz, g.slab, g.at.xx, g.at.xz, g.at.zx, g.at.zz);
     }
     const bool inside = g.open && office_floor_at(eye[0], eye[2], eye[1] - 0.1, 0.3, NULL);
     if (!g.open || (!open_view() && !inside)) { chunks_set_office(cs, NULL); return; }

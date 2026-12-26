@@ -1,4 +1,5 @@
 #include "bake.h"
+#include "floor_tiles.h"
 #include "interior_def.h"
 #include "json.h"
 #include <time.h>
@@ -127,7 +128,7 @@ static void tier_name(char *out, size_t size, const char *module, int side, int 
 }
 
 /* What a tier's files say of it. "" means they are whole and carry this hash; otherwise why not. */
-typedef struct TierState { char why[300]; InteriorModule m; bool loaded; double diskMb; int leaks; double texels; } TierState;   /* leaks: texels solid past their ends (interior_depth_mend) */
+typedef struct TierState { char why[300], baker[40], hash[20], layout[20]; InteriorModule m; bool loaded; double diskMb; int leaks; double texels; } TierState;   /* leaks: texels solid past their ends (interior_depth_mend) */
 
 /* Reads the tier's sidecar and each file's header. *hard: the files are broken, rather than just old. */
 static void tier_read(const char *out, const char *name, uint64_t hash, TierState *st, bool *hard) {
@@ -152,7 +153,10 @@ static void tier_read(const char *out, const char *name, uint64_t hash, TierStat
         interior_image_free(&img);
     }
     Json *doc = json_load(path, err, sizeof(err));
-    const Json *h = doc ? json_get(doc, "input_hash") : NULL;
+    const Json *h = doc ? json_get(doc, "input_hash") : NULL, *by = doc ? json_get(doc, "baker") : NULL, *fl = doc ? json_get(doc, "floor") : NULL, *la = fl ? json_get(fl, "layout") : NULL;
+    if (h && h->type == JSON_STRING) snprintf(st->hash, sizeof(st->hash), "%s", h->string);
+    if (by && by->type == JSON_STRING) snprintf(st->baker, sizeof(st->baker), "%s", by->string);
+    if (la && la->type == JSON_STRING) snprintf(st->layout, sizeof(st->layout), "%s", la->string);
     char want[32];
     snprintf(want, sizeof(want), "%016llx", (unsigned long long)hash);
     if (!h || h->type != JSON_STRING) snprintf(st->why, sizeof(st->why), "no input hash");
@@ -280,9 +284,27 @@ static const char *means_fault(const InteriorModule *m) {
     return sum > 0.0f ? NULL : "has means that are all zero";
 }
 
+/* Was it baked from these inputs, by whichever baker? A bake is not made again because the baker is newer. */
+static bool same_inputs(TierState *st, const Scene *s, const BakeSettings *b) {
+    char want[20];
+    snprintf(want, sizeof(want), "%016llx", (unsigned long long)scene_input_hash_by(s, b, st->baker, TILE_VERSION));
+    if (strcmp(st->hash, want)) return false;
+    if (st->why[0]) snprintf(st->why, sizeof(st->why), "up to date (an older baker's)");
+    return true;
+}
+
+/* Is a tile's bake of the floor as it is laid out now (explorable interiors EI1d)? Its layout's hash must be the plan's that floor_tiles.c
+ * assembles whole floors from, and its inputs these. */
+static const char *tile_fault(const TierState *st, bool same, const FloorPlan *P) {
+    char want[20];
+    if (!P) return "is no tile floor_tiles.c plans";
+    snprintf(want, sizeof(want), "%016llx", (unsigned long long)floor_hash(P));
+    return strcmp(st->layout, want) ? "is of another layout than the floors'" : same ? NULL : "was baked from other inputs";
+}
+
 int catalogue_check(const BakeSettings *base, const char *assets, const char *out) {
-    if (!floor_catalogue_load(assets)) return 1;
-    int faults = 0, stale = 0, modules = 0;
+    if (!floor_catalogue_load(assets) || !floor_tiles_load(assets)) return 1;
+    int faults = 0, tiles = 0, older = 0, stale = 0, modules = 0;
     double disk[2] = { 0, 0 }, leaks = 0.0, texels = 0.0;
     /* the same answers as the engine's reader, so what's in the file is what the engine will load */
     char path[1200], err[1400], names[FLOOR_CATALOGUE_MAX][64];
@@ -322,9 +344,12 @@ int catalogue_check(const BakeSettings *base, const char *assets, const char *ou
             else if (tier && m->tpm != 2.0f * baseTpm) fault = "isn't twice its base's texels";
             for (int k = 0; k < LIGHTS_COUNT && !fault; ++k)
                 if (bake_in_state(&s, k) && interior_state_channel(m, STATES[k]) < 0) fault = "lacks a light state";
+            const bool same = same_inputs(&st, &s, &b);
+            if (e->rings && !fault) { fault = tile_fault(&st, same, floor_tiles_plan(i)); tiles++; }
             if (!tier) baseTpm = m->tpm;
             if (fault) { printf("FAIL: %s %s\n", name, fault); faults++; }
-            if (st.why[0]) stale++;
+            if (!strncmp(st.why, "up to date", 10)) older++;
+            else if (st.why[0]) stale++;
             disk[tier] += st.diskMb;
             leaks += st.leaks; texels += st.texels;
             printf("%-28s %-11s %2d x %.1f m, %4.1f deep  %3d x %3d  %6.1f MB  %5.2f per mille leak  %s\n", name, LIGHT_STATE_NAMES[e->state], m->bays, m->bayWidth, m->size[2],
@@ -332,6 +357,10 @@ int catalogue_check(const BakeSettings *base, const char *assets, const char *ou
         }
         scene_free(&s);
     }
+    int np;
+    const OtPiece *pc = floor_tiles_pieces(&np);
+    for (int i = 0; i < np; ++i) if (!FLOOR_CATALOGUE[pc[i].module].drawn || !FLOOR_CATALOGUE[pc[i].module].rings) { printf("FAIL: floors have %s, which isn't baked for them\n", FLOOR_CATALOGUE[pc[i].module].name); faults++; }
+    printf("%d tiers are the tiles of whole floors, each of the layout they are assembled from; %d of all by an older baker\n", tiles, older);
     if (named != modules) { printf("FAIL: the engine reads %d modules, the baker %d\n", named, modules); faults++; }
     printf("%d modules: base %.0f MB, near %.0f MB on disk\n", modules, disk[0], disk[1]);
     printf("%.0f texels are solid past their ends, %.2f in a thousand: the engine mends them as it reads them (interior_depth_mend)\n", leaks, 1000.0 * leaks / (texels > 0.0 ? texels : 1.0));

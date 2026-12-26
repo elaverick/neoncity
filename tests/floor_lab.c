@@ -1,6 +1,7 @@
 /* Whole office floors from tiles (src/office/floor_tiles.c, tile_rules.h; docs/explorable-interiors-target.md, "The
  * tiled floor"): see floor_lab.h. */
 #include "floor_lab.h"
+#include "floor_plate.h"
 #include "floor_tiles.h"
 #include "floor_build.h"
 #include "pmodel.h"
@@ -413,6 +414,168 @@ static int shows(const LabPlate *L, int k) {
     return hash_float(hash3i(L->seed ^ 0x1A7Eu, L->section, k, 0)) < 0.4f;
 }
 
+/* ------------------------------------------------------- from every side --- */
+
+/* The same tiles in the same places, whichever way a floor is looked into (explorable interiors EI1d). For places all over a
+ * floor, a ray comes in at each from outside every face and every corner of its plate, by whichever facade stands there, which
+ * knows only what its own vertices carry (office_site). It is walked from tile to tile as the facade shader walks it
+ * (shaders/city/impostors.glsl: tilesTrace, whose steps these are; interior_bake --test holds the shader's tile_rules.h to the CPU's), and
+ * must come to the tile that owns the place (office_owns), at the place in its module where the explorable floor stands it. */
+#define SEE_TILES 8   /* = TILE_MAX */
+#define SEE_OFF   0.15f   /* what its place may be out by (m): a facade carries its plate to 1/16 m, and its cut corners' too */
+#define SEE_EDGE  0.15f    /* ... and so within this of two tiles' border either will do */
+#define SEE_LEAST 10.0f    /* how far in (m) it must get in that many */
+enum { SEE_REACHED, SEE_WALL, SEE_FAR };   /* SEE_FAR: it gave up after SEE_TILES */
+
+static float rnd(uint32_t *r, float a, float b) { *r = *r * 1664525u + 1013904223u; return a + (b - a) * (float)(*r >> 8) / 16777216.0f; }
+
+/* plateRay (impostor_pick.glsl): from u along a facade, running (dx, dz) along it and in, on the plate's face. */
+static void plate_ray(const OtFace *f, float u, float dx, float dz, float q[2], float v[2]) {
+    const float cut = (float)f->cut16 / 16.0f, S = 0.70710678f;
+    if (f->round_) {
+        const float h = (float)f->a16 / 32.0f, a = 6.2831853f / (float)f->round_ * (float)f->diag, along = u - (float)f->own16 / 32.0f, c = cosf(a), s = sinf(a);
+        q[0] = h + s * h + c * along; q[1] = h - c * h + s * along;
+        v[0] = c * dx - s * dz; v[1] = s * dx + c * dz;
+    } else if (!f->diag) {
+        q[0] = u + cut + (float)f->off16 / 16.0f; q[1] = 0.0f; v[0] = dx; v[1] = dz;
+    } else {
+        const float len = (float)(f->face & 1 ? f->b16 : f->a16) / 16.0f, at = fminf(u * S, cut);
+        q[0] = len - cut + at; q[1] = at; v[0] = S * (dx - dz); v[1] = S * (dx + dz);
+    }
+}
+
+/* Walks a ray to dist metres along it: the tile there and the place in its module. */
+static int see(const OtPlate *p, int floorIdx, int face, const float q0[2], const float v0[2], float dist, OtTile *at, float m[2]) {
+    float q[2] = { q0[0], q0[1] }, v[2] = { v0[0], v0[1] };
+    const float cut = (float)p->cut16 / 16.0f;
+    for (int i = 0; i < SEE_TILES; ++i) {
+        const float len = (float)(face & 1 ? p->b16 : p->a16) / 16.0f, wide = (float)(face & 1 ? p->a16 : p->b16) / 16.0f, ring = (float)office_ring16(office_class(p, face)) / 16.0f;
+        const OtTile t = office_tile_onward(p, floorIdx, face, q[0], v[0]);
+        if (t.kind == OT_SOLID) return SEE_WALL;
+        const bool corner = t.kind == OT_CORNER, atEnd = corner && t.lo > 0.0f, through = t.kind == OT_THROUGH;
+        const int beside = (atEnd ? face + 1 : face + 3) & 3;
+        float far_ = ring + 0.45f;
+        if (corner) { const OtRun r = office_run(p, beside); far_ = atEnd ? (float)r.from / 256.0f : wide - (float)r.to / 256.0f; }
+        if (through) far_ = wide;
+        const float tu = v[0] > 1e-6f ? (t.hi - q[0]) / v[0] : v[0] < -1e-6f ? (t.lo - q[0]) / v[0] : 1e9f, tz = v[1] > 1e-6f ? (far_ - q[1]) / v[1] : v[1] < -1e-6f ? -q[1] / v[1] : 1e9f;
+        float t1 = fmaxf(fminf(tu, tz), 0.0f);
+        bool out = tz < tu ? v[1] < 0.0f || through : corner && (atEnd ? v[0] > 0.0f : v[0] < 0.0f);
+        if (corner && cut > 0.0f) {
+            const float s = (atEnd ? -v[0] : v[0]) + v[1], c = (cut - (atEnd ? len - q[0] : q[0]) - q[1]) / s;
+            if (s < -1e-6f && c < t1) { t1 = fmaxf(c, 0.0f); out = true; }
+        }
+        if (dist <= t1) {
+            const float u = q[0] + v[0] * dist, z = q[1] + v[1] * dist;
+            m[0] = t.ox + t.xu * u + t.xz * z; m[1] = t.oz + t.zu * u + t.zz * z;
+            *at = t;
+            return SEE_REACHED;
+        }
+        dist -= t1;
+        const float zOut = q[1] + v[1] * t1;
+        if (out || (through && zOut > ring && zOut < wide - ring) || (corner && (p->wall >> (tz <= tu ? beside : face) & 1))) return SEE_WALL;
+        q[0] += v[0] * t1; q[1] += v[1] * t1;
+        const float x1 = q[0], z1 = q[1], vx = v[0], vz = v[1];
+        if (corner && tz <= tu) {
+            if (atEnd) { q[0] = z1; q[1] = len - x1; v[0] = vz; v[1] = -vx; face = (face + 1) & 3; }
+            else { q[0] = wide - z1; q[1] = x1; v[0] = -vz; v[1] = vx; face = (face + 3) & 3; }
+        } else if (through) {
+            if (zOut > wide * 0.5f) { q[0] = len - x1; q[1] = wide - z1; v[0] = -vx; v[1] = -vz; face = (face + 2) & 3; }
+        } else if (!corner && tz <= tu) return SEE_WALL;
+    }
+    return SEE_FAR;
+}
+
+/* Does the segment cross the block, r clear of its edges in (r < 0: out)? */
+static bool crosses(const OfficeBlock *b, const float a[2], const float d[2], float len, float r) {
+    float t0 = 0.0f, t1 = len;
+    const float lo[2] = { b->x0 + r, b->z0 + r }, hi[2] = { b->x1 - r, b->z1 - r };
+    for (int k = 0; k < 2; ++k) {
+        if (fabsf(d[k]) < 1e-6f) { if (a[k] < lo[k] || a[k] > hi[k]) return false; continue; }
+        const float s = (lo[k] - a[k]) / d[k], e = (hi[k] - a[k]) / d[k];
+        t0 = fmaxf(t0, fminf(s, e)); t1 = fminf(t1, fmaxf(s, e));
+    }
+    return t0 < t1;
+}
+
+typedef struct SeeSum { long rays, seen, hidden, wall, far_, edge, floors; long side[8]; float off; } SeeSum;
+
+static bool sides_ok(uint32_t seed, int section, const float *x, const float *z, int n, const float *hx, const float *hz, int nh, int core, const OfficeSection *S, const OfficeFloor *f, SeeSum *sum, char *why, int whySize) {
+    const OfficePlace *P = &S->place;
+    uint32_t r = seed ^ (uint32_t)f->floorIdx * 0x9E3779B1u;
+    sum->floors++;
+    for (int i = 0; i < 40; ++i) {
+        const float px[2] = { rnd(&r, 0.1f, f->a - 0.1f), rnd(&r, 0.1f, f->b - 0.1f) };
+        if (fminf(px[0], f->a - px[0]) + fminf(px[1], f->b - px[1]) < f->cut + 0.15f || (f->p.round_ && office_drum_clear(f, px[0], px[1]) < 0.1f)) continue;   /* past a cut corner's glass */
+        const OfficeTile *T = NULL;
+        for (int t = 0; t < f->ntile && !T; ++t) if (office_owns(f, &f->tile[t], px[0], px[1])) T = &f->tile[t];
+        bool in = false;
+        for (int b = 0; b < f->nblock; ++b) in |= px[0] > f->block[b].x0 - 0.02f && px[0] < f->block[b].x1 + 0.02f && px[1] > f->block[b].z0 - 0.02f && px[1] < f->block[b].z1 + 0.02f;
+        for (int e = 0; e < 8 && T && !in; ++e) {   /* from outside face e / 2, and the corner after it */
+            const float a = ((float)e - 2.0f) * 0.78539816f + rnd(&r, -0.35f, 0.35f), d[2] = { cosf(a), sinf(a) };   /* out towards the eye */
+            const float o[2] = { P->ox + P->ex * px[0] + P->nx * px[1], P->oz + P->ez * px[0] + P->nz * px[1] }, w[2] = { P->ex * d[0] + P->nx * d[1], P->ez * d[0] + P->nz * d[1] };
+            /* the facade it comes in by: the first of the building's from there out */
+            float best = 1e9f, u = 0.0f, ex = 0.0f, ez = 0.0f;
+            int k = -1;
+            for (int j = 0; j < n + nh; ++j) {
+                const float *lx = j < n ? x : hx, *lz = j < n ? z : hz;
+                const int c = j < n ? n : nh, i0 = j < n ? j : j - n, i1 = (i0 + 1) % c;
+                const float vx = lx[i1] - lx[i0], vz = lz[i1] - lz[i0], det = w[0] * vz - w[1] * vx, ax = lx[i0] - o[0], az = lz[i0] - o[1];
+                if (fabsf(det) < 1e-6f) continue;
+                const float t = (ax * vz - az * vx) / det, s = (ax * w[1] - az * w[0]) / det;
+                if (t < 0.0f || s < 0.0f || s > 1.0f || t >= best) continue;
+                const float len = sqrtf(vx * vx + vz * vz);
+                best = t; k = j; u = s * len; ex = vx / len; ez = vz / len;
+            }
+            if (k < 0) { snprintf(why, (size_t)whySize, "(%.2f, %.2f) is outside its building", px[0], px[1]); return false; }
+            OfficeSite site;
+            if (!office_site(x, z, n, hx, hz, nh, k, core, &site)) { snprintf(why, (size_t)whySize, "facade %d carries no plate", k); return false; }
+            const OtFace face = office_site_face(site.code, site.extra, (int)site.w[0], (int)site.w[1], (int)site.w[2], n == 4, k, (int)(u * 256.0f));
+            if (face.sub != S->f.sub) { sum->wall++; continue; }   /* it is behind another part of the building, and the wall between them */
+            const OtPlate p = office_site_plan(seed, section, &face);
+            if (p.cls != f->p.cls || p.a16 != f->p.a16 || p.b16 != f->p.b16 || p.core != f->p.core || p.rings != f->p.rings) { snprintf(why, (size_t)whySize, "facade %d plans another plate", k); return false; }
+            /* in from there, along the facade and behind it (its inside is towards (ez, -ex)) */
+            float q[2], v[2], m[2] = { 0, 0 };
+            plate_ray(&face, u, -(w[0] * ex + w[1] * ez), -(w[0] * ez - w[1] * ex), q, v);
+            OtTile t;
+            memset(&t, 0, sizeof(t));
+            const int got = see(&p, f->floorIdx, face.face, q, v, best, &t, m);
+            bool hid = false, touch = false;
+            for (int b = 0; b < f->nblock; ++b) { hid |= crosses(&f->block[b], px, d, best, 0.0f); touch |= crosses(&f->block[b], px, d, best, -0.06f); }
+            sum->rays++;
+            if (hid || touch) { sum->hidden += hid; continue; }   /* the core's wall is in the tiles' own bakes */
+            if (got == SEE_FAR) {
+                if (best < SEE_LEAST) { snprintf(why, (size_t)whySize, "from side %d by facade %d, the walk gives up %.1f m short of (%.2f, %.2f)", e, k, best, px[0], px[1]); return false; }
+                sum->far_++;
+                continue;
+            }
+            if (got == SEE_WALL) {
+                snprintf(why, (size_t)whySize, "from side %d by facade %d, nothing stands before (%.2f, %.2f) of tile %d but the walk ends", e, k, px[0], px[1], T->t.key);
+                return false;
+            }
+            float bx, bz;
+            office_to_plate(T, m[0], m[1], &bx, &bz);
+            const float off = hypotf(bx - px[0], bz - px[1]);
+            if (t.key != T->t.key || t.piece != T->t.piece || off > SEE_OFF) {
+                bool edge = false;   /* on the line between two, either will do */
+                for (int c = 0; c < 8; ++c) edge |= !office_owns(f, T, px[0] + SEE_EDGE * cosf((float)c * 0.78539816f), px[1] + SEE_EDGE * sinf((float)c * 0.78539816f));
+                if (edge) { sum->edge++; continue; }
+                snprintf(why, (size_t)whySize, "from side %d by facade %d, (%.2f, %.2f) of tile %d is in tile %d, %.2f m off", e, k, px[0], px[1], T->t.key, t.key, off);
+                return false;
+            }
+            sum->off = fmaxf(sum->off, off);
+            sum->seen++;
+            sum->side[e]++;
+        }
+    }
+    return true;
+}
+
+static SeeSum gSee;   /* of all the floors looked at */
+static void sides_say(const SeeSum *s) {
+    printf("from every side: %ld floors, %ld rays in at %ld facades' own reckoning; %ld came to the same tile and place (%.1f mm apart at most; by side %ld %ld %ld %ld, by corner %ld %ld %ld %ld), %ld had the core before them, %ld a wall between two parts, %ld more than %d tiles away, %ld on a border\n",
+           s->floors, s->rays, s->rays, s->seen, s->off * 1000.0f, s->side[0], s->side[2], s->side[4], s->side[6], s->side[1], s->side[3], s->side[5], s->side[7], s->hidden, s->wall, s->far_, SEE_TILES, s->edge);
+}
+
 int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, int svg) {
     enum { SHOWN = 4096, PPM = 7, CELLW = 58, PER = 10 };
     clock_t load0 = clock();
@@ -430,7 +593,8 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
     OfficeBounds bounds;
     OfficeBuild build = { 0 };
     PartSum sum = { 0 };
-    int partsBad = 0;
+    int partsBad = 0, seeBad = 0;
+    memset(&gSee, 0, sizeof(gSee));
     const bool models = office_bounds_read(&bounds, model_get);   /* the furniture's own sizes: in LFS */
     uint32_t *recs = malloc(sizeof(uint32_t) * 4 * 32768);
     if (!models) printf("the office furniture's models aren't loaded: its parts go unchecked\n");
@@ -478,6 +642,14 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
             if (!ok && outDir && shownBad <= 12) draw_bad(outDir, f, shownBad);
             if (models && ok && !parts_ok(f, L->floorH, &bounds, &build, recs, floors % 10 == 1, &sum, why, sizeof(why)) && partsBad++ < 12)
                 printf("FAIL: %s floor %d as the game builds it: %s\n", L->name, k, why);
+            if (ok && done == 1) {   /* and the first of each plate's looked into from all round */
+                OfficeSection S[OFFICE_MAX_PARTS];
+                float apart;
+                const int parts = office_parts(L->seed, L->section, L->x, L->z, L->n, NULL, NULL, 0, L->core, S, OFFICE_MAX_PARTS, &apart);
+                if (parts < 1) snprintf(why, sizeof(why), "its facades disagree");
+                if ((parts < 1 || (parts == 1 && !sides_ok(L->seed, L->section, L->x, L->z, L->n, NULL, NULL, 0, L->core, S, f, &gSee, why, sizeof(why)))) && seeBad++ < 12)
+                    printf("FAIL: %s floor %d: %s\n", L->name, k, why);
+            }
             office_floor(&p, k, f->state, g);
             if (memcmp(f, g, sizeof(*f))) { printf("FAIL: %s floor %d differs when laid out again\n", L->name, k); failures++; }
             open += f->open;
@@ -564,6 +736,9 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
         printf("  as the game builds them: %.0f parts a floor (%d at most), %.0f%% of them to use, %.0f%% mirrored, %.0f%% with print; %.0f lights (%d at most, %u records), %.0f solids; built in %.2f ms; %ld walked round, %ld plants on them clear of everything\n",
                (double)sum.parts / sum.floors, sum.most, 100.0 * sum.use / sum.parts, 100.0 * sum.mirrored / sum.parts, 100.0 * sum.print / sum.parts, (double)sum.lights / sum.floors, sum.mostLights, sum.mostRecs,
                (double)sum.solids / sum.floors, sum.ms / sum.floors, sum.walked, sum.plants);
+    printf("  ");
+    sides_say(&gSee);
+    if (seeBad) { printf("FAIL: %d floors aren't the same from every side\n", seeBad); failures++; }
     if (partsBad) { printf("FAIL: %d floors are unsound as the game builds them\n", partsBad); failures++; }
     if (ngap) {
         qsort(gaps, ngap, sizeof(float), by_float);
@@ -607,7 +782,7 @@ int floor_lab_section(uint32_t seed, int section, const float *x, const float *z
             int tag;
             office_floor(p, k, LIGHTS_AFTER_HOURS, &f);
             (*floors)++;
-            if (office_validate(&f, &tag, w, sizeof(w), NULL)) continue;
+            if (office_validate(&f, &tag, w, sizeof(w), NULL) && (k > floor0 || sides_ok(seed, section, x, z, n, hx, hz, nh, core, &S[i], &f, &gSee, w, sizeof(w)))) continue;
             if (!(*bad)++) snprintf(why, (size_t)whySize, "%.1f x %.1f m, %d-sided, cut %.1f, core %s: %s", f.a, f.b, p->round_, f.cut, scheme_name(p->core), w);
         }
     }
@@ -618,7 +793,6 @@ enum { SH_THIN, SH_THIN_CUT, SH_DEEP_CUT, SH_L, SH_T, SH_U, SH_CROSS, SH_COURT, 
 static const char *const SHAPE_NAMES[SH_COUNT] = { "thin", "thin, corners cut", "corners cut deep", "L", "T", "U", "cross", "courtyard", "12-sided", "16-sided" };
 
 static float minf_lab(float a, float b) { return a < b ? a : b; }
-static float rnd(uint32_t *r, float a, float b) { *r = *r * 1664525u + 1013904223u; return a + (b - a) * (float)(*r >> 8) / 16777216.0f; }
 
 /* A shape as building_archetypes.c's make_foot has it, of the sizes the survey found (build/ei1c3). Returns its corners. */
 static int shape_make(int shape, uint32_t *r, float *x, float *z, float *hx, float *hz, int *nh) {
@@ -668,6 +842,7 @@ int floor_lab_shapes(int n, int each, const char *outDir) {
     int np;
     floor_tiles_pieces(&np);
     static OfficeFloor f;
+    memset(&gSee, 0, sizeof(gSee));
     for (int shape = 0; shape < SH_COUNT; ++shape) {
         int whole = 0, some = 0, none = 0, floors = 0, bad = 0, schemes[OT_CORE_SCHEMES + 4] = { 0 }, said = 0, cell = 0;
         Img im = { CELL * PPM * SHEET, CELL * PPM * 2, NULL };
@@ -733,6 +908,7 @@ int floor_lab_shapes(int n, int each, const char *outDir) {
             free(im.p);
         }
     }
+    sides_say(&gSee);
     return failures;
 }
 

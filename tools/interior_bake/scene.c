@@ -150,10 +150,12 @@ static uint64_t fnv(uint64_t h, const void *p, size_t n) {
     return h;
 }
 
-uint64_t scene_input_hash(const Scene *s, const BakeSettings *b) {
+uint64_t scene_input_hash(const Scene *s, const BakeSettings *b) { return scene_input_hash_by(s, b, BAKER_VERSION, TILE_VERSION); }
+
+uint64_t scene_input_hash_by(const Scene *s, const BakeSettings *b, const char *baker, const char *tile) {
     uint64_t h = 14695981039346656037ull, sh = scene_hash(s);
     int format = BAKE_FORMAT_VERSION;
-    h = fnv(h, BAKER_VERSION, strlen(BAKER_VERSION));
+    h = fnv(h, baker, strlen(baker));
     h = fnv(h, &format, sizeof(format));
     h = fnv(h, &sh, sizeof(sh));
     /* the rest of the scene that isn't its geometry and materials; not its name, which a tier adds to */
@@ -170,7 +172,7 @@ uint64_t scene_input_hash(const Scene *s, const BakeSettings *b) {
     if (s->rings) {
         const float tf[] = { s->box[0], s->box[1], s->sideW, s->sideD, s->sideAt };
         const int   tn[] = { s->tile, s->side, b->stateSpp };
-        h = fnv(h, TILE_VERSION, strlen(TILE_VERSION));
+        h = fnv(h, tile, strlen(tile));
         h = fnv(h, tf, sizeof(tf));
         h = fnv(h, tn, sizeof(tn));
     }

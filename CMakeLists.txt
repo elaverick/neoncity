@@ -428,7 +428,7 @@ else()
 endif()
 add_executable(interior_bake tools/interior_bake/main.c tools/interior_bake/scene.c tools/interior_bake/gpu.c
                tools/interior_bake/pack.c tools/interior_bake/ktx2.c tools/interior_bake/lab.c tools/interior_bake/test.c
-               tools/interior_bake/bc.c tools/interior_bake/beauty.c tools/interior_bake/compare.c tools/interior_bake/catalogue.c tools/interior_bake/parts.c
+               tools/interior_bake/bc.c tools/interior_bake/beauty.c tools/interior_bake/compare.c tools/interior_bake/catalogue.c tools/interior_bake/parts.c tools/interior_bake/floor.c
                $<TARGET_OBJECTS:neoncity_office>
                src/render/vkcore.c src/city/models.c src/core/assets.c ${MATERIAL_SOURCES}
                src/gen/plant.c src/gen/plant_species.c src/gen/plant_grow.c src/gen/plant_mesh.c)
@@ -453,6 +453,8 @@ add_test(NAME furniture_scene COMMAND interior_bake --hash through8_lounge)
 add_test(NAME interior_catalogue COMMAND interior_bake --check)
 # The floors walked on (src/office/floor_build.c) are the floors that were baked, piece by piece.
 add_test(NAME office_parts COMMAND interior_bake --parts)
+# The bakes on disk are pictures of those floors: one module in nine from every side, by the bakes' own views, on the GPU. --match alone does them all.
+add_test(NAME interior_match COMMAND interior_bake --match --quick)
 
 # --- Tools: the Earth bake ------------------------------------------------------
 # Bakes the Earth project's staged grid (tools/earth/earth.py stage) onto the six cube

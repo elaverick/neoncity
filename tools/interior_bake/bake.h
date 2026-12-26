@@ -32,6 +32,8 @@ struct BakeSettings;
 /* A hash of all that goes into a bake: the scene (so the generator's output and the models and textures
  * it read), the settings and the tracer's version. A sidecar records it (catalogue.c). */
 uint64_t scene_input_hash(const Scene *s, const struct BakeSettings *b);
+/* The same as an older baker (its BAKER_VERSION and TILE_VERSION) would have it: has anything but the baker changed? */
+uint64_t scene_input_hash_by(const Scene *s, const struct BakeSettings *b, const char *baker, const char *tile);
 /* The room that calibrates the bake scale (test.c): 1.2 m troffers on the lobby's 3.6 m grid. */
 void scene_calibration(Scene *s, float tableY);
 
@@ -209,6 +211,11 @@ int catalogue_bake(const BakeSettings *base, const CatalogueRun *run);
 int catalogue_check(const BakeSettings *base, const char *assets, const char *out);
 /* The explorable floors' parts (src/office/floor_build.c) against the scenes the bakes are of, without the GPU (parts.c). */
 int parts_check(const char *assets, const char *only);
+/* The bakes on disk against the same tiles of whole explorable floors, by the bakes' own views (floor.c). base: its view grid in degrees;
+ * out: NULL, or where to draw each side; quick: one module in nine. 0 when they agree. */
+int match_run(Gpu *g, const BakeSettings *base, const char *assets, const char *dir, const char *only, const char *out, bool quick);
+/* A still in a whole floor, lit by its own lights: what the game's global illumination is to be judged by. */
+int floor_still(Gpu *g, const char *assets, const char *what, const char *camera, const TraceConfig *tc, int w, int h, const char *png, float fov);
 /* The sweep (lab.c): every scene, against the truth from street and level cameras. */
 int  lab_run(Gpu *g, const char *outDir, const char *assets, bool quick);
 /* The path tracer's tests (test.c): a furnace, the Cornell box against dataDir's reference, and
