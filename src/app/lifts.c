@@ -10,7 +10,7 @@
 #include "office_floor.h"
 #include "pmodel.h"
 #include "terrain.h"
-#include "thread.h"
+#include "side_work.h"
 
 /* The towers' lifts: see lifts.h.
  *
@@ -28,6 +28,7 @@
 #define JOLT          0.035f          /* m the walker's eye gives as their car sets off, against the way it goes (the user, 2026-12-26) */
 #define JOLT_STOP     0.018f          /* and the way it goes, as it stops: */
 #define STOP_BEFORE   0.25f           /* this long (s) before it is there */
+#define WAIT_MOST     6.0f            /* s a car stands at its landing, its doors shut, for the city to stream in; for its floor, as long as it takes */
 #define CAR_FLOOR     0.012f          /* the car's floor over its landing's height (landing_y), and */
 #define LOBBY_LIFTED  0.014f          /* a lobby's stone over its floor's (mesh_lobby.c) */
 #define MAX_KIT       640
@@ -45,6 +46,7 @@ typedef struct Lift {
     double c[2];              /* the middle of its doors, where the walker's landing has them */
     float  side;              /* which way along x its landing's call plate is */
     int    fl;                /* the floor's own number for it (office_floor_lifts), -1 in the lobby */
+    double y0;                /* on its way: the height it set off from */
 } Lift;
 
 static float g_share = 0.4f;
@@ -71,11 +73,29 @@ static struct {
     double    lit[4];         /* where the light table has the cars */
 } g;
 
-/* A tower's visit is planned with its lobby, too long for a frame: on a thread of its own. */
+/* The ride under way (EI5b): what is made ready by the way, so that the doors open on a floor that is there, over a city that is.
+ * Each is a matter of now, not of once: the city may want something again. */
+enum { RIDE_FLOOR = 0,        /* laid out by its worker (office_floor_ask); the lobby is always there */
+       RIDE_CITY,             /* what will be in view as the doors open streamed in (ChunksLift.ahead) */
+       RIDE_SHADOWS,          /* the structures of what casts round it, and of the furniture's models, built */
+       RIDE_LIGHT,            /* the floor's bounced light settled: nothing to settle until its probes are (EI7c) */
+       RIDE_THINGS };
+static const char *const RIDE_NAMES[RIDE_THINGS] = { "the floor", "the city", "its shadows", "the floor's light" };
 static struct {
-    Thread *thread;
-    Mutex   lock;
-    bool    started, done;
+    bool  on, open;           /* a ride is under way; its doors are open, and it is still watched */
+    int   to;                 /* the floor it is to */
+    bool  have[RIDE_THINGS];
+    float at[RIDE_THINGS];    /* s after it set off that each came, */
+    float t, late;            /* since then, and past its time at its landing */
+    float worst, own, mine;   /* the longest frame, the most of one spent here (ms), and this one's in lifts_update */
+    float after, afterT;      /* the longest in the two seconds after its doors began to open; s since */
+    int   missing;            /* the most of the city in the view out that wasn't there in them */
+    ChunkStats city;          /* as the last frame left it */
+} g_ride;
+
+/* A tower's visit is planned with its lobby, too long for a frame: by the way (side_work.h). */
+static struct {
+    SideJob job;
     double  ox, oz;
     int     section;
     const TerrainFrame *frame;
@@ -92,7 +112,6 @@ static float jolt(float t) { return t <= 0.0f || t > 1.5f ? 0.0f : expf(-4.5f * 
 void lifts_init(float share) {
     g_share = share > 0.0f ? share : 0.4f;
     g.rider = g.aim = g.calling = -1;
-    mutex_init(&g_job.lock);
 }
 
 /* ------------------------------------------------------------ the tower --- */
@@ -113,7 +132,7 @@ static int floor_at(double y) {
     return k < 1 ? 1 : k;
 }
 
-static int visit_worker(void *arg) {
+static void visit_worker(void *arg) {
     (void)arg;
     terrain_frame_bind(g_job.frame);
     memset(&g_job.v, 0, sizeof(g_job.v));
@@ -123,10 +142,6 @@ static int visit_worker(void *arg) {
     for (int i = 0; i < n && i < 32; ++i)
         if (t[i].section == g_job.section && fabs(t[i].ox - g_job.ox) < 0.01 && fabs(t[i].oz - g_job.oz) < 0.01) { city_visit(&t[i], g_share, &g_job.v); break; }
     free(t);
-    mutex_lock(&g_job.lock);
-    g_job.done = true;
-    mutex_unlock(&g_job.lock);
-    return 0;
 }
 
 static bool same_lifts(const LobbyLift *a, double ox, double oz, int section) { return fabs(a->ox - ox) < 0.01 && fabs(a->oz - oz) < 0.01 && a->section == section; }
@@ -231,20 +246,14 @@ static void find_bank(const Player *p) {
         }
     if (!have) g.on = false;
     else if (!g.on || !same_lifts(&best, g.lobby.ox, g.lobby.oz, g.lobby.section)) bank_lobby(&best);
-    if (g_job.started) {
-        mutex_lock(&g_job.lock);
-        const bool done = g_job.done;
-        mutex_unlock(&g_job.lock);
-        if (!done) return;
-        thread_join(g_job.thread);
-        g_job.started = false;
+    if (g_job.job.busy) {
+        if (!side_finished(&g_job.job)) return;
         if (g.on && !g.ready && same_lifts(&g.lobby, g_job.ox, g_job.oz, g_job.section)) { g.v = g_job.v; bank_ready(LIFT_LOBBY); }
     }
     if (g.on && !g.ready) {
         g_job.ox = g.lobby.ox; g_job.oz = g.lobby.oz; g_job.section = g.lobby.section;
         g_job.frame = terrain_frame();
-        g_job.done = false; g_job.started = true;
-        g_job.thread = thread_create(visit_worker, NULL);
+        side_start(&g_job.job, visit_worker, NULL);
     }
 }
 
@@ -298,27 +307,70 @@ static void open_doors(Lift *l) {
     l->hold = HOLD_OPEN;
 }
 
-/* Car i, its doors shut, sets off for landing `to`. The floor the walker rides to is laid out now, out of sight, so that it
- * stands ready when the doors open on it. */
+/* From where it is, for landing `to`. */
+static void set_off(Lift *l, int to, bool ridden) {
+    l->to = to;
+    l->t = 0.0f;
+    l->y0 = l->y;
+    l->T = ride_time(l->y0, landing_y(to), ridden);
+    l->st = LS_MOVING;
+}
+
+/* The floor left behind goes, and the one ahead is asked for: laid out by a worker while the car is on its way. */
+static void ride_begin(int floor_) {
+    const ChunkStats city = g_ride.city;
+    memset(&g_ride, 0, sizeof(g_ride));
+    g_ride.on = true;
+    g_ride.to = floor_;
+    g_ride.city = city;
+    if (floor_ == LIFT_LOBBY) office_floor_close(); else office_floor_ask(&g.v.t, floor_);
+}
+
+/* What of it is ready now. False if its floor can't be, and why. */
+static bool ride_step(float dt, const char **why) {
+    bool now[RIDE_THINGS];
+    now[RIDE_FLOOR] = g_ride.to == LIFT_LOBBY;
+    if (!now[RIDE_FLOOR]) {
+        const int is = office_floor_asked(why);
+        FloorLift fl[4];
+        if (is == OF_NONE) return false;
+        if (is == OF_READY && !g_ride.have[RIDE_FLOOR] && (office_floor_lifts(fl) < g.n || !fl[0].open)) { *why = "its core is too shallow for a car"; return false; }
+        now[RIDE_FLOOR] = is == OF_READY;
+    }
+    now[RIDE_CITY] = g_ride.city.viewAhead && g_ride.city.viewWaiting == 0;
+    now[RIDE_SHADOWS] = now[RIDE_CITY] && g_ride.city.castersWaiting == 0;
+    now[RIDE_LIGHT] = now[RIDE_FLOOR];
+    g_ride.t += dt;
+    for (int i = 0; i < RIDE_THINGS; ++i) {
+        if (now[i] && !g_ride.have[i]) g_ride.at[i] = g_ride.t;
+        g_ride.have[i] = now[i];
+    }
+    return true;
+}
+/* Whether its doors may open, the car having been at its landing `late` s. */
+static bool ride_ready(void) {
+    bool all = true;
+    for (int i = 0; i < RIDE_THINGS; ++i) all = all && g_ride.have[i];
+    return all || (g_ride.have[RIDE_FLOOR] && g_ride.late >= WAIT_MOST);
+}
+
+static void ride_tell(void) {
+    char what[160] = "";
+    for (int i = 0, n = 0; i < RIDE_LIGHT; ++i) {
+        if (g_ride.have[i]) n += snprintf(what + n, sizeof(what) - (size_t)n, "%s%s after %.2f s", i ? ", " : "", RIDE_NAMES[i], g_ride.at[i]);
+        else n += snprintf(what + n, sizeof(what) - (size_t)n, "%s%s NOT yet", i ? ", " : "", RIDE_NAMES[i]);
+    }
+    printf("lifts: at floor %d in %.1f s: ready, %s; the longest frame %.1f ms, at most %.2f ms of one spent on the lifts\n", g_ride.to, g_ride.t, what, g_ride.worst, g_ride.own);
+    if (g_ride.late > 0.0f) printf("lifts: it STALLED %.2f s at its landing, its doors shut\n", g_ride.late);
+}
+
+/* Car i, its doors shut, sets off for landing `to`. */
 static void depart(int i, int to) {
     Lift *l = &g.lift[i];
     const bool ridden = g.rider == i;
     if (ridden) {
         const int f = landing_floor(to), was = landing_floor(l->at);
-        if (f == LIFT_LOBBY) office_floor_close();
-        else {
-            char why[200] = "its core is too shallow for a car";
-            FloorLift fl[4];
-            if (!office_floor_open(&g.v.t, f, why, sizeof(why)) || office_floor_lifts(fl) < g.n || !fl[0].open) {
-                printf("lifts: no way to floor %d: %s\n", f, why);
-                if (was == LIFT_LOBBY) office_floor_close();   /* back where it was */
-                else if (office_floor_open(&g.v.t, was, why, sizeof(why))) stand_floor();
-                l->to = -1;
-                open_doors(l);
-                return;
-            }
-            office_floor_hide(true);
-        }
+        ride_begin(f);
         for (int k = 0; k < g.n; ++k)   /* the landing's other, left behind */
             if (k != i && g.lift[k].st != LS_MOVING) { g.lift[k].open = 0.0f; g.lift[k].st = LS_SHUT; }
         g.here = -1;
@@ -326,10 +378,15 @@ static void depart(int i, int to) {
         const int all = lift_leg_passes(leg(), was, f, &blind);
         printf("lifts: %d to %d, past %d floors, %d of them blind\n", was, f, all, blind);
     }
-    l->to = to;
-    l->t = 0.0f;
-    l->T = ride_time(landing_y(l->at), landing_y(to), ridden);
-    l->st = LS_MOVING;
+    set_off(l, to, ridden);
+}
+
+/* There is no floor where the walker's car is bound: back to the one it left, or if that is the one, down to the lobby. */
+static void turn_back(Lift *l, const char *why) {
+    const int to = l->to != l->at ? l->at : 0;
+    printf("lifts: no way to floor %d: %s\n", landing_floor(l->to), why);
+    ride_begin(landing_floor(to));
+    set_off(l, to, true);
 }
 
 static void arrive(int i, Player *p, double carry[3]) {
@@ -339,6 +396,8 @@ static void arrive(int i, Player *p, double carry[3]) {
     l->st = LS_SHUT;
     if (g.rider == i) {
         g.here = l->at;
+        ride_tell();
+        g_ride.on = false; g_ride.open = true;
         const double was[2] = { l->c[0], l->c[1] };
         if (landing_floor(l->at) == LIFT_LOBBY) stand_lobby(); else { stand_floor(); office_floor_hide(false); }
         const double dx = l->c[0] - was[0], dz = l->c[1] - was[1];   /* a shaft may stand a little out of line from the lobby's */
@@ -383,8 +442,14 @@ static bool press(const Player *p) {
     return true;
 }
 
-bool lifts_update(Player *p, bool use, float dt, double carry[3]) {
+static bool update(Player *p, bool use, float dt, double carry[3]) {
     carry[0] = carry[1] = carry[2] = 0.0;
+    if (g_ride.on && g_ride.t > 0.0f) g_ride.worst = maxf(g_ride.worst, dt * 1000.0f);   /* (the frame it set off in was before it) */
+    else if (g_ride.open && (g_ride.afterT += dt) < 2.0f) {
+        g_ride.after = maxf(g_ride.after, dt * 1000.0f);
+        const bool out = p->fwd.x * g.Z[0] + p->fwd.z * g.Z[1] < -0.9f;   /* (looking out of them, not at a wall of the car) */
+        if (out && !g_ride.city.viewAhead && g_ride.city.viewWaiting > g_ride.missing) g_ride.missing = g_ride.city.viewWaiting;
+    }
     dt = minf(dt, 0.1f);
     if (g.rider < 0 && !(g.on && g.here > 0)) find_bank(p);
     if (!g.on) return false;
@@ -427,8 +492,10 @@ bool lifts_update(Player *p, bool use, float dt, double carry[3]) {
             if (l->to >= 0 && l->to != l->at) { if (g.rider == i) depart(i, l->to); else l->to = -1; }   /* (chosen, then left) */
             break;
         case LS_MOVING: {
+            const char *why = "";
+            if (g.rider == i && !ride_step(dt, &why)) turn_back(l, why);
             l->t += dt;
-            const double from = landing_y(l->at), to = landing_y(l->to), y = l->t >= l->T ? to : from + (to - from) * (double)smoother(l->t / l->T);
+            const double from = l->y0, to = landing_y(l->to), y = l->t >= l->T ? to : from + (to - from) * (double)smoother(l->t / l->T);
             if (g.rider == i) {
                 const double dy = y - l->y;
                 p->feet[1] += dy; p->eye[1] += dy; carry[1] += dy;
@@ -439,7 +506,8 @@ bool lifts_update(Player *p, bool use, float dt, double carry[3]) {
                 else if (l->t >= stop && l->t - dt < stop) { g.joltT = 0.0f; g.joltBy = up * JOLT_STOP; }
             }
             l->y = y;
-            if (l->t >= l->T) arrive(i, p, carry);
+            if (l->t < l->T) break;
+            if (g.rider == i && !ride_ready()) g_ride.late += dt; else arrive(i, p, carry);
             break;
         }
         default: break;
@@ -447,6 +515,13 @@ bool lifts_update(Player *p, bool use, float dt, double carry[3]) {
     }
     g.joltT += dt;
     p->eye[1] += (double)(g.joltBy * jolt(g.joltT));   /* (player_update sets the eye afresh each frame) */
+    return used;
+}
+
+bool lifts_update(Player *p, bool use, float dt, double carry[3]) {
+    const double t0 = glfwGetTime();
+    const bool used = update(p, use, dt, carry);
+    g_ride.mine = (float)((glfwGetTime() - t0) * 1000.0);
     return used;
 }
 
@@ -532,7 +607,10 @@ static void says(const Lift *l, int what, int part, bool lit, float x, float y, 
 }
 static int said(int floor_) { return floor_ == LIFT_LOBBY ? LIFT_SAYS_LOBBY : floor_ < LIFT_SAYS_NONE ? floor_ : LIFT_SAYS_NONE; }
 static int shown_now(const Lift *l) { return said(l->st == LS_MOVING ? floor_at(l->y) : landing_floor(l->at)); }
-static int heading(const Lift *l) { return l->to < 0 || l->to == l->at ? 0 : l->to > l->at ? LIFT_UP : LIFT_DOWN; }
+static int heading(const Lift *l) {
+    if (l->st == LS_MOVING) return landing_y(l->to) > l->y0 ? LIFT_UP : LIFT_DOWN;
+    return l->to < 0 || l->to == l->at ? 0 : l->to > l->at ? LIFT_UP : LIFT_DOWN;
+}
 
 /* A car: dark stone underfoot, brushed steel in three panels a side with shadow gaps between, a dark wood back with a rail, a lit
  * ceiling, its doors, what floor it is at over them, and its buttons. Kept, but worn, as the finishes are (office.glsl officeBox). */
@@ -639,7 +717,9 @@ static void light_cars(void) {
 
 void lifts_frame(ChunkSystem *cs, const Player *p) {
     for (int i = 0; i < 4; ++i) office_floor_leaves(i, 0.0f);
+    g_ride.city = chunks_stats(cs);
     if (!g.on) { chunks_set_lift(cs, NULL); return; }
+    const double t0 = glfwGetTime();
     g.ninst = 0;
     const bool works = g.ready && !g.dead;
     const double y = g.rider >= 0 ? g.lift[g.rider].y : works && g.here >= 0 ? landing_y(g.here) : (double)g.lobby.y + LOBBY_LIFTED;
@@ -657,7 +737,15 @@ void lifts_frame(ChunkSystem *cs, const Player *p) {
         to_car(&g.lift[g.rider], p->eye[0], p->eye[2], &u, &v);
         shut = g.lift[g.rider].open <= 0.0f && v > 0.13f;
     }
-    const ChunksLift c = { g.cx, g.cz, g.inst, g.ninst, g.recs, g.nrecs, g.version, (float)(y - g.base), shut };
+    ChunksLift c = { g.cx, g.cz, g.inst, g.ninst, g.recs, g.nrecs, g.version, (float)(y - g.base), shut, false, false, { 0.0, 0.0, 0.0 }, { 0.0f, 0.0f }, p->fovY };
+    if (g_ride.on && g.rider >= 0) {   /* the walker's eye once it is there, and out of its doors */
+        const Lift *l = &g.lift[g.rider];
+        c.ahead = true;
+        c.high = landing_floor(l->to) != LIFT_LOBBY;
+        c.eye[0] = p->eye[0]; c.eye[1] = p->eye[1] - l->y + landing_y(l->to); c.eye[2] = p->eye[2];
+        c.dir[0] = -g.Z[0]; c.dir[1] = -g.Z[1];
+        g_ride.own = maxf(g_ride.own, g_ride.mine + (float)((glfwGetTime() - t0) * 1000.0));
+    }
     chunks_set_lift(cs, &c);
 }
 
@@ -680,8 +768,10 @@ int lifts_doors_frame(uint32_t *keys, float (*state)[4], int n) {
 
 static struct {
     bool  on, held, over, ok, back;   /* back: bound for the lobby */
-    int   trip;               /* 0 to the floor asked for, then to another, then back */
+    int   trip;               /* 0 to the floor asked for, then to another, to the first again, then back */
     int   floor, stop, step;
+    int   floor0;             /* the floor asked for, */
+    uint32_t hash;            /* and what it was made of the first time */
     float gave;               /* how far the eye was thrown as this trip set off, */
     float stopped;            /* and as it stopped */
     float t;                  /* s in this step */
@@ -708,7 +798,7 @@ bool lifts_script_start(double x, double z, int floor_, int stage, Player *p, ch
     p->feet[0] = cam[0]; p->feet[2] = cam[1]; p->feet[1] = (double)(v.t.base + v.lobbyY);
     p->yaw = (float)(cam[2] * PI_F / 180.0); p->pitch = 0.0f; p->fly = false;
     memset(&s, 0, sizeof(s));
-    s.on = true; s.floor = floor_; s.stop = stage;
+    s.on = true; s.floor = s.floor0 = floor_; s.stop = stage;
     return true;
 }
 
@@ -773,6 +863,12 @@ void lifts_script(Player *p, PlayerInput *in, bool *use, bool ready, float dt) {
         if (l->st == LS_MOVING && l->t > 0.55f * l->T) { if (first()) at_stage(LSTAGE_RIDE); next_step(); } break;
     case 10:
         { const float e = (float)(p->eye[1] - p->feet[1]) - LIFT_EYE; if (fabsf(e) > fabsf(s.stopped)) s.stopped = e; }
+        if (l->st == LS_MOVING) {   /* watching the panel till the doors open: the city must be there unlooked for */
+            const Panel q = panel();
+            button(&q, to, &z, &y);
+            look(p, l, LIFT_CAR_HALF - 0.02f, z, y, dt);
+            break;
+        }
         look(p, l, 0.0f, -4.0f, 1.45f, dt); if (l->st == LS_OPEN && l->at == to) { if (first()) at_stage(LSTAGE_ARRIVE); next_step(); } break;
     case 11: look(p, l, 0.0f, -6.0f, 1.45f, dt); if (walk(p, in, l, 0.0f, -0.6f)) next_step(); break;
     case 12: if (walk(p, in, l, 0.0f, -1.35f)) next_step(); break;
@@ -781,10 +877,20 @@ void lifts_script(Player *p, PlayerInput *in, bool *use, bool ready, float dt) {
             const bool there = script_there(p);
             printf("lift script: %s %d, %s: feet %.2f %.2f %.2f; the eye gave %+.3f m as it set off, %+.3f as it stopped\n", s.back ? "back in the lobby, floor" : "out on floor", s.back ? LIFT_LOBBY : s.floor,
                    there ? "all right" : "NOT where it should be", p->feet[0], p->feet[1], p->feet[2], s.gave, s.stopped);
+            printf("lift script: in the 2 s after the doors began to open: the longest frame %.1f ms, at most %d parts of the city in the view out still to come\n", g_ride.after, g_ride.missing);
             if (!there) { s.over = true; return; }
+            if (!s.back && s.floor == s.floor0) {
+                if (!first()) {
+                    printf("lift script: floor %d again: %08x, %s\n", s.floor, office_floor_hash(), office_floor_hash() == s.hash ? "the same" : "NOT the floor it was");
+                    if (office_floor_hash() != s.hash) { s.over = true; return; }
+                }
+                s.hash = office_floor_hash();
+            }
             if (s.back) at_stage(LSTAGE_BACK); else if (first()) at_stage(LSTAGE_OUT);
             if (s.back) { s.over = s.ok = true; return; }
-            if (first() && another(s.floor) != s.floor) s.floor = another(s.floor); else s.back = true;
+            if (first() && another(s.floor) != s.floor) s.floor = another(s.floor);
+            else if (s.floor != s.floor0) s.floor = s.floor0;
+            else s.back = true;
             s.trip++; s.step = 1; s.t = s.gave = s.stopped = 0.0f;
         }
         break;

@@ -49,7 +49,8 @@ typedef struct KitStats {
     int      offered, drawn[3];   /* this frame: instances handed over; drawn at each level */
     long     tris;                /* triangles drawn */
     int      draws;               /* indirect draws */
-    int      rtInstances, blas;   /* TLAS instances added, module BLASes built */
+    int      rtInstances, blas;   /* TLAS instances added, module BLASes built, */
+    int      blasWaiting;         /* and still to be, the frame's build budget being spent */
     int      leaves;              /* HM7b1c: instances turned with an open gate's leaf */
 } KitStats;
 

@@ -38,8 +38,10 @@ If the city's plan moves it, `city_test --tower 826.4 727.7 visit` fails with "n
     impostor's with them.
   - `NEONCITY_OFFICE_OPEN=1`: leaves out that floor's band of the tower's facade, to look at the floor from outside
     beside its impostor.
-- `NeonCity --lift X Z FLOOR [STAGE]`: goes by lift from the lobby of that tower to FLOOR, on to another floor and back, by script but by the same keys and steps
-  as anyone (EI5a), and says whether it got there; with `--shot`, STAGE 1-9 is where it stops for the picture (`src/app/lifts.h`).
+- `NeonCity --lift X Z FLOOR [STAGE]`: goes by lift from the lobby of that tower to FLOOR, on to another floor, to FLOOR again and back, by script but by the
+  same keys and steps as anyone (EI5a), and says whether it got there, whether FLOOR was the same to the bit the second time, and what each ride
+  waited for (EI5b); with `--shot`, STAGE 1-9 is where it stops for the picture (`src/app/lifts.h`).
+  - `NEONCITY_OFFICE_SLOW=S`: holds each floor's laying out up S seconds, to see a ride wait for it.
 - `city_test --legs`: the lifts' legs, with banks and sky lobbies no tower has yet (EI5a).
 - `interior_bake --parts [--only NAME]`: the floor the game builds against the scenes the baker does (EI4a).
 - `interior_bake --match [--only NAME] [--out DIR] [--quick]`: the baked pictures against whole floors ("The bakes against the floor", EI1d).
@@ -89,7 +91,7 @@ The lift ride (EI5b, EI6, EI7c), off the main thread:
 
 | Part | Budget | Today / note |
 |---|---|---|
-| The ride | at least 4 s, at most the shaft's length at 6 m/s (floor 51: about 32 s) | a stall past the floor's readiness is logged, never a hitch |
+| The ride | at least 4 s | 6 to 14 s by the height (EI5a); a stall past that is logged, never a hitch. Measured in "The lifts" (EI5b) |
 | Layout of the whole floor (EI1b) | 100 ms | a module plans in 1.6 ms on average, 124 ms at worst (`interior_lab office 2000`, one thread); the tower's floor is about 12 tiles |
 | Everything ready: layout, meshes, upload, BLASes, collision, the cubemap's first fill, GI converged | 3 s | inside the shortest ride, with a second to spare |
 | The main thread's share | 1 ms a frame | uploads and builds queued, not waited on |
@@ -618,7 +620,7 @@ nothing of a floor stands where the car does or in its doorway: every lift opens
 
 **The rider.** The car is moved for real, and the walker with it. `renderer_carry` tells the shadows' history, so they don't smear. As it sets off the eye gives 3.5 cm against the way it goes, and as it stops
 1.8 cm on along it (`jolt`): with the displays, all that says it moves. Rides take 5 to 14 s by
-the square root of the height. The floor is laid out as the car sets off, out of sight, and the city isn't drawn while the doors are shut.
+the square root of the height. The city isn't drawn while the doors are shut.
 In the car and its doorway only its own walls and leaves stop you (`lifts_collide`). The doors wait for anyone standing in them.
 
 **Legs.** What a lift stops at is a leg (`src/city/lift_legs.h`): its floors with doors, and those between that it passes blind. A trip is one ride or more, with
@@ -628,8 +630,40 @@ panel offers only its own leg's floors: changing lifts will need a sky lobby to 
 **Its light.** The car has a light table of its own, like a floor's, with a fixed value for the light its walls send back (`CAR_BOUNCE`), brighter than a
 floor's estimate because it is a small room of steel. Its light doesn't reach the landing, nor the landing's the car: EI7's probes.
 
-**Not there yet:** the floor is still built in one frame (EI5b moves it off the main thread and makes the ride wait for it), and only the walker's tower's lifts
-run. Towers with shops on the ground have no lobby, so no lifts, and podiums' and setbacks' own lifts wait for EI9.
+**The ride is the loading** (EI5b, 2026-12-26). As the doors shut, the floor you leave is let go, whole, and the one ahead is asked for (`office_floor_ask`).
+What the ride makes ready by the time it is over (`RIDE_*` in `lifts.c`):
+
+- **The floor**: parts, solids, lights and their table, laid out by a worker (`src/app/side_work.c`). Its table goes to the GPU on the way (`ChunksOffice.coming`).
+- **The city**: while the doors are shut nothing of it is in sight, so it is streamed for where your eye will be and for the view out of the
+  doors, not for the car's height and whichever wall you face (`ChunksLift.ahead`). The view is no wider than your own: a wider one filled the
+  chunk pool, and the city's reach fell from about 800 m to 630.
+- **Its shadows**: the structures of the chunks round the tower. A floor has none of its own: it is instances of the kit's models, whose structures
+  are built once, at the start, and must be there too.
+- **The floor's light**: a place kept for the probes (EI7c), always ready until then.
+
+The doors stay shut until all of it is there. A ride takes its time by the height, 6 to 14 s in the towers tried; past that the car stands at its landing for the city for
+6 s at most, for its floor as long as it takes, and the console says what it waited for. If a floor can't be laid out the car turns back to the one it
+left, or goes down to the lobby. Nothing of a floor is kept: coming back lays out the same one, to the bit (`office_floor_hash`).
+
+Measured at 22:00 in the rain, RTX 4080 SUPER, on 12 towers (four rides each: to a floor, to one far from it, back to the first, down):
+
+| Part | Budget | Measured |
+|---|---|---|
+| The ride | at least 4 s | 6.1-14.0 s |
+| The floor laid out, by the worker | 100 ms | 0.1-0.4 ms (343 to 1,317 parts) |
+| Everything ready | 3 s | 0.01-0.25 s; about 0.45 s when none of the district had been loaded (made to be, by looking for it 2.5 km away) |
+| The main thread's share, a frame | 1 ms | 0.03-0.21 ms |
+| The longest frame of a ride | no hitch | 3-12 ms, but for one of 150-230 ms once in most runs, which comes without a lift too (TODO) |
+| The floor's memory | 64 MB | up to 0.8 MB, 2 to 19 KB of it on the GPU: its models are the kit's |
+| Its structures (BLASes) | 32 MB | none of its own |
+| Of the city in the view out, still to come in the 2 s after the doors began to open | none | 0; 1 or 2 parts after 7 rides of 48 |
+
+`NEONCITY_OFFICE_SLOW=12` has the car wait 5.7 s for its floor at the end of a 6.2 s ride, its doors shut and no frame longer for it.
+
+One worker thread does it all, and never ends. A thread for each ride had the main one wait 0.17 s to join it, with its work long done:
+Windows tells every library in the process, the graphics driver's among them, that a thread is going.
+
+**Not there yet:** only the walker's tower's lifts run. Towers with shops on the ground have no lobby, so no lifts, and podiums' and setbacks' own lifts wait for EI9.
 
 ## Before: the impostors today
 

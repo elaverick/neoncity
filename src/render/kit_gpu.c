@@ -229,6 +229,7 @@ void kit_begin(KitGpu *k, VkCommandBuffer cmd, int slot, uint64_t frame, const m
             k->st.blas++;
         }
     }
+    k->st.blasWaiting = k->blasPending;
     k->fr = frustum_from_matrix(*viewProj);
     /* the projection's y scale: viewProj's second row is the view's (orthonormal) up row scaled by it */
     float sy = sqrtf(viewProj->m[1] * viewProj->m[1] + viewProj->m[5] * viewProj->m[5] + viewProj->m[9] * viewProj->m[9]);

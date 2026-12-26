@@ -125,7 +125,7 @@ static void usage(void) {
            "               walls and ribbon windows as baked interior impostors (docs/interior-impostors.md; F8 toggles)\n"
            "  --furniture the office floors' furniture set out in a test room (or ROOMS of them) before the camera, or at\n"
            "              --furniture-at's place, the middle of its near side (explorable interiors, EI3)\n"
-           "  --lift      go by lift, by script, from the lobby of the office tower at X Z to floor FLOOR, on to another and back, and say how it went;\n"
+           "  --lift      go by lift, by script, from the lobby of the office tower at X Z to floor FLOOR, on to another, to FLOOR again and back, and say how it went;\n"
            "              with --shot, STAGE 1-9 is where it stops for it: the lobby, the doors open, in the car, its panel, on the way,\n"
            "              come there, out on the floor, before the lifts again, back in the lobby\n"
            "  --interior  build floor FLOOR of the office tower at X Z and stand on it, where its lifts let you out or at a\n"

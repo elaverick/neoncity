@@ -237,8 +237,8 @@ static int tower_visits(int argc, char **argv) {
             const OtPlate p = office_plate(v.t.seed, v.t.section, v.t.x, v.t.z, v.t.n, v.t.core, &pl);
             float ring[4];
             for (int f = 0; f < 4; ++f) ring[f] = p.wall >> f & 1 ? 0.0f : (float)office_ring16(office_class(&p, f)) / 16.0f;
-            printf("  %08x/%d at (%.1f, %.1f), %.0f m off: %.1f x %.1f m, floors %d-%d, %d to visit, core %d, %d lift(s), rings %g %g %g %g, opens %d\n", v.t.seed, v.t.section, v.t.ox, v.t.oz, d,
-                   p.a16 / 16.0f, p.b16 / 16.0f, v.t.floor0, v.t.floor1 - 1, v.nfloor, v.t.core, v.lifts, ring[0], ring[1], ring[2], ring[3], p.tBays);
+            printf("  %08x/%d at (%.1f, %.1f), %.0f m off: %.1f x %.1f m, floors %d-%d, %d to visit (%d to %d), core %d, %d lift(s), rings %g %g %g %g, opens %d\n", v.t.seed, v.t.section, v.t.ox, v.t.oz, d,
+                   p.a16 / 16.0f, p.b16 / 16.0f, v.t.floor0, v.t.floor1 - 1, v.nfloor, v.nfloor ? v.floor[0] : -1, v.nfloor ? v.floor[v.nfloor - 1] : -1, v.t.core, v.lifts, ring[0], ring[1], ring[2], ring[3], p.tBays);
         }
     }
     printf("tower sections with impostor floors within %.0f m of (%.1f, %.1f), and those floors:\n", r, x, z);

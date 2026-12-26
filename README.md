@@ -1378,7 +1378,9 @@ with them and wears its finishes. The light that comes back off its surfaces is 
 probes. See `docs/explorable-interiors-target.md`, "The floor in the game".
 
 Lifts take you there from the lobby (`src/app/lifts.c`): E at the doors calls the car, E in it presses the floor's button you are looking at.
-The car moves up its shaft with you in it. `--lift X Z FLOOR` makes that trip, on to another floor and back, by script. See the same document, "The lifts".
+The car moves up its shaft with you in it, and the ride is the loading: the floor is laid out by a worker and the city streamed for where you will stand
+while the doors are shut, and they open when it is all there. `--lift X Z FLOOR` makes that trip, on to another floor, to the first again and back, by script,
+and says what each ride waited for. See the same document, "The lifts".
 
 Its windows are the facade's from inside, bay for bay, with their film and blinds, and the city through them is the live one.
 While a floor is drawn, the kit's glass has a pass of its own after the clouds (`src/render/office_gpu.c`,

@@ -8,8 +8,8 @@
  * layout is the impostor's, so it is the floor the street sees.
  *
  * Everything comes from the tower's plan: opening the same floor again gives the same floor, to the part (OfficePart.id), so
- * nothing is kept once it is closed. The lifts open them as they are ridden to (src/app/lifts.c, EI5a), and --interior one to
- * start on. */
+ * nothing is kept once it is closed. The lifts ask for them as they set off (src/app/lifts.c), and a worker lays them out by the
+ * way (EI5b); --interior opens one to start on. */
 
 struct ChunkSystem;
 
@@ -17,13 +17,22 @@ struct ChunkSystem;
 bool office_floor_open(const CityTower *t, int k, char *why, size_t whySize);
 void office_floor_close(void);
 
+/* EI5b: the same, off the main thread. It closes the open floor and has floor k laid out by a worker; office_floor_asked, once a
+ * frame, says whether it is coming, open (and hidden: office_floor_hide), or can't be, and why. Closing or asking again drops
+ * what was asked for. Its lights are those of the hour it was asked for at. NEONCITY_OFFICE_SLOW=S holds each one up S seconds. */
+enum { OF_COMING = 0, OF_READY, OF_NONE };
+void office_floor_ask(const CityTower *t, int k);
+int  office_floor_asked(const char **why);
+/* Everything the open floor is made of, as one number: the same whenever it is laid out in the same lights. */
+uint32_t office_floor_hash(void);
+
 /* EI5a: the floor's lifts, where src/app/lifts.c brings its cars: the middle of each one's doors on the core's wall (world), the
  * way into its shaft and the way along the wall its call plate is; open: a car can stand behind it (OfficeLift). */
 typedef struct FloorLift { double x, z; float in[2], along[2]; bool open; } FloorLift;
 int  office_floor_lifts(FloorLift out[4]);
 /* How far lift i's landing leaves stand open (0..1), from the next frame. */
 void office_floor_leaves(int i, float open);
-/* Whether the floor is out of sight, whatever the eye is over: while a car is on its way to it or from it. */
+/* Whether the floor is out of sight, whatever the eye is over, while a car is on its way to it: only its lights go to the GPU. */
 void office_floor_hide(bool hide);
 /* The tower's floor open now, or -1. */
 int  office_floor_open_now(void);

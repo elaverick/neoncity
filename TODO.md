@@ -899,6 +899,9 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - The car's light stops at its doors, and so does the landing's: on a dark floor they open on black (EI7's probes).
   - Only the lifts the floors open on run; the lobby's others, for the floors that show none, stay shut.
   - They make no sound (the game has none yet).
+- **The ride is the loading** (EI5b; "The lifts" in the target doc). Left:
+  - Once in most runs, 20-30 s after the start, one frame takes 150-230 ms, with or without a lift: the wait is in `vkWaitForFences` while our own
+    passes on the GPU take 4.6 ms, so it looks like the driver's. When it falls in a ride, the ride's longest frame is that one.
 - **Glass lifts** (the user, 2026-12-23: definitely wanted, now that the lifts work): glass panels in place of that black
   glass, so you can see the lift cars moving behind them.
 - **Every ring is baked and drawn from tiles** (EI1c2b, 2026-12-25). Left, for the next time the bakes are made anyway:
@@ -914,7 +917,8 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
     (`ring6_corner_room`, `ring8_corner_room`): nearly black either way, and only new bakes could mend it.
   - `--floor`, the path-traced reference, does rectangular floors only: no drums, nor floors in two compartments.
 - **The furniture is at game weight** (EI3: `tools/office_pack.py`, `NeonCity --furniture`). Left:
-  - Its 134 MB of maps load at the start; they could come and go with the lift ride (EI5b).
+  - Its 134 MB of maps load at the start. A ride could fetch them, now that it is the loading (EI5b), but it takes nothing off the start until
+    the materials can be loaded one by one.
   - The desks and the conference table have 380-400 texels a metre, half the smaller pieces', so their tops are a little soft at arm's
     length; 4096 maps would add about 17 MB for each of the four.
   - The in-tray loses about 6% of its surface, among its loose papers (`--sheets`, which would keep them, hangs on it).

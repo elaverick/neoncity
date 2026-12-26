@@ -9,6 +9,7 @@ typedef int (*ThreadFn)(void *arg);
 Thread *thread_create(ThreadFn fn, void *arg);
 void    thread_join(Thread *t);
 int     cpu_count(void);
+void    thread_sleep(int ms);
 
 void mutex_init(Mutex *m);
 void mutex_destroy(Mutex *m);

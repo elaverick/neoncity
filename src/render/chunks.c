@@ -669,10 +669,11 @@ static void update_shadows(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint6
         }
     }
     qsort(cand, n, sizeof(RtCand), cmp_rtcand);
+    cs->stats.castersWaiting = n;
     for (int i = 0; i < n; ++i) {
         Entry *e = &cs->entries[cand[i].idx];
         if (!rt_can_build(cs->rt, slot, e->blas < 0 ? e->rtTotal : e->rtTotalFar)) break;
-        build_blas(cs, cmd, slot, e);
+        if (build_blas(cs, cmd, slot, e)) cs->stats.castersWaiting--;
     }
 
     const float P = CHUNK_SIZE;
@@ -767,8 +768,8 @@ static void withdraw_jobs(ChunkSystem *cs) {
  *    bounds touch the frustum, plus a ring around the player and a guard
  *    band beside the frustum; and the lobbies and litter of the chunks near
  *    the camera, just behind the chunks themselves. Their priority leads a
- *    moving camera (see LEAD_GAIN). */
-static void want_chunks(ChunkSystem *cs, const Frustum *frp, const double cam[3]) {
+ *    moving camera (see LEAD_GAIN). high: the eye is on an office floor. */
+static void want_chunks(ChunkSystem *cs, const Frustum *frp, const double cam[3], bool high) {
     const float P = CHUNK_SIZE;
     const Frustum fr = *frp;
     cs->wantCount = 0;
@@ -828,7 +829,7 @@ static void want_chunks(ChunkSystem *cs, const Frustum *frp, const double cam[3]
             /* EI4b: from an office floor high over the street, how far down the detail lies counts too: the litter on the ground,
              * the furniture (its condensers up the walls to 60 m), the houses (blocks to 90 m) */
             float up = 0.0f;
-            if (cs->hasOffice && cs->office.inside && d < PROPS_DISTANCE) {
+            if (high && d < PROPS_DISTANCE) {
                 float g0, g1;
                 city_ground_range(cx, cz, &g0, &g1);
                 up = maxf((float)cam[1] - g1, 0.0f);
@@ -874,16 +875,18 @@ static int queue_wanted(ChunkSystem *cs, uint64_t frame, const double cam[3]) {
     const double P = CHUNK_SIZE, reach2 = (double)cs->reach * cs->reach;
     Job newJobs[MAX_JOBS];
     int nj = 0, queued = 0;
+    cs->stats.viewWaiting = 0;
     for (int i = 0; i < cs->wantCount; ++i) cs->wantOrder[i] = i;
     g_prioWant = cs->want;
     qsort(cs->wantOrder, (size_t)cs->wantCount, sizeof(int), cmp_prio);
     for (int i = 0; i < cs->wantCount; ++i) {
         Want *w = &cs->want[cs->wantOrder[i]];
         int idx = table_find(cs, w->cx, w->cz, w->layer);
+        const double x = (w->cx + 0.5) * P - cam[0], z = (w->cz + 0.5) * P - cam[2], far2 = x * x + z * z;
+        if (w->inView && far2 <= reach2 && far2 < (double)MISSING_DISTANCE * MISSING_DISTANCE && (idx < 0 || cs->entries[idx].state != CS_RESIDENT)) cs->stats.viewWaiting++;
         if (idx < 0) {
             if (nj >= MAX_JOBS || cs->freeEntryCount < ENTRY_QUEUE_MIN) continue;
-            double x = (w->cx + 0.5) * P - cam[0], z = (w->cz + 0.5) * P - cam[2];
-            if (x * x + z * z > reach2) continue;   /* its proxies stand in (relax_reach) */
+            if (far2 > reach2) continue;   /* its proxies stand in (relax_reach) */
             idx = table_insert(cs, w->cx, w->cz, w->layer);
             if (idx < 0) continue;
             cs->entries[idx].state = CS_QUEUED;
@@ -1338,7 +1341,7 @@ static void update_kit(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t 
         float o[3] = { (float)(e->cx * P - cam[0]), -(float)cam[1], (float)(e->cz * P - cam[2]) };
         kit_add(cs->kit, slot, cs->looseInst + cs->loose[g].first, cs->loose[g].n, NULL, 0, o, e->drawRecFrame == cs->frame + 1 ? e->drawRec : -1, RT_MASK_CITY);
     }
-    if (cs->hasOffice) {   /* the office floor, by its own record */
+    if (cs->hasOffice && !cs->office.coming) {   /* the office floor, by its own record */
         const float o[3] = { (float)(cs->office.cx * P - cam[0]), -(float)cam[1], (float)(cs->office.cz * P - cam[2]) };
         kit_add(cs->kit, slot, cs->office.inst, cs->office.ninst, NULL, 0, o, cs->officeRec, RT_MASK_OFFICE);
     }
@@ -1347,6 +1350,7 @@ static void update_kit(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t 
         kit_add(cs->kit, slot, cs->lift.inst, cs->lift.ninst, NULL, 0, o, cs->liftRec, RT_MASK_OFFICE);
     }
     kit_end(cs->kit, slot);
+    cs->stats.castersWaiting += kit_stats(cs->kit).blasWaiting;
 }
 
 /* The office floor's chunk record, after the view's own, if it is in view; and its light table when it is another's. Returns
@@ -1354,7 +1358,7 @@ static void update_kit(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t 
 static uint32_t build_office_record(ChunkSystem *cs, VkCommandBuffer cmd, int slot, const Frustum *fr, const double cam[3], uint32_t nchunk) {
     cs->officeRec = -1;
     if (!cs->hasOffice || !cs->office.nrecs) return nchunk;
-    const ChunksOffice *o = &cs->office;
+    const ChunksOffice *o = &cs->office;   /* (one still ridden to brings its table, and no record: nothing of it is drawn) */
     if (cs->officeVersion != o->version) {
         cs->officeVersion = o->version;
         cs->officeHalf ^= 1;
@@ -1365,7 +1369,7 @@ static uint32_t build_office_record(ChunkSystem *cs, VkCommandBuffer cmd, int sl
         vk_memory_barrier(cmd, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
                           VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT);
     }
-    if (nchunk >= MAX_DRAW_CHUNKS) return nchunk;
+    if (o->coming || nchunk >= MAX_DRAW_CHUNKS) return nchunk;
     const float x0 = (float)(o->cx * (double)CHUNK_SIZE - cam[0]), y0 = -(float)cam[1], z0 = (float)(o->cz * (double)CHUNK_SIZE - cam[2]);
     if (!frustum_test_aabb(fr, v3(x0 + o->mn[0], y0 + o->mn[1], z0 + o->mn[2]), v3(x0 + o->mx[0], y0 + o->mx[1], z0 + o->mx[2]))) return nchunk;
     ChunkGPU *g = &((ChunkGPU *)cs->chunkData[slot].mapped)[nchunk];
@@ -1457,8 +1461,20 @@ void chunks_update(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t fram
     if (cs->rt) rt_begin_frame(cs->rt, cmd, slot, frame);
     collect_finished(cs);
     withdraw_jobs(cs);
-    want_chunks(cs, &fr, cam);
-    int queued = queue_wanted(cs, frame, cam);
+    int queued;
+    cs->stats.viewAhead = cs->hasLift && cs->lift.shut && cs->lift.ahead;
+    if (cs->stats.viewAhead) {   /* EI5b: nothing of the city is in sight: it is streamed for where the doors will open */
+        const float *d = cs->lift.dir;
+        const VkExtent2D ex = cs->vk->extent;
+        /* (no wider than the rider's own view: what more the pool had to hold would come off its reach; the guard band is for turning) */
+        const mat4 look = mat4_mul(mat4_perspective_rz(cs->lift.fovY, (float)ex.width / (float)(ex.height ? ex.height : 1), NEAR_PLANE, FAR_PLANE), mat4_view_rot(v3(-d[1], 0.0f, d[0]), v3(0.0f, 1.0f, 0.0f), v3(d[0], 0.0f, d[1])));
+        const Frustum there = frustum_from_matrix(look);
+        want_chunks(cs, &there, cs->lift.eye, cs->lift.high);
+        queued = queue_wanted(cs, frame, cs->lift.eye);
+    } else {
+        want_chunks(cs, &fr, cam, cs->hasOffice && cs->office.inside);
+        queued = queue_wanted(cs, frame, cam);
+    }
     evict_entries(cs, frame);
     relax_reach(cs, frame);
     int uploads = upload_ready(cs, cmd, slot, frame, cam);

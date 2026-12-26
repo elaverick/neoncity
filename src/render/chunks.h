@@ -20,6 +20,9 @@ typedef struct ChunkStats {
     int blasBuilds;                /* bottom-level structures built since the start */
     int relights;                  /* HM6a: base tables built again with their houses' lamps, since the start */
     int inViewMissing;             /* chunks in view within 700 m not resident yet: proxies stand in for them */
+    int viewWaiting;               /* EI5b: parts of chunks in view within 700 m, whatever the layer, not resident yet though the pool has room for them; */
+    bool viewAhead;                /* that view is a rider's to come (ChunksLift.ahead) */
+    int castersWaiting;            /* and the chunks within the shadows' range, and the kit's modules, whose structures wait for the frame's build budget */
     float reach;                   /* m: chunks are built only this near, the pool being full (0: everywhere) */
     int pagesHomes, homesResident; /* HM11: the pages the homes layers' parts hold, and how many are resident */
     int pagesBase;                 /* ...and the base layers' (the houses' far shells among them) */
@@ -80,6 +83,7 @@ typedef struct ChunksOffice {
     uint32_t              nrecs, version;
     float                 mn[3], mx[3];
     bool                  inside;   /* EI4b: the eye is on it: the city is seen by its portals only, their corners in order round each */
+    bool                  coming;   /* EI5b: a lift is on its way to it: its table goes to the GPU, and nothing of it is drawn or casts yet */
     int                   nportal;
     float                 portal[16][4][3];
 } ChunksOffice;
@@ -87,7 +91,8 @@ void         chunks_set_office(ChunkSystem *cs, const ChunksOffice *o);
 /* EI5a: the lifts' cars (src/app/lifts.c), set each frame like the floor, or NULL: a record and a light table of their own, the
  * same shading and the same rays, all of it `rise` metres over where inst has it. So a car on its way moves by that alone, and
  * neither its lights nor its grain are worked out again. shut: the eye is in one with its doors shut, and none of the city's
- * chunks is seen. */
+ * chunks is seen. ahead (EI5b): it is on its way, and while it is shut the city is streamed for the eye as it will be when the
+ * doors open: at `eye`, looking along dir (x and z), on an office floor (high) or in the street's lobby. */
 #define LIFT_LIGHT_RECS 256
 typedef struct ChunksLift {
     int                   cx, cz;
@@ -97,6 +102,9 @@ typedef struct ChunksLift {
     uint32_t              nrecs, version;
     float                 rise;
     bool                  shut;
+    bool                  ahead, high;
+    double                eye[3];
+    float                 dir[2], fovY;
 } ChunksLift;
 void         chunks_set_lift(ChunkSystem *cs, const ChunksLift *l);
 /* This frame's, once chunks_update has it in view (else NULL), and its chunk record. */

@@ -8,6 +8,9 @@
  * presses it with the same key; the doors shut, the car goes up its shaft with the walker in it, and its doors open on that
  * floor's lift hall (src/app/office_floor.c), and the same way back. What it stops at is a leg (src/city/lift_legs.h).
  *
+ * The ride is the loading (EI5b): by the way the floor is laid out on a worker and the city streamed in for where the doors will open, and
+ * they stay shut until both are there. A ride has its own length by its height; what isn't ready by then is waited for at the landing.
+ *
  * One bank of lifts is worked at a time: the one near the walker, or that whose floor they are on. The cars are kit
  * instances of their own (chunks_set_lift), drawn where the walker is: at the landing they stand at, or the one they ride. Both the
  * landings' leaves and the car's are moved here. */
@@ -32,8 +35,8 @@ bool lifts_collide(double *x, double *z, double feet, float r);
 void lifts_frame(struct ChunkSystem *cs, const Player *p);
 int  lifts_doors_frame(uint32_t *keys, float (*state)[4], int n);
 
-/* --lift X Z FLOOR [STAGE]: the walker, by script, from the lobby of the tower at (x, z) to a floor of it, on to another and back, by the same
- * keys and steps as anyone. It stops at a stage for a capture (LSTAGE_*; 0: none, and the game ends once it is back). */
+/* --lift X Z FLOOR [STAGE]: the walker, by script, from the lobby of the tower at (x, z) to a floor of it, on to another, to the first again (which
+ * must be the same to the bit) and back, by the same keys and steps as anyone. It stops at a stage for a capture (LSTAGE_*; 0: none, and the game ends once it is back). */
 enum { LSTAGE_NONE = 0, LSTAGE_LOBBY, LSTAGE_OPEN, LSTAGE_IN, LSTAGE_PANEL, LSTAGE_RIDE, LSTAGE_ARRIVE, LSTAGE_OUT, LSTAGE_LANDING, LSTAGE_BACK };
 bool lifts_script_start(double x, double z, int floor, int stage, Player *p, char *why, size_t whySize);
 /* Before player_update: the script's keys and where it looks. ready: the city has streamed in. */

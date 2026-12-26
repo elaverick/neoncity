@@ -21,6 +21,7 @@ Thread *thread_create(ThreadFn fn, void *arg) {
     return t;
 }
 void thread_join(Thread *t) { WaitForSingleObject(t->h, INFINITE); CloseHandle(t->h); free(t); }
+void thread_sleep(int ms) { Sleep((DWORD)ms); }
 int cpu_count(void) { SYSTEM_INFO si; GetSystemInfo(&si); return (int)si.dwNumberOfProcessors; }
 
 void mutex_init(Mutex *m) { m->impl = calloc(1, sizeof(SRWLOCK)); InitializeSRWLock((SRWLOCK *)m->impl); }
@@ -53,6 +54,7 @@ Thread *thread_create(ThreadFn fn, void *arg) {
     return t;
 }
 void thread_join(Thread *t) { pthread_join(t->h, NULL); free(t); }
+void thread_sleep(int ms) { usleep((useconds_t)ms * 1000u); }
 int cpu_count(void) { long n = sysconf(_SC_NPROCESSORS_ONLN); return n > 0 ? (int)n : 4; }
 
 void mutex_init(Mutex *m) { m->impl = malloc(sizeof(pthread_mutex_t)); pthread_mutex_init((pthread_mutex_t *)m->impl, NULL); }
