@@ -172,6 +172,9 @@ enum { OFFICE_PLAIN_CARPET = 0, OFFICE_PLAIN_WALL, OFFICE_PLAIN_CEILING, OFFICE_
 #define OFFICE_PLANT_H 1.55f   /* as tall as this over its soil: an instance is scaled to its own */
 /* shaders/city/house.glsl's numbers for them */
 _Static_assert(PMAT_HAIRCON == 90 && PMAT_POD == 91 && PMAT_POD_GLASS == 93, "house.glsl's PMAT_HAIRCON and PMAT_POD* are these");
+/* An instance's flags: bit 0 lit; and for a plain box (OM_PLAIN), its finish goes with it as it moves (a lift's leaves), laid from
+ * its own middle and not the world's (kit.vert, office.glsl officeBox) */
+#define OFFICE_LIT_MOVES 2
 _Static_assert(PMAT_OFFICE == 94 && OM_PLAIN == 22 && OM_LEAF == 24 && OFFICE_PLAIN_COUNT == 30 && OM_TABLE_LAMP == 40, "office.glsl's PMAT_OFFICE and OM_* are these");
 
 /* The authored material each PMAT_* is drawn with (its file's name in

@@ -649,7 +649,7 @@ vec3 shadeInterior(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
         uint f = sub >> 1u;
         alb = f == 1u ? vec3(0.30, 0.20, 0.10) : f == 2u ? vec3(0.18) : f == 3u ? vec3(0.40, 0.41, 0.42) : f == 4u ? vec3(0.012) : vec3(0.06, 0.065, 0.07);
         gloss = f >= 3u ? 0.05 : 0.4;
-        if (f == 5u) { alb = (hf(sh, 71u) < 0.5 ? vec3(0.40) : vec3(0.42, 0.30, 0.16)) * (0.9 + 0.1 * vnoise(vec2(gWorld.x + gWorld.z, y * 0.03) * 60.0, 0x11F7u)); gloss = 0.7; }   // a lift's (EI5a), as IS_LIFTDOOR
+        if (f == 5u) { alb = vec3(0.40); gloss = 0.7; }   // a lift's (EI5a), as IS_LIFTDOOR: smooth steel
     } else if (surf == IS_WOOD) {
         // sub 1 counters in pale oak; other pieces in dark or light veneer
         bool pale = sub == 1u || hfloat(h) >= 0.5;
@@ -699,7 +699,7 @@ vec3 shadeInterior(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
         }
     } else if (surf == IS_LIFTDOOR) {
         float seam = 1.0 - smoothstep(0.0, 0.01 + aa, abs(fract(uv.x) - 0.5) - 0.0);
-        alb = (hf(sh, 71u) < 0.5 ? vec3(0.40) : vec3(0.42, 0.30, 0.16)) * (0.9 + 0.1 * vnoise(vec2(uv.x * 60.0, y * 2.0), 0x11F7u)) * (1.0 - 0.7 * seam);
+        alb = vec3(0.40) * (1.0 - 0.7 * seam);
         gloss = 0.7;
     } else if (surf == IS_DOOR) {
         alb = sub == 1u ? vec3(0.25, 0.27, 0.30) : vec3(0.30, 0.20, 0.12);
@@ -730,19 +730,37 @@ vec3 shadeInterior(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
         fitting = false;
     } else if (surf == IS_CEILING && sub != 2u) { gm = PBR_PLASTER; fitting = false; }
     else if (surf == IS_WALL && sub == 1u) gm = PBR_CONCRETE;
-    else if (surf == IS_METAL) gm = sub == 20u || sub == 22u || sub == 25u ? PBR_PAINTED_STEEL : PBR_BRUSHED_METAL;
-    else if (surf == IS_LEAFFRAME) gm = (sub >> 1u) == 4u ? PBR_RUBBER_MAT : (sub >> 1u) == 3u ? -1 : PBR_BRUSHED_METAL;   // not the frosted band
-    else if (surf == IS_LIFTDOOR) gm = PBR_BRUSHED_METAL;
+    else if (surf == IS_METAL) gm = sub == 3u ? PBR_SMOOTH_STEEL : sub == 20u || sub == 22u || sub == 25u ? PBR_PAINTED_STEEL : PBR_BRUSHED_METAL;
+    else if (surf == IS_LEAFFRAME) gm = (sub >> 1u) == 4u ? PBR_RUBBER_MAT : (sub >> 1u) == 3u ? -1 : (sub >> 1u) == 5u ? PBR_SMOOTH_STEEL : PBR_BRUSHED_METAL;   // not the frosted band
+    else if (surf == IS_LIFTDOOR) gm = PBR_SMOOTH_STEEL;
     else if (surf == IS_DOOR) gm = sub == 1u ? PBR_PAINTED_STEEL : PBR_WOOD_DARK;
     else if (surf == IS_FABRIC) gm = PBR_FABRIC;
     else if (surf == IS_LINING && sub == 1u) gm = PBR_PAINTED_STEEL;
     else if (surf == IS_STONE && sub != 2u && sub != 4u) gm = sub == 1u ? PBR_GRANITE : sub == 3u ? PBR_MARBLE_WHITE : PBR_TERRAZZO;
     if (gm >= 0 && pbrLoaded(gm)) {
         vec2 q = uv;
-        if (fitting) { vec3 gT, gB; planarFrame(n, gWorld, gT, gB, q); }
+        if (fitting) {   // a door's leaf from where it was built (city.vert: how far it stands from there), a turning wing's out from its axis: its grain goes with it
+            vec3 gT, gB;
+            bool leaf = surf == IS_LEAFFRAME;
+            planarFrame(n, leaf ? gWorld - vLitter : gWorld, gT, gB, q);
+            if (leaf && (sub & 1u) != 0u && abs(n.y) < 0.9) q.x = length(vUV);
+            if (gm == PBR_SMOOTH_STEEL && abs(n.y) < 0.9) q = q.yx;   // its hairline upright
+        }
         float rough;
         alb *= pbrTint(gm, q, dFdx(q), dFdy(q), rough);
         gloss *= mix(1.4, 0.6, rough);
+    }
+
+    if (surf == IS_LIFTDOOR || (surf == IS_LEAFFRAME && (sub >> 1u) == 5u)) {
+        /* A lift's smooth steel is what it mirrors: the lobby across the hall, its hairline smearing that along the wall until only
+         * how high it is still tells. Up it the lit ceiling (if it is low enough to come into it), then the walls, dark, then the
+         * floor under the lights. */
+        vec3 R = reflect(-V, n);
+        float hit = y + R.y * 8.0 / max(length(R.xz), 0.05);   // where it meets a wall 8 m off
+        float over = smoothstep(ceilH - 1.5, ceilH + 1.5, hit), under = 1.0 - smoothstep(-1.8, 1.4, hit);
+        vec3 f0 = alb * vec3(1.32, 1.38, 1.44), f = f0 + (1.0 - f0) * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+        vec3 room = Lc * panels * (0.055 + 0.40 * over + 0.085 * under) + ambientLight(n, p.y - gBase) * 0.5;
+        return f * room + alb * diff * 0.08;
     }
 
     vec3 col = alb * (diff + irr) + Lc * specB * gloss * 0.08 * panels + emit;

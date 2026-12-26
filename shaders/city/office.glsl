@@ -49,7 +49,7 @@ const vec4 OFFICE_PLAIN[30] = vec4[30](
     vec4(0.40, 0.40, 0.41, 0.5), vec4(0.10, 0.098, 0.094, 0.9), vec4(0.20, 0.20, 0.20, 0.5), vec4(0.22, 0.21, 0.20, 0.85));
 const float OFFICE_METAL[30] = float[30](0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
 const int OFFICE_GRAIN[30] = int[30](PBR_CARPET, PBR_PLASTER, PBR_PLASTER, -1, PBR_WOOD_MID, -1, PBR_HOUSE_CONCRETE_CAST, PBR_CONCRETE_BOARD, PBR_PLASTER, PBR_CONCRETE_BOARD,
-    PBR_KIT_GALV, PBR_PAINTED_STEEL, PBR_PAINTED_STEEL, -1, -1, PBR_WOOD_DARK, PBR_BRUSHED_METAL, PBR_MARBLE_DARK, PBR_FABRIC, PBR_FABRIC, PBR_FABRIC, PBR_FABRIC, PBR_FABRIC, PBR_FABRIC,
+    PBR_KIT_GALV, PBR_PAINTED_STEEL, PBR_PAINTED_STEEL, -1, -1, PBR_WOOD_DARK, PBR_SMOOTH_STEEL, PBR_MARBLE_DARK, PBR_FABRIC, PBR_FABRIC, PBR_FABRIC, PBR_FABRIC, PBR_FABRIC, PBR_FABRIC,
     PBR_GRANITE, PBR_MULCH, PBR_PAINTED_STEEL, PBR_PLASTER, -1, PBR_PLASTER);
 const float OFFICE_KELVIN[4] = float[4](2700.0, 3000.0, 4000.0, 6500.0);
 // the same at luminance 1 (kit.c kelvin_unit): what the fittings shed
@@ -209,25 +209,27 @@ vec3 officeShade(vec3 p, vec3 n, vec3 V, vec3 alb, vec3 f0, float rough, float a
 /* -------------------------------------------------------------- finishes --- */
 
 // A plain box's surface: the bakes' colour, the grain it takes, and what the years have done to it.
-vec3 officeBox(vec3 p, vec3 V, vec3 n, uint part, uint seed) {
+vec3 officeBox(vec3 p, vec3 V, vec3 n, uint part, uint seed, bool moves) {
     part = min(part, OF_COUNT - 1u);
     vec4 c = OFFICE_PLAIN[part];
     float metal = OFFICE_METAL[part], h = p.y - gBase, ao = 1.0;
     // the frame its grain is laid in: along a wall and down it; over a floor or a ceiling by the plate, so that every box of it runs on
     vec3 T, B;
     vec2 q;
-    planarFrame(n, gWorld, T, B, q);
+    // (a lift's leaf slides, and its finish with it: from its own middle, kit.vert)
+    planarFrame(n, moves ? vLitter + float(seed & 63u) * 1.37 : gWorld, T, B, q);
     bool level = abs(n.y) > 0.9;
-    if (level && gOffice) {
+    if (level && gOffice && !moves) {
         T = vec3(gOff.axes.x, 0.0, gOff.axes.y); B = -vec3(gOff.axes.z, 0.0, gOff.axes.w);
         q = gOffP.xz;
     }
     vec2 w = q;                                                // where it is worn, in metres
-    if (part == OF_DOOR || part == OF_WOOD) q = q.yx;            // the grain runs up it
+    bool upright = part == OF_DOOR || part == OF_WOOD || (part == OF_STEEL && !level);
+    if (upright) q = q.yx;                                     // the grain runs up it
     if (part == OF_CARPET && !gOffice) { vec2 t = floor(q * 2.0); q = (mod(t.x + t.y, 2.0) < 0.5 ? q : q.yx) + t * 0.37; }   // tiles half a metre square, turned by turns
     if (part == OF_CORE || part == OF_CONCRETE) q += float(seed & 7u) * 0.7;
     vec2 gx = dFdx(w), gy = dFdy(w);
-    if (part == OF_DOOR || part == OF_WOOD) { gx = gx.yx; gy = gy.yx; }
+    if (upright) { gx = gx.yx; gy = gy.yx; }
     float px = max(length(gx), length(gy));
     vec3 alb = c.rgb, nn = n;
     float rough = c.a, coat = 0.0, coatRough = 0.1;
@@ -304,9 +306,9 @@ vec3 officeBox(vec3 p, vec3 V, vec3 n, uint part, uint seed) {
             alb *= 1.0 - 0.8 * gap;
         }
     } else if (part == OF_STEEL) {
-        // brushed, and fingered at a hand's height
+        // smooth sheet, kept clean, and fingered a little at a hand's height
         float greasy = smoothstep(0.45, 0.7, mid) * smoothstep(0.6, 1.0, h) * smoothstep(1.7, 1.3, h);
-        rough = clamp(rough + 0.25 * greasy, 0.0, 1.0); alb *= mix(1.0, 0.75, greasy) * mix(0.8, 1.05, broad);
+        rough = clamp(rough + 0.25 * greasy, 0.0, 1.0); alb *= mix(1.0, 0.88, greasy) * mix(0.93, 1.03, broad);
     }
     vec3 f0 = mix(vec3(0.04), alb, metal);
     if (!gOffice) return officeTestLight(p, nn, V, alb * (1.0 - metal), f0, rough, ao);
@@ -406,7 +408,7 @@ vec3 shadeOffice(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint w
         vec3 dead = officeShade(p, n, V, vec3(0.5), vec3(0.04), 0.4, 1.0);
         return lit ? kelvin(OFFICE_KELVIN[min(part, 3u)]) * 4.0 : dead;
     }
-    if (what == OM_PLAIN) return officeBox(p, V, n, part, seed);
+    if (what == OM_PLAIN) return officeBox(p, V, n, part, seed, (prm.w & 2u) != 0u);   // OFFICE_LIT_MOVES
     if (what == OM_LIFT) return officeLift(p, V, n, uv, vLitter.xy, part, lit, (prm.w >> 8) & 255u);
     bool lamp = what == OM_TABLE_LAMP || what == OM_SHADE;
     if (what == OM_GLASS) return officeGlass(p, rel, V, n, part, prm.w);

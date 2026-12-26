@@ -121,7 +121,7 @@ static void instances(Floor *g) {
         k->xf[3] += g->at.x; k->xf[7] += g->at.y; k->xf[11] += g->at.z;
         k->module = p->module;
         k->part = p->part;
-        k->flags = (uint16_t)(p->lit | p->film << 8);
+        k->flags = (uint16_t)(p->lit | p->film << 8 | (p->leaf ? OFFICE_LIT_MOVES : 0));
         k->show = NB_SHOW_ALWAYS;
         k->base = (float)g->slab;
         k->seed = hash_u32(p->id ^ g->t.seed);

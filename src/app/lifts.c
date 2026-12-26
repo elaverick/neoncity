@@ -25,8 +25,8 @@
 #define HOLD_CHOSEN   0.7f            /* and once a floor is chosen */
 #define CALL_REACH    1.8             /* m from a lift's doors, or its call plate, that E calls it */
 #define BANK_NEAR     30.0            /* m from the walker a lobby's lifts are worked */
-#define JOLT          0.035f          /* m the walker's eye gives as their car sets off, against the way it goes (the user, 2026-12-26) */
-#define JOLT_STOP     0.018f          /* and the way it goes, as it stops: */
+#define JOLT          0.035f          /* m the walker's eye sinks as their car sets off, whichever way it goes (the user, 2026-12-26) */
+#define JOLT_STOP     0.018f          /* and as it stops: */
 #define STOP_BEFORE   0.25f           /* this long (s) before it is there */
 #define WAIT_MOST     6.0f            /* s a car stands at its landing, its doors shut, for the city to stream in; for its floor, as long as it takes */
 #define CAR_FLOOR     0.012f          /* the car's floor over its landing's height (landing_y), and */
@@ -63,7 +63,7 @@ static struct {
     Lift      lift[2];
     int       rider;          /* the lift the walker is in, or -1 */
     int       aim;            /* the landing whose button they point at, or -1 */
-    float     joltT, joltBy;  /* s since the last jerk the walker felt, and how far it throws their eye (up +) */
+    float     joltT, joltBy;  /* s since the last jerk the walker felt, and how far it sinks their eye */
     int       calling;        /* a lift called and not yet sent for, or -1 */
     double    base;           /* the world height its kit is given at: the lobby's floor */
     int       cx, cz;
@@ -105,9 +105,13 @@ static struct {
 static float eased(float x) { x = clampf(x, 0.0f, 1.0f); return x * x * (3.0f - 2.0f * x); }
 static float smoother(float x) { x = clampf(x, 0.0f, 1.0f); return x * x * x * (x * (x * 6.0f - 15.0f) + 10.0f); }
 
-/* The jerk of a car setting off or stopping, t s ago: how far the eye is thrown, of its most. Knees that give in an eighth of a second, and a
- * swing back past where they were, a fifth as far. */
-static float jolt(float t) { return t <= 0.0f || t > 1.5f ? 0.0f : expf(-4.5f * t) * sinf(9.0f * t) / 0.514f; }
+/* The jerk of a car setting off or stopping, t s ago: how far the eye has sunk, of its most. Knees that give in a fifth of a second and
+ * ease back up over the next, never past where they were: an eye thrown up, a metre from a wall, reads as a head tipped back. */
+static float jolt(float t) {
+    if (t <= 0.0f || t > 2.0f) return 0.0f;
+    const float x = t / 0.22f, e = x * expf(1.0f - x);
+    return e * e;
+}
 
 void lifts_init(float share) {
     g_share = share > 0.0f ? share : 0.4f;
@@ -501,9 +505,9 @@ static bool update(Player *p, bool use, float dt, double carry[3]) {
                 p->feet[1] += dy; p->eye[1] += dy; carry[1] += dy;
             }
             if (g.rider == i) {
-                const float up = to > from ? 1.0f : -1.0f, stop = l->T - STOP_BEFORE;
-                if (l->t - dt <= 0.0f) { g.joltT = 0.0f; g.joltBy = -up * JOLT; }
-                else if (l->t >= stop && l->t - dt < stop) { g.joltT = 0.0f; g.joltBy = up * JOLT_STOP; }
+                const float stop = l->T - STOP_BEFORE;
+                if (l->t - dt <= 0.0f) { g.joltT = 0.0f; g.joltBy = JOLT; }
+                else if (l->t >= stop && l->t - dt < stop) { g.joltT = 0.0f; g.joltBy = JOLT_STOP; }
             }
             l->y = y;
             if (l->t < l->T) break;
@@ -514,7 +518,7 @@ static bool update(Player *p, bool use, float dt, double carry[3]) {
         }
     }
     g.joltT += dt;
-    p->eye[1] += (double)(g.joltBy * jolt(g.joltT));   /* (player_update sets the eye afresh each frame) */
+    p->eye[1] -= (double)(g.joltBy * jolt(g.joltT));   /* (player_update sets the eye afresh each frame) */
     return used;
 }
 
@@ -649,8 +653,10 @@ static void build_car(const Lift *l) {
     slab(l, PMK_O_GLOW, 1, 1, -p, p, top + 0.008f, top + 0.02f, q0, q1);
     /* its leaves, with the landing's; and the rubber where they meet */
     const float e = eased(l->open) * LIFT_TRAVEL;
+    const uint32_t leaf0 = g.ninst;
     box(l, steel, 0.0015f + e, w + 0.01f + e, f + 0.004f, h + 0.01f, 0.100f, 0.125f);
     box(l, steel, -w - 0.01f - e, -0.0015f - e, f + 0.004f, h + 0.01f, 0.100f, 0.125f);
+    for (uint32_t i = leaf0; i < g.ninst; ++i) { g.inst[i].flags |= OFFICE_LIT_MOVES; g.inst[i].seed += i - leaf0; }
     if (e <= 0.0f) box(l, dark, -0.0015f, 0.0015f, f + 0.004f, h + 0.01f, 0.104f, 0.120f);
     /* the floor it is at: over the doors, and over its buttons */
     const int now = shown_now(l), way = heading(l);

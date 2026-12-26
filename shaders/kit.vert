@@ -64,6 +64,8 @@ void main() {
         vLitter.yz = vec2(length(vec3(inRow0.x, inRow1.x, inRow2.x)), length(vec3(inRow0.y, inRow1.y, inRow2.y)));
     if ((inParams.y & 255u) == 94u && (inAux == 23u || inAux == 42u))   // EI4b, an office pane (PMAT_OFFICE, OM_GLASS), or a lift's button (EI5a, OM_LIFT): its width and height, the same way
         vLitter.xy = vec2(length(vec3(inRow0.x, inRow1.x, inRow2.x)), length(vec3(inRow0.y, inRow1.y, inRow2.y)));
+    if ((inParams.y & 255u) == 94u && inAux == 22u && (inInst.z >> 8 & 2u) != 0u)   // a plain box that moves (OM_PLAIN, OFFICE_LIT_MOVES): from its own middle, for its finish to go with it
+        vLitter = rel - vec3(inRow0.w, inRow1.w, inRow2.w);
     vBase = uintBitsToFloat(inInst.w);
 #ifdef CUBE_VIEW
     gl_Position = cube.viewProj * vec4(rel, 1.0);

@@ -147,6 +147,7 @@ void main() {
     vec3 nrm = inNrm.xyz;
     if (inParams.x == MAT_FACADE) nrm.y = 0.0;   // it holds a number instead (below)
     vec2 lit = vec2(1.0, 0.0);
+    vec3 moved = vec3(0.0);   // how far a door stands from where it was built: its finish goes with it (shadeInterior)
     if (inParams.x == MAT_METAL && inParams.w == 1u && inUV.x > 0.0) {
         vec3 d = cableSway(rel + frame.camPos.xyz, inUV.x, inUV.y, inAux, inSeed, frame.camPos.w);
         rel += d;
@@ -159,6 +160,7 @@ void main() {
         vec3 d = doorMove(nrm);
         rel += d;
         local += d;
+        moved = d;
     } else if (inParams.x == MAT_KIT) {
         lit = vec2(float(inParams.z), float(inParams.w)) / 255.0;   // a noodle bar's body: its baked occlusion, wear
     } else if (inParams.x == MAT_HOUSE) {
@@ -210,6 +212,7 @@ void main() {
     // a far shell's w holds its hours instead, SF4)
     bool kitFar = inParams.x == MAT_KIT && (inAux & KIT_AUX_FAR) != 0u;
     vLitter = vec3(lit, inParams.x == MAT_KIT && !kitFar ? inNrm.w : 0.0);
+    if (inParams.x == MAT_INTERIOR && (inParams.y == 23u || inParams.y == 24u)) vLitter = moved;
     vBase = inBase;
     vUV = inUV;
     vSeed = inSeed;

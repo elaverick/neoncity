@@ -435,7 +435,7 @@ static void shaft_side(Mesh *m, const ILayout *L, float x0, float z0, float x1, 
 /* EI5a: the lifts a tower's floors open on (lobby_lift), whose cars src/app/lifts.c brings: the shaft's sides with an opening in the
  * hall's, cased as the floors' are (src/core/lift_shape.h), its leaves in the wall, its lamp and its call plate. */
 static void emit_lift(Mesh *m, const BGraph *g, const ILayout *L, const IDoor *dr, const LobbyLiftAt *o, const float r[4]) {
-    const Mat core = imat(g, L, IS_CORE, IR_LIFT), metal = imat(g, L, IS_METAL, 0);
+    const Mat core = imat(g, L, IS_CORE, IR_LIFT), metal = imat(g, L, IS_METAL, 3);   /* 3: a lift's casing, smooth */
     const float y0 = L->floorY, y1 = L->ceilY;
     const float line = (dr->axis == 0 ? L->gz0 : L->gx0) + dr->line * IN_CELL, ac = (dr->axis == 0 ? L->gx0 : L->gz0) + dr->at * IN_CELL + dr->len * IN_CELL * 0.5f + dr->shift;
     const int low = dr->axis == 0 ? fabsf(r[1] - line) < fabsf(r[3] - line) : fabsf(r[0] - line) < fabsf(r[2] - line);   /* the hall is below the line */
@@ -500,10 +500,11 @@ static void emit_solids(Mesh *m, const BGraph *g, const ILayout *L) {
         float a0 = (dr->axis == 0 ? L->gx0 : L->gz0) + dr->at * IN_CELL, ac = a0 + dr->len * IN_CELL * 0.5f + dr->shift;
         float hw = lift ? 0.5f : 0.45f, h = lift ? 2.2f : 2.1f, y0 = L->floorY;
         Mat leaf = imat(g, L, lift ? IS_LIFTDOOR : IS_DOOR, lift ? 0 : 1);
+        const Mat frame = lift ? imat(g, L, IS_METAL, 3) : metal;
         door_panel(m, L, dr, sg, ac - hw, ac + hw, 0.0f, 0.03f, y0, y0 + h, leaf);
-        door_panel(m, L, dr, sg, ac - hw - 0.08f, ac - hw, 0.0f, 0.06f, y0, y0 + h + 0.08f, metal);
-        door_panel(m, L, dr, sg, ac + hw, ac + hw + 0.08f, 0.0f, 0.06f, y0, y0 + h + 0.08f, metal);
-        door_panel(m, L, dr, sg, ac - hw, ac + hw, 0.0f, 0.06f, y0 + h, y0 + h + 0.08f, metal);
+        door_panel(m, L, dr, sg, ac - hw - 0.08f, ac - hw, 0.0f, 0.06f, y0, y0 + h + 0.08f, frame);
+        door_panel(m, L, dr, sg, ac + hw, ac + hw + 0.08f, 0.0f, 0.06f, y0, y0 + h + 0.08f, frame);
+        door_panel(m, L, dr, sg, ac - hw, ac + hw, 0.0f, 0.06f, y0 + h, y0 + h + 0.08f, frame);
         if (lift) {
             door_panel(m, L, dr, sg, ac - 0.25f, ac + 0.25f, 0.0f, 0.04f, y0 + h + 0.25f, y0 + h + 0.38f, amber);   /* floor indicator */
             door_panel(m, L, dr, sg, ac + hw + 0.25f, ac + hw + 0.35f, 0.0f, 0.03f, y0 + 1.0f, y0 + 1.2f, white);  /* call button */

@@ -1,0 +1,16 @@
+// Smooth steel sheet with a fine even hairline to it: the lifts' doors, casings and cars (shaders/city/lobby.glsl,
+// office.glsl), each in its own colour, and the office floors' plain steel. Not brushed_metal.json, whose
+// crystals are galvanised sheet's.
+// Metal009 (ambientCG, CC0), packed at 1024 by tools/pbr_pack.c. The hairline runs along the image: the shaders
+// stand it upright.
+{
+  "maps": {
+    "albedo": "../textures/metal_009/albedo.png",
+    "normal": "../textures/metal_009/normal.png",
+    "orm":    "../textures/metal_009/orm.png"
+  },
+  "tile": 0.6,                 // metres per image
+  "albedo_mean": [0.289, 0.299, 0.310],   // per channel (pbr_pack): the tint divides by it
+  // how much of the albedo's variation shows (1 all); how strongly the normal map bends the surface (1 as authored)
+  "params": [0.6, 0.5]
+}
