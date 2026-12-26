@@ -428,9 +428,9 @@ static void tile_table(InteriorTable *tab, const char *assets, const char (*name
         const FloorPlan *P = floor_tiles_plan(c);
         if (P) memcpy(tab->tileGrid[c], &P->grid, sizeof(P->grid));
     }
-    uint32_t lacks = 0;   /* by class, then the uneven corners, then the through tiles */
+    uint32_t lacks = 0;   /* by class, then the uneven corners, the through tiles and each class's round corners */
     for (int s = 0; s < OT_SLOTS; ++s) {
-        const int bit = s == OT_SLOT_UNEVEN ? OT_CLASSES : s == OT_SLOT_THROUGH ? OT_CLASSES + 1 : s / OT_CLASS_SLOTS;
+        const int bit = s >= OT_SLOT_ROUND ? OT_CLASSES + 2 + s - OT_SLOT_ROUND : s == OT_SLOT_UNEVEN ? OT_CLASSES : s == OT_SLOT_THROUGH ? OT_CLASSES + 1 : s / OT_CLASS_SLOTS;
         if (!slot[s * 2 + 1]) lacks |= 1u << bit;
         for (int i = slot[s * 2]; i < slot[s * 2] + slot[s * 2 + 1]; ++i) {
             const int m = piece[i].module, front = tab->tileSide[m][INTERIOR_FRONT];
@@ -440,12 +440,13 @@ static void tile_table(InteriorTable *tab, const char *assets, const char (*name
             tab->tileRoom[1] = tab->mod[front].size[3];
         }
     }
-    tab->tiles[0] = ~lacks & ((1u << (OT_CLASSES + 2)) - 1u);
+    tab->tiles[0] = ~lacks & ((1u << (OT_CLASSES + 2 + OT_RINGS)) - 1u);
     const char *tiles = getenv("NEONCITY_TILES");   /* to compare: 0 draws every floor as one module a face */
     if (tiles && atoi(tiles) == 0) tab->tiles[0] = 0;
     printf("Interiors: tiled floors with rings of");
     for (int c = 0; c < OT_CLASSES; ++c) if (tab->tiles[0] & (1u << c)) printf(" %.1f m", (float)office_ring16(c) / 16.0f);
-    printf("%s%s%s\n", tab->tiles[0] & ((1u << OT_CLASSES) - 1u) ? "" : " no depth", tab->tiles[0] & (1u << OT_CLASSES) ? ", uneven" : "", tab->tiles[0] & (2u << OT_CLASSES) ? ", and open stretches" : "");
+    printf("%s%s%s\n", tab->tiles[0] & ((1u << OT_CLASSES) - 1u) ? "" : " no depth", tab->tiles[0] & (1u << OT_CLASSES) ? ", uneven" : "", tab->tiles[0] & (2u << OT_CLASSES) ? ", open stretches" : "");
+    if (tab->tiles[0] >> (OT_CLASSES + 2)) printf("Interiors: and round corners for rings of%s%s%s\n", tab->tiles[0] & (4u << OT_CLASSES) ? " 4.5 m" : "", tab->tiles[0] & (8u << OT_CLASSES) ? " 6.0 m" : "", tab->tiles[0] & (16u << OT_CLASSES) ? " 8.0 m" : "");
 }
 
 /* Which modules suit a floor plate of each depth, in whole metres (interior_plate_mask), and each light state's. */

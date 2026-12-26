@@ -31,7 +31,7 @@ FaceKey face_key(const BLoop *l, int k, int base) {
     EdgeInfo e = edge_of(l, k), ep = edge_of(l, kp), en = edge_of(l, kn);
     FaceKey f;
     f.face = base + k; f.next = base + kn;
-    f.len = e.len; f.prevLen = ep.len; f.nextLen = en.len;
+    f.len = e.len; f.prevLen = ep.len; f.nextLen = en.len; f.extra = 0;
     f.startConvex = ep.ex * e.ez - ep.ez * e.ex < -0.05f;
     f.endConvex = e.ex * en.ez - e.ez * en.ex < -0.05f;
     f.start90 = f.startConvex && fabsf(ep.ex * e.ex + ep.ez * e.ez) < 0.1f;
@@ -141,19 +141,23 @@ int envelope_spans(const BGraph *g, const Behind *bh, const BLoop *l, int li, in
  *          glass), the floor plate's depth behind this face, half metres; else 0. On a rectangular plate, its
  *          corners square or cut alike, whose floors are assembled from tiles, instead -1 - (the core's place,
  *          0..62: BSection.core | 64 on a cut corner's face): the three widths then give the
- *          whole plate, the same from every face (plate_code; tile_rules.h: otFace) */
+ *          whole plate, the same from every face (plate_code; tile_rules.h: otFace). Of any other shape of tower
+ *          the code says which it is, and one number more, 0..2039, gives the rest of it (otSite)
+ *   nrm.y  that number's remainder by 255, wrapped to -127..127, and params y's top 3 bits the times 255 goes in it */
 int open_plan_section(const BGraph *g, const BSection *s) {
     return bsec_open_plan(g, s);
 }
 
 /* What a face of an open-plan section carries of the plate behind it (nrm.w, and its widths fk, where the plate is
  * tiled): 0 to 127 the depth, negative a tiled plate's. */
+_Static_assert(BG_MAX_SECT <= 32, "a facade's section leaves three bits of its byte");
 int plate_code(const BSection *s, const BLoop *l, int k, FaceKey *fk) {
-    uint32_t w[3];
-    bool diag;
-    if (l == &s->foot.outer && s->foot.hole.n == 0 && office_facade(l->x, l->z, l->n, k, w, &diag)) {
-        fk->len = (float)w[0] / 16.0f; fk->nextLen = (float)w[1] / 16.0f; fk->prevLen = (float)w[2] / 16.0f;
-        return -1 - ((diag ? 64 : 0) | s->core);
+    const BLoop *o = &s->foot.outer, *h = &s->foot.hole;
+    OfficeSite at;
+    if (office_site(o->x, o->z, o->n, h->x, h->z, h->n, l == h ? o->n + k : k, s->core, &at)) {
+        fk->len = (float)at.w[0] / 16.0f; fk->nextLen = (float)at.w[1] / 16.0f; fk->prevLen = (float)at.w[2] / 16.0f;
+        fk->extra = at.extra;
+        return -1 - at.code;
     }
     return (int)clampf(bfoot_depth_across(&s->foot, l, k) * 2.0f + 0.5f, 0.0f, 127.0f);
 }
@@ -171,6 +175,11 @@ static Mat facade_mat(const Building *b, const BGraph *g, int si, const FaceKey 
              (uint32_t)(fk->startConvex | fk->endConvex << 1 | fk->start90 << 2 | fk->end90 << 3) << 24 |
              (uint32_t)(s->plant & 15) << 28;
     mt.w = (int8_t)plate;
+    if (plate < 0) {
+        const int low = fk->extra % 255;
+        mt.up = (int8_t)(low > 127 ? low - 255 : low);
+        mt.p[1] |= (uint8_t)(fk->extra / 255 << 5);
+    }
     *packW = (float)(w16(fk->len) | w16(fk->nextLen) << 12);
     return mt;
 }

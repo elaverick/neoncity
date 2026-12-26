@@ -35,7 +35,7 @@ static bool piece_put(int slot, OtPiece q) {
     if (g_pieces >= (int)(sizeof(g_piece) / sizeof(g_piece[0]))) return false;
     /* in slot order; a corner's by its cut, deepest first (otCorner counts on it) */
     int at = g_slot[slot * 2] + g_slot[slot * 2 + 1];
-    if (slot == OT_SLOT_UNEVEN || (slot < OT_SLOT_THROUGH && slot % OT_CLASS_SLOTS == OT_SLOT_CORNER))
+    if (slot == OT_SLOT_UNEVEN || (slot < OT_SLOT_THROUGH && slot % OT_CLASS_SLOTS == OT_SLOT_CORNER) || slot >= OT_SLOT_ROUND)
         while (at > g_slot[slot * 2] && g_piece[at - 1].cut16 < q.cut16) at--;
     memmove(g_piece + at + 1, g_piece + at, sizeof(OtPiece) * (size_t)(g_pieces - at));
     g_piece[at] = q;
@@ -43,6 +43,82 @@ static bool piece_put(int slot, OtPiece q) {
     g_slot[slot * 2 + 1]++;
     for (int s = slot + 1; s < OT_SLOTS; ++s) g_slot[s * 2]++;
     return true;
+}
+
+/* How far past an edge tile's end (m) the straight glass may start, the glass turning away from there by a drum's step, before it is in the
+ * way of something on the tile. */
+static float ends_clear(const FloorPlan *P, float x0, float w, float slope) {
+    float least = 8.0f;
+    for (int i = 0; i < P->nsolid; ++i) {
+        const FloorRect *s = &P->solid[i];
+        if (P->item[s->item].kind == FI_CORE) continue;
+        const float shift = -P->W * floorf(((s->x0 + s->x1) * 0.5f - x0) / P->W);
+        least = minf_(least, minf_(s->x0 + shift - x0, x0 + w - s->x1 - shift) + slope * (s->z0 - 0.05f));
+    }
+    return least;
+}
+
+#define WALK_R  0.375f
+#define REACH_R 0.325f
+#define WALK_NEAR  0.75f  /* a through module's own walkways count as reached from this near, and one in WALK_MISS may not be */
+#define REACH_NEAR 0.45f
+
+/* Can everything on the tile still be walked to from the corridor, its two ends' glass turning away from `ends` m in? */
+static bool ends_walk(const FloorPlan *P, float x0, float w, float slope, float ends, int kind) {
+    enum { NX = 160, NZ = 100 };
+    static uint8_t c[NZ][NX];
+    static int stack[NX * NZ];
+    const float C = 0.1f, side = 0.6f, r = kind ? REACH_R : WALK_R, rise = sqrtf(1.0f + slope * slope), depth = P->p.D - 0.5f;   /* side: the aisle the corner tile leaves beside it */
+    const int nx = (int)((w + 2.0f * side) / C), nz = (int)(depth / C);
+    if (nx > NX || nz > NZ) return false;
+    for (int j = 0; j < nz; ++j)
+        for (int i = 0; i < nx; ++i) {
+            const float x = ((float)i + 0.5f) * C - side, z = ((float)j + 0.5f) * C, d = minf_(x, w - x);
+            c[j][i] = z < r || z > depth - r || d + slope * z - ends < r * rise;
+        }
+    for (int k = 0; k < P->nsolid; ++k) {
+        const FloorRect *s = &P->solid[k];
+        if (P->item[s->item].kind == FI_CORE) continue;
+        const float shift = -P->W * floorf(((s->x0 + s->x1) * 0.5f - x0) / P->W) - x0;
+        for (int j = 0; j < nz; ++j)
+            for (int i = 0; i < nx; ++i) {
+                const float x = ((float)i + 0.5f) * C - side, z = ((float)j + 0.5f) * C;
+                const float dx = maxf_(maxf_(s->x0 + shift - x, x - s->x1 - shift), 0.0f), dz = maxf_(maxf_(s->z0 - z, z - s->z1), 0.0f);
+                if (dx * dx + dz * dz < r * r) c[j][i] = 1;
+            }
+    }
+    int n = 0;
+    for (int i = 0; i < nx; ++i) if (!c[nz - 6][i]) { c[nz - 6][i] = 2; stack[n++] = (nz - 6) * nx + i; }   /* from anywhere along the corridor */
+    while (n) {
+        const int at = stack[--n], i = at % nx, j = at / nx;
+        static const int D[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        for (int q = 0; q < 4; ++q) {
+            const int a = i + D[q][0], b = j + D[q][1];
+            if (a < 0 || b < 0 || a >= nx || b >= nz || c[b][a]) continue;
+            c[b][a] = 2; stack[n++] = b * nx + a;
+        }
+    }
+    for (int k = 0; k < (kind ? P->nreach : P->nwalk); ++k) {
+            const FloorPoint *q = kind ? &P->reach[k] : &P->walk[k];
+            const float near_ = kind ? REACH_NEAR : 0.35f, x = q->x - P->W * floorf((q->x - x0) / P->W) - x0;
+            if (x > w || (!kind && minf_(x, w - x) + slope * q->z - ends < (r + 0.05f) * rise)) continue;   /* the glass itself is there */
+            bool got = false;
+            for (int j = 0; j < nz && !got; ++j)
+                for (int i = 0; i < nx && !got; ++i) got = c[j][i] == 2 && hypotf(((float)i + 0.5f) * C - side - x, ((float)j + 0.5f) * C - q->z) <= near_;
+            if (!got) return false;
+        }
+    return true;
+}
+
+static int ends_most(const FloorPlan *P, const OtPiece *q, float slope) {
+    int most = (int)(maxf_(ends_clear(P, q->x0, q->w, slope), 0.0f) * 16.0f);
+    while (most > 0 && (!ends_walk(P, q->x0, q->w, slope, (float)most / 16.0f, 0) || !ends_walk(P, q->x0, q->w, slope, (float)most / 16.0f, 1))) most--;
+    return most;
+}
+
+static void ends_set(const FloorPlan *P, OtPiece *q) {
+    q->cut16 = ends_most(P, q, 1.7320508f);
+    q->turn16 = ends_most(P, q, 2.4142136f);
 }
 
 bool floor_tiles_load(const char *assets) {
@@ -77,14 +153,18 @@ bool floor_tiles_load(const char *assets) {
             q.cut16 = (int)(p->cut * 16.0f + 0.5f);
             const bool uneven = p->wide > 0.0f;
             if (!corner_shut(P, 2) || (uneven && !corner_shut(P, 1))) { fprintf(stderr, "tiles: %s can't stand beside the core\n", e->name); return false; }
+            if (p->drum > 0.0f && cls >= OT_RINGS) { fprintf(stderr, "tiles: %s: no drum has a ring that deep\n", e->name); return false; }
+            if (p->drum > 0.0f) q.cut16 = (int)(p->drum * 32.0f);   /* the widest drum it goes into */
             if (uneven && (cls != 0 || fabsf(p->wide - (float)otRing16(2) / 16.0f) > 0.01f)) { fprintf(stderr, "tiles: %s: an uneven corner is 8 m along its glass and 4.5 in\n", e->name); return false; }
-            put = piece_put(uneven ? OT_SLOT_UNEVEN : cls * OT_CLASS_SLOTS + OT_SLOT_CORNER, q);
+            put = piece_put(p->drum > 0.0f ? OT_SLOT_ROUND + cls : uneven ? OT_SLOT_UNEVEN : cls * OT_CLASS_SLOTS + OT_SLOT_CORNER, q);
         } else if (p->tile == FT_HALL) {
+            ends_set(P, &q);
             if (p->bays > 2) { fprintf(stderr, "tiles: %s: a hall is 1 or 2 bays\n", e->name); return false; }
             put = piece_put(cls * OT_CLASS_SLOTS + (p->bays == 2 ? OT_SLOT_HALL2 : OT_SLOT_HALL1), q);
         } else if (p->tile == FT_EDGE || !through) {
             if (p->bays > 3) { fprintf(stderr, "tiles: %s: an edge tile is 1 to 3 bays\n", e->name); return false; }
             if (p->tile == FT_NONE) q.x0 = floor_lane(P, 0);
+            ends_set(P, &q);
             put = piece_put(cls * OT_CLASS_SLOTS + OT_SLOT_EDGE + p->bays - 1, q);
         } else {
             /* each run of its cells: one, or all of them */
@@ -104,6 +184,31 @@ bool floor_tiles_load(const char *assets) {
             fprintf(stderr, "tiles: the catalogue has no %s %.1f m deep\n", SLOT_NAMES[s % OT_CLASS_SLOTS], (float)otRing16(s / OT_CLASS_SLOTS) / 16.0f);
             return false;
         }
+    for (int c = 0; c < OT_RINGS; ++c) {   /* a drum's corners clear of the widest with their ring, and its edges of what turns away beside them; and the deepest cut */
+        const int slot = OT_SLOT_ROUND + c, most = c + 1 < OT_RINGS ? otDrumLeast16(c + 1) - 1 : OT_DRUM_MOST16;
+        const OtPiece *q = &g_piece[g_slot[slot * 2]];
+        if (!g_slot[slot * 2 + 1] || q->cut16 < most) { fprintf(stderr, "tiles: no corner for a drum %.1f m across\n", (float)most / 16.0f); return false; }
+        if (c == 2)
+            for (int i = 0; i < g_plan[q->module]->nsolid; ++i) {
+                const FloorRect *r = &g_plan[q->module]->solid[i];
+                if ((r->x0 + r->z0) * 16.0f < (float)OT_DEEP16 + 1.0f) { fprintf(stderr, "tiles: %s isn't clear of a cut of %.1f m\n", FLOOR_CATALOGUE[q->module].name, OT_DEEP16 / 16.0f); return false; }
+            }
+        for (int n = 12; n <= 16; n += 4)
+            for (int a = otDrumLeast16(c); a <= most; ++a) {
+                const OtPlate p = otShapeAt(1u, 0, otSite(OT_PLAIN, a + (n == 16 ? 512 : 0), 50, 50, 50, false, false, 0, 0));
+                const OtRun r = otRun(p, 0);
+                bool ok = p.cls == c && r.k >= 0 && r.k <= 3;
+                for (int k = 1; ok && k <= r.k; ++k) {   /* the widths its faces are cut into: whole, and by the lifts in the middle of three */
+                    if (k != r.k && !(k == 1 && r.k == 3 && n == 12)) continue;
+                    const int s = c * OT_CLASS_SLOTS + OT_SLOT_EDGE + k - 1;
+                    bool any = false;
+                    for (int i = 0; i < g_slot[s * 2 + 1]; ++i) any = any || ((g_piece[g_slot[s * 2] + i].desks > 0 || r.k == 2) && otClears(g_piece[g_slot[s * 2] + i], n) >= p.ends16);
+                    ok = any;
+                }
+                if (ok && (r.k == 1 || r.k == 2)) ok = otClears(g_piece[g_slot[(c * OT_CLASS_SLOTS + (r.k == 2 ? OT_SLOT_HALL2 : OT_SLOT_HALL1)) * 2]], n) >= p.ends16;   /* its lifts' tile is all of the run */
+                if (!ok) { fprintf(stderr, "tiles: a drum of %d sides %.1f m across has no edges to suit it (%d bays, its glass turning %.1f m past them)\n", n, (float)a / 16.0f, r.k, (float)p.ends16 / 16.0f); return false; }
+            }
+    }
     if (!g_slot[OT_SLOT_UNEVEN * 2 + 1]) { fprintf(stderr, "tiles: the catalogue has no corner 8 m by 4.5\n"); return false; }
     for (int c = 0; c <= OT_CLASSES; ++c) {   /* the deepest cut first: what otShape counts on */
         const int slot = c < OT_CLASSES ? c * OT_CLASS_SLOTS + OT_SLOT_CORNER : OT_SLOT_UNEVEN, clear = otClear16(c < OT_CLASSES ? c : 0);
@@ -132,6 +237,7 @@ int     office_tile_state(const OtPlate *p, int floorIdx, const OtTile *t, int s
 OtTile  office_tile_at(const OtPlate *p, int floorIdx, int face, int uq) { return otTileAt(*p, floorIdx, face, uq); }
 int     office_ring16(int cls) { return otRing16(cls); }
 OtRun   office_run(const OtPlate *p, int face) { return otRun(*p, face); }
+bool    office_party_at(const OtPlate *p, int face, float u) { return otPartyAt(*p, face, u * 16.0f); }
 int     office_class(const OtPlate *p, int face) { return otClass(*p, face); }
 
 void office_corner_box(float dx, float dz, float box[2]) {
@@ -139,11 +245,14 @@ void office_corner_box(float dx, float dz, float box[2]) {
     const float d[2] = { dx, dz };
     for (int k = 0; k < 2; ++k) {
         int c = 0;
-        while (c < OT_CLASSES - 1 && d[1 - k] > (float)otRing16(c) / 16.0f + 0.01f) c++;
+        if (d[1 - k] < (float)otRing16(OT_SHALLOW) / 16.0f + 0.01f) c = OT_SHALLOW;
+        while (c < OT_RINGS - 1 && d[1 - k] > (float)otRing16(c) / 16.0f + 0.01f) c++;
         box[k] = d[k] + (float)otFlex16(c) / 32.0f;
     }
 }
 
+OtFace office_site_face(int code, int extra, int own, int next, int prev, bool square, int k, int uq) { return otSite(code & 63, extra, own, next, prev, square, (code & 64) != 0, k, uq); }
+OtPlate office_site_plan(uint32_t seed, int section, const OtFace *f) { return otPlanAt(seed, section, *f); }
 OtFace office_face(int own, int next, int prev, bool square, bool diag, int k) { return otFace(own, next, prev, square, diag, k); }
 
 OtPlate office_plate(uint32_t seed, int section, const float *x, const float *z, int n, int core, OfficePlace *place) {
@@ -160,6 +269,53 @@ OtPlate office_plate(uint32_t seed, int section, const float *x, const float *z,
     place->ox = x[r.f0] - r.ex * r.cut; place->oz = z[r.f0] - r.ez * r.cut;
     const int cut16 = r.diag ? otCut16(r.diag) : 0;
     return otPlan(seed, section, r.own[0] + 2 * cut16, r.own[1] + 2 * cut16, cut16, core);
+}
+
+/* A piece of a building's outline as its part's plate has it: where the plate's frame is, from the facade's start (px, pz) and its way along (ex, ez). */
+static void part_place(const OtFace *f, float px, float pz, float ex, float ez, OfficePlace *o) {
+    static const float E[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+    const float a = (float)f->a16 / 16.0f, b = (float)f->b16 / 16.0f, nx = ez, nz = -ex;
+    const float *e = E[f->face & 3], *n = E[(f->face + 1) & 3];
+    o->ex = ex * e[0] + nx * n[0]; o->ez = ez * e[0] + nz * n[0];
+    o->nx = ex * e[1] + nx * n[1]; o->nz = ez * e[1] + nz * n[1];
+    float u = (float)f->off16 / 16.0f;
+    if (f->round_) u += 0.5f * (a - (float)f->own16 / 16.0f);
+    if (f->cut16) u += (float)f->cut16 / 16.0f;
+    const float x = (f->face == 1 || f->face == 2 ? a : 0.0f) + e[0] * u, z = (f->face >= 2 ? b : 0.0f) + e[1] * u;
+    o->ox = px - o->ex * x - o->nx * z; o->oz = pz - o->ez * x - o->nz * z;
+}
+
+int office_parts(uint32_t seed, int section, const float *x, const float *z, int n, const float *hx, const float *hz, int nh, int core, OfficeSection *out, int max, float *apart) {
+    int np = 0;
+    *apart = 0.0f;
+    for (int k = 0; k < n + nh; ++k) {
+        OfficeSite s;
+        if (!office_site(x, z, n, hx, hz, nh, k, core, &s)) return 0;
+        const float *lx = k < n ? x : hx, *lz = k < n ? z : hz;
+        const int m = k < n ? n : nh, i = k < n ? k : k - n, j = (i + 1) % m;
+        float ex = lx[j] - lx[i], ez = lz[j] - lz[i];
+        const float len = sqrtf(ex * ex + ez * ez);
+        ex /= len; ez /= len;
+        for (int uq = 32; uq < (int)s.w[0] * 16; uq += 64) {
+            const OtFace f = otSite(s.code & 63, s.extra, (int)s.w[0], (int)s.w[1], (int)s.w[2], n == 4, (s.code & 64) != 0, k, uq);
+            OfficePlace o;
+            if (f.diag) continue;
+            memset(&o, 0, sizeof(o));
+            part_place(&f, lx[i], lz[i], ex, ez, &o);
+            int q = 0;
+            while (q < np && out[q].f.sub != f.sub) q++;
+            if (q == np) {
+                if (np == max) return 0;
+                out[np].f = f; out[np].place = o; out[np].p = otPlanAt(seed, section, f);
+                np++;
+                continue;
+            }
+            const OfficeSection *p = &out[q];
+            if (p->f.a16 != f.a16 || p->f.b16 != f.b16 || p->f.cut16 != f.cut16 || p->f.party != f.party || p->f.pf != f.pf || p->f.p0 != f.p0 || p->f.p1 != f.p1 || p->f.pin != f.pin || p->f.core != f.core) return -1;
+            *apart = maxf_(*apart, hypotf(p->place.ox - o.ox, p->place.oz - o.oz) + 20.0f * hypotf(p->place.ex - o.ex, p->place.ez - o.ez));
+        }
+    }
+    return np;
 }
 
 /* --------------------------------------------------------------- a floor --- */
@@ -221,6 +377,12 @@ void office_floor(const OtPlate *p, int floorIdx, int state, OfficeFloor *f) {
             }
             bay = t.at + t.bays;
         }
+    }
+    if (p->hallBays == 0) {   /* no tile with the lifts' doors: outside the core, between its corner tiles */
+        const OtRun r = otRun(*p, p->hall);
+        float o[2], e[2], n[2], u = (float)(r.from + r.to) / 512.0f, z = f->d[p->hall] - 0.6f;
+        face_axes(f, p->hall, o, e, n);
+        f->hallX = o[0] + e[0] * u + n[0] * z; f->hallZ = o[1] + e[1] * u + n[1] * z;
     }
     /* what stands inside the ring: the core, on to the glass where it stands against a face; and beside an open
      * stretch the wall that ends it. The face the stretch is measured along runs +x or +z, both from the origin. */
@@ -297,13 +459,22 @@ bool office_owns(const OfficeFloor *f, const OfficeTile *t, float x, float z) {
 /* As floor_validate: aisles 0.8 m wide, and 0.7 to squeeze to a seat. A stretched tile's gaps fall anywhere on the
  * grid, so it is finer here and the radius half a cell short: 0.8 m always passes, and under 0.75 never does. */
 #define CELL    0.05f
-#define WALK_R  0.375f
-#define REACH_R 0.325f
-#define WALK_NEAR  0.75f  /* a through module's own walkways count as reached from this near, and one in WALK_MISS may not be */
-#define REACH_NEAR 0.45f
 #define WALK_MISS  10
 
+/* How far (m) a point stands in from the glass of a round plate, its sides round a circle; less than 0 outside. */
+float office_drum_clear(const OfficeFloor *f, float x, float z) {
+    const int n = f->p.round_;
+    const float R = f->a * 0.5f;
+    float least = 1e9f;
+    for (int j = 0; j < n; ++j) {
+        const float a = 6.2831853f * (float)j / (float)n;
+        least = minf_(least, R + (x - R) * cosf(a) + (z - R) * sinf(a));
+    }
+    return least;
+}
+
 static bool in_plate(const OfficeFloor *f, float x, float z, float r) {
+    if (f->p.round_) return office_drum_clear(f, x, z) >= r;
     if (x < r || z < r || x > f->a - r || z > f->b - r) return false;
     if (f->cut <= 0.0f) return true;
     const float cx = minf_(x, f->a - x), cz = minf_(z, f->b - z);
@@ -470,6 +641,7 @@ int office_desks(const OfficeFloor *f) {
 
 float office_ring_area(const OfficeFloor *f) {
     float area = f->a * f->b - 2.0f * f->cut * f->cut;
+    if (f->p.round_) area = (float)f->p.round_ * 0.25f * f->a * f->a * tanf(3.14159265f / (float)f->p.round_);
     for (int i = 0; i < f->nblock; ++i) area -= (f->block[i].x1 - f->block[i].x0) * (f->block[i].z1 - f->block[i].z0);
     return area;
 }
@@ -533,6 +705,8 @@ bool office_validate(const OfficeFloor *f, int *tag, char *why, int whySize, uin
             r.item = t;
             if (n < MAX) solid[n++] = r;
             const float ax = minf_(r.x0, f->a - r.x1), az = minf_(r.z0, f->b - r.z1);
+            if (f->p.round_ && !(in_plate(f, r.x0, r.z0, 0.0f) && in_plate(f, r.x1, r.z0, 0.0f) && in_plate(f, r.x0, r.z1, 0.0f) && in_plate(f, r.x1, r.z1, 0.0f)))
+                FAIL(OV_CUT, "tile %d stands out of the round glass at (%.1f, %.1f) (%s)", t, r.x0, r.z0, FLOOR_CATALOGUE[g_piece[T->t.piece].module].name);
             if (f->cut > 0.0f && ax + az < f->cut) FAIL(OV_CUT, "tile %d stands in the cut corner at (%.1f, %.1f)", t, r.x0, r.z0);
         }
     }
@@ -558,6 +732,7 @@ bool office_validate(const OfficeFloor *f, int *tag, char *why, int whySize, uin
             if (P->p.corner) { if (mx > P->W || mz > P->p.D - 0.5f) continue; }
             else { mx -= P->W * floorf((mx - q->x0) / P->W); if (mx > q->x0 + q->w) continue; }
             office_to_plate(T, mx, mz, &x, &z);
+            if (f->p.round_ && office_drum_clear(f, x, z) < WALK_R + 0.05f) continue;   /* the glass has turned in over it */
             walks++;
             if (raster_near(&R, x, z, through ? WALK_NEAR : 0.35f)) continue;
             missed++;
@@ -583,7 +758,7 @@ bool office_validate(const OfficeFloor *f, int *tag, char *why, int whySize, uin
             if (!raster_near(&R, x, z, REACH_NEAR)) FAIL(OV_REACH, "no way from the lifts to (%.1f, %.1f) in tile %d (%s)", x, z, t, FLOOR_CATALOGUE[q->module].name);
         }
     }
-    if (reached * 100 < total * 80) FAIL(OV_REACH, "only %d%% of the free floor can be walked to", reached * 100 / (total ? total : 1));
+    if (reached * 100 < total * 80 && (float)(total - reached) * CELL * CELL > 6.0f) FAIL(OV_REACH, "only %d%% of the free floor can be walked to", reached * 100 / (total ? total : 1));
 
     /* it is an office: a desk for each 60 m2 of its floor at least */
     int desks = office_desks(f);

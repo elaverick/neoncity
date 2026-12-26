@@ -1,0 +1,35 @@
+{
+  // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
+  "version": 3,
+  "baker": "ei1cs-solids-1",
+  "input_hash": "b142ea3ebbbc79a8",
+  "module": "drum6_corner_desks.back",
+  "type": "tile",
+  "family": "office",
+  "light_state": "after_hours",
+  "side": "back",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 7.2500,
+  "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
+  "floor": { "style": "open", "core": "back", "overhead": "over the line", "seed": 21058, "attempts": 1, "layout": "ee3e7be15cd103d1" },     // the generator's inputs (src/office/floor_gen.c)
+  "size": [7.250, 3.900, 7.250],        // W, H, D in metres
+  "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
+  "bays": 2,
+  "bay_width": 3.625,
+  "opening": [0.050, 3.250],     // sill, head
+  // the view grid as shaders/city/impostor.glsl reads it (ImpViews.range), and each row's elevation in degrees
+  "views": { "kind": "slope", "n": [3, 5], "range": [0.610865, -2.274734, 2.274734, 0.120000], "rows": [-30.00, -9.53, 0.00, 9.53, 30.00] },
+  "layers": 3,
+  "last_slot": false,
+  // how the facade marches it (impMarch, IM1's choice)
+  "march": { "max_steps": 64, "texels_a_step": 1.0, "bisections": 6, "guess_weight": 0.15, "off_grid_weight": 0.10 },
+  "grid": { "origin": [0.0000, -1.0000], "texels_per_metre": 16.000, "size": [120, 85], "wrap_x": true },
+  "bake_scale": 0.375,
+  "ext_max": 2.000,
+  "bay_means": {
+    "lint": [[0.00221, 0.00107, 0.00055], [0.02360, 0.01393, 0.00725]],
+    "lint_late": [[0.00170, 0.00085, 0.00045], [0.02455, 0.01447, 0.00758]],
+    "lint_cleaners": [[0.00213, 0.00130, 0.00094], [0.01814, 0.01371, 0.01009]],
+    "ext": [[0.00099, 0.00043, 0.00157, 0.00000], [0.00337, 0.00180, 0.00681, 0.00010]]
+  },
+  "files": { "lint_late": "drum6_corner_desks.back.lint_late.ktx2", "lint_cleaners": "drum6_corner_desks.back.lint_cleaners.ktx2", "lint": "drum6_corner_desks.back.lint.ktx2", "albedo": "drum6_corner_desks.back.albedo.ktx2", "ext": "drum6_corner_desks.back.ext.ktx2", "depth": "drum6_corner_desks.back.depth.ktx2", "flags": "drum6_corner_desks.back.flags.ktx2" }
+}

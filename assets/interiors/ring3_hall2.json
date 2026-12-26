@@ -1,0 +1,35 @@
+{
+  // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
+  "version": 3,
+  "baker": "ei1cs-solids-1",
+  "input_hash": "7f3eb4f789744eff",
+  "module": "ring3_hall2",
+  "type": "tile",
+  "family": "office",
+  "light_state": "after_hours",
+  "side": "front",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 0.0000,
+  "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
+  "floor": { "style": "exec", "core": "back", "overhead": "over the line", "seed": 21046, "attempts": 1, "layout": "5f87ff7eaa1de4b6" },     // the generator's inputs (src/office/floor_gen.c)
+  "size": [6.250, 3.900, 4.000],        // W, H, D in metres
+  "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
+  "bays": 2,
+  "bay_width": 3.125,
+  "opening": [0.050, 3.250],     // sill, head
+  // the view grid as shaders/city/impostor.glsl reads it (ImpViews.range), and each row's elevation in degrees
+  "views": { "kind": "slope", "n": [5, 10], "range": [1.047198, -2.033101, 4.066203, 0.120000], "rows": [-24.25, -12.26, -5.01, 0.00, 5.01, 12.26, 24.25, 41.94, 60.61, 74.05] },
+  "layers": 3,
+  "last_slot": false,
+  // how the facade marches it (impMarch, IM1's choice)
+  "march": { "max_steps": 64, "texels_a_step": 1.0, "bisections": 6, "guess_weight": 0.15, "off_grid_weight": 0.10 },
+  "grid": { "origin": [0.0000, -1.0000], "texels_per_metre": 16.000, "size": [100, 85], "wrap_x": true },
+  "bake_scale": 0.375,
+  "ext_max": 2.000,
+  "bay_means": {
+    "lint": [[0.32846, 0.20554, 0.11697], [0.27147, 0.18198, 0.10760]],
+    "lint_late": [[0.32834, 0.20547, 0.11693], [0.27152, 0.18201, 0.10762]],
+    "lint_cleaners": [[0.03605, 0.02752, 0.01999], [0.03607, 0.02800, 0.02037]],
+    "ext": [[0.02675, 0.01658, 0.05799, 0.00000], [0.02661, 0.01640, 0.05716, 0.00000]]
+  },
+  "files": { "lint_late": "ring3_hall2.lint_late.ktx2", "lint_cleaners": "ring3_hall2.lint_cleaners.ktx2", "lint": "ring3_hall2.lint.ktx2", "albedo": "ring3_hall2.albedo.ktx2", "ext": "ring3_hall2.ext.ktx2", "depth": "ring3_hall2.depth.ktx2", "flags": "ring3_hall2.flags.ktx2" }
+}

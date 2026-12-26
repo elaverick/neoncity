@@ -1,12 +1,12 @@
 // Shared by shaders/city/impostors.glsl and shaders/impostor_demand.frag: the interior modules' table, and which module a floor shows.
 
-#define INTERIOR_MAX_MODULES 200 // src/render/interior_def.h
-#define INTERIOR_TABLE_SIZE  210 // ... and a place for each near tier resident
+#define INTERIOR_MAX_MODULES 240 // src/render/interior_def.h
+#define INTERIOR_TABLE_SIZE  250 // ... and a place for each near tier resident
 #define INTERIOR_CHANNELS    8   // lint, albedo, depth, flags, ext, and lint in the light states that aren't the module's own
 #define INTERIOR_BAY_POOL    256
-#define INTERIOR_MAX_NAMES   64
-#define INTERIOR_TILE_SLOTS  12
-#define INTERIOR_MAX_PIECES  96
+#define INTERIOR_MAX_NAMES   80
+#define INTERIOR_TILE_SLOTS  16
+#define INTERIOR_MAX_PIECES  112
 
 #define OT_TYPES_ONLY
 #include "tile_rules.h"          // src/office: which tile lies where on a floor
@@ -31,7 +31,7 @@ layout(set = 0, binding = 11) uniform Interiors {
     vec4      info;  // x modules loaded, y the share of eligible floors drawn with them, z how near (m) colour is filtered, w how near (m) the near tier is whole
     uvec4     pick[16];    // by the plate's depth in whole metres (4 to a vec4): a bit per module that suits it
     uvec4     states;      // the modules baked in each light state, a bit each: after hours, late shift, cleaners, screens
-    uvec4     tiles;       // x the ring classes whose floors are drawn from tiles, a bit each; bit 3 the uneven corners, bit 4 the open stretches
+    uvec4     tiles;       // x the ring classes whose floors are drawn from tiles, a bit each; then one for the uneven corners, one for the open stretches and one for each class's round corners
     vec4      tileRoom;    // x a tile's floor to floor, y its ceiling (m); z above 0: every tiled floor is lit, in state z - 1 (NEONCITY_OFFICE_STATE)
     vec4      windows;     // real windows (impostorSeesOut): x how far (m) they reach, 0 for none; y where they start to fade
     ImpModule impMod[INTERIOR_TABLE_SIZE];
@@ -50,11 +50,12 @@ OtPiece otPiece(int i) { return interiors.tilePiece[i]; }
 /* A facade's plate, from what its vertices carry (src/city/mesh_building.c: plate_code): prev and own hold the widths,
  * code is nrm.w's byte. */
 bool plateTiled(uint code) { return (code & 128u) != 0u; }
-OtFace plateFace(uint own, uint next, uint prev, uint code, uint corners, int k) {
-    return otFace(int(own), int(next), int(prev), (corners & 12u) == 12u, ((255u - code) & 64u) != 0u, k);
+OtFace plateFace(uint own, uint next, uint prev, uint code, uint extra, uint corners, int k, float u) {
+    return otSite(int((255u - code) & 63u), int(extra), int(own), int(next), int(prev), (corners & 12u) == 12u, ((255u - code) & 64u) != 0u, k, int(u * 256.0));
 }
-OtFace plateFace(uint pack, uint aux) {
-    return plateFace(pack & 4095u, (pack >> 12) & 4095u, aux & 4095u, pack >> 24, (aux >> 24) & 15u, int((aux >> 12) & 63u));
+/* prmW: vParams.w, with a facade's extra over its own 8 bits (city.vert); u: metres along it */
+OtFace plateFace(uint pack, uint aux, uint prmW, float u) {
+    return plateFace(pack & 4095u, (pack >> 12) & 4095u, aux & 4095u, pack >> 24, prmW >> 8, (aux >> 24) & 15u, int((aux >> 12) & 63u), u);
 }
 /* Its depth behind the facade, half metres (0: no open-plan floors). */
 uint plateDepth(uint code, OtFace f) {
@@ -66,7 +67,7 @@ uint plateDepth(uint code, OtFace f) {
 bool facadePlan(uint seed, int section, uint code, OtFace f, out OtPlate p) {
     p.cls = -1; p.wall = 0;
     if (!plateTiled(code)) return false;
-    p = otPlan(seed, section, f.a16, f.b16, f.cut16, int((255u - code) & 63u));
+    p = otPlanAt(seed, section, f);
     return p.cls >= 0;
 }
 
@@ -74,8 +75,9 @@ bool facadePlan(uint seed, int section, uint code, OtFace f, out OtPlate p) {
 bool tilesDrawn(OtPlate p) {
     uint need = 0u;
     for (int g = 0; g < 4; ++g) need |= 1u << otClass(p, g);
-    if (need == 5u) need = 13u;   // a deep side beside a shallow one: the uneven corners too
-    if (p.tBays > 0) need |= 16u;
+    if (need == 5u) need |= 1u << OT_CLASSES;   // a deep side beside a shallow one: the uneven corners too
+    if (p.tBays > 0) need |= 2u << OT_CLASSES;
+    if (p.round_ != 0 || (p.cls == 2 && p.cut16 > otClear16(2))) need |= 4u << (OT_CLASSES + p.cls);
     return (interiors.tiles.x & need) == need;
 }
 
@@ -100,9 +102,13 @@ float facadeBayW(uint seed, bool fine, float faceW) {
 }
 
 /* Is the glass black at u along a plate's face (from where it would start were its corner square), the core standing against
- * it? By whole bays of the facade's own, so no pane is half a room's. */
+ * it? By whole bays of the facade's own, so no pane is half a room's; but a part of a building that is no rectangle doesn't know its facades'. */
 bool coreGlassAt(OtPlate p, int face, float u, uint seed, bool fine) {
     if (!otWall(p, face)) return false;
+    if (p.party != 0 || p.pf >= 0) {
+        OtRun s = otRun(p, face);
+        return u > float(s.from) / 256.0 && u < float(s.to) / 256.0;
+    }
     float cut = float(p.cut16) / 16.0, faceW = float(otLen16(p, face)) / 16.0 - 2.0 * cut, w = facadeBayW(seed, fine, faceW);
     OtRun r = otRun(p, face);
     float b = floor(clamp(u - cut, 0.0, faceW - 1e-3) / w) * w + cut;
@@ -111,11 +117,15 @@ bool coreGlassAt(OtPlate p, int face, float u, uint seed, bool fine) {
 /* ... at u along the facade f itself, a cut corner's between two such faces too. On any floor of the section, so it needs
  * no more of the plan than its shape. */
 bool coreGlass(uint seed, int section, uint code, OtFace f, float u, bool fine) {
-    int core = int((255u - code) & 63u);
-    if (!plateTiled(code) || core < OT_CORE_FACE * 4) return false;
-    OtPlate p = otShape(seed, section, f.a16, f.b16, f.cut16, core);
+    if (!plateTiled(code) || f.core < OT_CORE_FACE * 4 || f.round_ != 0) return false;
+    OtPlate p = otShapeAt(seed, section, f);
     if (p.cls < 0) return false;
-    return f.diag != 0 ? otWall(p, f.face) && otWall(p, f.face + 1) : coreGlassAt(p, f.face, u + float(p.cut16) / 16.0, seed, fine);
+    if (f.diag != 0) return otWall(p, f.face) && otWall(p, f.face + 1);
+    if (!otWall(p, f.face)) return false;
+    OtRun r = otRun(p, f.face);
+    float off = float(p.cut16 + f.off16) / 16.0, faceW = float(f.own16) / 16.0, w = facadeBayW(seed, fine, faceW);
+    float b = floor(clamp(u, 0.0, faceW - 1e-3) / w) * w + off;
+    return b + w > float(r.from) / 256.0 + 0.3 && b < float(r.to) / 256.0 - 0.3;
 }
 
 /* Is this floor one of the share drawn with impostors? The same on every face. */
@@ -129,11 +139,29 @@ uint tiledFloorHash(uint seed, int section, int floorIdx) { return hash3i(seed ^
 /* A ray through a facade as the plan of its plate has it, in the frame of plate face f.face: xy along the face and in, from
  * where the face would start were its corner square; zw the direction, for d in the facade's own frame. */
 vec4 plateRay(OtFace f, float u, vec2 d) {
+    if (f.round_ != 0) {   // a side of a drum, turned from the flat one by so many of its steps
+        float h = float(f.a16) / 32.0, step_ = 6.2831853 / float(f.round_), a = step_ * float(f.diag), along = u - float(f.own16) / 32.0;
+        vec2 e = vec2(cos(a), sin(a)), n = vec2(-e.y, e.x);
+        return vec4(vec2(h) - n * h + e * along, e * d.x + n * d.y);
+    }
     float cut = float(f.cut16) / 16.0;
-    if (f.diag == 0) return vec4(u + cut, 0.0, d);
+    if (f.diag == 0) return vec4(u + cut + float(f.off16) / 16.0, 0.0, d);
     const float S = 0.70710678;   // the cut's own face runs from the end of face f.face to the start of the next
     float len = float((f.face & 1) == 0 ? f.a16 : f.b16) / 16.0, at = min(u * S, cut);
     return vec4(len - cut + at, at, S * (d.x - d.y), S * (d.x + d.y));
+}
+
+/* How far a ray inside a drum goes before its glass (as any of the plate's four faces has it: they are alike). */
+float drumExit(OtPlate p, vec2 q, vec2 v) {
+    float h = float(p.a16) / 32.0, t = 1e9, step_ = 6.2831853 / float(p.round_);
+    vec2 n = vec2(0.0, 1.0), turn = vec2(cos(step_), sin(step_));
+    q -= h;
+    for (int i = 0; i < p.round_; ++i) {
+        float s = dot(v, n);
+        if (s < -1e-6) t = min(t, max(-(h + dot(q, n)) / s, 0.0));
+        n = vec2(n.x * turn.x - n.y * turn.y, n.x * turn.y + n.y * turn.x);
+    }
+    return t;
 }
 
 /* Where a ray in the plan (plateRay) leaves a tiled floor, metres along it; false if the core is in its way, or the glass
@@ -144,6 +172,7 @@ bool plateSeesOut(OtPlate p, int floorIdx, int face, vec4 ray, uint seed, bool f
     vec2 inv = 1.0 / v, far_ = max(-ray.xy * inv, (size - ray.xy) * inv);
     t = min(far_.x, far_.y);
     int cutAt = -1;
+    if (p.round_ != 0) t = min(t, drumExit(p, ray.xy, ray.zw));
     if (p.cut16 > 0) {   // out by a cut corner
         float cut = float(p.cut16) / 16.0;
         for (int i = 0; i < 4; ++i) {
@@ -165,11 +194,12 @@ bool plateSeesOut(OtPlate p, int floorIdx, int face, vec4 ray, uint seed, bool f
         vec2 at = along ? ray.x + v.x * vec2(t0, t1) : ray.y + v.y * vec2(t0, t1);
         return min(at.x, at.y) > e.x && max(at.x, at.y) < e.y;
     }
-    if (p.wall == 0) return true;
+    if (p.wall == 0 && p.party == 0 && p.pf < 0) return true;
     if (cutAt >= 0) return !(otWall(p, (cutAt & 2) != 0 ? face + 2 : face) && otWall(p, (cutAt & 1) != 0 ? face + 1 : face + 3));
     vec2 at = ray.xy + v * t;
     int g = far_.x <= far_.y ? (v.x > 0.0 ? face + 1 : face + 3) : v.y > 0.0 ? face + 2 : face, turn = (g - face) & 3;
-    return !coreGlassAt(p, g & 3, turn == 0 ? at.x : turn == 1 ? at.y : turn == 2 ? size.x - at.x : size.y - at.y, seed, fine);
+    float run = turn == 0 ? at.x : turn == 1 ? at.y : turn == 2 ? size.x - at.x : size.y - at.y;
+    return !otPartyAt(p, g & 3, run * 16.0) && !coreGlassAt(p, g & 3, run, seed, fine);
 }
 
 /* The module a floor not made of tiles shows behind a face with this plate (half metres), or -1. A share of the floors
@@ -226,7 +256,7 @@ bool impostorSeesOut(uint seed, uvec4 prm, uint aux, uint pack, vec3 rel, vec3 n
     // where a ray going this way leaves, in the face's metres, and what height it's at by then
     vec3 T = vec3(n.z, 0.0, -n.x), w = rel / max(dist, 1e-4);
     vec3 d = vec3(dot(w, T), w.y, max(-dot(w, n), 1e-3));
-    OtFace pf = plateFace(pack, aux);
+    OtFace pf = plateFace(pack, aux, prm.w, u);
     if (coreGlass(seed, int(prm.y), code, pf, u, fine)) return false;
     OtPlate op;
     bool planned = facadePlan(seed, int(prm.y), code, pf, op);

@@ -28,6 +28,7 @@ int     office_tile_state(const OtPlate *p, int floorIdx, const OtTile *t, int s
 OtTile  office_tile_at(const OtPlate *p, int floorIdx, int face, int uq);
 int     office_ring16(int cls);
 OtRun   office_run(const OtPlate *p, int face);
+bool    office_party_at(const OtPlate *p, int face, float u);   /* is the building's next part behind a wall there (u: m along the face)? */
 int     office_class(const OtPlate *p, int face);   /* the ring behind a face */
 /* How far a corner tile's bake must reach along x and z: the tile, dx by dz, and the widest aisles its runs leave beside it (m). */
 void    office_corner_box(float dx, float dz, float box[2]);
@@ -38,9 +39,19 @@ float   floor_lane(const FloorPlan *P, int i);
  * as a plate: a rectangle, its corners square or cut alike. vertex0: where the plate's frame has its origin and
  * axes in the outline's. core: where the section's core stands (BSection.core). reject OT_R_SHAPE, cls -1, if it is neither. */
 /* What a facade of a plate carries (floor_plate.h), read back): for the tests, which hold the shader's reading against office_plate's. */
+/* A facade of any shape (otSite: code as OfficeSite's, uq 1/256 m along it), and its part's plate, planned. */
+OtFace office_site_face(int code, int extra, int own, int next, int prev, bool square, int k, int uq);
+OtPlate office_site_plan(uint32_t seed, int section, const OtFace *f);
 OtFace  office_face(int own, int next, int prev, bool square, bool diag, int k);
 typedef struct OfficePlace { float ox, oz, ex, ez, nx, nz; int face0; } OfficePlace;   /* face0: the outline's face that is the plate's 0 */
 OtPlate office_plate(uint32_t seed, int section, const float *x, const float *z, int n, int core, OfficePlace *place);
+
+/* Any section's outline as the plates its floors are laid out on: one, or one for each part of a building that is no rectangle, a wall between
+ * them (tile_rules.h: otSite). hx, hz: its courtyard's (nh 0: none). f: the plate as the first facade that sees it has it. Returns how many, 0 if the shape
+ * won't do, -1 if two facades disagree on one; *apart: how far (m) any two put one's frame from each other. A plate may still have no tiles (p.cls < 0). */
+typedef struct OfficeSection { OtFace f; OtPlate p; OfficePlace place; } OfficeSection;
+#define OFFICE_MAX_PARTS 12
+int office_parts(uint32_t seed, int section, const float *x, const float *z, int n, const float *hx, const float *hz, int nh, int core, OfficeSection *out, int max, float *apart);
 
 /* A tile laid on its floor: module to plate by x = px + ax * mx + bx * mz, z = pz + az * mx + bz * mz. */
 typedef struct OfficeTile {
@@ -82,4 +93,5 @@ enum { OV_OK = 0, OV_OWNER, OV_FACES, OV_OVERLAP, OV_CUT, OV_AISLE, OV_REACH, OV
 extern const char *const OFFICE_VALID_NAMES[OV_COUNT];
 bool office_validate(const OfficeFloor *f, int *tag, char *why, int whySize, uint8_t *mask);
 int  office_desks(const OfficeFloor *f);
+float office_drum_clear(const OfficeFloor *f, float x, float z);
 float office_ring_area(const OfficeFloor *f);   /* the floor round the blocks, m2 */

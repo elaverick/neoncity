@@ -344,7 +344,7 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
     imp.m = -1; imp.tiled = false;
     bool blank = false;      // the core stands behind it: black glass
     if (plate != 0u && !plantFloor && floorIdx >= 0.0) {
-        OtFace pf = plateFace(vFacePack, vAux);
+        OtFace pf = plateFace(vFacePack, vAux, prm.w, u);
         blank = coreGlass(seed, section, plate, pf, u, fine);
         if (!blank && impostorFloor(seed, section, int(floorIdx))) {   // two floors in five: the others need no plan
             impPlate = impostorPlate(seed, section, plate, pf, fine);
@@ -653,7 +653,7 @@ vec3 shadeTrim(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
         float nBays = max(1.0, floor(faceW / baseBay + 0.5)), bayW = faceW / nBays, floorIdx = floor(relV / floorH);
         vec3 glow = floorIdx < 0.0 ? (groundMode != 0u ? LOBBY_SPILL * 0.4 : vec3(0.0))
                                    : trimWindowLight(seed, section, faceDir, nextFace, endShare, clamp(int(floor(u / bayW)), 0, int(nBays) - 1), int(nBays), int(floorIdx), bayW, floorH, plate,
-                                                     plateFace(vFacePack & 4095u, (vFacePack >> 12) & 4095u, vAux & 4095u, plate, (vAux >> 24) & 15u, faceDir), (prm.z & 16u) != 0u);
+                                                     plateFace(vFacePack & 4095u, (vFacePack >> 12) & 4095u, vAux & 4095u, plate, 0u, (vAux >> 24) & 15u, faceDir, u), (prm.z & 16u) != 0u);
         col += alb * glow * exp(-z / 0.3) * 3.0 * (1.0 - lod);
     }
     return col;

@@ -145,6 +145,7 @@ void main() {
     vec3 rel = inPos + c.origin.xyz;
     vec3 local = inPos;
     vec3 nrm = inNrm.xyz;
+    if (inParams.x == MAT_FACADE) nrm.y = 0.0;   // it holds a number instead (below)
     vec2 lit = vec2(1.0, 0.0);
     if (inParams.x == MAT_METAL && inParams.w == 1u && inUV.x > 0.0) {
         vec3 d = cableSway(rel + frame.camPos.xyz, inUV.x, inUV.y, inAux, inSeed, frame.camPos.w);
@@ -225,6 +226,11 @@ void main() {
     vChunk = uint(gl_InstanceIndex);
     vFacePack = uint(max(inUV.y, 0.0) + 0.5);
     if (inParams.x == MAT_FACADE) vFacePack |= uint(int(round(inNrm.w * 127.0)) & 255) << 24;   // facade_mat (src/city/mesh_building.c)
+    if (inParams.x == MAT_FACADE) {   // what more its plate's shape takes (impostor_pick.glsl plateFace), over w's own 8 bits
+        int low = int(round(inNrm.y * 127.0));
+        vParams.y = inParams.y & 31u;
+        vParams.w |= ((inParams.y >> 5) * 255u + uint(low < 0 ? low + 255 : low)) << 8;
+    }
     // HM6d1: a house's tag face (src/gen/home_shell.c wall_tags) carries its square's corner where its base would be: handed
     // on here, its base found again from uv (metres over its unit's garden: house_surf.h)
     if (inParams.x == MAT_HOUSE && (inParams.y & (HOUSE_SURF_STAIN | HOUSE_SURF_STREET)) == (HOUSE_SURF_STAIN | HOUSE_SURF_STREET)) {

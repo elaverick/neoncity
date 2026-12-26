@@ -133,7 +133,7 @@ static inline int inside_building(const Building *b, double wx, double wz, doubl
 
 /* A surface's material: the vertex seed, params (material and its parameters) and aux. */
 /* w: the normal's fourth component (a facade: the floor plate's depth behind it, facade_mat). */
-typedef struct Mat { uint32_t seed; uint8_t p[4]; uint32_t aux; int8_t w; } Mat;
+typedef struct Mat { uint32_t seed; uint8_t p[4]; uint32_t aux; int8_t w, up; } Mat;   /* up: for a facade, what its normal's y carries instead (0) */
 /* Emission frames compose: a building's frame inside the chunk, raised to its
  * base, then a face's frame inside the building (x along the face, z out of it). */
 typedef struct Xf { int on; float c, s, x, z, y; } Xf;
@@ -146,7 +146,7 @@ typedef struct EdgeInfo { float ax, az, ex, ez, len; } EdgeInfo;
 /* Identity of face k and of the corner it ends on: faces are numbered round
  * the outer loop, then the courtyard; a convex corner's bays are shared with
  * the next face (convex: the outline turns towards the building). */
-typedef struct FaceKey { int face, next, startConvex, endConvex, start90, end90; float len, prevLen, nextLen; } FaceKey;
+typedef struct FaceKey { int face, next, startConvex, endConvex, start90, end90; float len, prevLen, nextLen; int extra; } FaceKey;   /* extra: plate_code */
 /* What stands behind a ground section's envelope: a planned office lobby (L)
  * or an arcology's concourse level (A), for the facade, its inside and collision. */
 typedef struct Behind { const ILayout *L; const ALayout *A; int si; } Behind;

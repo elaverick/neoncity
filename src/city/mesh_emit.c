@@ -156,7 +156,7 @@ static void emit_draped(Mesh *m, const DrapeV *p, int n, vec3 nrm, Mat mt) {
 }
 
 Mat mat(uint8_t id, uint32_t seed, uint8_t a, uint8_t b, uint8_t c) {
-    Mat m; m.seed = seed; m.p[0] = id; m.p[1] = a; m.p[2] = b; m.p[3] = c; m.aux = 0; m.w = 0;
+    Mat m; m.seed = seed; m.p[0] = id; m.p[1] = a; m.p[2] = b; m.p[3] = c; m.aux = 0; m.w = 0; m.up = 0;
     return m;
 }
 
@@ -175,7 +175,9 @@ void emit_quad(Mesh *m, vec3 a, vec3 b, vec3 c, vec3 d, vec3 n, const float uv[4
     static const int tri[6] = { 0, 1, 2, 0, 2, 3 };
     for (int i = 0; i < 6; ++i) {
         int k = idx[tri[i]];
+        const uint32_t was = m->count;
         mesh_push_w(m, p[k], n, mt.w, uv[k][0], uv[k][1], mt.seed, mt.p, mt.aux);
+        if (mt.up && m->count > was) m->v[m->count - 1].nrm[1] = mt.up;
     }
 }
 

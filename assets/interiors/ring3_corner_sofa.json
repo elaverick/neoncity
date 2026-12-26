@@ -1,0 +1,35 @@
+{
+  // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
+  "version": 3,
+  "baker": "ei1cs-solids-1",
+  "input_hash": "434b9e80aca9c4fd",
+  "module": "ring3_corner_sofa",
+  "type": "tile",
+  "family": "office",
+  "light_state": "after_hours",
+  "side": "front",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 0.0000,
+  "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
+  "floor": { "style": "exec", "core": "back", "overhead": "over the line", "seed": 21054, "attempts": 1, "layout": "c5db02bab1bb2f6a" },     // the generator's inputs (src/office/floor_gen.c)
+  "size": [4.875, 3.900, 4.875],        // W, H, D in metres
+  "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
+  "bays": 2,
+  "bay_width": 2.438,
+  "opening": [0.050, 3.250],     // sill, head
+  // the view grid as shaders/city/impostor.glsl reads it (ImpViews.range), and each row's elevation in degrees
+  "views": { "kind": "slope", "n": [5, 10], "range": [1.047198, -2.033101, 4.066203, 0.120000], "rows": [-24.25, -12.26, -5.01, 0.00, 5.01, 12.26, 24.25, 41.94, 60.61, 74.05] },
+  "layers": 3,
+  "last_slot": false,
+  // how the facade marches it (impMarch, IM1's choice)
+  "march": { "max_steps": 64, "texels_a_step": 1.0, "bisections": 6, "guess_weight": 0.15, "off_grid_weight": 0.10 },
+  "grid": { "origin": [0.0000, -1.0000], "texels_per_metre": 16.000, "size": [82, 85], "wrap_x": true },
+  "bake_scale": 0.375,
+  "ext_max": 2.000,
+  "bay_means": {
+    "lint": [[0.00548, 0.00272, 0.00140], [0.14937, 0.09975, 0.05917]],
+    "lint_late": [[0.00537, 0.00265, 0.00136], [0.14347, 0.09635, 0.05752]],
+    "lint_cleaners": [[0.00171, 0.00143, 0.00115], [0.01507, 0.01188, 0.00904]],
+    "ext": [[0.00426, 0.00114, 0.00548, 0.00000], [0.01684, 0.00561, 0.02155, 0.00009]]
+  },
+  "files": { "lint_late": "ring3_corner_sofa.lint_late.ktx2", "lint_cleaners": "ring3_corner_sofa.lint_cleaners.ktx2", "lint": "ring3_corner_sofa.lint.ktx2", "albedo": "ring3_corner_sofa.albedo.ktx2", "ext": "ring3_corner_sofa.ext.ktx2", "depth": "ring3_corner_sofa.depth.ktx2", "flags": "ring3_corner_sofa.flags.ktx2" }
+}

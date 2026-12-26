@@ -289,6 +289,7 @@ int floors_mode(int argc, char **argv) {
     }
     int failures = floor_lab_run(L, n, each, argc > 4 ? argv[4] : NULL, argc > 5 ? atoi(argv[5]) : 0);
     free(L);
+    failures += floor_lab_shapes(n / 10, each, argc > 4 ? argv[4] : NULL);
     if (failures) { printf("%d failure(s)\n", failures); return 1; }
     printf("every tiled floor sound\n");
     return 0;

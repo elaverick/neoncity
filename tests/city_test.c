@@ -1469,6 +1469,8 @@ int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "--facades") == 0) return facades_cams();
     if (argc > 1 && strcmp(argv[1], "--tower") == 0) return tower_cams(argc, argv);   /* EI0 */
     if (argc > 1 && strcmp(argv[1], "--floors") == 0) return tower_floors(argc, argv);   /* EI1b */
+    if (argc > 4 && !strcmp(argv[1], "--tower-facades")) { test_plates(atof(argv[2]), atof(argv[3]), atof(argv[4])); return g_failures != 0; }
+    if (argc > 1 && strcmp(argv[1], "--plates") == 0) return tower_plates(argc, argv);   /* EI1c3 */
     if (argc > 1 && strcmp(argv[1], "--visits") == 0) return tower_visits(argc, argv);   /* EI1b */
     if (argc > 1 && strcmp(argv[1], "--graffiti") == 0) return graffiti_cams();
     if (argc > 1 && strcmp(argv[1], "--zfight") == 0) {

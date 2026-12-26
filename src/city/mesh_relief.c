@@ -1,4 +1,5 @@
 #include "city_internal.h"
+#include "floor_plate.h"
 
 /* ===========================================================================
  * Relief on a curtain wall: stone piers, floor beams, mullions and a coping
@@ -190,12 +191,13 @@ static void emit_face_relief(Mesh *m, const BGraph *g, int si, const BLoop *l, i
     ReliefStyle r = relief_style(g, bayW);
     float firstFloor = G0 + g->groundH;
     int plate = plate_code(s, l, k, &fk);
+    if (plate < 0 && ((-1 - plate) & 63) > OFFICE_CODE_RECT) plate = (int)clampf(bfoot_depth_across(&s->foot, l, k) * 2.0f + 0.5f, 0.0f, 127.0f);   /* no room for what more those carry */
     uint32_t behind = plate >= 0 ? (uint32_t)plate : (uint32_t)clampf(fk.prevLen * 16.0f + 0.5f, 0.0f, 4095.0f);
     uint32_t aux = behind | (uint32_t)fk.face << 12 | (uint32_t)fk.next << 18 |
                    (uint32_t)(fk.startConvex | fk.endConvex << 1 | fk.start90 << 2 | fk.end90 << 3) << 24 |
                    (uint32_t)(s->plant & 15) << 28;
     float pw = (float)(((uint32_t)clampf(fk.len * 16.0f + 0.5f, 0.0f, 4095.0f)) | ((uint32_t)clampf(fk.nextLen * 16.0f + 0.5f, 0.0f, 4095.0f)) << 12);
-    const int core = plate < 0 ? s->core : 0;
+    const int core = plate < 0 ? (-1 - plate) & 63 : 0;
     const uint8_t sec = (uint8_t)(si | (core & 7) << 5), pal = (uint8_t)(s->palette | (core >> 3 & 3) << 6);
     uint8_t gm = (uint8_t)(g->groundMode << 2 | (g->fine ? 16 : 0) | (plate < 0 ? 32 : 0) | (plate < -64 ? 64 : 0) | (core >> 5) << 7);
     Mat pier = mat(MAT_TRIM, g->seed, sec, TRIM_PIER | gm, pal), beam = mat(MAT_TRIM, g->seed, sec, TRIM_BEAM | gm, pal);

@@ -19,8 +19,16 @@ typedef struct LabPlate {
  * and prints the plates left without tiles and the floors rejected, each by its tag, the mix, the density, how far
  * a tile is from the next like it on a tower's face, and the time. Given outDir, draws a floor of each plate, 100
  * to a sheet; svg > 0: also that many plates' floors as SVGs with their tiles named. Returns the failures. */
+/* Buildings that are no rectangle, and thin ones (EI1c3): n of each shape the generator makes, of made-up sizes, their floors laid out on
+ * the plates of their parts (office_parts) and validated, `each` a plate. Given outDir, draws one of each shape's to a sheet. Returns the failures. */
+int floor_lab_shapes(int n, int each, const char *outDir);
+/* The same for one section's outline: its parts that have tiles, of how many (0: a shape with none); how many of the `each` floors looked at from
+ * floor0 on are unsound, and why the first was. */
+int floor_lab_section(uint32_t seed, int section, const float *x, const float *z, int n, const float *hx, const float *hz, int nh, int core, int floor0, int each, int *parts, int *floors, int *bad, char *why, int whySize);
 int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, int svg);
 
 /* One floor of a plate: its tiles listed, face by face as the street sees them, and drawn to path as an SVG with each
  * named. Returns 0 if the plate has no tiles. */
 int floor_lab_plan(const LabPlate *plate, int floorIdx, const char *path);
+/* The tiles of a floor of a plate that is no rectangle (EI1c3), part by part. */
+void floor_lab_parts(const LabPlate *plate, const float *hx, const float *hz, int nh, int floorIdx);

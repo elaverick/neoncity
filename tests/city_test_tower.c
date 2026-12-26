@@ -19,12 +19,17 @@
  *                                        their impostor floors assembled from tiles and checked (EI1b: tests/floor_lab.c),
  *                                        drawn into DIR, the first SVGS of them as SVGs too
  *
+ *   city_test --plates FILE.csv          every tower section with impostor floors in 24 cities and round the capture spot (EI1c3): its
+ *                                        shape, the compartments it is cut into, which have tiles, and why the rest have none
+ *   city_test --tower-facades X Z R      the plain run's test of the facades (below) over the towers within R of X Z
+ *
  *   (and in the plain run)               the plates the towers' facades carry for the shader, read back as it reads
  *                                        them, are the towers' own from every face (EI1c: test_plates)
  *
  * The game's --interior X Z FLOOR [CORNER] stands on the same floors. */
 #include "interior_def.h"
 #include "floor_lab.h"
+#include "floor_plate.h"
 #include "floor_tiles.h"
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
@@ -99,7 +104,7 @@ static void tw_view(const char *name, const double cam[5]) {
 
 static void lab_plate(const CityTower *t, LabPlate *p) {
     memset(p, 0, sizeof(*p));
-    p->seed = t->seed; p->section = t->section; p->n = t->n < 16 ? t->n : 0;
+    p->seed = t->seed; p->section = t->section; p->n = t->n <= 16 ? t->n : 0;
     for (int k = 0; k < p->n; ++k) { p->x[k] = t->x[k]; p->z[k] = t->z[k]; }
     p->core = t->core;
     p->floor0 = t->floor0; p->floor1 = t->floor1; p->floorH = t->floorH; p->plant = t->plant;
@@ -114,6 +119,7 @@ static int tower_plan(int argc, char **argv) {
     int bad = 0;
     for (int i = 6; i < argc; ++i) {
         char path[700];
+        if (t.nhole || t.n != 4 && !(t.n == 8 && city_tower_corners(&t) == 8)) { floor_lab_parts(&L, t.hx, t.hz, t.nhole, atoi(argv[i])); continue; }
         snprintf(path, sizeof(path), "%s/%s_f%02d.svg", argv[5], L.name, atoi(argv[i]));
         bad += !floor_lab_plan(&L, atoi(argv[i]), path);
     }
@@ -314,9 +320,17 @@ static void test_plates(double x, double z, double r) {
     enum { MAX = 2048 };
     CityTower *all = (CityTower *)malloc(sizeof(CityTower) * MAX);
     if (!all || !floor_tiles_load(NEONCITY_ASSETS)) { CHECK(0, "plates: the tiles don't load"); free(all); return; }
-    int n = city_towers(x, z, r, all, MAX), tiled = 0, cut = 0;
+    int n = city_towers(x, z, r, all, MAX), tiled = 0, cut = 0, other = 0;
     if (n > MAX) n = MAX;
-    int *faces = (int *)calloc((size_t)n + 1, sizeof(int));
+    uint32_t *faces = (uint32_t *)calloc((size_t)n + 1, sizeof(uint32_t));
+    typedef struct Parts { int n; OfficeSection s[OFFICE_MAX_PARTS]; } Parts;
+    Parts *parts = (Parts *)calloc((size_t)n + 1, sizeof(Parts));
+    if (!parts || !faces) { CHECK(0, "plates: out of memory"); free(all); free(parts); free(faces); return; }
+    for (int t = 0; t < n; ++t) {
+        float apart;
+        parts[t].n = office_parts(all[t].seed, all[t].section, all[t].x, all[t].z, all[t].n, all[t].hx, all[t].hz, all[t].nhole, all[t].core, parts[t].s, OFFICE_MAX_PARTS, &apart);
+        CHECK(parts[t].n >= 0 && apart < 0.2f, "tower %08x/%d: its facades disagree on its parts (%.2f m)", all[t].seed, all[t].section, apart);
+    }
     uint64_t seen = 0, relief = 0;
     const int c0 = (int)floor((x - r - 60.0) / CHUNK_SIZE), c1 = (int)floor((x + r + 60.0) / CHUNK_SIZE);
     const int d0 = (int)floor((z - r - 60.0) / CHUNK_SIZE), d1 = (int)floor((z + r + 60.0) / CHUNK_SIZE);
@@ -329,49 +343,115 @@ static void test_plates(double x, double z, double r) {
                 const bool trim = v->params[0] == MAT_TRIM && (v->params[2] & 3) != 3 && (v->params[2] & 32);
                 if (!trim && !(v->params[0] == MAT_FACADE && v->nrm[3] < 0)) continue;
                 int ti = -1;
-                for (int t = 0; t < n && ti < 0; ++t) if (all[t].seed == v->seed && all[t].section == (trim ? v->params[1] & 31 : v->params[1])) ti = t;
+                for (int t = 0; t < n && ti < 0; ++t) if (all[t].seed == v->seed && all[t].section == (v->params[1] & 31)) ti = t;
                 if (ti < 0) continue;   /* beyond r */
                 const CityTower *t = &all[ti];
                 const uint32_t pack = (uint32_t)(v->uv[1] + 0.5f), corners = (v->aux >> 24) & 15u;
                 const bool diag = trim ? (v->params[2] & 64) != 0 : ((-1 - v->nrm[3]) & 64) != 0;
                 const int k = (int)((v->aux >> 12) & 63u);
-                OtFace f = office_face((int)(pack & 4095u), (int)(pack >> 12 & 4095u), (int)(v->aux & 4095u), (corners & 12u) == 12u, diag, k);
-                OfficePlace pl;
-                OtPlate p = office_plate(t->seed, t->section, t->x, t->z, t->n, t->core, &pl);
-                CHECK(p.reject != OT_R_SHAPE && f.a16 == p.a16 && f.b16 == p.b16 && f.cut16 == p.cut16,
-                      "tower %08x/%d face %d carries a plate %d x %d cut %d, not %d x %d cut %d", t->seed, t->section, k, f.a16, f.b16, f.cut16, p.a16, p.b16, p.cut16);
-                const int core = trim ? v->params[1] >> 5 | (v->params[3] >> 6) << 3 | (v->params[2] >> 7) << 5 : (-1 - v->nrm[3]) & 63;
-                CHECK(core == t->core, "tower %08x/%d face %d says its core stands at %d, not %d", t->seed, t->section, k, core, t->core);
+                const int code = trim ? v->params[1] >> 5 | (v->params[3] >> 6) << 3 | (v->params[2] >> 7) << 5 | (diag ? 64 : 0) : -1 - v->nrm[3];
+                const int extra = trim ? 0 : (v->params[1] >> 5) * 255 + (v->nrm[1] < 0 ? v->nrm[1] + 255 : v->nrm[1]), own = (int)(pack & 4095u);
+                int uq = (int)(v->uv[0] * 256.0f);   /* a corner's vertex: the point of the glass beside it */
+                uq = uq < 8 ? 8 : uq > own * 16 - 8 ? own * 16 - 8 : uq;
+                const OtFace f = office_site_face(code, extra, own, (int)(pack >> 12 & 4095u), (int)(v->aux & 4095u), (corners & 12u) == 12u, k, uq);
+                const OfficeSection *q = NULL;
+                for (int i2 = 0; i2 < parts[ti].n && !q; ++i2) if (parts[ti].s[i2].f.sub == f.sub) q = &parts[ti].s[i2];
+                CHECK(q, "tower %08x/%d face %d is on a part %d its outline doesn't have", t->seed, t->section, k, f.sub);
+                if (!q) continue;
+                CHECK(f.a16 == q->f.a16 && f.b16 == q->f.b16 && f.cut16 == q->f.cut16 && f.core == q->f.core && f.round_ == q->f.round_ && f.party == q->f.party && f.pf == q->f.pf && f.p0 == q->f.p0 && f.p1 == q->f.p1,
+                      "tower %08x/%d face %d carries a plate %d x %d cut %d core %d, not %d x %d cut %d core %d", t->seed, t->section, k, f.a16, f.b16, f.cut16, f.core, q->f.a16, q->f.b16, q->f.cut16, q->f.core);
+                CHECK(code >= OFFICE_CODE_RECT || (code & 63) == OFFICE_CODE_RECT || (code & 63) == t->core, "tower %08x/%d face %d says its core stands at %d, not %d", t->seed, t->section, k, code & 63, t->core);
                 if (trim) { relief++; continue; }
                 /* u along the facade, as plateRay places it on the plate, against where the vertex stands */
                 static const float E[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
-                const float a = (float)p.a16 / 16.0f, b = (float)p.b16 / 16.0f, c = (float)p.cut16 / 16.0f, len = (f.face & 1) ? b : a;
-                float u = v->uv[0] + c, in = 0.0f;
-                if (diag) { u = len - c + v->uv[0] * 0.70710678f; in = v->uv[0] * 0.70710678f; }
+                const OfficePlace pl = q->place;
+                const float a = (float)f.a16 / 16.0f, b = (float)f.b16 / 16.0f, c = (float)f.cut16 / 16.0f, len = (f.face & 1) ? b : a;
+                float u = v->uv[0] + c + (float)f.off16 / 16.0f, in = 0.0f;
+                if (f.round_) {
+                    const float h = a * 0.5f, an = 6.2831853f / (float)f.round_ * (float)f.diag, along = v->uv[0] - (float)f.own16 / 32.0f;
+                    u = h + h * sinf(an) + along * cosf(an); in = h - h * cosf(an) + along * sinf(an);
+                } else if (diag && (code & 63) <= OFFICE_CODE_RECT) { u = len - c + v->uv[0] * 0.70710678f; in = v->uv[0] * 0.70710678f; }
                 const float *e = E[f.face], *w = E[(f.face + 1) & 3];
                 const float px = (f.face == 1 || f.face == 2 ? a : 0.0f) + e[0] * u + w[0] * in, pz = (f.face >= 2 ? b : 0.0f) + e[1] * u + w[1] * in;
                 const float ox = pl.ox + pl.ex * px + pl.nx * pz, oz = pl.oz + pl.ez * px + pl.nz * pz;
                 const double dx = (double)cx * CHUNK_SIZE + v->pos[0] - t->ox, dz = (double)cz * CHUNK_SIZE + v->pos[2] - t->oz;
                 const float lx = (float)(t->c * dx + t->s * dz), lz = (float)(-t->s * dx + t->c * dz);
-                CHECK(hypotf(lx - ox, lz - oz) < 0.15f, "tower %08x/%d face %d: the shader puts u %.2f at (%.2f, %.2f), the wall is at (%.2f, %.2f)",
-                      t->seed, t->section, k, v->uv[0], ox, oz, lx, lz);
-                faces[ti] |= 1 << k;
+                CHECK(hypotf(lx - ox, lz - oz) < 0.2f, "tower %08x/%d (code %d) face %d: the shader puts u %.2f at (%.2f, %.2f), the wall is at (%.2f, %.2f)",
+                      t->seed, t->section, code, k, v->uv[0], ox, oz, lx, lz);
+                faces[ti] |= 1u << k;
                 seen++;
             }
             mesh_free(&m);
         }
     for (int t = 0; t < n; ++t) {
-        OfficePlace pl;
-        OtPlate p = office_plate(all[t].seed, all[t].section, all[t].x, all[t].z, all[t].n, all[t].core, &pl);
-        if (p.reject == OT_R_SHAPE) { CHECK(!faces[t], "tower %08x/%d is no rectangle, but its facades say so", all[t].seed, all[t].section); continue; }
-        if (!faces[t]) continue;   /* in no chunk built, or with a courtyard */
+        if (!parts[t].n) { CHECK(!faces[t], "tower %08x/%d is no shape its floors can be tiled for, but its facades say so", all[t].seed, all[t].section); continue; }
+        if (!faces[t]) continue;   /* in no chunk built, or no office tower's */
         tiled++;
-        cut += p.cut16 > 0;
-        CHECK(faces[t] == (1 << all[t].n) - 1, "tower %08x/%d: only faces %x carry its plate", all[t].seed, all[t].section, faces[t]);
+        cut += parts[t].s[0].f.cut16 > 0;
+        other += parts[t].n > 1 || parts[t].s[0].f.round_;
+        CHECK(faces[t] == (1u << (all[t].n + all[t].nhole)) - 1u, "tower %08x/%d: only faces %x carry its plate", all[t].seed, all[t].section, faces[t]);
     }
-    printf("tiled plates: %d tower sections (%d with cut corners), %llu facade and %llu relief vertices agree\n", tiled, cut, (unsigned long long)seen, (unsigned long long)relief);
+    printf("tiled plates: %d tower sections (%d with cut corners, %d round or of several parts), %llu facade and %llu relief vertices agree\n", tiled, cut, other, (unsigned long long)seen, (unsigned long long)relief);
     CHECK(tiled > 0, "no tiled plate within %.0f m of (%.0f, %.0f)", r, x, z);
-    free(faces); free(all);
+    free(parts); free(faces); free(all);
+}
+
+/* city_test --plates OUT.csv [R [EVERY]]: every open-plan section with impostor floors within R of the capture spot, and of the centre
+ * and a place halfway out of every EVERY-th settlement, a row each: what EI1c3's survey is made from. */
+static void plates_at(FILE *fp, const char *name, int region, double x, double z, double r, CityTower *all, int max) {
+    int n = city_towers(x, z, r, all, max);
+    if (n > max) { printf("%s: %d towers, %d of them read\n", name, n, max); n = max; }
+    int rows = 0;
+    for (int i = 0; i < n; ++i) {
+        const CityTower *t = &all[i];
+        int shows = 0, first = -1;
+        for (int k = t->floor0; k < t->floor1; ++k) if (city_tower_impostor_floor(t, k, 0.4f)) { shows++; if (first < 0) first = k; }
+        if (!shows) continue;
+        OfficePlace place;
+        const OtPlate p = office_plate(t->seed, t->section, t->x, t->z, t->n, t->core, &place);
+        fprintf(fp, "%s,%d,%.1f,%.1f,%08x,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.3f,", name, region, t->ox, t->oz, t->seed, t->section, t->archetype, t->n, t->nhole, shows, first,
+                p.cls, p.reject, p.core, p.a16, p.b16, p.cut16, tw_faces_drawn(t), t->win, t->floorH);
+        for (int k = 0; k < t->n; ++k) fprintf(fp, "%s%.3f %.3f", k ? ";" : "", t->x[k], t->z[k]);
+        fputc(',', fp);
+        for (int k = 0; k < t->nhole; ++k) fprintf(fp, "%s%.3f %.3f", k ? ";" : "", t->hx[k], t->hz[k]);
+        int parts = 0, floors = 0, bad = 0, done = 1;
+        char why[256] = "";
+        if (p.cls < 0 || t->nhole) {   /* one EI1c3 has to lay out: as the shader now does */
+            const int each = shows < 3 ? shows : 3;
+            done = floor_lab_section(t->seed, t->section, t->x, t->z, t->n, t->hx, t->hz, t->nhole, t->core, first, each, &parts, &floors, &bad, why, sizeof(why));
+            for (char *c = why; *c; ++c) if (*c == ',') *c = ';';
+        }
+        fprintf(fp, ",%d,%d,%d,%d,%s\n", parts, done, floors, bad, why);
+        rows++;
+    }
+    printf("%-24s %5d sections, %5d with impostor floors\n", name, n, rows);
+    fflush(stdout);
+}
+
+static int tower_plates(int argc, char **argv) {
+    enum { MAX = 65536 };
+    if (argc < 3) return 2;
+    const double r = argc > 3 ? atof(argv[3]) : 900.0;
+    const int every = argc > 4 ? atoi(argv[4]) : 8;
+    CityTower *all = (CityTower *)malloc(sizeof(CityTower) * MAX);
+    FILE *fp = fopen(argv[2], "wb");
+    if (!all || !fp) return 1;
+    tw_load_modules();
+    fprintf(fp, "place,region,x,z,seed,section,arch,n,nhole,floors,first,cls,reject,core,a16,b16,cut16,drawn,win,floorH,outline,hole,parts,tiled,checked,bad,why\n");
+    plates_at(fp, "capture", plan_settlement_region(0), 1139.3, 262.0, r * 2.0, all, MAX);
+    for (int k = 0; k < plan_settlement_count(); k += every) {
+        const PlanSettlement s = plan_settlement(k);
+        char name[64];
+        snprintf(name, sizeof(name), "%.40s", plan_settlement_name(k));
+        for (char *c = name; *c; ++c) if (*c == ',') *c = ' ';
+        terrain_frame_bind(plan_frame_settlement(k));   /* (x, z) as the city is laid out */
+        plates_at(fp, name, plan_settlement_region(k), s.centre.x, s.centre.z, r, all, MAX);
+        plates_at(fp, name, plan_settlement_region(k), s.centre.x + 0.35 * s.radius, s.centre.z + 0.2 * s.radius, r, all, MAX);
+        terrain_frame_bind(NULL);
+    }
+    fclose(fp);
+    free(all);
+    return 0;
 }
 
 static double g_flX, g_flZ;

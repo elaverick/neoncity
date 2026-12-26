@@ -17,6 +17,8 @@ static const char *const REJECT_NAMES[OT_REJECTS] = { "tiled", "neither a rectan
 static const char *const KIND_NAMES[4] = { "edge", "hall", "corner", "through" };
 static const char *const SCHEME_NAMES[OT_CORE_SCHEMES] = { "in the middle", "off the middle", "off it both ways", "on a face, 4.5 m rings", "on a face, 6 m", "on a face, 8 m", "on a face, 8 m across",
                                                            "on a face, 8 m beside", "in a corner, 4.5 m rings", "in a corner, 6 m", "in a corner, 8 m", "in a corner, 8 and 4.5 m", "in a corner, 4.5 and 8 m" };
+static const char *const SHALLOW_NAMES[4] = { "in the middle, 3.5 m rings", "on a face, 3.5 m rings", "in a corner, 3.5 m rings", "across, a 3.5 m ring" };
+static const char *scheme_name(int core) { return core >> 2 < OT_CORE_SCHEMES ? SCHEME_NAMES[core >> 2] : SHALLOW_NAMES[(core >> 2) - OT_CORE_SCHEMES]; }
 
 /* ---------------------------------------------------------------- drawing --- */
 
@@ -51,7 +53,7 @@ static void draw_floor(Img *im, const OfficeFloor *f, float ox, float oy, float 
     for (float z = 0.0f; z < f->b; z += 1.0f / ppm)
         for (float x = 0.0f; x < f->a; x += 1.0f / ppm) {
             float cx = fminf(x, f->a - x), cz = fminf(z, f->b - z);
-            if (cx + cz < f->cut) continue;
+            if (cx + cz < f->cut || (f->p.round_ && office_drum_clear(f, x, z) < 0.0f)) continue;
             for (int t = 0; t < f->ntile; ++t)
                 if (office_owns(f, &f->tile[t], x, z)) {
                     const uint8_t *c = TINT[f->tile[t].t.kind];
@@ -89,8 +91,24 @@ static void draw_floor(Img *im, const OfficeFloor *f, float ox, float oy, float 
                 fill_px(im, X(r.x0) + in, Y(r.z1) + in, X(r.x1) - in, Y(r.z0) - in, c[0], c[1], c[2]);
             }
         }
-    /* the glass */
+    /* the glass, or in brown the wall another part of the building is behind */
     float c = f->cut;
+    if (f->p.round_) {
+        for (float z = 0.0f; z < f->b; z += 0.5f / ppm)
+            for (float x = 0.0f; x < f->a; x += 0.5f / ppm) { const float d = office_drum_clear(f, x, z); if (d >= 0.0f && d < 1.5f / ppm) fill_px(im, X(x), Y(z), X(x) + 1, Y(z) + 1, 120, 200, 255); }
+        return;
+    }
+    if (f->p.party || f->p.pf >= 0) {
+        for (int face = 0; face < 4; ++face) {
+            const float len = face & 1 ? f->b : f->a;
+            for (float u = 0.0f; u < len; u += 0.5f / ppm) {
+                const float x = face == 0 ? u : face == 2 ? len - u : face == 1 ? f->a : 0.0f, z = face == 1 ? u : face == 3 ? len - u : face == 2 ? f->b : 0.0f;
+                const bool w = office_party_at(&f->p, face, u);
+                fill_px(im, X(x) - 1, Y(z) - 1, X(x) + 1, Y(z) + 1, w ? 200 : 120, w ? 90 : 200, w ? 40 : 255);
+            }
+        }
+        return;
+    }
     fill_px(im, X(c), Y(0), X(f->a - c), Y(0) + 2, 120, 200, 255);
     fill_px(im, X(c), Y(f->b) - 2, X(f->a - c), Y(f->b), 120, 200, 255);
     fill_px(im, X(0) - 2, Y(f->b - c), X(0), Y(c), 120, 200, 255);
@@ -565,6 +583,176 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
     free(used); free(shown); free(gaps); free(f); free(g); free(page.p); free(recs);
     office_build_free(&build);
     return failures;
+}
+
+/* ------------------------------------------------------- the other shapes --- */
+
+int floor_lab_section(uint32_t seed, int section, const float *x, const float *z, int n, const float *hx, const float *hz, int nh, int core, int floor0, int each, int *parts, int *floors, int *bad, char *why, int whySize) {
+    static OfficeFloor f;
+    OfficeSection S[OFFICE_MAX_PARTS];
+    float apart;
+    int tiled = 0;
+    *floors = *bad = 0; *parts = 0;
+    if (whySize) why[0] = 0;
+    if (!floor_tiles_load(NEONCITY_ASSETS)) return 0;
+    const int np = office_parts(seed, section, x, z, n, hx, hz, nh, core, S, OFFICE_MAX_PARTS, &apart);
+    if (np < 0 || (np > 0 && apart > 0.25f)) { (*bad)++; snprintf(why, (size_t)whySize, np < 0 ? "its facades disagree on a part" : "its facades put a part %.2f m apart", apart); return 0; }
+    *parts = np;
+    for (int i = 0; i < np; ++i) {
+        const OtPlate *p = &S[i].p;
+        if (p->cls < 0) { if (whySize && !why[0]) snprintf(why, (size_t)whySize, "part %.1f x %.1f m: %s", p->a16 / 16.0f, p->b16 / 16.0f, REJECT_NAMES[p->reject]); continue; }
+        tiled++;
+        for (int k = floor0; k < floor0 + each; ++k) {
+            char w[200];
+            int tag;
+            office_floor(p, k, LIGHTS_AFTER_HOURS, &f);
+            (*floors)++;
+            if (office_validate(&f, &tag, w, sizeof(w), NULL)) continue;
+            if (!(*bad)++) snprintf(why, (size_t)whySize, "%.1f x %.1f m, %d-sided, cut %.1f, core %s: %s", f.a, f.b, p->round_, f.cut, scheme_name(p->core), w);
+        }
+    }
+    return tiled;
+}
+
+enum { SH_THIN, SH_THIN_CUT, SH_DEEP_CUT, SH_L, SH_T, SH_U, SH_CROSS, SH_COURT, SH_DRUM12, SH_DRUM16, SH_COUNT };
+static const char *const SHAPE_NAMES[SH_COUNT] = { "thin", "thin, corners cut", "corners cut deep", "L", "T", "U", "cross", "courtyard", "12-sided", "16-sided" };
+
+static float minf_lab(float a, float b) { return a < b ? a : b; }
+static float rnd(uint32_t *r, float a, float b) { *r = *r * 1664525u + 1013904223u; return a + (b - a) * (float)(*r >> 8) / 16777216.0f; }
+
+/* A shape as building_archetypes.c's make_foot has it, of the sizes the survey found (build/ei1c3). Returns its corners. */
+static int shape_make(int shape, uint32_t *r, float *x, float *z, float *hx, float *hz, int *nh) {
+    int n = 0;
+    *nh = 0;
+#define P(X, Z) do { x[n] = (X); z[n] = (Z); n++; } while (0)
+    float w = 0.0f, d = 0.0f, a = 0.0f, b = 0.0f;
+    switch (shape) {
+    case SH_THIN: w = rnd(r, 7.0f, 11.8f); d = rnd(r, w, 42.0f); P(0, 0); P(w, 0); P(w, -d); P(0, -d); break;
+    case SH_THIN_CUT: case SH_DEEP_CUT:
+        if (shape == SH_THIN_CUT) { w = rnd(r, 8.5f, 11.8f); d = rnd(r, w, 28.0f); a = rnd(r, 1.0f, 2.2f); }
+        else { w = rnd(r, 21.0f, 30.0f); d = rnd(r, w, 34.0f); a = rnd(r, 5.7f, minf_lab(7.6f, 0.27f * w)); }
+        P(a, 0); P(w - a, 0); P(w, -a); P(w, a - d); P(w - a, -d); P(a, -d); P(0, a - d); P(0, -a);
+        break;
+    case SH_L: a = rnd(r, 7.1f, 18.0f); b = rnd(r, 7.1f, 18.0f); w = a + rnd(r, 6.0f, 20.0f); d = b + rnd(r, 6.0f, 20.0f);   /* each from make_foot's last corner back */
+        P(0, 0); P(a, 0); P(a, b - d); P(w, b - d); P(w, -d); P(0, -d); break;
+    case SH_T: a = rnd(r, 7.1f, 18.0f); b = rnd(r, 7.3f, 18.0f); w = a + 2.0f * rnd(r, 5.0f, 14.0f); d = b + rnd(r, 8.5f, 28.0f);
+        P((w - a) * 0.5f, -b); P(0, -b); P(0, 0); P(w, 0); P(w, -b); P((w + a) * 0.5f, -b); P((w + a) * 0.5f, -d); P((w - a) * 0.5f, -d); break;
+    case SH_U: a = rnd(r, 7.1f, 13.0f); b = rnd(r, 8.0f, 14.8f); w = 2.0f * a + rnd(r, 7.6f, 19.0f); d = b + rnd(r, 10.0f, 28.0f);
+        P(0, 0); P(a, 0); P(a, b - d); P(w - a, b - d); P(w - a, 0); P(w, 0); P(w, -d); P(0, -d); break;
+    case SH_CROSS: a = rnd(r, 7.1f, 13.5f); b = rnd(r, 7.1f, 13.0f); w = a + 2.0f * rnd(r, 3.8f, 9.0f); d = b + 2.0f * rnd(r, 3.8f, 9.0f);
+        {
+            const float e = (w - a) * 0.5f, s = (d - b) * 0.5f;
+            P(e, -s); P(e, 0); P(w - e, 0); P(w - e, -s); P(w, -s); P(w, s - d); P(w - e, s - d); P(w - e, -d); P(e, -d); P(e, s - d); P(0, s - d); P(0, -s);
+        }
+        break;
+    case SH_COURT: a = rnd(r, 7.1f, 14.8f); b = rnd(r, 7.1f, 14.8f); w = 2.0f * a + rnd(r, 10.0f, 23.0f); d = 2.0f * b + rnd(r, 10.0f, 23.0f);
+        P(0, 0); P(w, 0); P(w, -d); P(0, -d);
+        hx[0] = a; hz[0] = b - d; hx[1] = w - a; hz[1] = b - d; hx[2] = w - a; hz[2] = -b; hx[3] = a; hz[3] = -b; *nh = 4;
+        break;
+    default: {
+        const int m = shape == SH_DRUM12 ? 12 : 16;
+        const float R = rnd(r, 5.8f, shape == SH_DRUM12 ? 12.3f : 14.4f) / cosf(3.14159265f / (float)m);
+        for (int i = 0; i < m; ++i) { const float t = -6.2831853f * ((float)i + 0.5f) / (float)m; P(R * cosf(t), R * sinf(t)); }
+        /* the generator's way round: towards -z from +x */
+    } break;
+    }
+#undef P
+    return n;
+}
+
+int floor_lab_shapes(int n, int each, const char *outDir) {
+    enum { PPM = 9, CELL = 50, SHEET = 5 };
+    int failures = 0;
+    uint32_t r = 0x5EA9E5u;
+    if (!floor_tiles_load(NEONCITY_ASSETS)) return 1;
+    int np;
+    floor_tiles_pieces(&np);
+    static OfficeFloor f;
+    for (int shape = 0; shape < SH_COUNT; ++shape) {
+        int whole = 0, some = 0, none = 0, floors = 0, bad = 0, schemes[OT_CORE_SCHEMES + 4] = { 0 }, said = 0, cell = 0;
+        Img im = { CELL * PPM * SHEET, CELL * PPM * 2, NULL };
+        if (outDir) { im.p = malloc((size_t)im.w * im.h * 3); if (!im.p) return 1; memset(im.p, 14, (size_t)im.w * im.h * 3); }
+        for (int i = 0; i < n; ++i) {
+            float x[16], z[16], hx[4], hz[4], apart;
+            int nh, parts, nf, nb;
+            char why[256];
+            const int m = shape_make(shape, &r, x, z, hx, hz, &nh);
+            const float yaw = rnd(&r, 0.0f, 6.28f), c = cosf(yaw), s = sinf(yaw);
+            for (int k = 0; k < m; ++k) { const float X = x[k], Z = z[k]; x[k] = c * X - s * Z; z[k] = s * X + c * Z; }
+            for (int k = 0; k < nh; ++k) { const float X = hx[k], Z = hz[k]; hx[k] = c * X - s * Z; hz[k] = s * X + c * Z; }
+            const uint32_t seed = r;
+            const int tiled = floor_lab_section(seed, i % 5, x, z, m, hx, hz, nh, 0, 3 + i % 20, each, &parts, &nf, &nb, why, sizeof(why));
+            floors += nf; bad += nb;
+            if (tiled && tiled == parts) whole++; else if (tiled) some++; else none++;
+            if ((nb || tiled < parts || !parts) && said++ < 4) printf("  %s %d: %s\n", SHAPE_NAMES[shape], i, why[0] ? why : "no shape the rules know");
+            OfficeSection S[OFFICE_MAX_PARTS];
+            const int got = office_parts(seed, i % 5, x, z, m, hx, hz, nh, 0, S, OFFICE_MAX_PARTS, &apart);
+            for (int q = 0; q < got; ++q) if (S[q].p.cls >= 0) schemes[S[q].p.core >> 2]++;
+            if (!im.p || cell >= SHEET * 2 || got < 1) continue;
+            /* its parts, as they stand to the first's frame */
+            float lo[2] = { 1e9f, 1e9f };
+            float at[OFFICE_MAX_PARTS][2];
+            int turn[OFFICE_MAX_PARTS];
+            for (int q = 0; q < got; ++q) {
+                const OfficePlace *A = &S[0].place, *B = &S[q].place;
+                const float dx = B->ox - A->ox, dz = B->oz - A->oz, u = dx * A->ex + dz * A->ez, v = dx * A->nx + dz * A->nz, along = B->ex * A->ex + B->ez * A->ez, across = B->ex * A->nx + B->ez * A->nz;
+                turn[q] = along > 0.7f ? 0 : across > 0.7f ? 1 : along < -0.7f ? 2 : 3;
+                const float a = S[q].p.a16 / 16.0f, b = S[q].p.b16 / 16.0f;
+                at[q][0] = turn[q] == 0 ? u : turn[q] == 1 ? u - b : turn[q] == 2 ? u - a : u;
+                at[q][1] = turn[q] == 0 ? v : turn[q] == 1 ? v : turn[q] == 2 ? v - b : v - a;
+                lo[0] = fminf(lo[0], at[q][0]); lo[1] = fminf(lo[1], at[q][1]);
+            }
+            for (int q = 0; q < got; ++q) {   /* drawn upright, then turned into place */
+                if (S[q].p.cls < 0) continue;
+                office_floor(&S[q].p, 3 + i % 20, LIGHTS_AFTER_HOURS, &f);
+                Img t = { (int)(f.a * PPM) + 6, (int)(f.b * PPM) + 6, NULL };
+                t.p = calloc((size_t)t.w * t.h, 3);
+                if (!t.p) return 1;
+                draw_floor(&t, &f, 3.0f, (float)t.h - 3.0f, (float)PPM);
+                const int ox = (cell % SHEET) * CELL * PPM + 6 + (int)((at[q][0] - lo[0]) * PPM), oy = (cell / SHEET + 1) * CELL * PPM - 6 - (int)((at[q][1] - lo[1]) * PPM);
+                for (int v = 0; v < t.h; ++v)
+                    for (int u = 0; u < t.w; ++u) {
+                        const uint8_t *px = t.p + 3 * ((size_t)(t.h - 1 - v) * t.w + u);
+                        if (!(px[0] | px[1] | px[2])) continue;
+                        const int X = turn[q] == 0 ? u : turn[q] == 1 ? t.h - 1 - v : turn[q] == 2 ? t.w - 1 - u : v, Y = turn[q] == 0 ? v : turn[q] == 1 ? u : turn[q] == 2 ? t.h - 1 - v : t.w - 1 - u;
+                        fill_px(&im, (float)(ox + X), (float)(oy - Y), (float)(ox + X + 1), (float)(oy - Y + 1), px[0], px[1], px[2]);
+                    }
+                free(t.p);
+            }
+            cell++;
+        }
+        printf("%-18s %d: %d tiled whole, %d in part, %d not; %d floors, %d unsound; cores", SHAPE_NAMES[shape], n, whole, some, none, floors, bad);
+        for (int q = 0; q < OT_CORE_SCHEMES + 4; ++q) if (schemes[q]) printf(" %d %s;", schemes[q], scheme_name(q * 4));
+        printf("\n");
+        if (bad) failures++;
+        if (none * 50 > n) { printf("FAIL: more than 2%% of them have no tiles\n"); failures++; }
+        if (im.p) {
+            char path[700];
+            snprintf(path, sizeof(path), "%s/shape_%02d.png", outDir, shape);
+            stbi_write_png(path, im.w, im.h, 3, im.p, im.w * 3);
+            free(im.p);
+        }
+    }
+    return failures;
+}
+
+void floor_lab_parts(const LabPlate *L, const float *hx, const float *hz, int nh, int k) {
+    static OfficeFloor f;
+    OfficeSection S[OFFICE_MAX_PARTS];
+    float apart;
+    int npc;
+    if (!floor_tiles_load(NEONCITY_ASSETS)) return;
+    const OtPiece *pc = floor_tiles_pieces(&npc);
+    const int np = office_parts(L->seed, L->section, L->x, L->z, L->n, hx, hz, nh, L->core, S, OFFICE_MAX_PARTS, &apart);
+    printf("floor %d: %d parts\n", k, np);
+    for (int i = 0; i < np; ++i) {
+        const OtPlate *p = &S[i].p;
+        printf("  part %d, %.1f x %.1f m:", i, p->a16 / 16.0f, p->b16 / 16.0f);
+        if (p->cls < 0) { printf(" no tiles: %s\n", REJECT_NAMES[p->reject]); continue; }
+        office_floor(p, k, LIGHTS_AFTER_HOURS, &f);
+        for (int t = 0; t < f.ntile; ++t) printf(" [%s, face %d]", FLOOR_CATALOGUE[pc[f.tile[t].t.piece].module].name, f.tile[t].face);
+        printf("\n");
+    }
 }
 
 int floor_lab_plan(const LabPlate *L, int k, const char *path) {

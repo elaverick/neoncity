@@ -385,6 +385,8 @@ vec3 tilesTrace(uint seed, ImpPlate plate, int floorIdx, float u, float y, vec3 
     if (yy > top) return slabC;
     float tSlab = d.y > 1e-6 ? (top - yy) / dy : d.y < -1e-6 ? -yy / dy : 1e9;   // ... and at the ceiling or the floor
     int floorState = tiledFloorState(P, floorIdx);
+    float drum = P.round_ != 0 ? drumExit(P, q, v) : 1e9;   // the glass of a round plate, which no tile's edge is
+    bool walls = P.wall != 0 || P.party != 0 || P.pf >= 0;   // some of its sides aren't glass to see out by
     [[loop]] for (int i = 0; i < TILE_MAX; ++i) {
         float nearK = 1.0 - smoothstep(whole, whole * 1.5, dist), filt = reach > 0.0 ? 1.0 - smoothstep(reach * 0.75, reach, dist) : 0.0;
         float len = float(otLen16(P, face)) / 16.0, wide = float(otLen16(P, face + 1)) / 16.0, ring = float(otRing16(otClass(P, face))) / 16.0;
@@ -405,6 +407,8 @@ vec3 tilesTrace(uint seed, ImpPlate plate, int floorIdx, float u, float y, vec3 
             float s = (atEnd ? -v.x : v.x) + v.y, c = (cut - (atEnd ? len - q.x : q.x) - q.y) / s;
             if (s < -1e-6 && c < t1) { t1 = max(c, 0.0); out_ = true; }
         }
+
+        if (drum < t1) { t1 = max(drum, 0.0); out_ = true; }
 
         // the ray in the tile's module, then across the side it looks in by (x) and behind it (z)
         vec2 m = vec2(t.ox + t.xu * q.x + t.xz * q.y, t.oz + t.zu * q.x + t.zz * q.y);
@@ -512,15 +516,15 @@ vec3 tilesTrace(uint seed, ImpPlate plate, int floorIdx, float u, float y, vec3 
             plainX = oP + wP * (slab ? max(tSlab, 0.0) : (ring - oP.z) / max(wP.z, 1e-3));
         }
         bool shut = flank || beside_;
-        [[dont_flatten]] if (!slab && (beside_ || (P.wall != 0 && (flank || out_)))) {
-            // the core's flank, across the tile from the glass it stands against; or black glass, from inside. No tile has
+        [[dont_flatten]] if (!slab && (beside_ || (walls && (flank || out_)))) {
+            // the core's flank, across the tile from the glass it stands against; or black glass, from inside, or the wall to the next part of the building. No tile has
             // either, so they are the wall of a stretch of the same ring
             vec2 x = q + v * t1;
             float run = tz <= tu ? (atEnd ? x.x - t.lo : x.x) : x.y;   // beside an open stretch, how far in
             if (out_ && !(corner && cut > 0.0 && (atEnd ? len - x.x : x.x) + x.y < cut + 0.01)) {
                 bool here = tz < tu && v.y < 0.0;
                 run = here ? x.x : atEnd ? x.y : wide - x.y;
-                shut = coreGlassAt(P, here ? face : beside, run, seed, plate.fine);
+                shut = coreGlassAt(P, here ? face : beside, run, seed, plate.fine) || otPartyAt(P, here ? face : beside, run * 16.0);
             }
             if (shut) {
                 plainK = interiors.tileSide[otPiece(otSlotFirst(otClass(P, face) * OT_CLASS_SLOTS + OT_SLOT_EDGE + 1)).module].x;
@@ -540,7 +544,7 @@ vec3 tilesTrace(uint seed, ImpPlate plate, int floorIdx, float u, float y, vec3 
                 sum += T * c; T = 0.0;
             }
         }
-        yy += dy * t1; inside -= t1; tSlab -= t1; dist += t1;
+        yy += dy * t1; inside -= t1; tSlab -= t1; drum -= t1; dist += t1;
         if (shut || T < 0.05 || yy < 0.0 || yy > H) break;
         if (out_) { leaves = T; T = 0.0; break; }
         q += v * t1;

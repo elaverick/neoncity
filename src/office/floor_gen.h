@@ -65,6 +65,7 @@ typedef struct FloorParams {
     int      tile;        /* FT_* */
     float    cut;         /* a corner tile's: it keeps clear of a corner cut off this far along each face */
     float    wide;        /* a corner tile's where a deep ring meets a shallow one: its length along z = 0 (0: a square) */
+    float    drum;        /* a corner tile's of a round plate: it keeps clear of the glass of one of 12 sides or 16 up to this far from its middle */
 } FloorParams;
 
 enum { FI_COLUMN = 0, FI_CORE, FI_DOOR, FI_DESK, FI_PANEL, FI_PENDANT, FI_TROFFER, FI_ROOM, FI_LOUNGE, FI_WALL, FI_ART, FI_FILING, FI_PRINTER, FI_PLANT, FI_LIFT, FI_SOFA, FI_COUNT };
@@ -150,7 +151,7 @@ typedef struct FloorEntry { char name[24]; FloorParams p; int state; bool drawn,
 /* The modules the baker knows: their inputs are assets/interiors/catalogue.json, which
  * floor_catalogue_load reads into this table. Those not drawn (the corners: the engine doesn't draw
  * them, doc section 20) are planned and checked, and baked only by name. */
-#define FLOOR_CATALOGUE_MAX 64
+#define FLOOR_CATALOGUE_MAX 80
 extern FloorEntry FLOOR_CATALOGUE[FLOOR_CATALOGUE_MAX];
 extern int FLOOR_CATALOGUE_COUNT;
 /* Reads <assets>/interiors/catalogue.json, once. False, with the reason on stderr, if it won't do. */

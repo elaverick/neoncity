@@ -264,7 +264,9 @@ int bsec_core_sides(const BGraph *g, const BSection *s) {
     const CorePlate p = plate_of(g, s);
     Rect r;
     int wall;
-    return p.ok && core_rect(&p, s->core, &r, &wall) ? faces_sides(&p, wall) : 0;
+    if (!p.ok) return 0;
+    if (!core_rect(&p, s->core, &r, &wall)) wall = office_auto_walls(g->seed, (int)(s - g->sec), p.a16, p.b16, p.cut16);
+    return faces_sides(&p, wall);
 }
 
 float bsec_core_seat(const BGraph *g, int i, int j) {

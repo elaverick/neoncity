@@ -35,6 +35,11 @@ static void tower_fill(CityTower *t, const Building *b, const BGraph *g, int si)
         t->z[k] = s->foot.outer.z[k];
         t->plate[k] = bfoot_depth_across(&s->foot, &s->foot.outer, k);
     }
+    t->nhole = s->foot.hole.n;
+    for (int k = 0; k < t->nhole; ++k) {
+        t->hx[k] = s->foot.hole.x[k];
+        t->hz[k] = s->foot.hole.z[k];
+    }
 }
 
 int city_towers(double x, double z, double r, CityTower *out, int max) {

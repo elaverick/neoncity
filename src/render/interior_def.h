@@ -26,12 +26,12 @@
  * <name>.right through its ends at x = 0 and x = W, as a ray from the tile beside it comes in, z in the tile running
  * along the side and x behind it; and <name>.back, a through module's far glass, x along it and z back from it. A
  * corner's left is its other glass, and its right and back are its two inner ends. */
-#define INTERIOR_MAX_NAMES   64   /* the catalogue's modules (FLOOR_CATALOGUE_MAX) */
-#define INTERIOR_MAX_MODULES 200  /* those the engine holds: a tile counts once a side */
+#define INTERIOR_MAX_NAMES   80   /* the catalogue's modules (FLOOR_CATALOGUE_MAX) */
+#define INTERIOR_MAX_MODULES 240  /* those the engine holds: a tile counts once a side */
 #define INTERIOR_MAX_WHOLE   32   /* the ones that aren't tiles come first, and are picked by a bit each */
 #define INTERIOR_NEAR_SLOTS  10   /* modules' near tiers (<name>.near.*, 32 texels a metre) resident at once */
-#define INTERIOR_TILE_SLOTS  12   /* the tile rules' slots, two to a place */
-#define INTERIOR_MAX_PIECES  96   /* what they choose from (src/office/floor_tiles.c) */
+#define INTERIOR_TILE_SLOTS  16   /* the tile rules' slots, two to a place */
+#define INTERIOR_MAX_PIECES  112  /* what they choose from (src/office/floor_tiles.c) */
 #define INTERIOR_TABLE_SIZE  (INTERIOR_MAX_MODULES + INTERIOR_NEAR_SLOTS)
 #define INTERIOR_MAX_BAYS    8
 #define INTERIOR_BAY_POOL    256  /* the bays' means of every module seen through its own glass */

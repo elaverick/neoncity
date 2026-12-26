@@ -9,11 +9,12 @@
   // three widths, three floor heights; most stay after hours, the other states one module in six each.
   // "drawn": false: the generator plans it and tests check it, but the engine doesn't draw it and
   // --catalogue bakes it only with --only.
-  // "tile": a tile of a ring 4.5, 6 or 8 m deep (its "depth" less the half metre its core wall takes): "edge" and
+  // "tile": a tile of a ring 3.5, 4.5, 6 or 8 m deep (3.5 for the plates too thin for any other) (its "depth" less the half metre its core wall takes): "edge" and
   // "hall" by their bays, "corner" a square of the ring's depth a side ("bays" isn't read), clear of a corner cut
   // off "cut" metres along each face. Every ring needs a hall of 1 and of 2 bays, edges of 1, 2 and 3, some with
   // desks, and corners with desks, cut and not (src/office/floor_tiles.c says what's missing). "wide": a corner where an 8 m ring meets a 4.5 m one, that long along its glass
-  // (a core off the middle leaves those: src/office/tile_rules.h, OT_CORE_*).
+  // (a core off the middle leaves those: src/office/tile_rules.h, OT_CORE_*). "drum": a corner of a round plate, clear of the glass
+  // of one of 12 sides or 16 up to that far from its middle; the 4.5, 6 and 8 m rings each need one with desks.
   // Floor coverings and ceilings are no input: each floor of a tower has one of each, over the whole of it, laid by the engine on a plain grey floor and
   // under services that a suspended ceiling hides (src/core/office_finish.h).
   // "in_rings": true: a module drawn whole that whole floors are tiled with too, as an open stretch or an edge. Those and
@@ -74,6 +75,23 @@
     { "name": "ring8_corner_bench" , "bays": 1, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21041, "tile": "corner", "cut": 0.0 },
     { "name": "uneven_corner_desks" , "bays": 1, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21042, "tile": "corner", "cut": 3.1, "wide": 8.0 },
     { "name": "uneven_corner_lounge", "bays": 1, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21043, "tile": "corner", "cut": 3.1, "wide": 8.0 },
-    { "name": "uneven_corner_room"  , "bays": 1, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "collab", "light_state": "after_hours", "seed": 21044, "tile": "corner", "cut": 0.0, "wide": 8.0 }
+    { "name": "uneven_corner_room"  , "bays": 1, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "collab", "light_state": "after_hours", "seed": 21044, "tile": "corner", "cut": 0.0, "wide": 8.0 },
+    { "name": "ring3_hall1"         , "bays": 1, "bay_width": 3.125, "depth":  4.0, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21045, "tile": "hall" },
+    { "name": "ring3_hall2"         , "bays": 2, "bay_width": 3.125, "depth":  4.0, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21046, "tile": "hall" },
+    { "name": "ring3_nook_desk"     , "bays": 1, "bay_width": 3.125, "depth":  4.0, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21047, "tile": "edge" },
+    { "name": "ring3_nook_sofa"     , "bays": 1, "bay_width": 3.125, "depth":  4.0, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21048, "tile": "edge" },
+    { "name": "ring3_desks2"        , "bays": 2, "bay_width": 3.125, "depth":  4.0, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21049, "tile": "edge" },
+    { "name": "ring3_lounge2"       , "bays": 2, "bay_width": 3.125, "depth":  4.0, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21050, "tile": "edge" },
+    { "name": "ring3_desks3"        , "bays": 3, "bay_width": 3.125, "depth":  4.0, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21051, "tile": "edge" },
+    { "name": "ring3_lounge3"       , "bays": 3, "bay_width": 3.125, "depth":  4.0, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21052, "tile": "edge" },
+    { "name": "ring3_corner_desk"   , "bays": 1, "bay_width": 3.125, "depth":  4.0, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21053, "tile": "corner", "cut": 2.25 },
+    { "name": "ring3_corner_sofa"   , "bays": 1, "bay_width": 3.125, "depth":  4.0, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21054, "tile": "corner", "cut": 2.25 },
+    { "name": "ring3_corner_plain"  , "bays": 1, "bay_width": 3.125, "depth":  4.0, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21055, "tile": "corner", "cut": 0.0 },
+    { "name": "drum4_corner_desk"   , "bays": 1, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21056, "tile": "corner", "drum": 7.41 },
+    { "name": "drum4_corner_sofa"   , "bays": 1, "bay_width": 3.125, "depth":  5.0, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21057, "tile": "corner", "drum": 7.2 },
+    { "name": "drum6_corner_desks"  , "bays": 1, "bay_width": 3.125, "depth":  6.5, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21058, "tile": "corner", "drum": 9.66 },
+    { "name": "drum6_corner_sofa"   , "bays": 1, "bay_width": 3.125, "depth":  6.5, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21059, "tile": "corner", "drum": 9.66 },
+    { "name": "drum8_corner_desks"  , "bays": 1, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "open"  , "light_state": "after_hours", "seed": 21060, "tile": "corner", "drum": 14.5 },
+    { "name": "drum8_corner_sofas"  , "bays": 1, "bay_width": 3.625, "depth":  8.5, "floor_height": 3.9, "core": "back"  , "style": "exec"  , "light_state": "after_hours", "seed": 21061, "tile": "corner", "drum": 12.2 }
   ]
 }

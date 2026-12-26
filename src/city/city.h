@@ -373,6 +373,8 @@ typedef struct CityTower {
     int      floor0, floor1;  /* its whole floors, [floor0, floor1) */
     int      n;               /* its outer outline (the frame's, the generator's winding) and the plate's depth behind each face */
     float    x[CITY_TOWER_PV], z[CITY_TOWER_PV], plate[CITY_TOWER_PV];
+    int      nhole;           /* a courtyard's outline: 0 for none */
+    float    hx[CITY_TOWER_PV], hz[CITY_TOWER_PV];
 } CityTower;
 /* The towers whose buildings' centres lie within r of (x, z), up to max (more are counted, not written). */
 int      city_towers(double x, double z, double r, CityTower *out, int max);

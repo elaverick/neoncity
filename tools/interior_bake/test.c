@@ -348,11 +348,11 @@ static void test_floors(void) {
 }
 
 /* tiles_test.comp: Case and Answer */
-typedef struct TileCase { uint32_t seed; int32_t section, a16, b16, cut16, core, floorIdx, face, uq; } TileCase;
-typedef struct TileAnswer { OtPlate p; int32_t open, state, tileState, pad; OtTile t; } TileAnswer;
+typedef struct TileCase { uint32_t seed; int32_t section, a16, b16, cut16, core, floorIdx, face, uq, extra; } TileCase;
+typedef struct TileAnswer { OtFace f; OtPlate p; int32_t open, state, tileState, pad; OtTile t; } TileAnswer;
 
 static void test_tiles(Gpu *g) {
-    enum { FLOORS = 10000, N = FLOORS * 4 };
+    enum { FLOORS = 10000, SITES = 30000, N = FLOORS * 4 + SITES };   /* made-up rectangles, a place on each face; then facades of every shape a tower comes in */
     printf("tiles\n");
     if (!floor_tiles_load(NEONCITY_ASSETS)) { check(false, "the tiles' modules plan"); return; }
     int np;
@@ -371,6 +371,7 @@ static void test_tiles(Gpu *g) {
         c.a16 = 160 + (int)(NEXT() % 640u); c.b16 = 160 + (int)(NEXT() % 640u);
         c.cut16 = NEXT() % 3u ? 0 : (int)(NEXT() % 90u);
         c.seed = NEXT();
+        c.extra = -1;
         c.section = (int)(NEXT() % 6u); c.floorIdx = (int)(NEXT() % 120u);
         c.core = NEXT() % 3u ? (int)(NEXT() % (OT_CORE_SCHEMES * 4)) : 0;   /* two in three somewhere but the middle */
         for (int face = 0; face < 4; ++face) {
@@ -379,20 +380,51 @@ static void test_tiles(Gpu *g) {
             cases[i * 4 + face] = c;
         }
     }
+    for (int i = 0; i < SITES; ++i) {
+        TileCase c;
+        c.seed = NEXT(); c.section = (int)(NEXT() % 6u); c.floorIdx = (int)(NEXT() % 120u);
+        const uint32_t kind = NEXT() % 6u;
+        const bool cut = kind == 0 && NEXT() % 3u == 0, diag = cut && NEXT() % 2u;
+        c.a16 = 112 + (int)(NEXT() % 500u); c.b16 = 112 + (int)(NEXT() % 500u); c.cut16 = 112 + (int)(NEXT() % 500u);
+        c.extra = 0; c.face = (int)(NEXT() % 24u);
+        if (kind == 0) {   /* a rectangle, with corners cut or not */
+            c.core = OT_AUTO | (cut ? 128 : 0) | (diag ? 64 : 0);
+            if (diag) c.a16 = 16 + (int)(NEXT() % 150u); else if (cut) c.b16 = 16 + (int)(NEXT() % 150u);
+            c.face = cut ? (int)(NEXT() % 4u) * 2 + diag : (int)(NEXT() % 4u);
+        } else if (kind == 1) { c.core = OT_ELL; c.extra = (int)(NEXT() % (uint32_t)OT_EXTRAS); c.face %= c.extra < 1024 ? 6 : 8; }
+        else if (kind == 2) { c.core = OT_PLAIN; c.extra = (int)(NEXT() % 1024u); c.a16 = 20 + (int)(NEXT() % 100u); c.face %= c.extra >= 512 ? 16 : 12; }
+        else if (kind == 3) { c.core = OT_PLAIN; c.extra = 1024; c.face %= 12; }
+        else { c.core = (kind == 4 ? OT_UEE : OT_COURT) + (int)(NEXT() % 4u) + (NEXT() % 2u ? 64 : 0); c.extra = (int)(NEXT() % (uint32_t)OT_EXTRAS); c.face %= 8; }
+        c.uq = (int)(NEXT() % (uint32_t)(c.a16 * 16));
+        cases[FLOORS * 4 + i] = c;
+    }
 #undef NEXT
     gpu_tiles(g, table, tb, cases, sizeof(TileCase) * N, gpu, sizeof(TileAnswer) * N, N);
-    int wrong = 0, tiled = 0, kinds[5] = { 0 }, moved = 0;
+    int wrong = 0, tiled = 0, sites = 0, kinds[5] = { 0 }, moved = 0;
     double off = 0.0;
     for (int i = 0; i < N; ++i) {
         const TileCase *c = &cases[i];
         TileAnswer a;
         memset(&a, 0, sizeof(a));
-        a.p = office_plan(c->seed, c->section, c->a16, c->b16, c->cut16, c->core);
+        int face = c->face, uq = c->uq;
+        if (c->extra < 0) {
+            a.f = office_face(1, 1, 1, true, false, 0);
+            a.p = office_plan(c->seed, c->section, c->a16, c->b16, c->cut16, c->core);
+        } else {
+            a.f = office_site_face(c->core & 127, c->extra, c->a16, c->b16, c->cut16, (c->core & 128) == 0, c->face, c->uq);
+            a.p = office_site_plan(c->seed, c->section, &a.f);
+            face = a.f.face;
+            const int most = (face & 1 ? a.p.b16 : a.p.a16) * 16 - 1;
+            uq = c->uq + a.f.off16 * 16;
+            uq = uq > most ? most : uq;
+            uq = uq < 0 ? 0 : uq;
+        }
         if (a.p.cls >= 0) {
-            moved += c->core >= 4;
+            moved += c->extra < 0 && c->core >= 4;
+            sites += c->extra >= 0;
             a.open = office_open(&a.p, c->floorIdx);
             a.state = office_state(&a.p, c->floorIdx, 9227468u, 12582912u, 14596178u);
-            a.t = office_tile_at(&a.p, c->floorIdx, c->face, c->uq);
+            a.t = office_tile_at(&a.p, c->floorIdx, face, uq);
             if (a.t.kind != OT_SOLID) a.tileState = office_tile_state(&a.p, c->floorIdx, &a.t, a.state);
             tiled++;
             kinds[a.t.kind]++;
@@ -410,8 +442,8 @@ static void test_tiles(Gpu *g) {
             printf("    plate %u/%d %d x %d cut %d core %d floor %d face %d at %d: class %d and %d, tile %d and %d, module %d and %d\n", c->seed, c->section, c->a16, c->b16, c->cut16,
                    c->core, c->floorIdx, c->face, c->uq, a.p.cls, b->p.cls, a.t.key, b->t.key, a.t.piece, b->t.piece);
     }
-    char what[300];
-    snprintf(what, sizeof(what), "%d places on %d floors (%d tiled, %d with the core off the middle: %d edge, %d hall, %d corner, %d through, %d the core against the glass): %d chosen otherwise by the GPU", N, FLOORS, tiled, moved,
+    char what[400];
+    snprintf(what, sizeof(what), "%d places on %d floors (%d tiled, %d with the core off the middle, %d of towers of other shapes or too thin: %d edge, %d hall, %d corner, %d through, %d the core against the glass): %d chosen otherwise by the GPU", N, FLOORS + SITES, tiled, moved, sites,
              kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], wrong);
     check(!wrong && kinds[0] && kinds[1] && kinds[2] && kinds[3] && kinds[4], what);
     snprintf(what, sizeof(what), "and each lands in its module within %.3f mm of where the CPU puts it", off * 1000.0);

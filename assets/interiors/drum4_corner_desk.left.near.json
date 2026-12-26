@@ -1,0 +1,35 @@
+{
+  // An interior impostor module (docs/interior-impostors.md), written by tools/interior_bake: don't edit.
+  "version": 3,
+  "baker": "ei1cs-solids-1",
+  "input_hash": "77c4eb9d7c9bd273",
+  "module": "drum4_corner_desk.left.near",
+  "type": "tile",
+  "family": "office",
+  "light_state": "after_hours",
+  "side": "left",          // of a tile (docs/explorable-interiors-target.md): size is across it and behind it
+  "side_at": 0.0000,
+  "trace": { "samples": 16384, "bounces": 8, "clamp": 16.0, "seed": 1 },
+  "floor": { "style": "open", "core": "back", "overhead": "over the line", "seed": 21056, "attempts": 1, "layout": "1d4784aa255770b2" },     // the generator's inputs (src/office/floor_gen.c)
+  "size": [5.750, 3.900, 5.750],        // W, H, D in metres
+  "ceiling": 3.300,                     // the slab's underside above the floor (y = 0)
+  "bays": 2,
+  "bay_width": 2.875,
+  "opening": [0.050, 3.250],     // sill, head
+  // the view grid as shaders/city/impostor.glsl reads it (ImpViews.range), and each row's elevation in degrees
+  "views": { "kind": "slope", "n": [5, 10], "range": [1.047198, -2.033101, 4.066203, 0.120000], "rows": [-24.25, -12.26, -5.01, 0.00, 5.01, 12.26, 24.25, 41.94, 60.61, 74.05] },
+  "layers": 3,
+  "last_slot": false,
+  // how the facade marches it (impMarch, IM1's choice)
+  "march": { "max_steps": 128, "texels_a_step": 1.0, "bisections": 6, "guess_weight": 0.15, "off_grid_weight": 0.10 },
+  "grid": { "origin": [0.0000, -1.0000], "texels_per_metre": 32.000, "size": [192, 170], "wrap_x": true },
+  "bake_scale": 0.375,
+  "ext_max": 2.000,
+  "bay_means": {
+    "lint": [[0.00393, 0.00215, 0.00106], [0.05820, 0.03696, 0.02056]],
+    "lint_late": [[0.00390, 0.00214, 0.00106], [0.05369, 0.03439, 0.01933]],
+    "lint_cleaners": [[0.00036, 0.00022, 0.00015], [0.00885, 0.00699, 0.00529]],
+    "ext": [[0.00202, 0.00084, 0.00372, 0.00000], [0.00694, 0.00352, 0.01445, 0.00004]]
+  },
+  "files": { "lint_late": "drum4_corner_desk.left.near.lint_late.ktx2", "lint_cleaners": "drum4_corner_desk.left.near.lint_cleaners.ktx2", "lint": "drum4_corner_desk.left.near.lint.ktx2", "albedo": "drum4_corner_desk.left.near.albedo.ktx2", "ext": "drum4_corner_desk.left.near.ext.ktx2", "depth": "drum4_corner_desk.left.near.depth.ktx2", "flags": "drum4_corner_desk.left.near.flags.ktx2" }
+}
