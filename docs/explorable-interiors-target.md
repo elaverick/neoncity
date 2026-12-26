@@ -616,8 +616,8 @@ The same lifts bring you back. The room beyond the doors is always the real one,
 (`core_open`) and the car are all built from it, so the car fits every opening it stops at. `interior_lab floors` and `city_test --floors` check that
 nothing of a floor stands where the car does or in its doorway: every lift opens, on every shape of plate the lab has and on the city's towers.
 
-**The rider.** The car is moved for real, and the walker with it. `renderer_carry` tells the shadows' history, so they don't smear. As it sets off the eye gives 3.5 cm against the way it goes (`jolt`), the one thing that says it moves
-but the displays. Rides take 5 to 14 s by
+**The rider.** The car is moved for real, and the walker with it. `renderer_carry` tells the shadows' history, so they don't smear. As it sets off the eye gives 3.5 cm against the way it goes, and as it stops
+1.8 cm on along it (`jolt`): with the displays, all that says it moves. Rides take 5 to 14 s by
 the square root of the height. The floor is laid out as the car sets off, out of sight, and the city isn't drawn while the doors are shut.
 In the car and its doorway only its own walls and leaves stop you (`lifts_collide`). The doors wait for anyone standing in them.
 

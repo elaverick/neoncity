@@ -26,6 +26,8 @@
 #define CALL_REACH    1.8             /* m from a lift's doors, or its call plate, that E calls it */
 #define BANK_NEAR     30.0            /* m from the walker a lobby's lifts are worked */
 #define JOLT          0.035f          /* m the walker's eye gives as their car sets off, against the way it goes (the user, 2026-12-26) */
+#define JOLT_STOP     0.018f          /* and the way it goes, as it stops: */
+#define STOP_BEFORE   0.25f           /* this long (s) before it is there */
 #define CAR_FLOOR     0.012f          /* the car's floor over its landing's height (landing_y), and */
 #define LOBBY_LIFTED  0.014f          /* a lobby's stone over its floor's (mesh_lobby.c) */
 #define MAX_KIT       640
@@ -59,6 +61,7 @@ static struct {
     Lift      lift[2];
     int       rider;          /* the lift the walker is in, or -1 */
     int       aim;            /* the landing whose button they point at, or -1 */
+    float     joltT, joltBy;  /* s since the last jerk the walker felt, and how far it throws their eye (up +) */
     int       calling;        /* a lift called and not yet sent for, or -1 */
     double    base;           /* the world height its kit is given at: the lobby's floor */
     int       cx, cz;
@@ -82,7 +85,7 @@ static struct {
 static float eased(float x) { x = clampf(x, 0.0f, 1.0f); return x * x * (3.0f - 2.0f * x); }
 static float smoother(float x) { x = clampf(x, 0.0f, 1.0f); return x * x * x * (x * (x * 6.0f - 15.0f) + 10.0f); }
 
-/* The jerk of a car setting off, t s ago: how far the eye is thrown, of JOLT. Knees that give in an eighth of a second, and a
+/* The jerk of a car setting off or stopping, t s ago: how far the eye is thrown, of its most. Knees that give in an eighth of a second, and a
  * swing back past where they were, a fifth as far. */
 static float jolt(float t) { return t <= 0.0f || t > 1.5f ? 0.0f : expf(-4.5f * t) * sinf(9.0f * t) / 0.514f; }
 
@@ -430,7 +433,11 @@ bool lifts_update(Player *p, bool use, float dt, double carry[3]) {
                 const double dy = y - l->y;
                 p->feet[1] += dy; p->eye[1] += dy; carry[1] += dy;
             }
-            if (g.rider == i) p->eye[1] += (double)(jolt(l->t) * (to > from ? -JOLT : JOLT));   /* (player_update sets the eye afresh each frame) */
+            if (g.rider == i) {
+                const float up = to > from ? 1.0f : -1.0f, stop = l->T - STOP_BEFORE;
+                if (l->t - dt <= 0.0f) { g.joltT = 0.0f; g.joltBy = -up * JOLT; }
+                else if (l->t >= stop && l->t - dt < stop) { g.joltT = 0.0f; g.joltBy = up * JOLT_STOP; }
+            }
             l->y = y;
             if (l->t >= l->T) arrive(i, p, carry);
             break;
@@ -438,6 +445,8 @@ bool lifts_update(Player *p, bool use, float dt, double carry[3]) {
         default: break;
         }
     }
+    g.joltT += dt;
+    p->eye[1] += (double)(g.joltBy * jolt(g.joltT));   /* (player_update sets the eye afresh each frame) */
     return used;
 }
 
@@ -673,7 +682,8 @@ static struct {
     bool  on, held, over, ok, back;   /* back: bound for the lobby */
     int   trip;               /* 0 to the floor asked for, then to another, then back */
     int   floor, stop, step;
-    float gave;               /* how far the eye was thrown as this trip set off */
+    float gave;               /* how far the eye was thrown as this trip set off, */
+    float stopped;            /* and as it stopped */
     float t;                  /* s in this step */
 } s;
 
@@ -761,19 +771,21 @@ void lifts_script(Player *p, PlayerInput *in, bool *use, bool ready, float dt) {
     case 9: look(p, l, 0.12f, 0.0f, 1.75f, dt);
         if (l->st == LS_MOVING) { const float e = (float)(p->eye[1] - p->feet[1]) - LIFT_EYE; if (fabsf(e) > fabsf(s.gave)) s.gave = e; }
         if (l->st == LS_MOVING && l->t > 0.55f * l->T) { if (first()) at_stage(LSTAGE_RIDE); next_step(); } break;
-    case 10: look(p, l, 0.0f, -4.0f, 1.45f, dt); if (l->st == LS_OPEN && l->at == to) { if (first()) at_stage(LSTAGE_ARRIVE); next_step(); } break;
+    case 10:
+        { const float e = (float)(p->eye[1] - p->feet[1]) - LIFT_EYE; if (fabsf(e) > fabsf(s.stopped)) s.stopped = e; }
+        look(p, l, 0.0f, -4.0f, 1.45f, dt); if (l->st == LS_OPEN && l->at == to) { if (first()) at_stage(LSTAGE_ARRIVE); next_step(); } break;
     case 11: look(p, l, 0.0f, -6.0f, 1.45f, dt); if (walk(p, in, l, 0.0f, -0.6f)) next_step(); break;
     case 12: if (walk(p, in, l, 0.0f, -1.35f)) next_step(); break;
     case 13:
         if (look(p, l, 0.0f, -6.0f, 1.45f, dt) && l->st == LS_SHUT) {
             const bool there = script_there(p);
-            printf("lift script: %s %d, %s: feet %.2f %.2f %.2f; the eye gave %+.3f m as it set off\n", s.back ? "back in the lobby, floor" : "out on floor", s.back ? LIFT_LOBBY : s.floor,
-                   there ? "all right" : "NOT where it should be", p->feet[0], p->feet[1], p->feet[2], s.gave);
+            printf("lift script: %s %d, %s: feet %.2f %.2f %.2f; the eye gave %+.3f m as it set off, %+.3f as it stopped\n", s.back ? "back in the lobby, floor" : "out on floor", s.back ? LIFT_LOBBY : s.floor,
+                   there ? "all right" : "NOT where it should be", p->feet[0], p->feet[1], p->feet[2], s.gave, s.stopped);
             if (!there) { s.over = true; return; }
             if (s.back) at_stage(LSTAGE_BACK); else if (first()) at_stage(LSTAGE_OUT);
             if (s.back) { s.over = s.ok = true; return; }
             if (first() && another(s.floor) != s.floor) s.floor = another(s.floor); else s.back = true;
-            s.trip++; s.step = 1; s.t = s.gave = 0.0f;
+            s.trip++; s.step = 1; s.t = s.gave = s.stopped = 0.0f;
         }
         break;
     default: s.over = true; break;
