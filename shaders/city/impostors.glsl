@@ -207,6 +207,33 @@ vec3 impostorBayMean(int m, int state, float x) {
 
 bool tileColourAt(int k, int state, vec3 X, bool above, float H, int tries, out vec3 c);
 
+/* Part of a building too thin for tiles still ends at the wall it shares with the next part, which may have them and shows
+ * it from its own side. Where a ray from u along the facade, y up, meets that wall before any glass: zSide is drawn in to
+ * it (depth behind the facade), and party is how far along the wall, how high (by a tile's height), and 1; else z is 0. */
+vec3 partyWall(ImpPlate plate, uint code, float u, float y, vec3 d, float floorH, inout float zSide) {
+    OtPlate P = plate.p;
+    if (!plateTiled(code) || (P.party == 0 && P.pf < 0)) return vec3(0.0);
+    int face = plate.face.face;
+    vec4 ray = plateRay(plate.face, u, vec2(d.x, max(d.z, 1e-3)));
+    vec2 size = vec2(otLen16(P, face), otLen16(P, face + 1)) / 16.0, v = mix(ray.zw, vec2(1e-5), lessThan(abs(ray.zw), vec2(1e-5)));
+    vec2 far_ = max(-ray.xy / v, (size - ray.xy) / v);
+    float t = min(far_.x, far_.y);
+    vec2 at = ray.xy + v * t;
+    int turn = far_.x <= far_.y ? (v.x > 0.0 ? 1 : 3) : v.y > 0.0 ? 2 : 0;
+    float run = turn == 0 ? at.x : turn == 1 ? at.y : turn == 2 ? size.x - at.x : size.y - at.y;
+    if (!otPartyAt(P, face + turn, run * 16.0)) return vec3(0.0);
+    zSide = t * max(d.z, 1e-3);
+    return vec3(run, clamp((y + d.y * t) * interiors.tileRoom.x / floorH, 0.05, interiors.tileRoom.y - 0.05), 1.0);
+}
+
+/* The wall there: that of a stretch of the shallow ring, as tilesTrace has it from the other side. */
+vec3 partyColour(int state, vec3 party) {
+    vec3 c;
+    if ((interiors.tiles.x & (1u << OT_SHALLOW)) == 0u) return vec3(0.004);
+    int k = interiors.tileSide[otPiece(otSlotFirst(OT_SHALLOW * OT_CLASS_SLOTS + OT_SLOT_EDGE + 1)).module].x;
+    return tileColourAt(k, state, vec3(party.xy, float(otRing16(OT_SHALLOW)) / 16.0), false, interiors.tileRoom.y, 15, c) ? c : vec3(0.004);
+}
+
 /* What the eye sees through the glass of a pick, along d (the face's frame: x along the wall, y up, z
  * into the building), entering at (u, y) on the glass (metres). The 3 views round d are each marched
  * and blended by weight, less for a view that guessed or looked off its grid. zSide: how deep (the
@@ -215,8 +242,9 @@ bool tileColourAt(int k, int state, vec3 X, bool above, float H, int tries, out 
  * pixel that does, and the rest is what's returned; else it sees the view out (throughView, from
  * worldDir and the window's height eyeY). Below the floor or above the ceiling the glass covers the
  * slab's edge, slabC. Near the eye (eyeDist) a hit's colour is filtered over its 2 x 2 texels, so a
- * texel doesn't show as a block; further off it isn't worth the fetches. */
-vec3 impostorTrace(ImpPick p, float u, float y, vec3 d, vec3 worldDir, float eyeY, float eyeDist, float zSide, vec3 slabC, bool realWindow) {
+ * texel doesn't show as a block; further off it isn't worth the fetches. party: at zSide there is no glass but the
+ * wall to the next part of the building (partyWall). */
+vec3 impostorTrace(ImpPick p, float u, float y, vec3 d, vec3 worldDir, float eyeY, float eyeDist, float zSide, vec3 party, vec3 slabC, bool realWindow) {
     int m = p.m;
     gImpOut = 0.0;
     ImpModule M = interiors.impMod[m];
@@ -285,6 +313,7 @@ vec3 impostorTrace(ImpPick p, float u, float y, vec3 d, vec3 worldDir, float eye
     if (wOut > 0.0) {
         vec3 tile;
         if (under && tileColourAt(m, p.state, vec3(q.x + sigma.x * zLine, M.size.w, zLine), true, M.size.w, 6, tile)) sum += tile * (OFFICE_TILE / SLAB_BAKED) * wOut;
+        else if (!under && party.z > 0.0 && zSide * p.scale.z < g.D + 0.3) sum += partyColour(p.state, party) * wOut;
         else if (!under) {
             bool leaves = M.dim.w == 0 || zExit < g.D;
             float real = leaves && realWindow ? 1.0 - smoothstep(interiors.windows.y, interiors.windows.x, eyeDist) : 0.0;

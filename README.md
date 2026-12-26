@@ -1342,16 +1342,16 @@ default 0.4; F8 toggles them) shows a deep open-plan floor instead: a module bak
 `tools/interior_bake` (`assets/interiors/`, `src/render/interiors.c`), seen through every
 window of the floor at once. Each module stores 50 views of the floor, each with three depth
 layers, and the facade shader marches the three views nearest the eye's direction and blends
-them (`shaders/city/impostors.glsl`, `impostor.glsl`). On a rectangular plate the floor is laid out from
-modules as tiles round the tower's core, the same from every side (baking, below). On the other shapes, and
-the thinnest, the facade's vertices carry the depth of the floor plate behind them, and each floor takes one
+them (`shaders/city/impostors.glsl`, `impostor.glsl`). On nearly every plate the floor is laid out from
+modules as tiles round the tower's core, the same from every side (baking, below); L, T, U, cross and courtyard
+plates are cut into rectangles with a wall between. On the few left (stretched round ones, the narrowest wings) the facade's vertices carry the depth of the floor plate behind them, and each floor takes one
 module that suits it: a through module stretched so its far glass is the far face, or a core module where the
 plate has room for a core. Spans of bays restart and flip the tile, and a ray that reaches the building's side or far glass shows the view
 out. Blinds, film, frames and the glass's reflection are drawn over it as on any window, and from mid
 distance the floor glows with each bay's baked mean, settling to the tower's average further off.
 Within about 30 m of the eye a finer bake takes over (`<module>.near.*`, 32 texels a metre): a pass
 every 16 frames counts which modules are on show nearby, and the ten most wanted stream in on a
-thread and over a few frames, so nothing hitches. The modules are twelve floors and 44 tiles from a generator
+thread and over a few frames, so nothing hitches. The modules are twelve floors and 61 tiles from a generator
 (`src/office/floor_gen.c`, checked by the `office_rules` test): a column grid, bands of
 desks, glass rooms, lounges and filing, in five styles, eight to 32 m deep, through to far glass or
 up to a core. They are path traced with full global illumination from their own lamps, pendants and

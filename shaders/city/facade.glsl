@@ -469,7 +469,10 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
             float zSide = sideX / max(abs(d.x), 1e-5) * d.z;
             vec3 slabC = vec3(0.012, 0.012, 0.014) * wdiff * 2.0;
             if (imp.tiled) inner = tilesTrace(seed, impPlate, int(floorIdx), u, fv * floorH, d, floorH, -V, vAbs, length(rel), slabC, realWindow);
-            else inner = impostorTrace(imp, u, fv * floorH, d, -V, vAbs, length(rel), zSide, slabC, realWindow);
+            else {
+                vec3 party = partyWall(impPlate, plate, u, fv * floorH, d, floorH, zSide);
+                inner = impostorTrace(imp, u, fv * floorH, d, -V, vAbs, length(rel), zSide, party, slabC, realWindow);
+            }
             through = gImpOut;
         } else {
             inner = cornerRoom ? cornerInterior(vec2(fu, fv), d, W, H, D, room, glassL, glassR, -V, vAbs,

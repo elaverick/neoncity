@@ -933,8 +933,19 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
 - **Tiled floors' cost:** every ring against the 6 m one alone is +0.0 to 0.2 ms on the city pass, and +0.65 on the street
   (`--cam 1139.3 262 1.7 0 20`: 3.62 to 4.27). The worst view out read 6.39 ms against its 6.0 (6.26 before, the same days).
 - **The cleaners' state is dimmer than after hours** (two to three times, in the bakes' means), and by day most office floors are in it.
-- **Round, L, T and U plates have no tiles, nor the thinnest** (6% of impostor floors downtown each; EI1c3). A core against a
-  face took half the thin ones: what is left is under 9 m deep, or under 11.8 m both ways.
+- **Every shape of plate has tiles** (EI1c3). Left:
+  - **They cost 1.1 to 1.5 ms on the city pass** and take the worst view out to 6.5 ms, over its 6.0. Much of it is the shader's own, on old floors
+    too (a 12-sided tower: 4.5 to 5.9 before a new tile is drawn). To look at first: `plateFace` and `otPlanAt` run for every facade pixel.
+  - Under 1% of impostor floors still draw one module a face: stretched round plates (the most), narrow arms of crosses, U plates with thick arms or bases, and
+    thin plates with deep cut corners.
+  - The new shapes (L, T, U, cross, courtyard, round, 3.5 m rings) can't be entered: `bsec_core` gives them no core, so their lobbies have none.
+  - A compartment's side away from the street isn't snapped to the facade's bays, so black glass there can end part way along one.
+  - Far proxies show no black glass for plates in two compartments.
+  - **Compartments under 7 m deep keep the old pictures** (146 floors have one beside a tiled one, as the L tower at 952.4 98.3; more have only such
+    ones). They stop at the wall they share with the next compartment (`partyWall`), but their furniture still differs from face to face.
+    Tiles of their own, and a short bake, would mend it.
+  - **The wall between two compartments has a door on one side and not the other** (the user, 2026-12-26). Each side is drawn as a stretch of the
+    ring's core wall, doors and pictures with it, so the two don't agree. To settle before those floors can be walked on: no doors, or one in the same place on both sides.
 
 ## Interior mapping rework (later)
 The interior-mapped rooms read cartoony beside the baked office impostors (the user, 2026-12-06): flat furniture cards in

@@ -159,9 +159,8 @@ mirror; no two running are alike, and every other tile is one with desks. Each f
 (`officeStates`), and every tile is baked in all of them. On a late shift the hall and 45 tiles in a hundred are at work, and the
 others are dark but for their screens (`otTileState`).
 
-**Which plates.** Rectangles, and rectangles with all four corners cut alike. Round towers, L, T and U plates have no tiles,
-nor do plates under 11.8 m deep, unless their core can stand against a face: that needs one ring and two corners across,
-9 m.
+**Which plates.** Nearly all (EI1c3, "The other shapes" below): rectangles with square or cut corners, L, T, U, cross and
+courtyard plates, and round ones of 12 and 16 sides.
 
 - `src/office/tile_rules.h`: which tile lies where, one source compiled as C and as GLSL. All its choices are in whole
   sixteenths of a metre. `interior_bake --test` (ctest `bake_test`) runs both over 10,000 floors, two in three with the core
@@ -189,6 +188,40 @@ nor do plates under 11.8 m deep, unless their core can stand against a face: tha
 | A floor | 8 tiles, 17 desks, 17 m2 of ring a desk; the core 19% of the plate; 620 floors open from glass to glass |
 | Rings (a plate may have two) | 4.5 m on 552 plates, 6 m on 163, 8 m on 407 |
 | The same picture again on the same face of a tower | half the tiles have none within 20 m; a quarter have one within 8 m, two floors up or down |
+
+### The other shapes
+
+EI1c3 (2026-12-25). `city_test --plates FILE.csv` lists every tower section with impostor floors in 24 cities and round the
+capture spot: 198,534 floors, of which 30,588 (15%) had no tiles. Now 29,249 of those are tiled whole, 146 in part and 1,193 (0.6%) not.
+
+| Plate | How it is laid out |
+|---|---|
+| thin (under 9 m, or under 11.8 m both ways) | a fourth ring, 3.5 m deep, with tiles of its own (`ring3_*`); a long one is two compartments, a wall between them |
+| corners cut deep | the same tiles, fewer of them where the cut takes a corner's place |
+| L, T, U, cross, courtyard | cut into rectangles, each a compartment with a core of its own and a blank fire wall (a party wall) where two meet |
+| 12 and 16 sides | the rectangle's four sides and rings, and corner tiles with the plate's facets for their glass (`drum4_*`, `drum6_*`, `drum8_*`) |
+
+- `otSite` (`tile_rules.h`) turns a facade's code and its three widths into the plate's shape, `otPartyAt` says where a compartment's blank walls
+  are, and `office_site` (`floor_plate.c`) makes the code from an outline. Codes past 52 say the shape; what more the corners need rides
+  in the normal's y, which a wall doesn't use.
+- These plates' cores are placed by the rules alone (`OT_AUTO`), not by `building_core.c`, so their lobbies have no core and they can't be entered yet.
+- Where a plate has no whole bay for the lifts there is no hall tile; the lift doors then open on an edge tile, or aren't seen.
+- Left with one module a face: stretched round plates, compartments under 7 m with no wall to share, U plates with arms over 14.9 m or a base over
+  15.9 m, and thin plates with corners cut over 2.25 m. Beside another compartment such a picture ends at the wall between them
+  (`partyWall`, `shaders/city/impostors.glsl`), which is drawn as the tiled side draws it.
+- `interior_lab floors` lays out 100 plates of each shape; `city_test --tower-facades X Z R` reads every facade of a real city's towers back as the shader does.
+
+**What the other shapes cost** (2026-12-26; night rain, 1600 x 900, means of three runs a side by turns). The city pass in GPU ms:
+
+| View | Before | Now |
+|---|---|---|
+| The worst view out, floor 51, corner 1 | 5.40 | 6.50 |
+| IM's street view (about 200 chunks in, against 160) | 4.18 | 5.69 |
+| A T tower, `--cam 1371 533 -162.1 0 22` | 4.40 | 5.52 |
+| A 12-sided tower, `--cam 1022 -194.6 -113.5 -4 51.8` | 4.50 | 5.99 |
+
+With the new shader and only the old tiles the last reads 5.90 and the street 4.67, so a good part is the shader's own, on every floor. The bases
+take 2.17 GB on the GPU (236 modules; 1.71 before). The 86 tiers took 1 h 23 min to bake and are 1.1 GB of LFS.
 
 ## The lobby's core
 
@@ -245,8 +278,8 @@ glass between two mullions, as it does from the street now; EI4b's shell closes 
 
 EI1c1 (2026-12-23) for the 6 m ring, EI1c2b for the rest. On a rectangular plate, its corners square or cut alike, every facade
 draws the same floor: the same desks in the same places from any side, seen on through the corner and down the next side of
-the ring, or across an open stretch, to the far glass, with the live city beyond it. The other shapes keep one module a face
-until EI1c3. Every ring's bakes are in `assets/interiors` since 2026-12-25. A ring any of whose tiles lacks a side isn't tiled: its plates
+the ring, or across an open stretch, to the far glass, with the live city beyond it. The other shapes do the same since EI1c3,
+each compartment to its own walls. Every ring's bakes are in `assets/interiors` since 2026-12-25. A ring any of whose tiles lacks a side isn't tiled: its plates
 fall back to one module a face.
 
 **The plate, from any facade.** Its vertices already carried their own width, the next face's and the previous one's.
