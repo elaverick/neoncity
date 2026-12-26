@@ -430,16 +430,19 @@ void rt_free_blas(Rt *rt, int h, uint64_t frame) {
             if (rt->pending[s][i].h == h) rt->pending[s][i--] = rt->pending[s][--rt->npending[s]];
 }
 
-void rt_add_instance_xf(Rt *rt, int slot, int h, const float xf[3][4], uint32_t mask, uint32_t custom, bool opaque) {
-    if (h < 0 || !rt->blas[h].live || rt->ninst[slot] >= RT_MAX_INSTANCES) return;
-    VkAccelerationStructureInstanceKHR *in = (VkAccelerationStructureInstanceKHR *)rt->inst[slot].mapped + rt->ninst[slot]++;
+static void write_instance(VkAccelerationStructureInstanceKHR *in, VkDeviceAddress blas, const float xf[3][4], uint32_t mask, uint32_t custom, bool opaque) {
     memset(in, 0, sizeof(*in));
     memcpy(in->transform.matrix, xf, sizeof(float[3][4]));
     in->instanceCustomIndex = custom & 0xFFFFFFu;
     in->mask = mask & 0xFFu;
     in->flags = VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR |
                 (opaque ? VK_GEOMETRY_INSTANCE_FORCE_OPAQUE_BIT_KHR : VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR);
-    in->accelerationStructureReference = rt->blas[h].addr;
+    in->accelerationStructureReference = blas;
+}
+
+void rt_add_instance_xf(Rt *rt, int slot, int h, const float xf[3][4], uint32_t mask, uint32_t custom, bool opaque) {
+    if (h < 0 || !rt->blas[h].live || rt->ninst[slot] >= RT_MAX_INSTANCES) return;
+    write_instance((VkAccelerationStructureInstanceKHR *)rt->inst[slot].mapped + rt->ninst[slot]++, rt->blas[h].addr, xf, mask, custom, opaque);
 }
 
 void rt_add_instance(Rt *rt, int slot, int h, const float origin[3], uint32_t mask) {
@@ -483,6 +486,100 @@ void rt_build_tlas(Rt *rt, VkCommandBuffer cmd, int slot) {
 }
 
 VkAccelerationStructureKHR rt_tlas(Rt *rt, int slot) { return rt->tlas[slot]; }
+
+/* ---------------------------------------------------- a scene of its own --- */
+
+struct RtScene {
+    Rt      *rt;
+    uint32_t max, n;
+    Buffer   inst[MAX_FRAMES], buf, scratch;
+    VkAccelerationStructureKHR tlas;
+};
+
+/* Its one geometry, `inst` its instances (0: for its size alone), and its build. */
+static void scene_geometry(VkDeviceAddress inst, VkAccelerationStructureGeometryKHR *g, VkAccelerationStructureBuildGeometryInfoKHR *bi) {
+    memset(g, 0, sizeof(*g));
+    g->sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR;
+    g->geometryType = VK_GEOMETRY_TYPE_INSTANCES_KHR;
+    g->flags = VK_GEOMETRY_OPAQUE_BIT_KHR;
+    g->geometry.instances.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_INSTANCES_DATA_KHR;
+    g->geometry.instances.data.deviceAddress = inst;
+    memset(bi, 0, sizeof(*bi));
+    bi->sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR;
+    bi->type = VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR;
+    bi->flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR;
+    bi->mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
+    bi->geometryCount = 1;
+    bi->pGeometries = g;
+}
+
+RtScene *rt_scene_create(Rt *rt, uint32_t maxInstances) {
+    VkCore *vk = rt->vk;
+    RtScene *s = (RtScene *)calloc(1, sizeof(RtScene));
+    if (!s) fatal("out of memory");
+    s->rt = rt;
+    s->max = maxInstances;
+    VkAccelerationStructureGeometryKHR g;
+    VkAccelerationStructureBuildGeometryInfoKHR bi;
+    scene_geometry(0, &g, &bi);
+    VkAccelerationStructureBuildSizesInfoKHR sz = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR };
+    vkGetAccelerationStructureBuildSizesKHR(vk->device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &bi, &maxInstances, &sz);
+    for (int i = 0; i < MAX_FRAMES; ++i)
+        s->inst[i] = vk_buffer(vk, sizeof(VkAccelerationStructureInstanceKHR) * maxInstances,
+                               VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+                               VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    s->buf = vk_buffer(vk, sz.accelerationStructureSize, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    s->scratch = vk_buffer(vk, sz.buildScratchSize + vk->asProps.minAccelerationStructureScratchOffsetAlignment,
+                           VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    s->tlas = create_as(rt, s->buf.buf, 0, sz.accelerationStructureSize, VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, NULL);
+    return s;
+}
+
+void rt_scene_destroy(RtScene *s) {
+    if (!s) return;
+    VkCore *vk = s->rt->vk;
+    vkDestroyAccelerationStructureKHR(vk->device, s->tlas, NULL);
+    for (int i = 0; i < MAX_FRAMES; ++i) vk_buffer_destroy(vk, &s->inst[i]);
+    vk_buffer_destroy(vk, &s->buf);
+    vk_buffer_destroy(vk, &s->scratch);
+    free(s);
+}
+
+void rt_scene_begin(RtScene *s) { s->n = 0; }
+
+bool rt_scene_add(RtScene *s, int slot, int h, const float xf[3][4], uint32_t custom) {
+    if (h < 0 || !s->rt->blas[h].live || s->n >= s->max) return false;
+    write_instance((VkAccelerationStructureInstanceKHR *)s->inst[slot].mapped + s->n++, s->rt->blas[h].addr, xf, 0xFFu, custom, true);
+    return true;
+}
+
+void rt_scene_build(RtScene *s, VkCommandBuffer cmd, int slot) {
+    VkCore *vk = s->rt->vk;
+    const VkPipelineStageFlags2 BUILD = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
+                                RAYS = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+    const VkAccessFlags2 AR = VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR, AW = VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
+    vk_memory_barrier(cmd, RAYS | BUILD, AR | AW, BUILD, AR | AW);   /* the last frame's rays through it, and its last build's scratch */
+    VkAccelerationStructureGeometryKHR g;
+    VkAccelerationStructureBuildGeometryInfoKHR bi;
+    scene_geometry(vk_buffer_address(vk, s->inst[slot].buf), &g, &bi);
+    bi.dstAccelerationStructure = s->tlas;
+    const uint64_t align = vk->asProps.minAccelerationStructureScratchOffsetAlignment;
+    bi.scratchData.deviceAddress = (vk_buffer_address(vk, s->scratch.buf) + align - 1) & ~(align - 1);
+    VkAccelerationStructureBuildRangeInfoKHR range = { 0 };
+    range.primitiveCount = s->n;
+    const VkAccelerationStructureBuildRangeInfoKHR *pr = &range;
+    vkCmdBuildAccelerationStructuresKHR(cmd, 1, &bi, &pr);
+    vk_memory_barrier(cmd, BUILD, AW, RAYS, AR);
+}
+
+VkAccelerationStructureKHR rt_scene_tlas(const RtScene *s) { return s->tlas; }
+uint64_t rt_blas_address(const Rt *rt, int h) { return h >= 0 && rt->blas[h].live ? rt->blas[h].addr : 0; }
+
+uint64_t rt_scene_bytes(const RtScene *s) {
+    uint64_t n = s->buf.size + s->scratch.size;
+    for (int i = 0; i < MAX_FRAMES; ++i) n += s->inst[i].size;
+    return n;
+}
 
 RtStats rt_stats(Rt *rt) {
     RtStats s = { 0 };

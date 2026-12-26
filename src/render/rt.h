@@ -83,5 +83,20 @@ void rt_add_instance_xf(Rt *rt, int slot, int h, const float xf[3][4], uint32_t 
 void rt_build_tlas(Rt *rt, VkCommandBuffer cmd, int slot);
 VkAccelerationStructureKHR rt_tlas(Rt *rt, int slot);
 
+/* A small top-level structure of its own, over the same BLASes: the explored office floor's, for its light probes (EI7a: probe_gpu.c).
+ * It stays as it was last built until built again, whatever frames go by, in whatever frame its instances are given in: the caller
+ * must build it again whenever a BLAS it holds is another (rt_blas_address: a compacted one is). Its handle never changes. */
+typedef struct RtScene RtScene;
+RtScene *rt_scene_create(Rt *rt, uint32_t maxInstances);
+void     rt_scene_destroy(RtScene *s);
+void     rt_scene_begin(RtScene *s);
+bool     rt_scene_add(RtScene *s, int slot, int h, const float xf[3][4], uint32_t custom);   /* false: no room, or no such BLAS */
+/* After the frame's rt_build_tlas (whose barrier the BLASes built this frame need); leaves it for fragment and compute shaders. */
+void     rt_scene_build(RtScene *s, VkCommandBuffer cmd, int slot);
+VkAccelerationStructureKHR rt_scene_tlas(const RtScene *s);
+uint64_t rt_scene_bytes(const RtScene *s);
+/* Where a BLAS is now: another number once it has been compacted; 0 if there is none. */
+uint64_t rt_blas_address(const Rt *rt, int h);
+
 typedef struct RtStats { int blas, instances, builds; double arenaMB, arenaUsedMB; } RtStats;
 RtStats rt_stats(Rt *rt);

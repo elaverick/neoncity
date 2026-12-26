@@ -73,7 +73,7 @@ typedef struct CaveGpu CaveGpu;
  * pass is stamped inside: the city (GT_CITY), plants (GT_PLANTS), the vendors' kit (GT_KIT) and proxies
  * (GT_SCENE), the caves (GT_CAVES), the terrain (GT_TERRAIN), the grass (GT_GRASS), then the sky
  * and the resolve (GT_SKY). GT_GRASS_PREP: the grass's compute passes. */
-enum { GT_START = 0, GT_AIR, GT_STREAM, GT_TERRAIN_UPLOAD, GT_GRASS_PREP, GT_SHELTER, GT_OUTSIDE, GT_PREPASS, GT_TRACE, GT_DENOISE, GT_CITY, GT_PLANTS, GT_KIT, GT_SCENE,
+enum { GT_START = 0, GT_AIR, GT_STREAM, GT_TERRAIN_UPLOAD, GT_GRASS_PREP, GT_SHELTER, GT_OUTSIDE, GT_PROBES, GT_PREPASS, GT_TRACE, GT_DENOISE, GT_CITY, GT_PLANTS, GT_KIT, GT_SCENE,
        GT_CAVES, GT_TERRAIN, GT_GRASS, GT_SKY, GT_CLOUDS, GT_FLAMES, GT_GLASS, GT_POST, GT_COUNT };   /* GT_CAVES: the caves' bricks, before the terrain */   /* GT_CLOUDS: the reflections and the clouds; GT_FLAMES: the smoke and flame pass; GT_GLASS: the explored office floor's glass and its room cube */
 struct Renderer {
     VkCore      *vk;
@@ -124,6 +124,7 @@ struct Renderer {
     GrassGpu    *grass;     /* grass_gpu.c */
     struct OfficeGpu *office;   /* office_gpu.c */
     struct OutsideGpu *outside; /* outside_gpu.c */
+    struct ProbeGpu *probes;    /* probe_gpu.c */
     CaveGpu     *caves;     /* cave_gpu.c */
     VkDescriptorSetLayout caveLayout;
     VkPipelineLayout      cavePL;
@@ -276,6 +277,15 @@ void outside_gpu_destroy(Renderer *r);
 VkImageView outside_gpu_cube(const Renderer *r);
 void outside_gpu_update(Renderer *r, int slot, const double cam[3], const FrameUBO *u, FrameUBO *mapped);
 void outside_gpu_record(Renderer *r, VkCommandBuffer cmd, int slot);
+/* probe_gpu.c: the explored office floor's light probes and the lifts' cars' (EI7a). Update once the frame's chunks are; record
+ * outside any rendering, after rt_build_tlas and before the scene pass; debug draws the probes' views (DEBUG_VIEW_PROBES, _BALLS)
+ * over the finished scene, r->hdr a colour attachment before and after, the scene's depth and normals being read. */
+typedef struct ProbeGpu ProbeGpu;
+void probe_gpu_create(Renderer *r);
+void probe_gpu_destroy(Renderer *r);
+void probe_gpu_update(Renderer *r, int slot, const double cam[3]);
+void probe_gpu_record(Renderer *r, VkCommandBuffer cmd, int slot);
+void probe_gpu_debug(Renderer *r, VkCommandBuffer cmd, int slot);
 /* exposure_gpu.c */
 void exposure_gpu_create(Renderer *r);
 void exposure_gpu_destroy(Renderer *r);

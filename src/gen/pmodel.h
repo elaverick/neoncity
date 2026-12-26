@@ -155,7 +155,7 @@ enum {
                           models' own baked maps (shaders/city/office.glsl) */
     PMAT_COUNT
 };
-/* PMAT_OFFICE's vertex pieces: the models' in their own order (models.h OP_*), then the rest. shaders/city/office.glsl's numbers. */
+/* PMAT_OFFICE's vertex pieces: the models' in their own order (models.h OP_*), then the rest. shaders/office_tables.glsl's numbers. */
 enum { OM_SCREEN = 14, OM_SOFA, OM_PRINT, OM_RUG, OM_TROFFER, OM_GLOW, OM_METAL, OM_MUG, OM_PLAIN, OM_GLASS,
        OM_LEAF, OM_BARK = OM_LEAF + 6,
        OM_TABLE_LAMP = 40, OM_SHADE, OM_LIFT };   /* a plant's, by its leaf's shape (plant.h LS_*) and its stem's stuff (WM_*) */
@@ -163,7 +163,7 @@ enum { OM_SCREEN = 14, OM_SOFA, OM_PRINT, OM_RUG, OM_TROFFER, OM_GLOW, OM_METAL,
  * what a screen shows (0..3); a plain box's colour; a light's temperature (0 2700 K, 1 3000, 2 4000, 3 6500). Its flags' bit 0: lit. */
 enum { OFFICE_PRINT_PAPER = 0, OFFICE_PRINT_CHART = 4, OFFICE_PRINT_BOOK = 10 };   /* 4 papers, 6 charts, 7 books */
 enum { OFFICE_PLAIN_CARPET = 0, OFFICE_PLAIN_WALL, OFFICE_PLAIN_CEILING, OFFICE_PLAIN_DARK, OFFICE_PLAIN_WOOD, OFFICE_PLAIN_PALE,
-       /* EI4a: the floors' own (src/office/floor_build.c; office.glsl OFFICE_FINISH) */
+       /* EI4a: the floors' own (src/office/floor_build.c; office_tables.glsl OFFICE_PLAIN) */
        OFFICE_PLAIN_FLOOR, OFFICE_PLAIN_SLAB, OFFICE_PLAIN_CORE, OFFICE_PLAIN_CONCRETE, OFFICE_PLAIN_DUCT, OFFICE_PLAIN_TRAY, OFFICE_PLAIN_PIPE,
        OFFICE_PLAIN_WIRE, OFFICE_PLAIN_MULLION, OFFICE_PLAIN_DOOR, OFFICE_PLAIN_STEEL, OFFICE_PLAIN_MARBLE, OFFICE_PLAIN_CANVAS, OFFICE_PLAIN_INK,
        OFFICE_PLAIN_POT = OFFICE_PLAIN_INK + 5, OFFICE_PLAIN_SOIL,
@@ -175,7 +175,7 @@ _Static_assert(PMAT_HAIRCON == 90 && PMAT_POD == 91 && PMAT_POD_GLASS == 93, "ho
 /* An instance's flags: bit 0 lit; and for a plain box (OM_PLAIN), its finish goes with it as it moves (a lift's leaves), laid from
  * its own middle and not the world's (kit.vert, office.glsl officeBox) */
 #define OFFICE_LIT_MOVES 2
-_Static_assert(PMAT_OFFICE == 94 && OM_PLAIN == 22 && OM_LEAF == 24 && OFFICE_PLAIN_COUNT == 30 && OM_TABLE_LAMP == 40, "office.glsl's PMAT_OFFICE and OM_* are these");
+_Static_assert(PMAT_OFFICE == 94 && OM_PLAIN == 22 && OM_LEAF == 24 && OFFICE_PLAIN_COUNT == 30 && OM_TABLE_LAMP == 40, "office_tables.glsl's PMAT_OFFICE and OM_* are these");
 
 /* The authored material each PMAT_* is drawn with (its file's name in
  * assets/materials/, without .json), or NULL where the shader paints it.

@@ -1,0 +1,37 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_nonuniform_qualifier : require
+/* The light probes' rays (EI7a; probe/volumes.glsl): a group a probe of the frame's list, an invocation a ray. What each brings, and
+ * how far it came, go to a buffer that blend.comp works into the probes' pictures. */
+#include "common.glsl"
+#include "pbr.glsl"
+#include "office_tables.glsl"
+#define PROBE_READ
+#include "probe/volumes.glsl"
+#include "probe/scene.glsl"
+
+layout(local_size_x = PROBE_RAYS) in;
+layout(std430, set = 0, binding = 25) writeonly buffer Rays { uvec2 rayOut[]; };   // its light (E5B9G9R9), its length (m; less than 0: it met a back)
+layout(std430, set = 0, binding = 26) readonly buffer List { uint list[]; };       // a probe | its volume << 16 | PROBE_OFF
+
+uint packE5(vec3 c) {
+    c = clamp(c, 0.0, 65408.0);
+    float m = max(max(c.r, c.g), max(c.b, 1.6e-5)), e = max(-16.0, floor(log2(m))) + 16.0;
+    if (floor(m / exp2(e - 24.0) + 0.5) >= 512.0) e += 1.0;
+    uvec3 r = uvec3(floor(c / exp2(e - 24.0) + 0.5));
+    return r.r | r.g << 9 | r.b << 18 | uint(e) << 27;
+}
+
+void main() {
+    uint e = list[gl_WorkGroupID.x];
+    if ((e & PROBE_OFF) != 0u) return;
+    int probe = int(e & 0xFFFFu), v = int((e >> 16) & 3u), i = int(gl_LocalInvocationID.x);
+    vec3 o = probePlace(v, probeCell(v, probe - probeVol[v].n.w)), d = probeRay(i, probeSpin(probe)), light;
+    ProbeHit h;
+    float t = 1000.0;
+    if (!probeTrace(o, d, 0.0, t, h)) light = probeWindow.rgb;
+    else if (h.back) { light = vec3(0.0); t = -h.t; }
+    else { light = h.glow + h.albedo * probeLight(o + d * h.t, h.n, -d); t = h.t; }
+    rayOut[gl_WorkGroupID.x * PROBE_RAYS + uint(i)] = uvec2(packE5(light), floatBitsToUint(t));
+}

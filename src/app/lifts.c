@@ -71,6 +71,7 @@ static struct {
     uint32_t  ninst;
     uint32_t  recs[LIFT_LIGHT_RECS * 4], nrecs, version;
     double    lit[4];         /* where the light table has the cars */
+    int       car[2], ncar;   /* this frame's cars among inst: which lifts' */
 } g;
 
 /* The ride under way (EI5b): what is made ready by the way, so that the doors open on a floor that is there, over a city that is.
@@ -727,13 +728,14 @@ void lifts_frame(ChunkSystem *cs, const Player *p) {
     if (!g.on) { chunks_set_lift(cs, NULL); return; }
     const double t0 = glfwGetTime();
     g.ninst = 0;
+    g.ncar = 0;
     const bool works = g.ready && !g.dead;
     const double y = g.rider >= 0 ? g.lift[g.rider].y : works && g.here >= 0 ? landing_y(g.here) : (double)g.lobby.y + LOBBY_LIFTED;
     for (int i = 0; i < g.n; ++i) {
         const Lift *l = &g.lift[i];
         const bool here = works && l->st != LS_MOVING && l->at == g.here;
         if (here && l->fl >= 0) office_floor_leaves(l->fl, eased(l->open));
-        if (g.rider == i || (here && l->open > 0.0f)) build_car(l);
+        if (g.rider == i || (here && l->open > 0.0f)) { build_car(l); if (g.ncar < 2) g.car[g.ncar++] = i; }
         if (g.here >= 0) build_landing(l, i);
     }
     light_cars();
@@ -751,6 +753,17 @@ void lifts_frame(ChunkSystem *cs, const Player *p) {
         c.eye[0] = p->eye[0]; c.eye[1] = p->eye[1] - l->y + landing_y(l->to); c.eye[2] = p->eye[2];
         c.dir[0] = -g.Z[0]; c.dir[1] = -g.Z[1];
         g_ride.own = maxf(g_ride.own, g_ride.mine + (float)((glfwGetTime() - t0) * 1000.0));
+    }
+    c.ncar = g.ncar;
+    for (int i = 0; i < g.ncar; ++i) {   /* EI7a: the light probes of each car built */
+        const Lift *l = &g.lift[g.car[i]];
+        ProbeBox *b = &c.probes[i];
+        c.car[i] = (uint32_t)g.car[i] + 1u;
+        b->grid = probe_box(2.0f * LIFT_CAR_HALF, LIFT_CAR_H, LIFT_CAR_V1 - LIFT_CAR_V0, 0.7f, 3);
+        b->at[0] = (float)(l->c[0] - (double)(g.X[0] * LIFT_CAR_HALF) + (double)(g.Z[0] * LIFT_CAR_V0) - g.cx * (double)CHUNK_SIZE); b->at[1] = (float)g.base;
+        b->at[2] = (float)(l->c[1] - (double)(g.X[1] * LIFT_CAR_HALF) + (double)(g.Z[1] * LIFT_CAR_V0) - g.cz * (double)CHUNK_SIZE);
+        b->ax[0] = g.X[0]; b->ax[1] = g.X[1]; b->ax[2] = g.Z[0]; b->ax[3] = g.Z[1];
+        b->off = NULL;
     }
     chunks_set_lift(cs, &c);
 }

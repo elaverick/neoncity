@@ -4,6 +4,7 @@
 #include "chunks.h"
 #include "city_hours.h"
 #include "floor_build.h"
+#include "floor_probes.h"
 #include "hash.h"
 #include "lift_shape.h"
 #include "noodle_bar.h"
@@ -45,6 +46,9 @@ typedef struct Floor {
     uint32_t    leaf[2 * OFFICE_MAX_LIFTS]; /* the lifts' landing leaves among inst, */
     int         nleaf;
     float       open_[OFFICE_MAX_LIFTS];    /* and how far open each lift's stand */
+    ProbeBox    probes;       /* EI7a: its light probes, */
+    uint8_t     off[PROBES_FLOOR];          /* those in its core among them, */
+    float       room[4];      /* and the closed room it is tried in (test_room), on the plate */
 } Floor;
 
 /* The floor that is open, if one is, and the one a worker lays out (EI5b), whose the other is until it is taken. */
@@ -162,13 +166,34 @@ static uint32_t hash_words(uint32_t h, const void *p, size_t n) {
     return h;
 }
 
+/* EI7a: NEONCITY_OFFICE_ROOM puts a closed room on every floor explored, to see its light: 1 unlit, 2 lit, in a place found for it, or
+ * after that and a colon x0,z0,x1,z1 of its inside, metres on the plate. */
+static void test_room(Floor *g) {
+    memset(g->room, 0, sizeof(g->room));
+    const char *e = getenv("NEONCITY_OFFICE_ROOM");
+    if (!e || atoi(e) < 1) return;
+    float r[4] = { 0 };
+    const char *at = strchr(e, ':');
+    if (at && sscanf(at + 1, "%f,%f,%f,%f", &r[0], &r[1], &r[2], &r[3]) != 4) { fprintf(stderr, "NEONCITY_OFFICE_ROOM: 1 or 2, then :x0,z0,x1,z1 if anything\n"); return; }
+    if (!office_test_room(&g->f, &g->b, atoi(e) == 2, r)) { fprintf(stderr, "NEONCITY_OFFICE_ROOM: no place for it on this floor\n"); return; }
+    memcpy(g->room, r, sizeof(r));
+    const float x = 0.5f * (r[0] + r[2]), z = 0.5f * (r[1] + r[3]);
+    printf("office floor: a closed room, %s, %.2f,%.2f to %.2f,%.2f on the plate, its middle at (%.2f, %.2f, %.2f)\n", atoi(e) == 2 ? "lit" : "unlit", r[0], r[1], r[2], r[3],
+           g->ox + (double)(g->at.xx * x + g->at.zx * z), g->slab, g->oz + (double)(g->at.xz * x + g->at.zz * z));
+}
+
 static void build(Floor *g, int state) {
     const double t0 = glfwGetTime();
     office_floor(&g->plate, g->k, state, &g->f);
     const uint32_t hash = hash3i(g->t.seed ^ 0xF100u, g->k, 64, g->t.section);   /* the floor's: as tiledFloorHash (shaders/city/impostor_pick.glsl) */
     g->finish = (OfficeFinish){ FINISH_TILES(hash), FINISH_CARPET(hash) };
     office_build(&g->f, g->t.floorH, g->left, g->finish, &g->shell, &g->bounds, &g->b);
+    test_room(g);
     instances(g);
+    if (!probe_floor(&g->f, g->b.top, &g->probes.grid, g->off)) { fprintf(stderr, "office floor: too large for its light probes\n"); g->probes.grid.count = 0; }
+    g->probes.off = g->off;
+    g->probes.at[0] = g->at.x; g->probes.at[1] = g->at.y; g->probes.at[2] = g->at.z;
+    g->probes.ax[0] = g->at.xx; g->probes.ax[1] = g->at.xz; g->probes.ax[2] = g->at.zx; g->probes.ax[3] = g->at.zz;
     if (!g->recs) g->recs = (uint32_t *)malloc(sizeof(uint32_t) * 4 * OFFICE_LIGHT_RECS);
     if (!g->recs) fatal("out of memory lighting an office floor");
     g->nrecs = office_light_table(&g->f, &g->b, &g->at, g->dim, hash, g->shell.tint, g->recs, OFFICE_LIGHT_RECS);
@@ -380,7 +405,8 @@ void office_floor_frame(ChunkSystem *cs, const double eye[3], float hour, int we
     if (!g->open || (!g->hidden && !open_view() && !inside)) { chunks_set_office(cs, NULL); return; }
     place_leaves();
     ChunksOffice o = { g->cx, g->cz, g->inst, g->ninst, g->recs, g->nrecs, g->version, { g->mn[0], g->mn[1], g->mn[2] }, { g->mx[0], g->mx[1], g->mx[2] },
-                       !g->hidden && inside && office_floor_at(eye[0], eye[2], eye[1] - 0.1, -0.05, NULL), g->hidden, g->nportal, { { { 0 } } }, g->t.seed };
+                       !g->hidden && inside && office_floor_at(eye[0], eye[2], eye[1] - 0.1, -0.05, NULL), g->hidden, g->nportal, { { { 0 } } }, g->t.seed,
+                       g->probes.grid.count ? &g->probes : NULL, hash_words(0u, g->open_, sizeof(g->open_)), hash3i(g->t.seed ^ 0xF100u, g->k, 64, g->t.section), { g->room[0], g->room[1], g->room[2], g->room[3] } };
     _Static_assert(sizeof(o.portal) == sizeof(g->portal), "ChunksOffice's portals are OFFICE_PORTALS");
     memcpy(o.portal, g->portal, sizeof(o.portal));
     chunks_set_office(cs, &o);

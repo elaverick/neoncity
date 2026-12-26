@@ -1,6 +1,7 @@
 #pragma once
 #include "vkcore.h"
 #include "mathlib.h"
+#include "floor_probes.h"
 
 /* Frustum-filling chunk streamer.
  *
@@ -87,6 +88,10 @@ typedef struct ChunksOffice {
     int                   nportal;
     float                 portal[16][4][3];
     uint32_t              tower;    /* EI6: its building's seed */
+    const struct ProbeBox *probes;  /* EI7a: where its light probes stand (src/office/floor_probes.h); NULL: it has none */
+    uint32_t              pose;     /* another number once any of its parts stands elsewhere: a lift's doors */
+    uint32_t              hash;     /* the floor's: its finishes (src/core/office_finish.h) */
+    float                 room[4];  /* the closed room put on it to be tried (office_test_room), on its plate; all 0: none */
 } ChunksOffice;
 void         chunks_set_office(ChunkSystem *cs, const ChunksOffice *o);
 /* EI5a: the lifts' cars (src/app/lifts.c), set each frame like the floor, or NULL: a record and a light table of their own, the
@@ -106,10 +111,14 @@ typedef struct ChunksLift {
     bool                  ahead, high;
     double                eye[3];
     float                 dir[2], fovY;
+    int                   ncar;     /* EI7a: the cars among inst: which lift's each is, and where its light probes stand, as inst has it */
+    uint32_t              car[2];
+    ProbeBox              probes[2];
 } ChunksLift;
 void         chunks_set_lift(ChunkSystem *cs, const ChunksLift *l);
 /* This frame's, once chunks_update has it in view (else NULL), and its chunk record. */
 const ChunksOffice *chunks_office(const ChunkSystem *cs, int *rec);
+const ChunksLift   *chunks_lift_set(const ChunkSystem *cs);
 /* The floor set, in view or not, a lift still on its way to it or not (NULL: none). */
 const ChunksOffice *chunks_office_set(const ChunkSystem *cs);
 /* The resident chunks' city layers within `reach` metres of another eye than the frame's and in its view, for the outside cube

@@ -112,6 +112,10 @@ void office_build(const OfficeFloor *f, float floorH, bool leftHanded, OfficeFin
  * the floor supplies (the slabs, the core and the building's glass). For the check against it. */
 void office_build_module(const FloorPlan *P, int state, const OfficeBounds *b, OfficeBuild *out);
 void office_build_free(OfficeBuild *o);
+/* EI7a: a closed room put into a built floor for its light to be tried in: walls to the slab all round, no window and no door, whatever
+ * stood or hung there gone; lit by one ceiling light, or by nothing. room: x0, z0, x1, z1 of its inside on the plate; if x1 <= x0 a
+ * place is found for one 4.2 by 3.2 m, clear of the core and the glass, and written there. False if there is none. */
+bool office_test_room(const OfficeFloor *f, OfficeBuild *o, bool lit, float room[4]);
 
 /* Pushes a circle at (*x, *z) out of the solids and back inside the glass (r clear of it). */
 void office_push(const OfficeFloor *f, const OfficeBuild *o, float r, float *x, float *z);

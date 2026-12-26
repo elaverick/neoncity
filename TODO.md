@@ -37,6 +37,9 @@ Bugs to fix one by one, each committed and pushed before the next. Fixed ones le
    Found by HM10b3a's kit scan (`city_test --zfight 8080 7538 16 inst --design colonial 1`, and the same kinds under design
    2 on other houses); not HM10b3a's. Set the shutters clear of the casing (or narrow them where the wall is tight), and
    step the clips and the cornice off the shutters' face.
+6. **A pipeline that blends its two targets differently without asking for it.** `NeonCity --validation` reports
+   VUID-VkPipelineColorBlendStateCreateInfo-pAttachments-00605 at the start of every run: `independentBlend` isn't among the features
+   `src/render/vkcore.c` enables. It draws right on the RTX 4080. Seen in EI7a; not its own.
 
 ## Daylight quality issues
 
@@ -906,6 +909,10 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - It takes 1.1 ms of GPU time every frame on a floor, which no budget has. To try: a face every second or third frame, no 4x MSAA under its 2x
     supersampling, fewer proxies.
   - Its update takes the main thread up to 1.0 ms, the whole of a ride's share.
+- **The light probes run, and light nothing yet** (EI7a: `src/render/probe_gpu.c`; "The bounced light" in the target doc). Left:
+  - The floor's real lights at what their rays meet, the sun and moon, the outside cube, and the probes in the picture (EI7b). Then their GPU side should
+    be made at the start: made when first wanted, it holds a frame up for 10 ms, or 370 the first time the driver sees its shaders.
+  - 1% of the open floor's light gets into a closed room, most of it as a hairline up its corners; furniture has probes inside it (EI7c).
 - **Glass lifts** (the user, 2026-12-23: definitely wanted, now that the lifts work): glass panels in place of that black
   glass, so you can see the lift cars moving behind them.
 - **Every ring is baked and drawn from tiles** (EI1c2b, 2026-12-25). Left, for the next time the bakes are made anyway:

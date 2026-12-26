@@ -70,6 +70,9 @@ struct KitGpu {
     int         ngate;
 };
 
+/* Whether a module gets a BLAS: it casts, or only the office's probes trace it (kit_rays): a light's own face, which casts nothing */
+static bool traced(int m) { return pm_module_casts(m) || m == PMK_O_GLOW; }
+
 /* ------------------------------------------------------------- library --- */
 
 typedef struct BuildCtx { PmMesh *mesh; } BuildCtx;
@@ -156,7 +159,7 @@ KitGpu *kit_create(VkCore *vk, Rt *rt) {
     for (int i = 0; i < KIT_GROUPS; ++i) pm_mesh_free(&mesh[i]);
     free(mesh);
 
-    VkBufferUsageFlags extra = vk->rt ? VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR : 0;
+    VkBufferUsageFlags extra = vk->rt ? VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR : 0;
     k->verts = vk_buffer(vk, k->vertBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | extra, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     k->idx = vk_buffer(vk, k->idxBytes, VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | extra, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     for (int s = 0; s < MAX_FRAMES; ++s) {
@@ -170,7 +173,7 @@ KitGpu *kit_create(VkCore *vk, Rt *rt) {
     if (!k->cand || !k->key) fatal("out of memory");
     for (int m = 0; m < PMK_COUNT; ++m) {
         k->blas[m] = -1;
-        if (rt && k->group[m][KIT_RT_LOD].indexCount >= 3 && k->radius[m] >= KIT_RT_RADIUS && pm_module_casts(m)) k->blasPending++;
+        if (rt && k->group[m][KIT_RT_LOD].indexCount >= 3 && k->radius[m] >= KIT_RT_RADIUS && traced(m)) k->blasPending++;
     }
     k->st.modules = PMK_COUNT;
     k->st.levels = PM_LODS;
@@ -207,9 +210,9 @@ void kit_begin(KitGpu *k, VkCommandBuffer cmd, int slot, uint64_t frame, const m
         vkCmdCopyBuffer(cmd, k->staging.buf, k->verts.buf, 1, &rv);
         vkCmdCopyBuffer(cmd, k->staging.buf, k->idx.buf, 1, &ri);
         VkPipelineStageFlags2 readers = VK_PIPELINE_STAGE_2_VERTEX_ATTRIBUTE_INPUT_BIT | VK_PIPELINE_STAGE_2_INDEX_INPUT_BIT;
-        if (k->rt) readers |= VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
+        if (k->rt) readers |= VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;   /* (kit_rays) */
         vk_memory_barrier(cmd, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, readers,
-                          VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT | VK_ACCESS_2_SHADER_READ_BIT);
+                          VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT | (k->rt ? VK_ACCESS_2_SHADER_READ_BIT : 0));
         k->uploaded = 1;
         k->stagingFree = frame + MAX_FRAMES;
     } else if (k->staging.buf && frame > k->stagingFree) {
@@ -219,7 +222,7 @@ void kit_begin(KitGpu *k, VkCommandBuffer cmd, int slot, uint64_t frame, const m
         VkDeviceAddress va = vk_buffer_address(k->vk, k->verts.buf), ia = vk_buffer_address(k->vk, k->idx.buf);
         for (int m = 0; m < PMK_COUNT; ++m) {
             const KitGroup *g = &k->group[m][KIT_RT_LOD];
-            if (k->blas[m] >= 0 || g->indexCount < 3 || k->radius[m] < KIT_RT_RADIUS || !pm_module_casts(m)) continue;   /* lights' glass and flames cast nothing */
+            if (k->blas[m] >= 0 || g->indexCount < 3 || k->radius[m] < KIT_RT_RADIUS || !traced(m)) continue;   /* lights' glass and flames cast nothing */
             if (!rt_can_build(k->rt, slot, g->indexCount)) break;
             RtMesh rm = { va + (VkDeviceAddress)g->vertexOffset * sizeof(Vertex), ia + (VkDeviceAddress)g->firstIndex * sizeof(uint16_t),
                           (uint32_t)sizeof(Vertex), g->nverts, g->indexCount, VK_FORMAT_UNDEFINED };
@@ -320,7 +323,7 @@ void kit_add(KitGpu *k, int slot, const KitInst *inst, uint32_t n, const KitLeaf
             c[r] = row[r][0] * ce[0] + row[r][1] * ce[1] + row[r][2] * ce[2] + row[r][3];
         }
         float rad = k->radius[m] * sc, d = sqrtf(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
-        if (k->rt && k->blas[m] >= 0 && rad >= KIT_RT_RADIUS && d < KIT_RT_RANGE + rad) {
+        if (k->rt && k->blas[m] >= 0 && m != PMK_O_GLOW && rad >= KIT_RT_RADIUS && d < KIT_RT_RANGE + rad) {
             rt_add_instance_xf(k->rt, slot, k->blas[m], (const float (*)[4])row, mask, RT_INST_CITY, true);
             k->st.rtInstances++;
         }
@@ -486,3 +489,19 @@ void kit_draw_glass(KitGpu *k, VkCommandBuffer cmd, int slot) {
 }
 
 KitStats kit_stats(const KitGpu *k) { return k->st; }
+
+/* --------------------------------------------- for rays that shade it --- */
+
+KitRays kit_rays(const KitGpu *k, int m) {
+    const KitGroup *g = &k->group[m][KIT_RT_LOD];
+    KitRays r = { g->firstIndex, g->vertexOffset, k->blas[m], { k->centre[m][0], k->centre[m][1], k->centre[m][2] }, k->radius[m] };
+    return r;
+}
+const Buffer *kit_vertices(const KitGpu *k) { return &k->verts; }
+const Buffer *kit_indices(const KitGpu *k) { return &k->idx; }
+
+uint64_t kit_rays_stamp(const KitGpu *k, int first) {
+    uint64_t h = 1469598103934665603ull;
+    if (k->rt) for (int m = first; m < PMK_COUNT; ++m) h = (h ^ rt_blas_address(k->rt, k->blas[m])) * 1099511628211ull;
+    return h;
+}

@@ -74,14 +74,15 @@ procedural look.
 | F8 | Toggle the baked interior impostors on office floors (`--impostors`) |
 | F9 | Toggle ray-traced shadows |
 | F10 | Shadow debug view: only the light the city's lamps, shopfronts and lobbies throw on each surface (on the land also the moon's, the light its shadows take in red) |
-| F10 again | Daylight debug view: only the city's daylight, on white, its terms in false colour: the sky's even light pale, the sun's share yellow, the bounce blue, and in red what the sky's occlusion takes (on the land its daylight, plain); F10 a third time turns it off |
+| F10 again | Daylight debug view: only the city's daylight, on white, its terms in false colour: the sky's even light pale, the sun's share yellow, the bounce blue, and in red what the sky's occlusion takes (on the land its daylight, plain) |
+| F10 a third and a fourth time | The light probes' view, on an office floor or in a lift's car: what they give each surface, on white; then the probes themselves as well. F10 once more turns it off |
 | F11 | Fullscreen |
 | F12 | Screenshot (`neoncity_NNN.bmp`) |
 | Esc | Release the mouse (click to recapture); Esc again quits |
 
 Command line: `--city NAME` starts in that city (the first whose name begins so, or its number) at its core, in its frame; `--cam X Z YAW PITCH [HEIGHT]` sets the start position, in metres in the city's frame (a height starts in fly mode), `--shot file.bmp` saves a screenshot once streaming has settled and then exits, `--walk SECONDS` walks forward before a `--shot` (`--turn DEG_PER_S` turning as it goes; the shot then reports how many chunks in view within 700 m weren't drawn yet; `--walk-shot` takes it as the walk ends, before the grass's wake recovers), `--rain 0..1` pins the rain intensity (0 dry, 0.1 drizzle, 1 downpour; otherwise it drifts between drizzle and downpour), `--time SECONDS` holds the shaders' clock (to catch a flare's gout in a capture), `--utc YYYY-MM-DDTHH:MM` sets the world's clock, and so the sun, the moon and the stars (see Moon and stars), `--ev EV100` holds the exposure there (otherwise the eye adapts; see Light and exposure), `--hdr [PAPER_NITS [PEAK_NITS]]` shows the frame on an HDR display (see Light and exposure, "The display"), `--preexpose STOPS` writes the scene that many stops off and takes them back out, which must leave the frame unchanged (see Light and exposure, "Pre-exposure"),
 `--noshadows` runs without ray-traced shadows (and without the
-ray-query device features they need), `--shadowdebug` starts in the shadow debug view, `--daylightdebug` in the daylight debug view, `--grass-debug suit|density|species|clump|lod|cull|wind|wake|albedo` paints the grass's rules on the land (or its levels of detail, culling, wind, the player's wake, or the blades' and ground's albedo unlit), `--nograss` draws no grass blades, `--nowake` leaves the grass unparted where the player walks, `--grass-cap N` gives each of the grass's levels of detail room for N blades, `--impostors [SHARE]` draws that
+ray-query device features they need), `--shadowdebug` starts in the shadow debug view, `--daylightdebug` in the daylight debug view, `--probedebug [balls]` in the light probes', `--grass-debug suit|density|species|clump|lod|cull|wind|wake|albedo` paints the grass's rules on the land (or its levels of detail, culling, wind, the player's wake, or the blades' and ground's albedo unlit), `--nograss` draws no grass blades, `--nowake` leaves the grass unparted where the player walks, `--grass-cap N` gives each of the grass's levels of detail room for N blades, `--impostors [SHARE]` draws that
 share (default 0.4; 0 turns them off) of the office towers' curtain-wall and ribbon-window floors as baked interior impostors, `--interior X Z FLOOR [CORNER]` builds that floor of the office tower at X Z and stands you on it, by its lifts or at a corner's window (see The office floor you can walk on), `--gates open|shut` starts every house gate open (or shut), `--home-region CODE` lays every plot as that region's houses (`na`, `uk`, `seu`, `eas`, `sea`, `sas`, `mena`, `ssa`, `lat`: the gates' captures, `tools/gate_capture.py`), and `--validation` enables the
 Khronos validation layer if it is installed. A `--shot` also prints how long the GPU spends on each pass.
 
@@ -1374,8 +1375,9 @@ does for every finish: the engine lays them (`shaders/city/finish.glsl`), on the
 
 Its lit fittings are in a table of their own in the light buffer (`src/office/floor_light.c`, `shaders/office_light.glsl`):
 2.5 m cells, each with the lights that reach it, in lumens on the bakes' scale. `shaders/city/office.glsl` lights the floor
-with them and wears its finishes. The light that comes back off its surfaces is one value a cell until the floors get
-probes. See `docs/explorable-interiors-target.md`, "The floor in the game".
+with them and wears its finishes. The light that comes back off its surfaces is one value a cell for now. Probes that gather it
+by tracing rays round the floor and the lifts' cars (`src/render/probe_gpu.c`, `shaders/probe/`) run for their debug views alone so far.
+See `docs/explorable-interiors-target.md`, "The floor in the game" and "The bounced light".
 
 Lifts take you there from the lobby (`src/app/lifts.c`): E at the doors calls the car, E in it presses the floor's button you are looking at.
 The car moves up its shaft with you in it, and the ride is the loading: the floor is laid out by a worker and the city streamed for where you will stand

@@ -1052,6 +1052,68 @@ void office_build_module(const FloorPlan *P, int state, const OfficeBounds *g, O
     build_trunking(&b, P->p.corner ? 0.0f : -0.5f, P->p.corner ? P->xMax : P->W + 0.5f, 1e3f);
 }
 
+/* ------------------------------------------------------------ the test room --- */
+
+#define ROOM_WALL 0.12f
+static bool room_fits(const OfficeFloor *f, float x0, float z0, float x1, float z1) {
+    const float m = ROOM_WALL + 0.3f;
+    x0 -= m; z0 -= m; x1 += m; z1 += m;
+    if (x0 < 0.6f || z0 < 0.6f || x1 > f->a - 0.6f || z1 > f->b - 0.6f) return false;
+    if (f->cut > 0.0f && minf_(x0, f->a - x1) + minf_(z0, f->b - z1) < f->cut + 0.6f) return false;
+    for (int k = 0; k < f->nblock; ++k) if (x1 > f->block[k].x0 && x0 < f->block[k].x1 && z1 > f->block[k].z0 && z0 < f->block[k].z1) return false;
+    return true;
+}
+
+bool office_test_room(const OfficeFloor *f, OfficeBuild *o, bool lit, float r[4]) {
+    if (r[2] <= r[0]) {   /* the nearest place to the lifts, but not in front of them */
+        float best = 1e9f;
+        for (int way = 0; way < 2; ++way)
+            for (float z = 0.0f; z < f->b; z += 0.25f)
+                for (float x = 0.0f; x < f->a; x += 0.25f) {
+                    const float w = way ? 3.2f : 4.2f, d = way ? 4.2f : 3.2f, dx = x + 0.5f * w - f->hallX, dz = z + 0.5f * d - f->hallZ, far_ = sqrtf(dx * dx + dz * dz);
+                    if (far_ < 5.0f || far_ >= best || !room_fits(f, x, z, x + w, z + d)) continue;
+                    best = far_;
+                    r[0] = x; r[1] = z; r[2] = x + w; r[3] = z + d;
+                }
+        if (best > 1e8f) return false;
+    } else if (!room_fits(f, r[0], r[1], r[2], r[3])) return false;
+    /* what is there goes: all whose middle is in it or in its walls, and every light that reaches in */
+    const float m = ROOM_WALL + 0.25f, x0 = r[0] - m, z0 = r[1] - m, x1 = r[2] + m, z1 = r[3] + m;
+#define IN(X, Z) ((X) > x0 && (X) < x1 && (Z) > z0 && (Z) < z1)
+    int n = 0;
+    for (int i = 0; i < o->npart; ++i) {
+        const OfficePart *p = &o->part[i];
+        const float hx = 0.5f * (fabsf(p->xf[0]) + fabsf(p->xf[2])), hz = 0.5f * (fabsf(p->xf[8]) + fabsf(p->xf[10]));
+        const bool slab = p->module == PMK_O_BOX && minf_(hx, hz) > 1.5f;   /* (the floor's and the ceiling's, which it stands between) */
+        if (!slab && IN(p->xf[3], p->xf[11])) continue;
+        o->part[n++] = *p;
+    }
+    o->npart = n;
+    for (int i = n = 0; i < o->nlight; ++i) {
+        const OfficeLight *l = &o->light[i];
+        bool in = false;
+        for (int k = -2; k <= 2; ++k) in = in || IN(l->p[0] + l->along[0] * l->len * 0.25f * (float)k, l->p[2] + l->along[1] * l->len * 0.25f * (float)k);
+        if (!in) o->light[n++] = *l;
+    }
+    o->nlight = n;
+    for (int i = n = 0; i < o->nsolid; ++i) if (!IN(o->solid[i].x, o->solid[i].z)) o->solid[n++] = o->solid[i];
+    o->nsolid = n;
+#undef IN
+    B b;
+    memset(&b, 0, sizeof(b));
+    b.o = o; b.hand = -1.0f; b.ax = b.bz = 1.0f; b.key = SHELL_KEY; b.item = FIXINGS - 1;
+    const float w = ROOM_WALL, y0 = -0.02f, y1 = o->ceil + 0.02f;
+    const float wall[4][4] = { { r[0] - w, r[1] - w, r[2] + w, r[1] }, { r[0] - w, r[3], r[2] + w, r[3] + w }, { r[0] - w, r[1], r[0], r[3] }, { r[2], r[1], r[2] + w, r[3] } };
+    for (int i = 0; i < 4; ++i) {
+        box(&b, OFFICE_PLAIN_CORE, wall[i][0], y0, wall[i][1], wall[i][2], y1, wall[i][3]);
+        solid(&b, wall[i][0], wall[i][1], wall[i][2], wall[i][3]);
+    }
+    const float x = 0.5f * (r[0] + r[2]), z = 0.5f * (r[1] + r[3]), y = o->top - 0.03f;
+    put(&b, PMK_O_TROFFER, 2, lit, OK_RIGID, OU_STATIC, x, y, z, 0.0f, 1.0f, 1.0f, 1.0f);
+    if (lit) light(&b, OL_PANEL, 2, x, y - 0.004f, z, 1, 0, 0, 1, 1.2f, LM_TROFFER);
+    return true;
+}
+
 void office_build_free(OfficeBuild *o) {
     free(o->part); free(o->light); free(o->solid);
     memset(o, 0, sizeof(*o));

@@ -162,7 +162,7 @@ file(CONFIGURE OUTPUT ${GEN_DIR}/advert_names.inc CONTENT
 # the executable, so the game is a single self-contained binary.
 set(SHADER_SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/shaders)
 set(SHADER_OUT_DIR ${CMAKE_CURRENT_BINARY_DIR}/spv)
-file(MAKE_DIRECTORY ${SHADER_OUT_DIR} ${SHADER_OUT_DIR}/terrain ${SHADER_OUT_DIR}/proxy ${SHADER_OUT_DIR}/interior ${SHADER_OUT_DIR}/grass)
+file(MAKE_DIRECTORY ${SHADER_OUT_DIR} ${SHADER_OUT_DIR}/terrain ${SHADER_OUT_DIR}/proxy ${SHADER_OUT_DIR}/interior ${SHADER_OUT_DIR}/grass ${SHADER_OUT_DIR}/probe)
 set(SHADERS city.vert kit.vert city.frag fullscreen.vert sky.frag composite.frag bloom_down.comp bloom_up.comp exposure_meter.comp exposure_adapt.comp
             atmo_transmittance.comp atmo_multiscatter.comp atmo_skyview.comp atmo_eye.comp
             cloud_noise.comp clouds.comp cloud_composite.frag ssr.comp ssr_apply.frag outside_resolve.comp shelter.vert shelter.frag
@@ -170,6 +170,7 @@ set(SHADERS city.vert kit.vert city.frag fullscreen.vert sky.frag composite.frag
             terrain/planet.vert terrain/planet.frag terrain/terrain_rt.comp terrain/cave.vert terrain/cave.frag terrain/cave_shelter.frag
             proxy/proxy.vert proxy/proxy.frag flame.vert flame.frag smoke.vert smoke.frag steam.vert steam.frag
             interior/capture.comp interior/capture_mpi.comp interior/truth.comp interior/recon.comp interior/tiles_test.comp   # the interior baker's
+            probe/trace.comp probe/blend.comp probe/check.comp probe/debug.frag   # the explored office floor's light probes
             grass/rules_test.comp   # grass_test --gpu's
             grass/prepare.comp grass/prepare_city.comp grass/finish.comp grass/blade.vert grass/blade.frag)
 # Variants of a shader built with defines: output:source:define[+define...]. Ray-traced
@@ -186,22 +187,50 @@ set(SHADER_VARIANTS city_rt.frag:city.frag:RT_SHADOWS city_pre.vert:city.vert:PR
                     proxy/proxy_house.vert:proxy/proxy.vert:HOUSE_PRISM)   # the house rows' far prisms
 # Shaders also include the #define-only headers they share with C.
 set(SHADER_SHARED_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/src/core/distances.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/clouds.h
-                          ${CMAKE_CURRENT_SOURCE_DIR}/src/core/light_units.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/city_hours.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/atmosphere.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/house_surf.h
+                          ${CMAKE_CURRENT_SOURCE_DIR}/src/core/light_units.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/city_hours.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/atmosphere.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/house_surf.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/probe_shape.h
                           ${CMAKE_CURRENT_SOURCE_DIR}/src/terrain/terrain_clip.h
                           ${CMAKE_CURRENT_SOURCE_DIR}/src/terrain/terrain_planet.h
                           ${CMAKE_CURRENT_SOURCE_DIR}/src/grass/grass_rules.h
                           ${CMAKE_CURRENT_SOURCE_DIR}/src/office/tile_rules.h
                           ${CMAKE_CURRENT_SOURCE_DIR}/src/core/pbr.h ${GEN_DIR}/pbr_materials.h
                           ${CMAKE_CURRENT_SOURCE_DIR}/src/core/advert_slots.h ${GEN_DIR}/adverts_list.h)
-set(SHADER_SHARED_INC -I${CMAKE_CURRENT_SOURCE_DIR}/src/core -I${CMAKE_CURRENT_SOURCE_DIR}/src/terrain -I${CMAKE_CURRENT_SOURCE_DIR}/src/grass -I${CMAKE_CURRENT_SOURCE_DIR}/src/office -I${GEN_DIR})
-file(GLOB_RECURSE SHADER_INCLUDES ${SHADER_SRC_DIR}/*.glsl)
+set(SHADER_INC_DIRS ${SHADER_SRC_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/src/core ${CMAKE_CURRENT_SOURCE_DIR}/src/terrain ${CMAKE_CURRENT_SOURCE_DIR}/src/grass ${CMAKE_CURRENT_SOURCE_DIR}/src/office ${GEN_DIR})
+list(TRANSFORM SHADER_INC_DIRS PREPEND -I OUTPUT_VARIABLE SHADER_INC)
+file(GLOB_RECURSE SHADER_INCLUDES CONFIGURE_DEPENDS ${SHADER_SRC_DIR}/*.glsl)
 list(APPEND SHADER_INCLUDES ${SHADER_SHARED_HEADERS})
+# A shader is compiled again when it or a header it includes changes, however deep: found here by reading them (whatever
+# the #ifs round an #include say), so again whenever a header changes.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SHADER_INCLUDES})
+function(shader_headers SOURCE RESULT)
+  set(TODO ${SOURCE})
+  set(FOUND "")
+  while(TODO)
+    list(POP_FRONT TODO F)
+    get_filename_component(HERE ${F} DIRECTORY)
+    file(STRINGS ${F} LINES REGEX "^[ \t]*#[ \t]*include[ \t]+\"")
+    foreach(L IN LISTS LINES)
+      string(REGEX REPLACE "^[^\"]*\"([^\"]+)\".*$" "\\1" N "${L}")
+      foreach(I ${HERE} ${SHADER_INC_DIRS})
+        if(EXISTS ${I}/${N})
+          get_filename_component(H ${I}/${N} ABSOLUTE)
+          if(NOT H IN_LIST FOUND)
+            list(APPEND FOUND ${H})
+            list(APPEND TODO ${H})
+          endif()
+          break()
+        endif()
+      endforeach()
+    endforeach()
+  endwhile()
+  set(${RESULT} ${FOUND} PARENT_SCOPE)
+endfunction()
 set(SPV_OUTPUTS "")
 foreach(S ${SHADERS})
   set(OUT ${SHADER_OUT_DIR}/${S}.inc)
+  shader_headers(${SHADER_SRC_DIR}/${S} HEADERS)
   add_custom_command(OUTPUT ${OUT}
-    COMMAND ${SHADER_CMD} -I${SHADER_SRC_DIR} ${SHADER_SHARED_INC} -o ${OUT} ${SHADER_SRC_DIR}/${S}
-    DEPENDS ${SHADER_SRC_DIR}/${S} ${SHADER_INCLUDES} ${SHADER_DEP}
+    COMMAND ${SHADER_CMD} ${SHADER_INC} -o ${OUT} ${SHADER_SRC_DIR}/${S}
+    DEPENDS ${SHADER_SRC_DIR}/${S} ${HEADERS} ${SHADER_DEP}
     COMMENT "Compiling shader ${S}" VERBATIM)
   list(APPEND SPV_OUTPUTS ${OUT})
 endforeach()
@@ -216,9 +245,10 @@ foreach(V ${SHADER_VARIANTS})
     list(APPEND DFLAGS -D${D}=1)
   endforeach()
   set(OUT ${SHADER_OUT_DIR}/${NAME}.inc)
+  shader_headers(${SHADER_SRC_DIR}/${SRC} HEADERS)
   add_custom_command(OUTPUT ${OUT}
-    COMMAND ${SHADER_CMD} -I${SHADER_SRC_DIR} ${SHADER_SHARED_INC} ${DFLAGS} -o ${OUT} ${SHADER_SRC_DIR}/${SRC}
-    DEPENDS ${SHADER_SRC_DIR}/${SRC} ${SHADER_INCLUDES} ${SHADER_DEP}
+    COMMAND ${SHADER_CMD} ${SHADER_INC} ${DFLAGS} -o ${OUT} ${SHADER_SRC_DIR}/${SRC}
+    DEPENDS ${SHADER_SRC_DIR}/${SRC} ${HEADERS} ${SHADER_DEP}
     COMMENT "Compiling shader ${NAME}" VERBATIM)
   list(APPEND SPV_OUTPUTS ${OUT})
 endforeach()
@@ -247,7 +277,7 @@ set(GEN_SOURCES src/city/city.c src/city/chunk_gen.c src/city/lots.c src/city/pl
 # interior baker and the game (docs/Neoncity-Explorable-Interiors-Roadmap.md, stage 1). A layout must come out of
 # the game as it did out of the bake, to the bit, so it is built once without /fp:fast (neoncity_office, below)
 # and both link those objects.
-set(OFFICE_SOURCES src/office/floor_gen.c src/office/services.c src/office/floor_tiles.c src/office/floor_plate.c src/office/kit.c src/office/floor_scene.c src/office/furniture.c src/office/office_scene.c src/office/floor_build.c src/office/floor_light.c)
+set(OFFICE_SOURCES src/office/floor_gen.c src/office/services.c src/office/floor_tiles.c src/office/floor_plate.c src/office/kit.c src/office/floor_scene.c src/office/furniture.c src/office/office_scene.c src/office/floor_build.c src/office/floor_light.c src/office/floor_probes.c)
 # Terrain (src/terrain): the ground everywhere, a pure function of position over the planet the world's
 # X/Z is a chart of (terrain_height.c, terrain_land.c, terrain_world.c, terrain_cube.c and terrain_earth.c, in GEN_SOURCES:
 # the city builds on them), the clipmap that samples it round the camera (drawn by src/render/terrain_gpu.c)
@@ -258,7 +288,7 @@ set(TERRAIN_SOURCES src/terrain/terrain_lod.c src/terrain/terrain_mesh.c src/ter
 enable_testing()
 add_executable(city_test tests/city_test.c ${GEN_SOURCES} src/render/advert_def.c src/core/json.c   # --screens reads the adverts
                src/render/interior_def.c   # --tower reads the impostor catalogue
-               tests/floor_lab.c src/office/floor_gen.c src/office/services.c src/office/floor_tiles.c src/office/floor_build.c src/office/floor_light.c   # --floors tiles the towers' floors
+               tests/floor_lab.c src/office/floor_gen.c src/office/services.c src/office/floor_tiles.c src/office/floor_build.c src/office/floor_light.c src/office/floor_probes.c   # --floors tiles the towers' floors
                src/terrain/terrain_cover.c)   # --grass reads the land's cover
 target_include_directories(city_test PRIVATE ${SRC_DIRS} ${stb_SOURCE_DIR})
 # Top-down map of the generated plan (city_map out.bmp [x z] [size] [m/px]).
@@ -277,7 +307,7 @@ target_include_directories(building_lab PRIVATE ${SRC_DIRS})
 # office floors' generator (interior_lab office [layouts] [out_dir]: tests/office_lab.c), and whole floors tiled from its
 # modules (interior_lab floors [plates] [floors each] [out_dir] [svgs]: tests/floor_lab.c); the lobbies' cores against the
 # floors' above (interior_lab cores [towers] [verbose]: tests/core_lab.c).
-add_executable(interior_lab tests/interior_lab.c tests/office_lab.c tests/floor_lab.c tests/core_lab.c src/office/floor_gen.c src/office/services.c src/office/floor_tiles.c src/office/floor_build.c src/office/floor_light.c src/core/json.c ${GEN_SOURCES})
+add_executable(interior_lab tests/interior_lab.c tests/office_lab.c tests/floor_lab.c tests/core_lab.c src/office/floor_gen.c src/office/services.c src/office/floor_tiles.c src/office/floor_build.c src/office/floor_light.c src/office/floor_probes.c src/core/json.c ${GEN_SOURCES})
 target_include_directories(interior_lab PRIVATE ${SRC_DIRS} ${stb_SOURCE_DIR})
 # Lobby plants (src/gen/plant.c): every archetype over seeds, tiers and gravities; optional contact sheets
 # (plant_lab [seeds] [out_dir]).
@@ -539,7 +569,7 @@ list(REMOVE_ITEM GAME_GEN_SOURCES ${WORLD_SOURCES} src/office/floor_plate.c)   #
 add_library(neoncity_world OBJECT ${WORLD_SOURCES})
 target_include_directories(neoncity_world PRIVATE ${SRC_DIRS})
 add_executable(NeonCity
-  src/app/main.c src/app/sky_clock.c src/app/weather.c src/app/frames.c src/render/vkcore.c src/render/renderer.c src/render/renderer_pipelines.c src/render/renderer_targets.c src/render/renderer_passes.c src/render/exposure_gpu.c src/render/atmosphere_gpu.c src/render/terrain_gpu.c src/render/terrain_rt.c src/render/road_gpu.c src/render/planet_gpu.c src/render/cave_gpu.c src/render/proxy_gpu.c src/render/grass_gpu.c src/render/office_gpu.c src/render/outside_gpu.c src/grass/grass.c src/grass/grass_wake.c src/render/materials.c src/render/adverts.c src/render/interiors.c ${MATERIAL_SOURCES} ${GAME_GEN_SOURCES} $<TARGET_OBJECTS:neoncity_world> $<TARGET_OBJECTS:neoncity_office> ${TERRAIN_SOURCES} src/render/chunks.c src/render/kit_gpu.c src/render/rt.c src/app/player.c src/app/layouts.c src/app/lobby_doors.c src/app/house_gates.c src/app/vehicles.c src/app/office_set.c src/app/office_floor.c src/app/lifts.c src/app/side_work.c)
+  src/app/main.c src/app/sky_clock.c src/app/weather.c src/app/frames.c src/render/vkcore.c src/render/renderer.c src/render/renderer_pipelines.c src/render/renderer_targets.c src/render/renderer_passes.c src/render/exposure_gpu.c src/render/atmosphere_gpu.c src/render/terrain_gpu.c src/render/terrain_rt.c src/render/road_gpu.c src/render/planet_gpu.c src/render/cave_gpu.c src/render/proxy_gpu.c src/render/grass_gpu.c src/render/office_gpu.c src/render/outside_gpu.c src/render/probe_gpu.c src/grass/grass.c src/grass/grass_wake.c src/render/materials.c src/render/adverts.c src/render/interiors.c ${MATERIAL_SOURCES} ${GAME_GEN_SOURCES} $<TARGET_OBJECTS:neoncity_world> $<TARGET_OBJECTS:neoncity_office> ${TERRAIN_SOURCES} src/render/chunks.c src/render/kit_gpu.c src/render/rt.c src/app/player.c src/app/layouts.c src/app/lobby_doors.c src/app/house_gates.c src/app/vehicles.c src/app/office_set.c src/app/office_floor.c src/app/lifts.c src/app/side_work.c)
 add_dependencies(NeonCity shaders)
 target_include_directories(NeonCity PRIVATE ${SRC_DIRS} ${SHADER_OUT_DIR} ${stb_SOURCE_DIR})
 # Authored textures are loaded at run time from assets/ beside the executable.

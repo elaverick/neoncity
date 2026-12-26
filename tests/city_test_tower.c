@@ -106,7 +106,7 @@ static void lab_plate(const CityTower *t, LabPlate *p) {
     memset(p, 0, sizeof(*p));
     p->seed = t->seed; p->section = t->section; p->n = t->n <= 16 ? t->n : 0;
     for (int k = 0; k < p->n; ++k) { p->x[k] = t->x[k]; p->z[k] = t->z[k]; }
-    p->core = t->core;
+    p->core = t->core; p->ox = t->ox; p->oz = t->oz;
     p->floor0 = t->floor0; p->floor1 = t->floor1; p->floorH = t->floorH; p->plant = t->plant;
     snprintf(p->name, sizeof(p->name), "%08x_%d", t->seed, t->section);
 }

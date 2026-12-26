@@ -4,6 +4,7 @@
 #include "floor_plate.h"
 #include "floor_tiles.h"
 #include "floor_build.h"
+#include "floor_probes.h"
 #include "lift_shape.h"
 #include "pmodel.h"
 #include "plant.h"
@@ -246,7 +247,7 @@ static void svg_floor(const char *path, const OfficeFloor *f, const char *title)
 /* --------------------------------------------------------------- the parts --- */
 
 /* What the floors are made of for the game (src/office/floor_build.c), summed over those looked at. */
-typedef struct PartSum { int lifts, openLifts, shut; long floors, parts, use, mirrored, print, lights, solids, walked, plants; int most, mostLights; uint32_t mostRecs; double ms; } PartSum;
+typedef struct PartSum { int lifts, openLifts, shut; long floors, parts, use, mirrored, print, lights, solids, walked, plants, probes, probesOff; int most, mostLights, mostProbes; char probesAt[96]; float probeStep, probeUp; uint32_t mostRecs; double ms; } PartSum;
 
 static int by_id(const void *a, const void *b) { uint32_t x = ((const OfficePart *)a)->id, y = ((const OfficePart *)b)->id; return x < y ? -1 : x > y; }
 
@@ -394,6 +395,39 @@ static bool shafts_ok(const OfficeBuild *o, PartSum *sum, char *why, int whySize
     return true;
 }
 
+/* EI7a: the floor's light probes (src/office/floor_probes.c): near enough together, none in the core or out of the glass, and one at least of the
+ * four columns round any place on the floor there to light it. */
+static bool probes_ok(const OfficeFloor *f, const OfficeBuild *o, PartSum *sum, char *why, int whySize) {
+    static uint8_t off[PROBES_FLOOR];
+    ProbeGrid g;
+    const int on = probe_floor(f, o->top, &g, off);
+    if (!on) { snprintf(why, (size_t)whySize, "its %d light probes are more than %d", g.count, PROBES_FLOOR); return false; }
+    for (int i = 0; i < g.count; ++i) {
+        float p[3];
+        probe_at(&g, i, p);
+        bool bad = p[1] <= 0.0f || p[1] >= o->top || p[0] <= 0.0f || p[0] >= f->a || p[2] <= 0.0f || p[2] >= f->b;
+        for (int k = 0; k < f->nblock && !bad; ++k) bad = p[0] > f->block[k].x0 && p[0] < f->block[k].x1 && p[2] > f->block[k].z0 && p[2] < f->block[k].z1;
+        if (bad && !off[i]) { snprintf(why, (size_t)whySize, "a light probe stands in a wall at (%.2f, %.2f, %.2f)", p[0], p[1], p[2]); return false; }
+    }
+    for (float z = 0.02f; z < f->b; z += 0.25f)
+        for (float x = 0.02f; x < f->a; x += 0.25f) {
+            bool solid = f->cut > 0.0f && fminf(x, f->a - x) + fminf(z, f->b - z) < f->cut + 0.05f;
+            for (int k = 0; k < f->nblock && !solid; ++k) solid = x > f->block[k].x0 - PROBE_WALL && x < f->block[k].x1 + PROBE_WALL && z > f->block[k].z0 - PROBE_WALL && z < f->block[k].z1 + PROBE_WALL;
+            if (solid) continue;
+            const int i = (int)floorf(x / g.step[0] - 0.5f), k = (int)floorf(z / g.step[2] - 0.5f);
+            int lit = 0;
+            for (int c = 0; c < 4; ++c) {
+                const int a = i + (c & 1), b = k + (c >> 1);
+                if (a >= 0 && b >= 0 && a < g.n[0] && b < g.n[2]) lit += !off[a + g.n[0] * g.n[1] * b];
+            }
+            if (!lit) { snprintf(why, (size_t)whySize, "no light probe by (%.2f, %.2f)", x, z); return false; }
+        }
+    sum->probes += on; sum->probesOff += g.count - on;
+    if (g.count > sum->mostProbes) sum->mostProbes = g.count;
+    sum->probeStep = fmaxf(sum->probeStep, fmaxf(g.step[0], g.step[2])); sum->probeUp = fmaxf(sum->probeUp, g.step[1]);
+    return true;
+}
+
 static bool parts_ok(const OfficeFloor *f, float floorH, const OfficeBounds *g, OfficeBuild *o, uint32_t *recs, bool walk, PartSum *sum, char *why, int whySize) {
     enum { RECS = 32768 };   /* src/render/chunks.h OFFICE_LIGHT_RECS */
 #define BAD(...) do { snprintf(why, (size_t)whySize, __VA_ARGS__); return false; } while (0)
@@ -422,7 +456,7 @@ static bool parts_ok(const OfficeFloor *f, float floorH, const OfficeBounds *g, 
         if (p->laid == OK_PRINT && det > 0.0f) BAD("part %d (PMK_O_CHAIR + %d) has its print the wrong way round", i, p->module - PMK_O_CHAIR);
         sum->use += p->use; sum->print += p->laid == OK_PRINT; sum->mirrored += det > 0.0f;
     }
-    if (!shafts_ok(o, sum, why, whySize)) return false;
+    if (!shafts_ok(o, sum, why, whySize) || !probes_ok(f, o, sum, why, whySize)) return false;
     if (walk) { sum->walked++; if (!walk_ok(f, o, why, whySize) || !leaves_ok(f, o, g, &sum->plants, why, whySize)) return false; }
     qsort(o->part, (size_t)o->npart, sizeof(OfficePart), by_id);
     for (int i = 1; i < o->npart; ++i) if (o->part[i].id == o->part[i - 1].id) BAD("two parts are both %08x (PMK_O_CHAIR + %d)", o->part[i].id, o->part[i].module - PMK_O_CHAIR);
@@ -674,8 +708,10 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
             if (!ok && shownBad++ < 12)
                 printf("  rejected: %s floor %d (%.1f x %.1f m, core %s %d, ring %.1f, cut %.1f%s): %s\n", L->name, k, f->a, f->b, SCHEME_NAMES[p.core >> 2], p.core & 3, f->d[(p.core + 2) & 3], f->cut, f->open ? ", open" : "", why);
             if (!ok && outDir && shownBad <= 12) draw_bad(outDir, f, shownBad);
+            const int probesWere = sum.mostProbes;
             if (models && ok && !parts_ok(f, L->floorH, &bounds, &build, recs, floors % 10 == 1, &sum, why, sizeof(why)) && partsBad++ < 12)
                 printf("FAIL: %s floor %d as the game builds it: %s\n", L->name, k, why);
+            if (sum.mostProbes > probesWere) snprintf(sum.probesAt, sizeof(sum.probesAt), "%s floor %d at %.1f, %.1f", L->name, k, L->ox, L->oz);
             if (ok && done == 1) {   /* and the first of each plate's looked into from all round */
                 OfficeSection S[OFFICE_MAX_PARTS];
                 float apart;
@@ -770,6 +806,7 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
         printf("  as the game builds them: %.0f parts a floor (%d at most), %.0f%% of them to use, %.0f%% mirrored, %.0f%% with print; %.0f lights (%d at most, %u records), %.0f solids; built in %.2f ms; %ld walked round, %ld plants on them clear of everything\n",
                (double)sum.parts / sum.floors, sum.most, 100.0 * sum.use / sum.parts, 100.0 * sum.mirrored / sum.parts, 100.0 * sum.print / sum.parts, (double)sum.lights / sum.floors, sum.mostLights, sum.mostRecs,
                (double)sum.solids / sum.floors, sum.ms / sum.floors, sum.walked, sum.plants);
+    if (sum.floors) printf("  their light probes: %.0f a floor and %.0f more off in the core (%d at most in all, on %s), at most %.2f m apart and %.2f m up\n", (double)sum.probes / sum.floors, (double)sum.probesOff / sum.floors, sum.mostProbes, sum.probesAt, sum.probeStep, sum.probeUp);
     if (sum.floors) printf("  %d of their %d lifts open on a shaft; %d floors have none that do\n", sum.openLifts, sum.lifts, sum.shut);
     printf("  ");
     sides_say(&gSee);

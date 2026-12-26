@@ -1,0 +1,77 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_nonuniform_qualifier : require
+/* How right the light probes are (EI7a; NEONCITY_PROBE_CHECK, src/render/probe_gpu.c): PROBE_POINTS points of the surfaces the probes themselves can
+ * see, whose light is gathered by tracing, with the same rays over the same surfaces, until it is known, and as the probes give it.
+ * probeInfo.w: 1 to choose the points; 2 to trace; | 4 to take the probes' answer too. */
+#include "common.glsl"
+#include "pbr.glsl"
+#include "office_tables.glsl"
+#define PROBE_READ
+#include "probe/volumes.glsl"
+#include "probe/scene.glsl"
+
+layout(local_size_x = 32) in;
+layout(std430, set = 0, binding = 26) readonly buffer List { uint list[]; };
+struct Point { vec4 p, n, traced, probes; };   // p.w: OM_*, or -1: none was found; n.w: 0 on the open floor, 1 in the closed room, 2 a car; the light's sums, and how many; probes.b: its square's
+layout(std430, set = 0, binding = 31) buffer Points { Point pt[PROBE_POINTS]; };
+
+const int PATHS = 32, BOUNCES = 12;
+
+uint gSeed;
+float next() { gSeed = hash_u32(gSeed + 0x9E3779B9u); return hfloat(gSeed); }
+vec3 sphere() { float z = 1.0 - 2.0 * next(), a = 6.2831853 * next(), r = sqrt(max(1.0 - z * z, 0.0)); return vec3(cos(a) * r, sin(a) * r, z); }
+vec3 aboveBy(vec3 n) { vec3 d = n + sphere() * 0.9999; return normalize(d); }   // by the cosine about n
+
+bool inRoom(vec3 q) { return probeRoom.z > probeRoom.x && q.x > probeRoom.x && q.x < probeRoom.z && q.z > probeRoom.y && q.z < probeRoom.w; }
+
+void choose(uint i) {
+    Point r = Point(vec4(0.0, 0.0, 0.0, -1.0), vec4(0.0), vec4(0.0), vec4(0.0));
+    bool room = i < PROBE_POINTS / 4 && probeRoom.z > probeRoom.x;   // a quarter of them in the closed room, if there is one
+    for (int k = 0; k < 400; ++k) {
+        uint e = list[min(uint(next() * float(probeInfo.z)), probeInfo.z - 1u)];
+        if ((e & PROBE_OFF) != 0u) continue;
+        int v = int((e >> 16) & 3u);
+        vec3 o = probeInto(v, probePlace(v, probeCell(v, int(e & 0xFFFFu) - probeVol[v].n.w)));
+        if (room) o = v == 0 ? vec3(mix(probeRoom.x, probeRoom.z, next()), o.y, mix(probeRoom.y, probeRoom.w, next())) : vec3(-1.0);
+        if (v == 0 && inRoom(o) != room) continue;
+        o = probeOut(v, o);
+        vec3 d = sphere();
+        ProbeHit h;
+        if (!probeTrace(o, d, 0.0, 1000.0, h) || h.back || h.t < 0.05 || h.glow.g > 0.0 || h.what == OM_GLASS) continue;
+        vec3 p = o + d * h.t;
+        r.p = vec4(p, float(h.what));
+        r.n = vec4(h.n, v > 0 ? 2.0 : inRoom(probeInto(0, p)) ? 1.0 : 0.0);
+        break;
+    }
+    pt[i] = r;
+}
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    gSeed = hash_u32(i * 0x9E3779B1u ^ hash_u32(uint(probeEye.w) + 77u));
+    if (probeInfo.w == 1u) { choose(i); return; }
+    Point r = pt[i];
+    if (r.p.w < 0.0) return;
+    vec3 sum = vec3(0.0);
+    for (int k = 0; k < PATHS; ++k) {
+        vec3 o = r.p.xyz + r.n.xyz * 0.002, d = aboveBy(r.n.xyz), through = vec3(1.0);
+        for (int b = 0; b < BOUNCES; ++b) {
+            ProbeHit h;
+            if (!probeTrace(o, d, 0.0, 1000.0, h)) { sum += through * probeWindow.rgb; break; }
+            if (h.back) break;
+            sum += through * h.glow;
+            through *= h.albedo;
+            o += d * h.t + h.n * 0.002;
+            d = aboveBy(h.n);
+        }
+    }
+    r.traced += vec4(sum / float(PATHS), 1.0);
+    if ((probeInfo.w & 4u) != 0u) {
+        vec3 e = probeLight(r.p.xyz, r.n.xyz, r.n.xyz);
+        float y = dot(e, vec3(0.2126, 0.7152, 0.0722));
+        r.probes += vec4(y, 0.0, y * y, 1.0);
+    }
+    pt[i] = r;
+}

@@ -98,12 +98,13 @@ static void on_click(GLFWwindow *w, int button, int action, int mods) {
 }
 
 static void usage(void) {
-    printf("NeonCity [--validation] [--noshadows] [--city NAME] [--cam X Z YAW_DEG PITCH_DEG [HEIGHT]] [--walk SECONDS [--turn DEG_PER_S] [--walk-shot]] [--rain 0..1] [--time SECONDS] [--utc YYYY-MM-DDTHH:MM] [--ev EV100] [--preexpose STOPS] [--hdr [PAPER_NITS [PEAK_NITS]]] [--impostors [SHARE]] [--interior X Z FLOOR [CORNER]] [--lift X Z FLOOR [STAGE]] [--furniture [ROOMS] [--furniture-at X Y Z YAW_DEG]] [--lockdoors] [--gates open|shut] [--car-doors open|shut] [--kit off|slice|all] [--homes off|far|near|bare] [--bars all] [--vendor-debug] [--hours open|shut|clock] [--nbform straight|corner] [--trade noodles|soup|dumplings|skewers|kebab|burgers|fried|curry|tacos|crepes|roast|drinks] [--nograss] [--nowake] [--grass-cap N] [--grass-debug suit|density|species|clump|lod|cull|wind|wake|albedo] [--cave-debug normals|lit|lod] [--relief on|off|debug] [--shot FILE.bmp]\n"
+    printf("NeonCity [--validation] [--noshadows] [--city NAME] [--cam X Z YAW_DEG PITCH_DEG [HEIGHT]] [--walk SECONDS [--turn DEG_PER_S] [--walk-shot]] [--rain 0..1] [--time SECONDS] [--utc YYYY-MM-DDTHH:MM] [--ev EV100] [--preexpose STOPS] [--hdr [PAPER_NITS [PEAK_NITS]]] [--impostors [SHARE]] [--interior X Z FLOOR [CORNER]] [--lift X Z FLOOR [STAGE]] [--furniture [ROOMS] [--furniture-at X Y Z YAW_DEG]] [--lockdoors] [--gates open|shut] [--car-doors open|shut] [--kit off|slice|all] [--homes off|far|near|bare] [--bars all] [--vendor-debug] [--hours open|shut|clock] [--nbform straight|corner] [--trade noodles|soup|dumplings|skewers|kebab|burgers|fried|curry|tacos|crepes|roast|drinks] [--nograss] [--nowake] [--grass-cap N] [--grass-debug suit|density|species|clump|lod|cull|wind|wake|albedo] [--cave-debug normals|lit|lod] [--relief on|off|debug] [--probedebug [balls]] [--shot FILE.bmp]\n"
            "  --noshadows  no ray-traced shadows (nor the ray-query device features they need)\n"
            "  --relief  parallax occlusion (the materials with a depth): on, off (every relief flat, for A/B timing), or\n"
            "            debug (the layers a pixel stepped: blue few .. red the cap of 32)\n"
            "  --shadowdebug  start in the shadow debug view (F10): only the city's lights on each surface\n"
            "  --daylightdebug  start in the daylight debug view (F10 twice): only the city's daylight, on white\n"
+           "  --probedebug  start in the light probes' view (F10 three times): what an explored office floor's give each surface, on white; balls: and the probes\n"
            "  --city  start in this city (the first whose name begins so, any case; or its number), in its frame\n"
            "  --cam   start position (world metres, in the city's frame); a HEIGHT starts in fly mode at that altitude\n"
            "  --walk  hold W for this many seconds before a --shot\n"
@@ -204,6 +205,10 @@ static bool parse_args(int argc, char **argv, Options *o) {
         else if (strcmp(argv[i], "--noshadows") == 0) o->shadows = false;
         else if (strcmp(argv[i], "--shadowdebug") == 0) o->shadowDebug = DEBUG_VIEW_LIGHTS;
         else if (strcmp(argv[i], "--daylightdebug") == 0) o->shadowDebug = DEBUG_VIEW_DAYLIGHT;
+        else if (strcmp(argv[i], "--probedebug") == 0) {
+            o->shadowDebug = DEBUG_VIEW_PROBES;
+            if (i + 1 < argc && strcmp(argv[i + 1], "balls") == 0) { o->shadowDebug = DEBUG_VIEW_BALLS; i++; }
+        }
         else if (strcmp(argv[i], "--vendor-debug") == 0) o->vendorDebug = true;
         else if (strcmp(argv[i], "--relief") == 0 && i + 1 < argc) {
             const char *v = argv[++i];
@@ -510,6 +515,7 @@ static void capture_step(Capture *c, GLFWwindow *win, ChunkSystem *chunks, Rende
             printf("lift: %s; frame time %.2f ms (avg), drawn chunks %d, resident %d\n", ok ? "all right" : "FAILED", emaDt * 1000.0f, s.drawnChunks, s.resident);
             char cube[512];
             if (renderer_outside_stats(renderer, cube, sizeof(cube))) printf("%s\n", cube);
+            if (renderer_probe_stats(renderer, cube, sizeof(cube))) printf("%s\n", cube);
             c->shotTaken = true;
         }
     }
@@ -546,6 +552,7 @@ static void capture_step(Capture *c, GLFWwindow *win, ChunkSystem *chunks, Rende
         renderer_proxy_stats(renderer, gpu, sizeof(gpu));
         printf("%s\n", gpu);
         if (renderer_outside_stats(renderer, gpu, sizeof(gpu))) printf("%s\n", gpu);
+        if (renderer_probe_stats(renderer, gpu, sizeof(gpu))) printf("%s\n", gpu);
         renderer_grass_stats(renderer, gpu, sizeof(gpu));
         printf("%s\n", gpu);
         layouts_stats(gpu, sizeof(gpu));

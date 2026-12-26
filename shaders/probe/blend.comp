@@ -1,0 +1,82 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+/* What the light probes' rays brought (EI7a; trace.comp), worked into their pictures: a group a probe of the frame's list. Each texel is the rays'
+ * mean over its half of the sphere (the light, by the cosine) or over a narrow cone (the distances), and moves the frame's
+ * share of the way there from what it was (probeVol.shift.w). */
+#include "common.glsl"
+#include "probe/volumes.glsl"
+
+layout(local_size_x = 64) in;
+layout(std430, set = 0, binding = 25) readonly buffer Rays { uvec2 rays[]; };
+layout(std430, set = 0, binding = 26) readonly buffer List { uint list[]; };
+layout(set = 0, binding = 29, rgba16f) uniform image2D irrOut;
+layout(set = 0, binding = 30, rg16f) uniform image2D depOut;
+
+const float SHARP = 50.0;   // the distances' cone: a texel is some 11 degrees across
+const float BEHIND = 0.2;   // a back met is nearer than it is: what it is inside of is a wall between it and all else
+
+shared vec4 gRay[PROBE_RAYS];     // each ray's way, and its length
+shared vec3 gLight[PROBE_RAYS];
+shared vec4 gIrr[PROBE_IRR * PROBE_IRR];
+shared vec2 gDep[PROBE_DEP * PROBE_DEP];
+
+vec3 unpackE5(uint w) { return vec3(w & 511u, (w >> 9) & 511u, (w >> 18) & 511u) * exp2(float(w >> 27) - 24.0); }
+
+// The texel of a tile's inside that a texel of it with its border (0 .. side + 1) shows: over an edge the sphere goes on mirrored about its middle.
+ivec2 inside(ivec2 t, int side) {
+    t -= 1;
+    if (t.x < 0 || t.x >= side) t = ivec2(clamp(t.x, 0, side - 1), side - 1 - t.y);
+    if (t.y < 0 || t.y >= side) t = ivec2(side - 1 - t.x, clamp(t.y, 0, side - 1));
+    return t;
+}
+
+void main() {
+    uint e = list[gl_WorkGroupID.x], id = gl_LocalInvocationID.x;
+    bool off = (e & PROBE_OFF) != 0u;
+    int probe = int(e & 0xFFFFu), v = int((e >> 16) & 3u);
+    ivec2 tile = ivec2(probe % PROBE_COLS, probe / PROBE_COLS);
+    vec4 spin = probeSpin(probe);
+    float far_ = probeVol[v].size.w, share = probeVol[v].shift.w;
+    if (!off)
+        for (uint i = id; i < PROBE_RAYS; i += 64u) {
+            uvec2 r = rays[gl_WorkGroupID.x * PROBE_RAYS + i];
+            gRay[i] = vec4(probeRay(int(i), spin), uintBitsToFloat(r.y));
+            gLight[i] = unpackE5(r.x);
+        }
+    barrier();
+    for (uint t = id; t < PROBE_IRR * PROBE_IRR; t += 64u) {
+        ivec2 q = ivec2(t % PROBE_IRR, t / PROBE_IRR);
+        vec3 n = probeUnoct((vec2(q) + 0.5) / float(PROBE_IRR) * 2.0 - 1.0);
+        vec4 sum = vec4(0.0);
+        if (!off)
+            for (int i = 0; i < PROBE_RAYS; ++i) {
+                if (gRay[i].w < 0.0) continue;
+                float w = max(dot(gRay[i].xyz, n), 0.0);
+                sum += vec4(gLight[i], 1.0) * w;
+            }
+        vec4 was = imageLoad(irrOut, tile * (PROBE_IRR + 2) + 1 + q);
+        gIrr[t] = off ? vec4(0.0) : sum.a > 0.0 ? vec4(mix(share < 1.0 ? was.rgb : vec3(0.0), sum.rgb / sum.a, share), 1.0) : vec4(share < 1.0 ? was.rgb : vec3(0.0), 1.0);
+    }
+    for (uint t = id; t < PROBE_DEP * PROBE_DEP; t += 64u) {
+        ivec2 q = ivec2(t % PROBE_DEP, t / PROBE_DEP);
+        vec3 n = probeUnoct((vec2(q) + 0.5) / float(PROBE_DEP) * 2.0 - 1.0);
+        vec3 sum = vec3(0.0);
+        if (!off)
+            for (int i = 0; i < PROBE_RAYS; ++i) {
+                float w = pow(max(dot(gRay[i].xyz, n), 0.0), SHARP), d = min(gRay[i].w < 0.0 ? -gRay[i].w * BEHIND : gRay[i].w, far_);
+                sum += vec3(d, d * d, 1.0) * w;
+            }
+        vec2 was = imageLoad(depOut, tile * (PROBE_DEP + 2) + 1 + q).xy;
+        gDep[t] = off ? vec2(0.0) : sum.z > 1e-6 ? mix(share < 1.0 ? was : vec2(0.0), sum.xy / sum.z, share) : share < 1.0 ? was : vec2(far_, far_ * far_);
+    }
+    barrier();
+    const int I = PROBE_IRR + 2, D = PROBE_DEP + 2;
+    for (uint t = id; t < I * I; t += 64u) {
+        ivec2 q = ivec2(t % I, t / I), s = inside(q, PROBE_IRR);
+        imageStore(irrOut, tile * I + q, gIrr[s.y * PROBE_IRR + s.x]);
+    }
+    for (uint t = id; t < D * D; t += 64u) {
+        ivec2 q = ivec2(t % D, t / D), s = inside(q, PROBE_DEP);
+        imageStore(depOut, tile * D + q, vec4(gDep[s.y * PROBE_DEP + s.x], 0.0, 0.0));
+    }
+}

@@ -114,8 +114,10 @@ uint64_t  renderer_frame_index(Renderer *r);
 void      renderer_set_shadows(Renderer *r, bool on);
 bool      renderer_shadows(Renderer *r);
 /* Debug views (F10 steps through them): DEBUG_VIEW_LIGHTS only the city's lights on each surface, so their
- * shadows stand out; DEBUG_VIEW_DAYLIGHT only the city's daylight terms (common.glsl cityDaylightParts). */
-enum { DEBUG_VIEW_OFF, DEBUG_VIEW_LIGHTS, DEBUG_VIEW_DAYLIGHT, DEBUG_VIEW_COUNT };
+ * shadows stand out; DEBUG_VIEW_DAYLIGHT only the city's daylight terms (common.glsl cityDaylightParts);
+ * DEBUG_VIEW_PROBES what the explored office floor's light probes give each of its surfaces, on white, and
+ * DEBUG_VIEW_BALLS that and the probes themselves, a ball each (EI7a: shaders/probe/debug.frag). */
+enum { DEBUG_VIEW_OFF, DEBUG_VIEW_LIGHTS, DEBUG_VIEW_DAYLIGHT, DEBUG_VIEW_PROBES, DEBUG_VIEW_BALLS, DEBUG_VIEW_COUNT };
 void      renderer_set_shadow_debug(Renderer *r, int view);
 int       renderer_shadow_debug(Renderer *r);
 /* --vendor-debug / F7: noodle bars' far shells drawn magenta (their near bodies not resident: still baking, or far). */
@@ -155,6 +157,7 @@ bool      renderer_proxies_settled(Renderer *r);
 /* The distant proxies' tiles and draws (one line of text). */
 void      renderer_proxy_stats(Renderer *r, char *buf, size_t n);
 bool      renderer_outside_stats(Renderer *r, char *buf, size_t n);   /* the outside cube's; false if it has never been drawn */
+bool      renderer_probe_stats(Renderer *r, char *buf, size_t n);     /* the office floor's light probes'; false if they have never run */
 /* Auto exposure (src/render/exposure_gpu.c): manualEv shows the frames at
  * that EV100 (NAN: the eye adapts to the scene, dt seconds since the last
  * frame); snap takes the eye straight to the scene's exposure. Call it before

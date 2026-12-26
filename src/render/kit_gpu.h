@@ -79,3 +79,11 @@ void     kit_draw_glass(KitGpu *k, VkCommandBuffer cmd, int slot);
 void     kit_cube_face(KitGpu *k, int slot, int face, const struct KitInst *inst, uint32_t n, const float origin[3], int rec, const mat4 *viewProj);
 void     kit_draw_cube(KitGpu *k, VkCommandBuffer cmd, int slot, int face);
 KitStats kit_stats(const KitGpu *k);
+/* EI7a: the library for rays that shade what they hit (probe_gpu.c). A module's level that rays trace: where its triangles' indices
+ * start, what to add to each, its BLAS (rt.h; -1: none, or not built yet) and its bounds. Its vertices are Vertex, its indices 16 bits. */
+typedef struct KitRays { uint32_t firstIndex; int32_t vertexOffset; int blas; float centre[3], radius; } KitRays;
+KitRays  kit_rays(const KitGpu *k, int module);
+const Buffer *kit_vertices(const KitGpu *k);
+const Buffer *kit_indices(const KitGpu *k);
+/* Another number once any of the modules from `first` on has a BLAS it hadn't, or another (rt_blas_address). */
+uint64_t kit_rays_stamp(const KitGpu *k, int first);

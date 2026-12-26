@@ -1792,6 +1792,7 @@ const ChunksOffice *chunks_office(const ChunkSystem *cs, int *rec) {
     return cs->hasOffice && cs->officeRec >= 0 ? &cs->office : NULL;
 }
 const ChunksOffice *chunks_office_set(const ChunkSystem *cs) { return cs->hasOffice ? &cs->office : NULL; }
+const ChunksLift *chunks_lift_set(const ChunkSystem *cs) { return cs->hasLift ? &cs->lift : NULL; }
 KitGpu *chunks_kit(ChunkSystem *cs) { return cs->kit; }
 
 int chunks_outside(ChunkSystem *cs, int slot, const double eye[3], const mat4 *viewProj, float reach) {

@@ -41,10 +41,10 @@ static void mul(const float a[12], const float b[12], float out[12]) {   /* 3x4:
             out[r * 4 + c] = a[r * 4] * b[c] + a[r * 4 + 1] * b[4 + c] + a[r * 4 + 2] * b[8 + c] + (c == 3 ? a[r * 4 + 3] : 0.0f);
 }
 
-/* The finishes as the game has them (shaders/city/office.glsl OFFICE_PLAIN, OFFICE_METAL), read from there, so they can't part. */
+/* The finishes as the game has them (shaders/office_tables.glsl OFFICE_PLAIN, OFFICE_METAL), read from there, so they can't part. */
 static bool finishes(FloorKit *F, const char *assets) {
     char path[1200];
-    snprintf(path, sizeof(path), "%s/../shaders/city/office.glsl", assets);
+    snprintf(path, sizeof(path), "%s/../shaders/office_tables.glsl", assets);
     FILE *fp = fopen(path, "rb");
     if (!fp) { fprintf(stderr, "can't open %s\n", path); return false; }
     static char text[200000];

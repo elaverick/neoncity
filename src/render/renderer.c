@@ -5,7 +5,7 @@
 #include "atmosphere.h"
 #include "noodle_bar.h"
 
-static const char *const GT_NAMES[GT_COUNT] = { "", "air", "streaming", "terrain upload", "grass prepare", "shelter", "outside", "prepass", "shadow rays", "shadow filter",
+static const char *const GT_NAMES[GT_COUNT] = { "", "air", "streaming", "terrain upload", "grass prepare", "shelter", "outside", "probes", "prepass", "shadow rays", "shadow filter",
                                                 "city", "plants", "kit", "proxies", "caves", "terrain", "grass", "sky", "clouds", "flames", "glass", "post" };
 
 void renderer_set_shadows(Renderer *r, bool on) { r->shadowsOn = on && r->rt; }
@@ -245,6 +245,7 @@ Renderer *renderer_create(VkCore *vk, ChunkSystem *chunks) {
     proxy_gpu_create(r);
     build_cloud_noise(r);
     outside_gpu_create(r);   /* it binds what all of those made */
+    probe_gpu_create(r);
     create_targets(r);
     return r;
 }
@@ -253,6 +254,7 @@ void renderer_destroy(Renderer *r) {
     VkCore *vk = r->vk;
     vkDeviceWaitIdle(vk->device);
     destroy_targets(r);
+    probe_gpu_destroy(r);
     outside_gpu_destroy(r);
     office_gpu_destroy(r);
     exposure_gpu_destroy(r);
@@ -548,12 +550,15 @@ void renderer_frame(Renderer *r, const FrameUBO *uboIn, const double cam[3], boo
     planet_gpu_update(r, cmd, slot, cam, &ubo.viewProj, ubo.smog[0] + ubo.weather[2], ubo.smog[1]);   /* the smog's top over the eye, world Y */
     timestamp(r, cmd, slot, GT_TERRAIN_UPLOAD);
     outside_gpu_update(r, slot, cam, &ubo, (FrameUBO *)r->ubo[slot].mapped);
+    probe_gpu_update(r, slot, cam);
     grass_gpu_prepare(r, cmd, slot, cam, &ubo.viewProj);
     timestamp(r, cmd, slot, GT_GRASS_PREP);
     record_shelter(r, cmd, slot, &topDown);
     timestamp(r, cmd, slot, GT_SHELTER);
     outside_gpu_record(r, cmd, slot);
     timestamp(r, cmd, slot, GT_OUTSIDE);
+    probe_gpu_record(r, cmd, slot);
+    timestamp(r, cmd, slot, GT_PROBES);
     if (shadows) record_prepass(r, cmd, slot);
     timestamp(r, cmd, slot, GT_PREPASS);
     if (shadows) {
@@ -570,6 +575,7 @@ void renderer_frame(Renderer *r, const FrameUBO *uboIn, const double cam[3], boo
     record_reflections(r, cmd, slot);
     record_clouds(r, cmd, slot);
     office_gpu_record(r, cmd, slot);   /* the explored office floor's glass, over all of it */
+    probe_gpu_debug(r, cmd, slot);
     timestamp(r, cmd, slot, GT_GLASS);
 
     vk_image_barrier(cmd, r->hdr.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
