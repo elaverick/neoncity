@@ -233,7 +233,7 @@ set(SRC_DIRS src/core src/plan src/gen src/city src/terrain src/grass src/render
 set(GEN_SOURCES src/city/city.c src/city/chunk_gen.c src/city/lots.c src/city/plots.c src/city/drops.c src/city/lamps.c
                 src/city/mesh_emit.c src/city/mesh_building.c src/city/mesh_relief.c src/city/mesh_lobby.c src/city/mesh_doors.c src/city/mesh_planting.c
                 src/city/mesh_arcology.c src/city/mesh_industry.c src/city/collision.c src/city/streets.c src/city/channels.c src/city/road_bridges.c src/city/light_tiles.c src/city/cables.c
-                src/city/litter.c src/city/props.c src/city/vendor_sites.c src/city/mesh_vendor.c src/city/vendor_kit.c src/city/models.c src/city/proxy.c src/city/grass_city.c src/city/homes.c src/city/yards.c src/city/estate.c src/city/home_lines.c src/city/towers.c src/plan/plan.c src/plan/plan_world.c src/plan/plan_roads.c src/plan/plan_water.c
+                src/city/litter.c src/city/props.c src/city/vendor_sites.c src/city/mesh_vendor.c src/city/vendor_kit.c src/city/models.c src/city/proxy.c src/city/grass_city.c src/city/homes.c src/city/yards.c src/city/estate.c src/city/home_lines.c src/city/towers.c src/city/lift_legs.c src/plan/plan.c src/plan/plan_world.c src/plan/plan_roads.c src/plan/plan_water.c
                 src/terrain/terrain_height.c src/terrain/terrain_land.c src/terrain/terrain_erosion.c src/terrain/terrain_cave.c src/terrain/terrain_cave_mesh.c src/terrain/terrain_cave_light.c src/terrain/terrain_cave_walk.c src/terrain/terrain_world.c src/terrain/terrain_cube.c src/terrain/terrain_earth.c src/core/thread.c src/core/assets.c
                 src/gen/gen_common.c src/gen/building.c src/gen/building_poly.c src/gen/building_archetypes.c src/gen/building_core.c src/gen/building_industry.c src/gen/building_residential.c src/gen/building_residential_rules.c src/gen/home_shell.c src/gen/home_character.c src/gen/home_retrofit.c src/gen/home_balcony.c src/gen/home_bound.c src/gen/home_insert.c src/gen/home_insert_roof.c src/gen/home_design.c src/gen/home_region.c src/gen/home_shell_ins.c src/gen/home_shell_td.c src/gen/home_roof_wear.c src/gen/home_yard.c src/gen/home_back.c src/gen/home_things.c src/gen/home_lockup.c src/gen/home_block.c src/gen/home_shell_block.c src/gen/home_block_kit.c src/gen/home_block_lived.c src/core/json.c
                 src/gen/plant.c src/gen/plant_species.c src/gen/plant_grow.c src/gen/plant_mesh.c
@@ -337,6 +337,7 @@ foreach(T city_test city_map building_lab home_lab interior_lab plant_lab vendor
   endif()
 endforeach()
 add_test(NAME city_determinism COMMAND city_test)
+add_test(NAME lift_legs COMMAND city_test --legs)   # EI5a
 add_test(NAME building_rules COMMAND building_lab 2000)
 add_test(NAME home_rules COMMAND home_lab 10000)
 add_test(NAME block_rules COMMAND home_lab --blocks 2000)   # HM8a: blocks of flats, both archetypes
@@ -538,7 +539,7 @@ list(REMOVE_ITEM GAME_GEN_SOURCES ${WORLD_SOURCES} src/office/floor_plate.c)   #
 add_library(neoncity_world OBJECT ${WORLD_SOURCES})
 target_include_directories(neoncity_world PRIVATE ${SRC_DIRS})
 add_executable(NeonCity
-  src/app/main.c src/app/sky_clock.c src/app/weather.c src/app/frames.c src/render/vkcore.c src/render/renderer.c src/render/renderer_pipelines.c src/render/renderer_targets.c src/render/renderer_passes.c src/render/exposure_gpu.c src/render/atmosphere_gpu.c src/render/terrain_gpu.c src/render/terrain_rt.c src/render/road_gpu.c src/render/planet_gpu.c src/render/cave_gpu.c src/render/proxy_gpu.c src/render/grass_gpu.c src/render/office_gpu.c src/grass/grass.c src/grass/grass_wake.c src/render/materials.c src/render/adverts.c src/render/interiors.c ${MATERIAL_SOURCES} ${GAME_GEN_SOURCES} $<TARGET_OBJECTS:neoncity_world> $<TARGET_OBJECTS:neoncity_office> ${TERRAIN_SOURCES} src/render/chunks.c src/render/kit_gpu.c src/render/rt.c src/app/player.c src/app/layouts.c src/app/lobby_doors.c src/app/house_gates.c src/app/vehicles.c src/app/office_set.c src/app/office_floor.c)
+  src/app/main.c src/app/sky_clock.c src/app/weather.c src/app/frames.c src/render/vkcore.c src/render/renderer.c src/render/renderer_pipelines.c src/render/renderer_targets.c src/render/renderer_passes.c src/render/exposure_gpu.c src/render/atmosphere_gpu.c src/render/terrain_gpu.c src/render/terrain_rt.c src/render/road_gpu.c src/render/planet_gpu.c src/render/cave_gpu.c src/render/proxy_gpu.c src/render/grass_gpu.c src/render/office_gpu.c src/grass/grass.c src/grass/grass_wake.c src/render/materials.c src/render/adverts.c src/render/interiors.c ${MATERIAL_SOURCES} ${GAME_GEN_SOURCES} $<TARGET_OBJECTS:neoncity_world> $<TARGET_OBJECTS:neoncity_office> ${TERRAIN_SOURCES} src/render/chunks.c src/render/kit_gpu.c src/render/rt.c src/app/player.c src/app/layouts.c src/app/lobby_doors.c src/app/house_gates.c src/app/vehicles.c src/app/office_set.c src/app/office_floor.c src/app/lifts.c)
 add_dependencies(NeonCity shaders)
 target_include_directories(NeonCity PRIVATE ${SRC_DIRS} ${SHADER_OUT_DIR} ${stb_SOURCE_DIR})
 # Authored textures are loaded at run time from assets/ beside the executable.

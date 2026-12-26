@@ -890,12 +890,16 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - Podiums and setbacks have lifts of their own that don't come down to the lobby (581 impostor floors in 1 km round the capture spot; EI9).
   - **Lift banks and sky lobbies** (the user asked, 2026-12-24): a real tower's lifts are in banks, each with doors only on its own
     stretch of floors, blind past the rest, and the tallest change lifts at a sky lobby, where the shafts can stand elsewhere above.
-    Ours show the same one or two doors on every floor, whatever the lobby has. EI9 designs both; EI5a's lifts are to be built as
-    legs (a shaft, its floors) so that they can.
+    Ours show the same one or two doors on every floor, whatever the lobby has. EI9 designs both; the lifts are already legs
+    (`src/city/lift_legs.h`), so that they can.
   - Towers with shops on the ground have no lobby, so can't be entered: half of those with impostor floors.
   - A big core's leftover is all risers, up to 9 x 15 m of blank stone in the lobby; its toilets and stores could go in there.
   - A core too small for a stair has it beside it in the lobby, and the office floors show none.
-- **Glass lifts** (the user, 2026-12-23: definitely wanted, after the lifts work, EI5a): glass panels in place of that black
+- **The lifts work** (EI5a: `src/app/lifts.c`; "The lifts" in the target doc). Left:
+  - The car's light stops at its doors, and so does the landing's: on a dark floor they open on black (EI7's probes).
+  - Only the lifts the floors open on run; the lobby's others, for the floors that show none, stay shut.
+  - They make no sound (the game has none yet).
+- **Glass lifts** (the user, 2026-12-23: definitely wanted, now that the lifts work): glass panels in place of that black
   glass, so you can see the lift cars moving behind them.
 - **Every ring is baked and drawn from tiles** (EI1c2b, 2026-12-25). Left, for the next time the bakes are made anyway:
   - The baker no longer leaves solids open to the tile's end (EI1c-s, "ei1cs-solids-1"), so all 252 tiers count as out of date. The bakes in
@@ -922,7 +926,7 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - Its shadow rays reach 0.69 ms with a desk filling the view and about 0.6 before the lifts, over the 0.5 budgeted (EI0); the filter
     takes up to 0.8 more, which no budget has. Six lights a pixel and two rays for the glass: fewer of either is the first thing to try.
   - Its lights stay in the state they had when the floor was first drawn; they don't follow the clock while you are on it.
-  - Doors are shut and solid (EI5a opens the lifts'; stage 7 the rest).
+  - Its doors are shut and solid but for the lifts' (stage 7).
   - Concrete seen from the street mirrors lamps and city only in the first tile a ray enters, and as plain images rather than streaks.
 - **The bakes' ceiling panels have no diffuser** (the floor you walk on has, as the lobbies do): add it to `src/office/furniture.c` when the floors are next baked
   for another reason; not worth a bake of its own (the user, 2026-12-25).
@@ -965,7 +969,7 @@ Real lobbies stand behind office ground floors (`src/gen/interior.c`, `emit_inte
 - **Furniture** is rough boxes but for the sofas (a model: see Street furniture below); reception,
   cafe and cubicles want real assets. Planters hold real plants now (see Lobby plants below).
 - **Vertical circulation:** the gallery, feature stair and escape stairs can't be climbed (collision
-  is 2D); lift doors don't open.
+  is 2D); lifts run only where a tower's floors can be visited (Explorable interiors).
 - **Glazed courtyard atria** (the design's fifth atrium mode) and a mezzanine planned as its own level.
 - **Automatic doors** (see the README): moving parts cast no shadow, and a moving surface may smear its shadow (both
   under Shadows above). Also to check: a wing pushing the walker round its drum has only been reasoned about, not

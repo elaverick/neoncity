@@ -8,14 +8,25 @@
  * layout is the impostor's, so it is the floor the street sees.
  *
  * Everything comes from the tower's plan: opening the same floor again gives the same floor, to the part (OfficePart.id), so
- * nothing is kept once it is closed. Until the lifts run (EI5) only --interior opens one; the tower's own glass and
- * the city outside are EI4b's. */
+ * nothing is kept once it is closed. The lifts open them as they are ridden to (src/app/lifts.c, EI5a), and --interior one to
+ * start on. */
 
 struct ChunkSystem;
 
 /* Opens floor k of a tower, closing any other. False, with the reason in why, if its plate has no tiles or a file is missing. */
 bool office_floor_open(const CityTower *t, int k, char *why, size_t whySize);
 void office_floor_close(void);
+
+/* EI5a: the floor's lifts, where src/app/lifts.c brings its cars: the middle of each one's doors on the core's wall (world), the
+ * way into its shaft and the way along the wall its call plate is; open: a car can stand behind it (OfficeLift). */
+typedef struct FloorLift { double x, z; float in[2], along[2]; bool open; } FloorLift;
+int  office_floor_lifts(FloorLift out[4]);
+/* How far lift i's landing leaves stand open (0..1), from the next frame. */
+void office_floor_leaves(int i, float open);
+/* Whether the floor is out of sight, whatever the eye is over: while a car is on its way to it or from it. */
+void office_floor_hide(bool hide);
+/* The tower's floor open now, or -1. */
+int  office_floor_open_now(void);
 
 /* Whether feet at world height `feet` over (x, z) stand on the open floor: between its slabs, inside its glass (or r past it).
  * *y: its height. What the walker meets there is the floor's alone: none of the street's ground, walls or lamps. */

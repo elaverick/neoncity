@@ -581,3 +581,5 @@ void renderer_frame(Renderer *r, const FrameUBO *uboIn, const double cam[3], boo
     VK_CHECK(vkEndCommandBuffer(cmd));
     frame_submit_present(r, cmd, slot, imageIndex, shot);
 }
+
+void renderer_carry(Renderer *r, const double d[3]) { for (int i = 0; i < 3; ++i) r->prevCam[i] += d[i]; }

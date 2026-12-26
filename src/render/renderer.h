@@ -159,6 +159,8 @@ void      renderer_proxy_stats(Renderer *r, char *buf, size_t n);
  * each renderer_frame. renderer_exposure: the EV100 the latest finished frame
  * was shown at, where the eye was heading and what the scene metered. */
 void      renderer_set_exposure(Renderer *r, float manualEv, float dt, bool snap);
+/* EI5a: the camera was carried d this frame, and all it sees with it (a lift's car): its histories look back that much less far. */
+void      renderer_carry(Renderer *r, const double d[3]);
 float     renderer_exposure(Renderer *r, float *target, float *metered);
 /* The air's light at the eye as the latest finished frame left it (frame.air):
  * the sun's and the moon's through the air (rgb; w how much of the disc is

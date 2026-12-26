@@ -62,7 +62,7 @@ void main() {
     vLitter = vec3(vec2(float(inParams.z), float(inParams.w)) / 255.0, float(int(inInst.z) >> 24) / 127.0);   // grime: the instance's (kit_gpu.c)
     if ((inParams.y & 255u) == 72u)   // HMv, a vine's card (PMAT_HVINE): its width and height, the module's unit square stretched (house.glsl shadeVine)
         vLitter.yz = vec2(length(vec3(inRow0.x, inRow1.x, inRow2.x)), length(vec3(inRow0.y, inRow1.y, inRow2.y)));
-    if ((inParams.y & 255u) == 94u && inAux == 23u)   // EI4b, an office pane (PMAT_OFFICE, OM_GLASS): its width and height, the same way
+    if ((inParams.y & 255u) == 94u && (inAux == 23u || inAux == 42u))   // EI4b, an office pane (PMAT_OFFICE, OM_GLASS), or a lift's button (EI5a, OM_LIFT): its width and height, the same way
         vLitter.xy = vec2(length(vec3(inRow0.x, inRow1.x, inRow2.x)), length(vec3(inRow0.y, inRow1.y, inRow2.y)));
     vBase = uintBitsToFloat(inInst.w);
 #ifdef CUBE_VIEW

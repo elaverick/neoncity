@@ -21,6 +21,7 @@
 #include "vehicles.h"
 #include "office_set.h"
 #include "office_floor.h"
+#include "lifts.h"
 #include "grass_rules.h"
 #include "grass_wake.h"
 #include "sky_clock.h"
@@ -97,7 +98,7 @@ static void on_click(GLFWwindow *w, int button, int action, int mods) {
 }
 
 static void usage(void) {
-    printf("NeonCity [--validation] [--noshadows] [--city NAME] [--cam X Z YAW_DEG PITCH_DEG [HEIGHT]] [--walk SECONDS [--turn DEG_PER_S] [--walk-shot]] [--rain 0..1] [--time SECONDS] [--utc YYYY-MM-DDTHH:MM] [--ev EV100] [--preexpose STOPS] [--hdr [PAPER_NITS [PEAK_NITS]]] [--impostors [SHARE]] [--interior X Z FLOOR [CORNER]] [--furniture [ROOMS] [--furniture-at X Y Z YAW_DEG]] [--lockdoors] [--gates open|shut] [--car-doors open|shut] [--kit off|slice|all] [--homes off|far|near|bare] [--bars all] [--vendor-debug] [--hours open|shut|clock] [--nbform straight|corner] [--trade noodles|soup|dumplings|skewers|kebab|burgers|fried|curry|tacos|crepes|roast|drinks] [--nograss] [--nowake] [--grass-cap N] [--grass-debug suit|density|species|clump|lod|cull|wind|wake|albedo] [--cave-debug normals|lit|lod] [--relief on|off|debug] [--shot FILE.bmp]\n"
+    printf("NeonCity [--validation] [--noshadows] [--city NAME] [--cam X Z YAW_DEG PITCH_DEG [HEIGHT]] [--walk SECONDS [--turn DEG_PER_S] [--walk-shot]] [--rain 0..1] [--time SECONDS] [--utc YYYY-MM-DDTHH:MM] [--ev EV100] [--preexpose STOPS] [--hdr [PAPER_NITS [PEAK_NITS]]] [--impostors [SHARE]] [--interior X Z FLOOR [CORNER]] [--lift X Z FLOOR [STAGE]] [--furniture [ROOMS] [--furniture-at X Y Z YAW_DEG]] [--lockdoors] [--gates open|shut] [--car-doors open|shut] [--kit off|slice|all] [--homes off|far|near|bare] [--bars all] [--vendor-debug] [--hours open|shut|clock] [--nbform straight|corner] [--trade noodles|soup|dumplings|skewers|kebab|burgers|fried|curry|tacos|crepes|roast|drinks] [--nograss] [--nowake] [--grass-cap N] [--grass-debug suit|density|species|clump|lod|cull|wind|wake|albedo] [--cave-debug normals|lit|lod] [--relief on|off|debug] [--shot FILE.bmp]\n"
            "  --noshadows  no ray-traced shadows (nor the ray-query device features they need)\n"
            "  --relief  parallax occlusion (the materials with a depth): on, off (every relief flat, for A/B timing), or\n"
            "            debug (the layers a pixel stepped: blue few .. red the cap of 32)\n"
@@ -124,6 +125,9 @@ static void usage(void) {
            "               walls and ribbon windows as baked interior impostors (docs/interior-impostors.md; F8 toggles)\n"
            "  --furniture the office floors' furniture set out in a test room (or ROOMS of them) before the camera, or at\n"
            "              --furniture-at's place, the middle of its near side (explorable interiors, EI3)\n"
+           "  --lift      go by lift, by script, from the lobby of the office tower at X Z to floor FLOOR, on to another and back, and say how it went;\n"
+           "              with --shot, STAGE 1-9 is where it stops for it: the lobby, the doors open, in the car, its panel, on the way,\n"
+           "              come there, out on the floor, before the lifts again, back in the lobby\n"
            "  --interior  build floor FLOOR of the office tower at X Z and stand on it, where its lifts let you out or at a\n"
            "              corner's window (city_test --tower's), to walk round (explorable interiors, EI4a); --cam looks at it from\n"
            "              elsewhere. Its glass and the city's own are still to come (EI4b)\n"
@@ -163,6 +167,9 @@ typedef struct Options {
     const char *city;            /* --city: a name's beginning, or a number */
     bool        haveCam, camFly;
     double      cam[5];          /* x, z, yaw, pitch (degrees), height (world Y; with camFly, else walking) */
+    bool        haveLift;        /* --lift X Z FLOOR [STAGE] (EI5a) */
+    double      lift[2];
+    int         liftFloor, liftStage;
     bool        haveInterior;    /* --interior X Z FLOOR [CORNER] (EI4a): build an office tower's floor and stand on it */
     double      interior[2];
     int         interiorFloor, interiorCorner;   /* corner -1: outside the lifts */
@@ -353,6 +360,13 @@ static bool parse_args(int argc, char **argv, Options *o) {
             o->interiorCorner = -1;
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') o->interiorCorner = atoi(argv[++i]);
         }
+        else if (strcmp(argv[i], "--lift") == 0 && i + 3 < argc) {
+            o->haveLift = true;
+            o->lift[0] = atof(argv[++i]);
+            o->lift[1] = atof(argv[++i]);
+            o->liftFloor = atoi(argv[++i]);
+            if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') o->liftStage = atoi(argv[++i]);
+        }
         else if (strcmp(argv[i], "--furniture") == 0) {   /* EI3 */
             o->furniture = 1;
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') o->furniture = atoi(argv[++i]);
@@ -454,6 +468,8 @@ typedef struct Capture {
     bool        walkStarted, shotTaken, atWalkEnd;   /* atWalkEnd: shoot as the walk ends (--walk-shot) */
     bool        use, used;   /* --use: E pressed once the view has settled; the shot waits for the gate to swing */
     uint64_t    usedFrame;
+    bool        lift;            /* --lift: the shot waits for its stage */
+    int         liftStage, liftFrames;
     /* during the walk: in-view chunks near enough to miss (ChunkStats.inViewMissing), summed over frames, and the most */
     long        missingSum;
     int         missingFrames, missingMost;
@@ -470,7 +486,7 @@ static void capture_walk(Capture *c, PlayerInput *in, float dt, uint64_t totalFr
 
 static void capture_step(Capture *c, GLFWwindow *win, ChunkSystem *chunks, Renderer *renderer, const Player *player,
                          float emaDt, uint64_t totalFrames) {
-    if (!c->path) return;
+    if (!c->path && !c->lift) return;
     ChunkStats s = chunks_stats(chunks);
     bool distant = renderer_proxies_settled(renderer) && renderer_terrain_settled(renderer);
     c->settledFrames = (s.queued + s.ready == 0 && distant && totalFrames > 10) ? c->settledFrames + 1 : 0;
@@ -485,6 +501,16 @@ static void capture_step(Capture *c, GLFWwindow *win, ChunkSystem *chunks, Rende
      * and the terrain still have to be ready (bar a last timeout), the
      * proxies bar the far tiles their own full pool turned away. */
     if (c->shotTaken) glfwSetWindowShouldClose(win, GLFW_TRUE);
+    else if (c->lift) {
+        bool ok;
+        if (!lifts_script_done(&ok)) return;
+        c->liftFrames++;
+        if (c->liftStage == LSTAGE_RIDE || c->liftFrames > 150) {   /* (on the way it is shot as it goes; else once the view has stood) */
+            if (c->path) renderer_request_screenshot(renderer, c->path);
+            printf("lift: %s; frame time %.2f ms (avg), drawn chunks %d, resident %d\n", ok ? "all right" : "FAILED", emaDt * 1000.0f, s.drawnChunks, s.resident);
+            c->shotTaken = true;
+        }
+    }
     else if (c->use && (!c->used || totalFrames - c->usedFrame < 240)) { }
     else if (c->walkSeconds <= 0.0f && ((c->atWalkEnd && c->walkStarted) || c->settledFrames > 60 || (c->framesAfterWalk > 900 && distant) || c->framesAfterWalk > 20000)) {
         renderer_request_screenshot(renderer, c->path);
@@ -734,7 +760,7 @@ static void run(GLFWwindow *win, VkCore *vk, ChunkSystem *chunks, Renderer *rend
     uint64_t totalFrames = 0;
     float emaDt = 0.0f, edge = 0.0f;
     Capture cap = { .path = opt->shotPath, .walkSeconds = opt->walkSeconds, .turnRate = opt->turnRate, .atWalkEnd = opt->walkShot,
-                    .use = opt->useKey };
+                    .use = opt->useKey, .lift = opt->haveLift, .liftStage = opt->liftStage };
     Weather weather = { 0.0f, -1.0f };
     GrassWake wake;   /* the player's path through the grass (src/grass/grass_wake.h) */
     SkyClock clock;   /* the world's UTC: a capture holds it */
@@ -754,15 +780,21 @@ static void run(GLFWwindow *win, VkCore *vk, ChunkSystem *chunks, Renderer *rend
 
         PlayerInput in = read_input(win, player, opt->shotPath != NULL);
         capture_walk(&cap, &in, dt, totalFrames);
+        bool scripted = false;
+        if (cap.lift) lifts_script(player, &in, &scripted, cap.settledFrames > 30 || totalFrames > 900, dt);
         player_update(player, &in, dt);
         if (!opt->noWake) grass_wake_step(&wake, player->feet, !player->fly, now - startTime);
         double shaderTime = opt->fixedTime >= 0.0 ? opt->fixedTime : now - startTime;
         lobby_doors_update(player, shaderTime, dt);
-        bool use = g_usePressed && g_captured;
+        bool use = (g_usePressed && g_captured) || scripted;
         if (cap.path && cap.use && !cap.used && (cap.settledFrames > 30 || totalFrames > 900)) {   /* --use */
             use = cap.used = true;
             cap.usedFrame = totalFrames;
         }
+        double carry[3];
+        const bool usedLift = lifts_update(player, use, dt, carry);   /* EI5a: the lifts, and the walker with them */
+        renderer_carry(renderer, carry);
+        use = use && !usedLift;
         const bool usedCar = vehicles_update(player, use, dt);   /* the test car's doors first */
         const uint32_t usedKey = house_gates_update(player, use && !usedCar, dt);   /* HM7b1c */
         if (cap.path && use) printf("use: %s gate %08x%s\n", usedKey ? "turned" : "no", usedKey, usedCar ? " (a car door)" : "");
@@ -787,7 +819,7 @@ static void run(GLFWwindow *win, VkCore *vk, ChunkSystem *chunks, Renderer *rend
         if (totalFrames == 1) sky_report(player, jd);
         frame_ubo(player, vk, shaderTime, jd, &weather, edge, &ubo);
         uint32_t keys[DOOR_SLOTS];
-        ubo.doorInfo[0] = (uint32_t)lobby_doors_frame(keys, ubo.doorState);
+        ubo.doorInfo[0] = (uint32_t)lifts_doors_frame(keys, ubo.doorState, lobby_doors_frame(keys, ubo.doorState));
         for (uint32_t k = 0; k < ubo.doorInfo[0]; ++k) ubo.doorKey[k / 4][k % 4] = keys[k];
         wake_ubo(&wake, player->eye, now - startTime, &ubo);
         exposure_ubo(opt, renderer, dt, opt->shotPath && !cap.walkStarted, &ubo);
@@ -799,6 +831,7 @@ static void run(GLFWwindow *win, VkCore *vk, ChunkSystem *chunks, Renderer *rend
         }
         vehicles_kit(chunks);
         office_set_kit(chunks);
+        lifts_frame(chunks, player);
         office_floor_frame(chunks, player->eye, ubo.clock[0], (int)lrintf(ubo.clock[1]));
         office_floor_band(ubo.office);
         bool resized = g_resized;
@@ -884,7 +917,15 @@ int main(int argc, char **argv) {
         player.pitch = (float)(opt.cam[3] * PI_F / 180.0);
         if (opt.camFly) { player.fly = true; player.feet[1] = opt.cam[4]; }
     }
-    if (opt.haveInterior) {   /* EI4a: no lift yet, so straight onto the floor (src/app/office_floor.c) */
+    lifts_init(opt.impostors);
+    if (opt.haveLift) {
+        char why[300], reason[200];
+        if (!lifts_script_start(opt.lift[0], opt.lift[1], opt.liftFloor, opt.liftStage, &player, reason, sizeof(reason))) {
+            snprintf(why, sizeof(why), "--lift: %s", reason);
+            fatal(why);
+        }
+    }
+    if (opt.haveInterior) {   /* EI4a: straight onto the floor (src/app/office_floor.c) */
         CityTower t;
         char why[200], reason[160];
         if (!city_tower_at(opt.interior[0], opt.interior[1], opt.interiorFloor, &t)) {
@@ -909,6 +950,7 @@ int main(int argc, char **argv) {
                t.section, opt.interiorFloor, city_tower_floor_y(&t, opt.interiorFloor),
                city_tower_impostor_floor(&t, opt.interiorFloor, opt.impostors) ? "an impostor floor" : "not an impostor floor",
                opt.impostors, feet[0], feet[2], yaw * 180.0f / PI_F, pitch * 180.0f / PI_F, feet[1] + 1.68);
+        lifts_on_floor(&t, opt.interiorFloor);
         if (!opt.haveCam) {
             for (int i = 0; i < 3; ++i) player.feet[i] = feet[i];
             player.yaw = yaw;

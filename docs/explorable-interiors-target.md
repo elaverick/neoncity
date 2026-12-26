@@ -38,6 +38,9 @@ If the city's plan moves it, `city_test --tower 826.4 727.7 visit` fails with "n
     impostor's with them.
   - `NEONCITY_OFFICE_OPEN=1`: leaves out that floor's band of the tower's facade, to look at the floor from outside
     beside its impostor.
+- `NeonCity --lift X Z FLOOR [STAGE]`: goes by lift from the lobby of that tower to FLOOR, on to another floor and back, by script but by the same keys and steps
+  as anyone (EI5a), and says whether it got there; with `--shot`, STAGE 1-9 is where it stops for the picture (`src/app/lifts.h`).
+- `city_test --legs`: the lifts' legs, with banks and sky lobbies no tower has yet (EI5a).
 - `interior_bake --parts [--only NAME]`: the floor the game builds against the scenes the baker does (EI4a).
 - `interior_bake --match [--only NAME] [--out DIR] [--quick]`: the baked pictures against whole floors ("The bakes against the floor", EI1d).
 - `interior_bake --floor SPEC --beauty X,Z,YAW,PITCH,Y --image PNG`: a path-traced still in a whole floor, the reference for its light (EI1d).
@@ -601,6 +604,32 @@ already saved. The glass pass, cube and copy included, takes 0.4-0.5 ms.
 
 **The worst view is over the city's budget**: 7.6 ms of 6.0, at a window looking down. The whole frame is 10.1 of 13.5, but the probes (EI7) have
 yet to be added.
+
+## The lifts
+
+EI5a (2026-12-26). In a lobby whose core is its tower's, the one or two lifts its floors open on work. The action key (E) at the doors, or at the
+call plate beside them, calls the car. In it, the button in the middle of the view lights up and E presses it: G for the lobby and one for each floor
+the lifts stop at. The doors shut, the car goes up its shaft with you in it, the displays count the floors, and the doors open on that floor's lift hall.
+The same lifts bring you back. The room beyond the doors is always the real one, whichever end it is.
+
+**One shape.** `src/core/lift_shape.h` has the opening, casing, leaves, shaft and car. The lobby's wall (`emit_lift`), the floor's core
+(`core_open`) and the car are all built from it, so the car fits every opening it stops at. `interior_lab floors` and `city_test --floors` check that
+nothing of a floor stands where the car does or in its doorway: every lift opens, on every shape of plate the lab has and on the city's towers.
+
+**The rider.** The car is moved for real, and the walker with it. `renderer_carry` tells the shadows' history, so they don't smear. As it sets off the eye gives 3.5 cm against the way it goes (`jolt`), the one thing that says it moves
+but the displays. Rides take 5 to 14 s by
+the square root of the height. The floor is laid out as the car sets off, out of sight, and the city isn't drawn while the doors are shut.
+In the car and its doorway only its own walls and leaves stop you (`lifts_collide`). The doors wait for anyone standing in them.
+
+**Legs.** What a lift stops at is a leg (`src/city/lift_legs.h`): its floors with doors, and those between that it passes blind. A trip is one ride or more, with
+a change where two legs share a floor. Every tower has one leg until EI9. The routing for banks and sky lobbies is written and tested, but the car's
+panel offers only its own leg's floors: changing lifts will need a sky lobby to walk across.
+
+**Its light.** The car has a light table of its own, like a floor's, with a fixed value for the light its walls send back (`CAR_BOUNCE`), brighter than a
+floor's estimate because it is a small room of steel. Its light doesn't reach the landing, nor the landing's the car: EI7's probes.
+
+**Not there yet:** the floor is still built in one frame (EI5b moves it off the main thread and makes the ride wait for it), and only the walker's tower's lifts
+run. Towers with shops on the ground have no lobby, so no lifts, and podiums' and setbacks' own lifts wait for EI9.
 
 ## Before: the impostors today
 

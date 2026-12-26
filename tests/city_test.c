@@ -808,6 +808,7 @@ static void check_props(int hx, int hz) {
 #include "city_test_slice.c"
 #include "city_test_home.c"
 #include "city_test_tower.c"
+#include "city_test_lifts.c"
 
 /* city_test --props: --cam views of the street furniture nearest the spawn, a
  * few of each kind, from in front of each piece (a condenser's from the
@@ -1471,6 +1472,7 @@ int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "--floors") == 0) return tower_floors(argc, argv);   /* EI1b */
     if (argc > 4 && !strcmp(argv[1], "--tower-facades")) { test_plates(atof(argv[2]), atof(argv[3]), atof(argv[4])); return g_failures != 0; }
     if (argc > 1 && strcmp(argv[1], "--plates") == 0) return tower_plates(argc, argv);   /* EI1c3 */
+    if (argc > 1 && strcmp(argv[1], "--legs") == 0) return legs_test();   /* EI5a */
     if (argc > 1 && strcmp(argv[1], "--visits") == 0) return tower_visits(argc, argv);   /* EI1b */
     if (argc > 1 && strcmp(argv[1], "--graffiti") == 0) return graffiti_cams();
     if (argc > 1 && strcmp(argv[1], "--zfight") == 0) {

@@ -2055,6 +2055,7 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_O_PLANT + 3]  = { "o_plant3",     m_o_plant3,     { 15000, 15000, 5500 }, 0 },
     [PMK_O_PLANT + 4]  = { "o_plant4",     m_o_plant4,     { 15000, 15000, 5500 }, 0 },
     [PMK_O_PLANT + 5]  = { "o_plant5",     m_o_plant5,     { 15000, 15000, 5500 }, 0 },
+    [PMK_O_LIFT]       = { "o_lift",       m_o_lift,       { 12, 12, 12 }, 0 },   /* EI5a: its buttons and displays */
 };
 
 int pm_module_is_icon(int id) { return (id >= PMK_ICON_BOWL && id <= PMK_ICON_CUP) || (id >= PMK_ICON_SKEWER && id <= PMK_ICON_FLAME); }

@@ -318,6 +318,12 @@ void emit_interior_doors(Mesh *m, const BGraph *g, const ILayout *L);
 
 /* mesh_doors.c */
 void emit_auto_doors(Mesh *m, const BGraph *g, const ILayout *L);
+/* EI5a: a lift of the lobby's that a tower's floors open on: door d's, if it is one (else false). In the building's frame: the middle of its
+ * doors on the hall's wall, the way along the wall its call plate is, the way into its shaft; its place among its core's, its
+ * core, and its leaves' key. */
+typedef struct LobbyLiftAt { float c[2], a[2], n[2]; int core, k; uint32_t key; } LobbyLiftAt;
+int  lobby_lift(const ILayout *L, int d, LobbyLiftAt *o);
+void emit_lift_leaves(Mesh *m, const BGraph *g, const ILayout *L, const LobbyLiftAt *o);
 
 /* mesh_planting.c */
 void grow_plants(Mesh *m, Planting *pl);

@@ -4,6 +4,7 @@
 #include "floor_plate.h"
 #include "floor_tiles.h"
 #include "floor_build.h"
+#include "lift_shape.h"
 #include "pmodel.h"
 #include "plant.h"
 #include "hash.h"
@@ -245,7 +246,7 @@ static void svg_floor(const char *path, const OfficeFloor *f, const char *title)
 /* --------------------------------------------------------------- the parts --- */
 
 /* What the floors are made of for the game (src/office/floor_build.c), summed over those looked at. */
-typedef struct PartSum { long floors, parts, use, mirrored, print, lights, solids, walked, plants; int most, mostLights; uint32_t mostRecs; double ms; } PartSum;
+typedef struct PartSum { int lifts, openLifts, shut; long floors, parts, use, mirrored, print, lights, solids, walked, plants; int most, mostLights; uint32_t mostRecs; double ms; } PartSum;
 
 static int by_id(const void *a, const void *b) { uint32_t x = ((const OfficePart *)a)->id, y = ((const OfficePart *)b)->id; return x < y ? -1 : x > y; }
 
@@ -361,6 +362,38 @@ static bool leaves_ok(const OfficeFloor *f, const OfficeBuild *o, const OfficeBo
 /* A floor as the game builds it: every part a kit module, on the plate and between its slabs, with an id no other has and a tag;
  * what has text the right way round in the world, whichever way its tile lies; its lights within their table; and, now and then,
  * walked round. */
+/* EI5a: nothing of a floor stands where a lift's car does, or in the way out of its doors but their leaves. */
+static bool shafts_ok(const OfficeBuild *o, PartSum *sum, char *why, int whySize) {
+    int open = 0;
+    for (int k = 0; k < o->nlift; ++k) {
+        const OfficeLift *l = &o->lift[k];
+        sum->lifts++;
+        if (!l->open) continue;
+        open++;
+        for (int i = 0; i < o->npart; ++i) {
+            const OfficePart *p = &o->part[i];
+            if (p->leaf) continue;
+            const float dx = p->xf[3] - l->x, dz = p->xf[11] - l->z, u = dx * l->ux + dz * l->uz, v = dx * l->vx + dz * l->vz;
+            float hu = 0.0f, hv = 0.0f, hy = 0.0f;
+            if (p->module == PMK_O_BOX || p->module == PMK_O_GLOW) {   /* (of the rest, their middles) */
+                hu = 0.5f * (fabsf(p->xf[0] * l->ux + p->xf[8] * l->uz) + fabsf(p->xf[2] * l->ux + p->xf[10] * l->uz));
+                hv = 0.5f * (fabsf(p->xf[0] * l->vx + p->xf[8] * l->vz) + fabsf(p->xf[2] * l->vx + p->xf[10] * l->vz));
+                hy = 0.5f * fabsf(p->xf[5]);
+            }
+            if (p->xf[7] + hy < 0.02f || p->xf[7] - hy > LIFT_DOOR_H - 0.02f) continue;
+            const bool car = fabsf(u) - hu < LIFT_CAR_HALF && v + hv > LIFT_CAR_V0 && v - hv < LIFT_CAR_V1;
+            const bool way = fabsf(u) - hu < LIFT_DOOR_HALF - 0.02f && v + hv > -0.6f && v - hv <= LIFT_CAR_V0;
+            if (car || way) {
+                snprintf(why, (size_t)whySize, "part %d (PMK_O_CHAIR + %d) stands %s of lift %d, at u %.2f v %.2f y %.2f", i, p->module - PMK_O_CHAIR, car ? "in the car" : "in the doorway", k, u, v, p->xf[7]);
+                return false;
+            }
+        }
+    }
+    sum->openLifts += open;
+    sum->shut += o->nlift > 0 && !open;
+    return true;
+}
+
 static bool parts_ok(const OfficeFloor *f, float floorH, const OfficeBounds *g, OfficeBuild *o, uint32_t *recs, bool walk, PartSum *sum, char *why, int whySize) {
     enum { RECS = 32768 };   /* src/render/chunks.h OFFICE_LIGHT_RECS */
 #define BAD(...) do { snprintf(why, (size_t)whySize, __VA_ARGS__); return false; } while (0)
@@ -389,6 +422,7 @@ static bool parts_ok(const OfficeFloor *f, float floorH, const OfficeBounds *g, 
         if (p->laid == OK_PRINT && det > 0.0f) BAD("part %d (PMK_O_CHAIR + %d) has its print the wrong way round", i, p->module - PMK_O_CHAIR);
         sum->use += p->use; sum->print += p->laid == OK_PRINT; sum->mirrored += det > 0.0f;
     }
+    if (!shafts_ok(o, sum, why, whySize)) return false;
     if (walk) { sum->walked++; if (!walk_ok(f, o, why, whySize) || !leaves_ok(f, o, g, &sum->plants, why, whySize)) return false; }
     qsort(o->part, (size_t)o->npart, sizeof(OfficePart), by_id);
     for (int i = 1; i < o->npart; ++i) if (o->part[i].id == o->part[i - 1].id) BAD("two parts are both %08x (PMK_O_CHAIR + %d)", o->part[i].id, o->part[i].module - PMK_O_CHAIR);
@@ -736,6 +770,7 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
         printf("  as the game builds them: %.0f parts a floor (%d at most), %.0f%% of them to use, %.0f%% mirrored, %.0f%% with print; %.0f lights (%d at most, %u records), %.0f solids; built in %.2f ms; %ld walked round, %ld plants on them clear of everything\n",
                (double)sum.parts / sum.floors, sum.most, 100.0 * sum.use / sum.parts, 100.0 * sum.mirrored / sum.parts, 100.0 * sum.print / sum.parts, (double)sum.lights / sum.floors, sum.mostLights, sum.mostRecs,
                (double)sum.solids / sum.floors, sum.ms / sum.floors, sum.walked, sum.plants);
+    if (sum.floors) printf("  %d of their %d lifts open on a shaft; %d floors have none that do\n", sum.openLifts, sum.lifts, sum.shut);
     printf("  ");
     sides_say(&gSee);
     if (seeBad) { printf("FAIL: %d floors aren't the same from every side\n", seeBad); failures++; }

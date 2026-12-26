@@ -5,6 +5,7 @@
 #include "city_hours.h"
 #include "floor_build.h"
 #include "hash.h"
+#include "lift_shape.h"
 #include "noodle_bar.h"
 #include "office_finish.h"
 #include "pmodel.h"
@@ -36,6 +37,10 @@ static struct {
     int         state;            /* LIGHTS_*, and how far its own lights are on */
     float       dim, hour;
     double      ms;
+    bool        hidden;
+    uint32_t    leaf[2 * OFFICE_MAX_LIFTS]; /* the lifts' landing leaves among inst, */
+    int         nleaf;
+    float       open_[OFFICE_MAX_LIFTS];    /* and how far open each lift's stand */
 } g;
 
 /* ------------------------------------------------------------- the light --- */
@@ -83,6 +88,7 @@ static void floor_state(float hour, int day) {
 static void instances(void) {
     g.inst = (KitInst *)realloc(g.inst, sizeof(KitInst) * (size_t)(g.b.npart + 1));
     if (!g.inst) fatal("out of memory building an office floor");
+    g.nleaf = 0;
     for (int i = 0; i < g.b.npart; ++i) {
         const OfficePart *p = &g.b.part[i];
         KitInst *k = &g.inst[i];
@@ -99,8 +105,22 @@ static void instances(void) {
         k->show = NB_SHOW_ALWAYS;
         k->base = (float)g.slab;
         k->seed = hash_u32(p->id ^ g.t.seed);
+        if (p->module == PMK_O_BOX && p->part == OFFICE_PLAIN_CORE) k->seed = hash_u32(g.t.seed);   /* one plaster over all its pieces */
+        if (p->leaf && g.nleaf < 2 * OFFICE_MAX_LIFTS) g.leaf[g.nleaf++] = (uint32_t)i;
     }
     g.ninst = (uint32_t)g.b.npart;
+}
+
+/* The lifts' leaves where they stand. */
+static void place_leaves(void) {
+    for (int i = 0; i < g.nleaf; ++i) {
+        const OfficePart *p = &g.b.part[g.leaf[i]];
+        const int l = (p->leaf - 1) >> 1;
+        const OfficeLift *L = &g.b.lift[l];
+        const float s = ((p->leaf - 1) & 1 ? 1.0f : -1.0f) * LIFT_TRAVEL * g.open_[l], x = p->xf[3] + L->ux * s, z = p->xf[11] + L->uz * s;
+        g.inst[g.leaf[i]].xf[3] = g.at.x + g.at.xx * x + g.at.zx * z;
+        g.inst[g.leaf[i]].xf[11] = g.at.z + g.at.xz * x + g.at.zz * z;
+    }
 }
 
 static void build(int state) {
@@ -142,7 +162,8 @@ bool office_floor_open(const CityTower *t, int k, char *why, size_t whySize) {
     g.slab = (double)city_tower_floor_y(t, k);
     g.cx = (int)floor(t->ox / CHUNK_SIZE); g.cz = (int)floor(t->oz / CHUNK_SIZE);
     g.at.x = (float)(g.ox - g.cx * (double)CHUNK_SIZE); g.at.y = (float)g.slab; g.at.z = (float)(g.oz - g.cz * (double)CHUNK_SIZE);
-    g.lit = false;
+    g.lit = g.hidden = false;
+    memset(g.open_, 0, sizeof(g.open_));
     build(LIGHTS_SCREENS);   /* its solids, whatever the hour; its lights when it is first drawn (office_floor_frame) */
     for (int i = 0; i < 4; ++i) {
         const float px = i & 1 ? g.f.a : 0.0f, pz = i & 2 ? g.f.b : 0.0f, wx = g.at.x + g.at.xx * px + g.at.zx * pz, wz = g.at.z + g.at.xz * px + g.at.zz * pz;
@@ -162,6 +183,21 @@ bool office_floor_open(const CityTower *t, int k, char *why, size_t whySize) {
 }
 
 void office_floor_close(void) { g.open = g.lit = false; }
+
+int office_floor_open_now(void) { return g.open ? g.k : -1; }
+void office_floor_hide(bool hide) { g.hidden = hide; }
+
+int office_floor_lifts(FloorLift out[4]) {
+    if (!g.open) return 0;
+    for (int i = 0; i < g.b.nlift; ++i) {
+        const OfficeLift *l = &g.b.lift[i];
+        out[i] = (FloorLift){ g.ox + (double)(g.at.xx * l->x + g.at.zx * l->z), g.oz + (double)(g.at.xz * l->x + g.at.zz * l->z),
+                              { g.at.xx * l->vx + g.at.zx * l->vz, g.at.xz * l->vx + g.at.zz * l->vz },
+                              { g.at.xx * l->ux + g.at.zx * l->uz, g.at.xz * l->ux + g.at.zz * l->uz }, l->open };
+    }
+    return g.b.nlift;
+}
+void office_floor_leaves(int i, float open) { if (i >= 0 && i < OFFICE_MAX_LIFTS) g.open_[i] = open; }
 
 /* ------------------------------------------------------------- walking --- */
 
@@ -229,7 +265,8 @@ void office_floor_frame(ChunkSystem *cs, const double eye[3], float hour, int we
                    g.t.floorH, g.t.win == WIN_RIBBON, g.t.palette, g.t.fine != 0, g.shell.face0, g.t.n, g.ox, g.oz, g.slab, g.at.xx, g.at.xz, g.at.zx, g.at.zz);
     }
     const bool inside = g.open && office_floor_at(eye[0], eye[2], eye[1] - 0.1, 0.3, NULL);
-    if (!g.open || (!open_view() && !inside)) { chunks_set_office(cs, NULL); return; }
+    if (!g.open || g.hidden || (!open_view() && !inside)) { chunks_set_office(cs, NULL); return; }
+    place_leaves();
     ChunksOffice o = { g.cx, g.cz, g.inst, g.ninst, g.recs, g.nrecs, g.version, { g.mn[0], g.mn[1], g.mn[2] }, { g.mx[0], g.mx[1], g.mx[2] },
                        inside && office_floor_at(eye[0], eye[2], eye[1] - 0.1, -0.05, NULL), g.nportal, { { { 0 } } } };
     _Static_assert(sizeof(o.portal) == sizeof(g.portal), "ChunksOffice's portals are OFFICE_PORTALS");

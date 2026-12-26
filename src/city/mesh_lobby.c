@@ -1,4 +1,5 @@
 #include "city_internal.h"
+#include "lift_shape.h"
 
 /* ===========================================================================
  * Interiors: a planned office lobby (src/gen/interior.c) realised in the
@@ -416,6 +417,54 @@ static int fit_inside(const ILayout *L, float *x0, float *z0, float *x1, float *
     return *x1 - *x0 > 0.1f && *z1 - *z0 > 0.1f;
 }
 
+/* EI5a: one side of a lift's shaft: the frame line (x0, z0)-(x1, z1) facing the frame's (nx, nz), from a0 to a1 of the way along it and y0 to y1,
+ * its cladding laid as emit_box lays the whole side's, so that a side in pieces, round its doors, is one wall. */
+static void shaft_side(Mesh *m, const ILayout *L, float x0, float z0, float x1, float z1, float nx, float nz, float a0, float a1, float y0, float y1, Mat mt) {
+    float p[2][2], n[2];
+    interior_to_local(L, x0, z0, &p[0][0], &p[0][1]);
+    interior_to_local(L, x1, z1, &p[1][0], &p[1][1]);
+    interior_to_local(L, nx, nz, &n[0], &n[1]);
+    const float tx = n[1], tz = -n[0], u0 = p[0][0] * tx + p[0][1] * tz, u1 = p[1][0] * tx + p[1][1] * tz, um = minf(u0, u1);   /* (up x n) */
+    if (a1 - a0 < 1e-3f || y1 - y0 < 1e-3f) return;
+    const float ax = lerpf(p[0][0], p[1][0], a0), az = lerpf(p[0][1], p[1][1], a0), bx = lerpf(p[0][0], p[1][0], a1), bz = lerpf(p[0][1], p[1][1], a1);
+    const float ua = lerpf(u0, u1, a0) - um, ub = lerpf(u0, u1, a1) - um;
+    float uv[4][2] = { { ua, y0 }, { ub, y0 }, { ub, y1 }, { ua, y1 } };
+    emit_quad(m, v3(ax, y0, az), v3(bx, y0, bz), v3(bx, y1, bz), v3(ax, y1, az), v3(n[0], 0, n[1]), uv, mt);
+}
+
+/* EI5a: the lifts a tower's floors open on (lobby_lift), whose cars src/app/lifts.c brings: the shaft's sides with an opening in the
+ * hall's, cased as the floors' are (src/core/lift_shape.h), its leaves in the wall, its lamp and its call plate. */
+static void emit_lift(Mesh *m, const BGraph *g, const ILayout *L, const IDoor *dr, const LobbyLiftAt *o, const float r[4]) {
+    const Mat core = imat(g, L, IS_CORE, IR_LIFT), metal = imat(g, L, IS_METAL, 0);
+    const float y0 = L->floorY, y1 = L->ceilY;
+    const float line = (dr->axis == 0 ? L->gz0 : L->gx0) + dr->line * IN_CELL, ac = (dr->axis == 0 ? L->gx0 : L->gz0) + dr->at * IN_CELL + dr->len * IN_CELL * 0.5f + dr->shift;
+    const int low = dr->axis == 0 ? fabsf(r[1] - line) < fabsf(r[3] - line) : fabsf(r[0] - line) < fabsf(r[2] - line);   /* the hall is below the line */
+    const float in = low ? 1.0f : -1.0f;
+    static const float N[4][2] = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };   /* r's sides: low z, high z, low x, high x */
+    for (int s = 0; s < 4; ++s) {
+        const float x0 = s == 3 ? r[2] : r[0], x1 = s == 2 ? r[0] : r[2], z0 = s == 1 ? r[3] : r[1], z1 = s == 0 ? r[1] : r[3];
+        const int hall = dr->axis == 0 ? s == (low ? 0 : 1) : s == (low ? 2 : 3);
+        if (!hall) { shaft_side(m, L, x0, z0, x1, z1, N[s][0], N[s][1], 0.0f, 1.0f, y0, y1, core); continue; }
+        const float a = s < 2 ? x0 : z0, len = s < 2 ? x1 - x0 : z1 - z0, h0 = (ac - LIFT_DOOR_HALF - a) / len, h1 = (ac + LIFT_DOOR_HALF - a) / len;
+        shaft_side(m, L, x0, z0, x1, z1, N[s][0], N[s][1], 0.0f, h0, y0, y1, core);
+        shaft_side(m, L, x0, z0, x1, z1, N[s][0], N[s][1], h1, 1.0f, y0, y1, core);
+        shaft_side(m, L, x0, z0, x1, z1, N[s][0], N[s][1], h0, h1, y0 + LIFT_DOOR_H, y1, core);
+    }
+#define LB(U0, U1, V0, V1, Y0, Y1, F, M) do { \
+        const float p = minf(line + in * (V0), line + in * (V1)), q = maxf(line + in * (V0), line + in * (V1)); \
+        if (dr->axis == 0) ibox(m, L, ac + (U0), p, ac + (U1), q, y0 + (Y0), y0 + (Y1), (F), (M)); else ibox(m, L, p, ac + (U0), q, ac + (U1), y0 + (Y0), y0 + (Y1), (F), (M)); } while (0)
+    const float w = LIFT_DOOR_HALF, c = LIFT_CASE, d = -LIFT_CASE_OUT, s = LIFT_SKIN;
+    LB(-w - c, -w, d, s, 0.0f, LIFT_CASE_H, F_NOBOT, metal);
+    LB(w, w + c, d, s, 0.0f, LIFT_CASE_H, F_NOBOT, metal);
+    LB(-w, w, d, s, LIFT_DOOR_H, LIFT_CASE_H, F_NOBOT | F_BOT, metal);
+    LB(-w, w, 0.0f, 0.085f, 0.0f, 0.026f, F_NOBOT, metal);                                                            /* its sill */
+    LB(-0.17f, 0.17f, d - 0.004f, d, 2.25f, 2.32f, F_NOBOT, imat(g, L, IS_LIGHT, 1));                                  /* its lamp, */
+    LB(LIFT_BUTTON_U - 0.05f, LIFT_BUTTON_U + 0.05f, -0.012f, 0.0f, LIFT_BUTTON_Y - 0.11f, LIFT_BUTTON_Y + 0.11f, F_NOBOT | F_BOT, metal);   /* and its call plate */
+    LB(LIFT_BUTTON_U - 0.02f, LIFT_BUTTON_U + 0.02f, -0.014f, -0.012f, LIFT_BUTTON_Y - 0.02f, LIFT_BUTTON_Y + 0.02f, F_NOBOT, imat(g, L, IS_LIGHT, 2));
+#undef LB
+    emit_lift_leaves(m, g, L, o);
+}
+
 /* Lift shafts, stairs and risers as solids, with doors on the hall face. */
 static void emit_solids(Mesh *m, const BGraph *g, const ILayout *L) {
     int16_t (*rc)[4] = (int16_t (*)[4])malloc(sizeof(int16_t) * 4 * 512);
@@ -424,6 +473,15 @@ static void emit_solids(Mesh *m, const BGraph *g, const ILayout *L) {
         if (L->reg[r].kind != IK_SOLID || !L->reg[r].cells) continue;
         int n = region_rects(L, r, 0, rc, 512);
         Mat mt = imat(g, L, IS_CORE, L->reg[r].type);
+        LobbyLiftAt at;
+        int door = -1;
+        for (int d = 0; d < L->ndoor && door < 0; ++d) if (L->door[d].b == r && lobby_lift(L, d, &at)) door = d;
+        if (door >= 0 && n == 1) {
+            float f[4] = { L->gx0 + rc[0][0] * IN_CELL, L->gz0 + rc[0][1] * IN_CELL, L->gx0 + rc[0][2] * IN_CELL, L->gz0 + rc[0][3] * IN_CELL };
+            fit_inside(L, &f[0], &f[1], &f[2], &f[3], 0.08f);
+            emit_lift(m, g, L, &L->door[door], &at, f);
+            continue;
+        }
         for (int k = 0; k < n; ++k) {
             float x0 = L->gx0 + rc[k][0] * IN_CELL, z0 = L->gz0 + rc[k][1] * IN_CELL, x1 = L->gx0 + rc[k][2] * IN_CELL, z1 = L->gz0 + rc[k][3] * IN_CELL;
             if (fit_inside(L, &x0, &z0, &x1, &z1, 0.08f)) ibox(m, L, x0, z0, x1, z1, L->floorY, L->ceilY, F_SIDES, mt);
@@ -433,7 +491,8 @@ static void emit_solids(Mesh *m, const BGraph *g, const ILayout *L) {
     Mat metal = imat(g, L, IS_METAL, 0), amber = imat(g, L, IS_LIGHT, 1), white = imat(g, L, IS_LIGHT, 2), sign = imat(g, L, IS_SIGN, 0);
     for (int d = 0; d < L->ndoor; ++d) {
         const IDoor *dr = &L->door[d];
-        if (dr->kind != ID_LIFT && dr->kind != ID_STAIR) continue;
+        LobbyLiftAt at;
+        if ((dr->kind != ID_LIFT && dr->kind != ID_STAIR) || lobby_lift(L, d, &at)) continue;
         int lift = dr->kind == ID_LIFT;
         int i0 = dr->axis == 0 ? dr->at : dr->line - 1, j0 = dr->axis == 0 ? dr->line - 1 : dr->at;
         int lowHall = i0 >= 0 && j0 >= 0 && i0 < L->nx && j0 < L->nz && L->own[j0 * L->nx + i0] == dr->a;

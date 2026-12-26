@@ -35,6 +35,7 @@ build/interior_bake --parts              # the office floors the game builds to 
 build/interior_bake --match              # the baked pictures against whole floors, ray by ray, from every side (GPU, 90 s; --quick: 20 s)
 build/plant_lab 12 out         # lobby plants: validity, determinism, budgets, timings; contact sheets
 build/vendor_lab 60 out        # street vendors: validity, determinism, budgets, neighbours, the mix by affluence; contact sheets
+build/city_test --legs             # the lifts' legs: routes by banks and sky lobbies (EI5a)
 build/city_test --props        # --cam views of the street furniture near the spawn
 build/city_test --vendor-sites # the vendors' sites round the spawn and the nearest lane, pocket market, plaza, apron: checks, --cam views
 build/city_test --slice        # the noodle bar slice (docs/noodle-bar-target.md): its site, plan, checks, views (also: lane, bars, find); tools/slice_capture.py, tools/slice_board.py
@@ -1374,7 +1375,10 @@ does for every finish: the engine lays them (`shaders/city/finish.glsl`), on the
 Its lit fittings are in a table of their own in the light buffer (`src/office/floor_light.c`, `shaders/office_light.glsl`):
 2.5 m cells, each with the lights that reach it, in lumens on the bakes' scale. `shaders/city/office.glsl` lights the floor
 with them and wears its finishes. The light that comes back off its surfaces is one value a cell until the floors get
-probes. The lifts are still to come. See `docs/explorable-interiors-target.md`, "The floor in the game".
+probes. See `docs/explorable-interiors-target.md`, "The floor in the game".
+
+Lifts take you there from the lobby (`src/app/lifts.c`): E at the doors calls the car, E in it presses the floor's button you are looking at.
+The car moves up its shaft with you in it. `--lift X Z FLOOR` makes that trip, on to another floor and back, by script. See the same document, "The lifts".
 
 Its windows are the facade's from inside, bay for bay, with their film and blinds, and the city through them is the live one.
 While a floor is drawn, the kit's glass has a pass of its own after the clouds (`src/render/office_gpu.c`,

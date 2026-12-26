@@ -84,6 +84,21 @@ typedef struct ChunksOffice {
     float                 portal[16][4][3];
 } ChunksOffice;
 void         chunks_set_office(ChunkSystem *cs, const ChunksOffice *o);
+/* EI5a: the lifts' cars (src/app/lifts.c), set each frame like the floor, or NULL: a record and a light table of their own, the
+ * same shading and the same rays, all of it `rise` metres over where inst has it. So a car on its way moves by that alone, and
+ * neither its lights nor its grain are worked out again. shut: the eye is in one with its doors shut, and none of the city's
+ * chunks is seen. */
+#define LIFT_LIGHT_RECS 256
+typedef struct ChunksLift {
+    int                   cx, cz;
+    const struct KitInst *inst;
+    uint32_t              ninst;
+    const uint32_t       *recs;
+    uint32_t              nrecs, version;
+    float                 rise;
+    bool                  shut;
+} ChunksLift;
+void         chunks_set_lift(ChunkSystem *cs, const ChunksLift *l);
 /* This frame's, once chunks_update has it in view (else NULL), and its chunk record. */
 const ChunksOffice *chunks_office(const ChunkSystem *cs, int *rec);
 /* Draws resident chunks overlapping the shelter map square (SHELTER_RADIUS around the camera). */

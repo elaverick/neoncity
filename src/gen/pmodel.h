@@ -158,7 +158,7 @@ enum {
 /* PMAT_OFFICE's vertex pieces: the models' in their own order (models.h OP_*), then the rest. shaders/city/office.glsl's numbers. */
 enum { OM_SCREEN = 14, OM_SOFA, OM_PRINT, OM_RUG, OM_TROFFER, OM_GLOW, OM_METAL, OM_MUG, OM_PLAIN, OM_GLASS,
        OM_LEAF, OM_BARK = OM_LEAF + 6,
-       OM_TABLE_LAMP = 40, OM_SHADE };   /* a plant's, by its leaf's shape (plant.h LS_*) and its stem's stuff (WM_*) */
+       OM_TABLE_LAMP = 40, OM_SHADE, OM_LIFT };   /* a plant's, by its leaf's shape (plant.h LS_*) and its stem's stuff (WM_*) */
 /* An office instance's part: a model's look; what a card or a book shows (a cell of the office_print atlas, tools/office_pack.py);
  * what a screen shows (0..3); a plain box's colour; a light's temperature (0 2700 K, 1 3000, 2 4000, 3 6500). Its flags' bit 0: lit. */
 enum { OFFICE_PRINT_PAPER = 0, OFFICE_PRINT_CHART = 4, OFFICE_PRINT_BOOK = 10 };   /* 4 papers, 6 charts, 7 books */
@@ -520,7 +520,7 @@ enum {
     PMK_O_SCREEN, PMK_O_DIFFUSER,   /* a computer's lit screen and a lamp's lit panel, in their model's frame */
     PMK_O_SOFA, PMK_O_CARD, PMK_O_RUG, PMK_O_BOOK_FLAT, PMK_O_BOOK_UP, PMK_O_MUG, PMK_O_TROFFER, PMK_O_PENDANT, PMK_O_SHADE /* the table lamp's, in its frame */, PMK_O_BOX,
     /* EI4a: a lit strip's surface (a box that casts nothing), a pane of glass (a square, drawn blended), a cut corner's prism, the plants */
-    PMK_O_GLOW, PMK_O_PANE, PMK_O_WEDGE, PMK_O_PLANT, PMK_COUNT = PMK_O_PLANT + 6
+    PMK_O_GLOW, PMK_O_PANE, PMK_O_WEDGE, PMK_O_PLANT, PMK_O_LIFT = PMK_O_PLANT + 6, PMK_COUNT
 };
 typedef struct PmModuleDef {
     const char *name;
@@ -528,6 +528,11 @@ typedef struct PmModuleDef {
     int         budget[PM_LODS];   /* triangles at most at each level */
     uint8_t     closed;            /* every shell watertight */
 } PmModuleDef;
+/* EI5a: PMK_O_LIFT, a lift's button or display: a unit cube with its face to +z (shaders/city/office.glsl officeLift). Its part is the floor
+ * it says (LIFT_SAYS_*: none, the lobby); its film (KitInst.flags >> 8) what it is, with an arrow and whether it is pointed at. */
+enum { LIFT_BUTTON = 0, LIFT_DISPLAY, LIFT_CALL, LIFT_UP = 4, LIFT_DOWN = 8, LIFT_AIMED = 16 };
+#define LIFT_SAYS_LOBBY 255
+#define LIFT_SAYS_NONE  254
 int                pm_module_count(void);
 const PmModuleDef *pm_module(int id);
 /* Places module `id` with the builder's current transform: an instance, or built in. */

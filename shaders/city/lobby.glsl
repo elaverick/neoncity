@@ -649,6 +649,7 @@ vec3 shadeInterior(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
         uint f = sub >> 1u;
         alb = f == 1u ? vec3(0.30, 0.20, 0.10) : f == 2u ? vec3(0.18) : f == 3u ? vec3(0.40, 0.41, 0.42) : f == 4u ? vec3(0.012) : vec3(0.06, 0.065, 0.07);
         gloss = f >= 3u ? 0.05 : 0.4;
+        if (f == 5u) { alb = (hf(sh, 71u) < 0.5 ? vec3(0.40) : vec3(0.42, 0.30, 0.16)) * (0.9 + 0.1 * vnoise(vec2(gWorld.x + gWorld.z, y * 0.03) * 60.0, 0x11F7u)); gloss = 0.7; }   // a lift's (EI5a), as IS_LIFTDOOR
     } else if (surf == IS_WOOD) {
         // sub 1 counters in pale oak; other pieces in dark or light veneer
         bool pale = sub == 1u || hfloat(h) >= 0.5;

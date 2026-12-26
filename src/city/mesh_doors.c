@@ -1,4 +1,5 @@
 #include "city_internal.h"
+#include "lift_shape.h"
 
 /* ===========================================================================
  * Lobbies' automatic doors (interior_auto_doors in src/gen/interior_doors.c),
@@ -15,7 +16,7 @@
  * ========================================================================= */
 
 /* IS_LEAFFRAME finishes (params z >> 1; shadeInterior). */
-enum { DF_DARK = 0, DF_BRONZE, DF_STEEL, DF_FROST, DF_RUBBER };
+enum { DF_DARK = 0, DF_BRONZE, DF_STEEL, DF_FROST, DF_RUBBER, DF_LIFT };
 
 static Mat dmat(const BGraph *g, const ILayout *L, int surface, int sub) {
     return mat(MAT_INTERIOR, g->seed, (uint8_t)surface, (uint8_t)sub, q_half(L->ceilY - L->floorY));
@@ -45,6 +46,26 @@ static void turn_since(Mesh *m, uint32_t v0, uint32_t key) {
     for (uint32_t i = v0; i < m->count; ++i) { m->v[i].uv[0] = m->v[i].pos[0] - m->xx; m->v[i].uv[1] = m->v[i].pos[2] - m->xz; m->v[i].aux = key; }
 }
 
+int lobby_lift(const ILayout *L, int d, LobbyLiftAt *o) {
+    const IDoor *dr = &L->door[d];
+    if (dr->kind != ID_LIFT || dr->b < 0) return 0;
+    const int ci = L->reg[dr->b].core;
+    if (ci < 0 || ci >= L->ncore || L->core[ci].section < 0) return 0;
+    int k = 0;   /* the core's first lifts are those its floors open on (interior_core.c place_tower_core) */
+    for (int i = 0; i < d; ++i) k += L->door[i].kind == ID_LIFT && L->door[i].b >= 0 && L->reg[L->door[i].b].core == ci;
+    if (k >= L->core[ci].shown) return 0;
+    const int i0 = dr->axis == 0 ? dr->at : dr->line - 1, j0 = dr->axis == 0 ? dr->line - 1 : dr->at;
+    const int lowHall = i0 >= 0 && j0 >= 0 && i0 < L->nx && j0 < L->nz && L->own[j0 * L->nx + i0] == dr->a;
+    const float line = (dr->axis == 0 ? L->gz0 : L->gx0) + dr->line * IN_CELL, in = lowHall ? 1.0f : -1.0f;
+    const float at = (dr->axis == 0 ? L->gx0 : L->gz0) + dr->at * IN_CELL + dr->len * IN_CELL * 0.5f + dr->shift;
+    interior_to_local(L, dr->axis ? line : at, dr->axis ? at : line, &o->c[0], &o->c[1]);
+    interior_to_local(L, dr->axis ? 0.0f : 1.0f, dr->axis ? 1.0f : 0.0f, &o->a[0], &o->a[1]);
+    interior_to_local(L, dr->axis ? in : 0.0f, dr->axis ? 0.0f : in, &o->n[0], &o->n[1]);
+    o->core = ci; o->k = k;
+    o->key = hash_combine(L->seed, 0x11F70000u + (uint32_t)(ci * 16 + k));
+    return 1;
+}
+
 typedef struct LeafMats { Mat glass, frame, band, sweep; } LeafMats;
 
 static LeafMats leaf_mats(const BGraph *g, const ILayout *L, int finish, int turns) {
@@ -69,6 +90,20 @@ static void emit_leaf(Mesh *m, float x0, float x1, float y0, float y1, int tip, 
     emit_box(m, v3(x0 + st, y0 + 0.1f, -0.006f), v3(x1 - st, y1 - 0.08f, 0.006f), F_NZ | F_PZ, lm->glass, UV_FACADE);
     emit_box(m, v3(x0 + st, b + 1.42f, -0.007f), v3(x1 - st, b + 1.5f, 0.007f), F_NZ | F_PZ, lm->band, UV_FACADE);
     if (tip) emit_box(m, v3(x1, y0 + 0.02f, -0.008f), v3(x1 + 0.03f, y1 - 0.02f, 0.008f), F_NOBOT | F_BOT, lm->sweep, UV_FACADE);
+}
+
+/* EI5a: a lift's landing leaves, in the wall (src/core/lift_shape.h): src/app/lifts.c moves them with the car's. */
+void emit_lift_leaves(Mesh *m, const BGraph *g, const ILayout *L, const LobbyLiftAt *o) {
+    Xf sv = xf_save(m);
+    xf_enter(m, o->c[0], o->c[1], o->a[0], o->a[1]);
+    const float sg = -o->a[1] * o->n[0] + o->a[0] * o->n[1] > 0.0f ? 1.0f : -1.0f, y0 = L->floorY;
+    const Mat steel = dmat(g, L, IS_LEAFFRAME, DF_LIFT << 1);
+    for (int s = 0; s < 2; ++s) {
+        const uint32_t v0 = m->count;
+        dbox(m, s ? 0.002f : -LIFT_DOOR_HALF - 0.01f, s ? LIFT_DOOR_HALF + 0.01f : -0.002f, LIFT_LEAF_V0, LIFT_LEAF_V1, y0 + 0.028f, y0 + LIFT_DOOR_H + 0.01f, sg, F_NOBOT | F_BOT, steel);
+        slide_since(m, v0, o->key, s ? LIFT_TRAVEL : -LIFT_TRAVEL);
+    }
+    xf_restore(m, sv);
 }
 
 /* A sliding door: its leaves on their tracks, the operator's header over

@@ -1,6 +1,7 @@
 #include "floor_build.h"
 #include "floor_plate.h"
 #include "hash.h"
+#include "lift_shape.h"
 #include "pmodel.h"
 #include <math.h>
 #include <stdio.h>
@@ -446,6 +447,7 @@ static void build_printer(B *b, const FloorItem *it) {
 
 /* A lift's doors in the core's wall: two steel leaves in a deep frame, a lamp over them, a button beside. */
 static void build_lift(B *b, const FloorItem *it) {
+    if (b->o->nlift && b->o->lift[0].open) return;   /* EI5a: the floor's own work (open_lifts), cut into the core */
     const float w = it->a * 0.5f;
 #define L(M, X0, Y0, X1, Y1, D0, D1) slab(b, it, (M), (X0), (Y0), (X1), (Y1), (D0), (D1))
     L(OFFICE_PLAIN_STEEL, -w, 0.0f, -0.004f, 2.15f, -0.01f, 0.012f)->use = OU_USE;
@@ -666,19 +668,111 @@ bool office_bounds_read(OfficeBounds *b, const Model *(*get)(int pm)) {
 }
 
 /* A rectangle of the plate less its cut corners, y0 to y1: up to three boxes and a prism at each corner it holds. */
-static void plate_slab(B *b, const OfficeFloor *f, int finish, float x0, float z0, float x1, float z1, float y0, float y1) {
+static void plate_boxes(B *b, const OfficeFloor *f, int finish, float x0, float z0, float x1, float z1, float y0, float y1, bool boxes, bool corners) {
     const float in = 0.03f, cut = f->cut > 0.0f ? f->cut - 2.0f * in + in * 1.41421356f : 0.0f;   /* the glass stands clear of it */
     const float A = f->a - in, C = f->b - in;
     const float R[3][4] = { { in + cut, in, A - cut, C }, { in, in + cut, in + cut, C - cut }, { A - cut, in + cut, A, C - cut } };
-    for (int i = 0; i < (cut > 0.0f ? 3 : 1); ++i) {
+    for (int i = 0; i < (!boxes ? 0 : cut > 0.0f ? 3 : 1); ++i) {
         const float a0 = maxf_(R[i][0], x0), a1 = minf_(R[i][2], x1), c0 = maxf_(R[i][1], z0), c1 = minf_(R[i][3], z1);
         if (a1 - a0 > 0.002f && c1 - c0 > 0.002f) box(b, finish, a0, y0, c0, a1, y1, c1);
     }
-    for (int i = 0; i < 4 && cut > 0.0f; ++i) {
+    for (int i = 0; i < 4 && corners && cut > 0.0f; ++i) {
         const bool hx = i & 1, hz = i & 2;   /* its right angle is inward, at (in + cut, in + cut) from the corner */
         const float cx = hx ? A - cut : in + cut, cz = hz ? C - cut : in + cut, sx = hx ? cut : -cut, sz = hz ? cut : -cut;
         if ((hx ? A : in) < x0 - 0.05f || (hx ? A : in) > x1 + 0.05f || (hz ? C : in) < z0 - 0.05f || (hz ? C : in) > z1 + 0.05f) continue;
         put(b, PMK_O_WEDGE, finish, 0, OK_FIT, OU_STATIC, cx, y0, cz, 0.0f, sx, y1 - y0, sz);
+    }
+}
+
+static void plate_slab(B *b, const OfficeFloor *f, int finish, float x0, float z0, float x1, float z1, float y0, float y1) {
+    plate_boxes(b, f, finish, x0, z0, x1, z1, y0, y1, true, true);
+}
+
+/* --------------------------------------------------------------- the lifts --- */
+
+int office_lifts(const OfficeFloor *f, OfficeLift out[OFFICE_MAX_LIFTS]) {
+    int np, n = 0;
+    const OtPiece *pc = floor_tiles_pieces(&np);
+    for (int t = 0; t < f->ntile; ++t) {
+        const OfficeTile *T = &f->tile[t];
+        const FloorPlan *P = floor_tiles_plan(pc[T->t.piece].module);
+        for (int i = 0; i < P->nitem && n < OFFICE_MAX_LIFTS; ++i) {
+            const FloorItem *it = &P->item[i];
+            float s;
+            if (it->kind != FI_LIFT || !office_item_on(T, it, &s)) continue;
+            OfficeLift *l = &out[n++];
+            const float in = it->dir == 0 ? -1.0f : 1.0f, lu = sqrtf(T->ax * T->ax + T->az * T->az), lv = sqrtf(T->bx * T->bx + T->bz * T->bz);
+            office_to_plate(T, it->ox + s, it->oz, &l->x, &l->z);
+            l->ux = roundf(T->ax / lu); l->uz = roundf(T->az / lu);   /* (the tiles lie square to the plate) */
+            l->vx = roundf(in * T->bx / lv); l->vz = roundf(in * T->bz / lv);
+            l->block = -1;
+            l->open = false;
+            for (int k = 0; k < f->nblock; ++k) {
+                const OfficeBlock *b = &f->block[k];
+                if (!b->core) continue;
+                const float face = l->vx > 0.5f ? b->x0 - l->x : l->vx < -0.5f ? l->x - b->x1 : l->vz > 0.5f ? b->z0 - l->z : l->z - b->z1;
+                const float deep = l->vx != 0.0f ? b->x1 - b->x0 : b->z1 - b->z0;
+                const float side = l->vx != 0.0f ? minf_(l->z - b->z0, b->z1 - l->z) : minf_(l->x - b->x0, b->x1 - l->x);
+                if (fabsf(face) > 0.02f || side < 0.0f) continue;
+                l->block = k;
+                l->open = deep > LIFT_SHAFT_DEEP + 0.05f && side > LIFT_SHAFT_HALF + 0.05f;
+            }
+        }
+    }
+    for (int i = 0; i < n; ++i)   /* all of them or none: they stand on one wall */
+        if (!out[i].open || out[i].block != out[0].block || out[i].vx != out[0].vx || out[i].vz != out[0].vz) { for (int k = 0; k < n; ++k) out[k].open = false; break; }
+    return n;
+}
+
+/* A box of lift l's: u0 to u1 along the wall, v0 to v1 into the shaft, y0 to y1. */
+static OfficePart *lift_box(B *b, const OfficeLift *l, int finish, float u0, float u1, float v0, float v1, float y0, float y1) {
+    const float ax = l->x + l->ux * u0 + l->vx * v0, az = l->z + l->uz * u0 + l->vz * v0, bx = l->x + l->ux * u1 + l->vx * v1, bz = l->z + l->uz * u1 + l->vz * v1;
+    return box(b, finish, minf_(ax, bx), y0, minf_(az, bz), maxf_(ax, bx), y1, maxf_(az, bz));
+}
+
+/* The core with its lifts' shafts let into it: a wall LIFT_SKIN thick, an opening in it for each; behind that the shafts, as deep
+ * as a car; and the rest solid. Each opening cased, with its landing's leaves in the wall, its lamp and its call plate. */
+static void core_open(B *b, const OfficeFloor *f, const OfficeBlock *k) {
+    const OfficeBuild *o = b->o;
+    const int n = o->nlift, core = OFFICE_PLAIN_CORE;
+    const bool alongX = o->lift[0].vz != 0.0f;
+    const float y0 = -0.1f, y1 = o->ceil + 0.1f, lo = alongX ? k->x0 : k->z0, hi = alongX ? k->x1 : k->z1;
+    const float in = alongX ? o->lift[0].vz : o->lift[0].vx, face = alongX ? (in > 0.0f ? k->z0 : k->z1) : (in > 0.0f ? k->x0 : k->x1), back = alongX ? (in > 0.0f ? k->z1 : k->z0) : (in > 0.0f ? k->x1 : k->x0);
+    float at[OFFICE_MAX_LIFTS];
+    for (int i = 0; i < n; ++i) {
+        at[i] = alongX ? o->lift[i].x : o->lift[i].z;
+        for (int j = i; j > 0 && at[j] < at[j - 1]; --j) { const float t = at[j]; at[j] = at[j - 1]; at[j - 1] = t; }
+    }
+    /* W: from a to c along the wall, from v0 in to v1 (a depth from the face, or the core's back) */
+#define W(A, C, V0, V1, Y0, Y1) do { \
+        const float p = face + in * (V0), q = (V1) < 0.0f ? back : face + in * (V1); \
+        if ((C) - (A) > 0.002f) plate_boxes(b, f, core, alongX ? (A) : minf_(p, q), alongX ? minf_(p, q) : (A), alongX ? (C) : maxf_(p, q), alongX ? maxf_(p, q) : (C), (Y0), (Y1), true, false); } while (0)
+    for (int layer = 0; layer < 2; ++layer) {
+        const float half = layer ? LIFT_SHAFT_HALF : LIFT_DOOR_HALF, v0 = layer ? LIFT_SKIN : 0.0f, v1 = layer ? LIFT_SHAFT_DEEP : LIFT_SKIN;
+        float from = lo;
+        for (int i = 0; i < n; ++i) { W(from, at[i] - half, v0, v1, y0, y1); from = at[i] + half; }
+        W(from, hi, v0, v1, y0, y1);
+        for (int i = 0; i < n && !layer; ++i) W(at[i] - half, at[i] + half, v0, v1, LIFT_DOOR_H, y1);
+    }
+    W(lo, hi, LIFT_SHAFT_DEEP, -1.0f, y0, y1);
+#undef W
+    plate_boxes(b, f, core, k->x0, k->z0, k->x1, k->z1, y0, y1, false, true);
+    for (int i = 0; i < n; ++i) {
+        const OfficeLift *l = &o->lift[i];
+        const float w = LIFT_DOOR_HALF, c = LIFT_CASE, d = -LIFT_CASE_OUT, s = LIFT_SKIN - 0.002f;
+        const int steel = OFFICE_PLAIN_STEEL, frame = OFFICE_PLAIN_MULLION;
+        for (int side = 0; side < 2; ++side) {
+            OfficePart *p = side ? lift_box(b, l, steel, 0.002f, w + 0.01f, LIFT_LEAF_V0, LIFT_LEAF_V1, 0.008f, LIFT_DOOR_H + 0.01f)
+                                 : lift_box(b, l, steel, -w - 0.01f, -0.002f, LIFT_LEAF_V0, LIFT_LEAF_V1, 0.008f, LIFT_DOOR_H + 0.01f);
+            p->leaf = (uint8_t)(1 + (i << 1 | side)); p->use = OU_USE;
+        }
+        lift_box(b, l, frame, -w - c, -w, d, s, 0.0f, LIFT_CASE_H);
+        lift_box(b, l, frame, w, w + c, d, s, 0.0f, LIFT_CASE_H);
+        lift_box(b, l, frame, -w, w, d, s, LIFT_DOOR_H, LIFT_CASE_H);
+        lift_box(b, l, steel, -w, w, 0.0f, 0.085f, -0.02f, 0.006f);   /* its sill */
+        const float g0x = l->x + l->ux * -0.17f + l->vx * d, g0z = l->z + l->uz * -0.17f + l->vz * d, g1x = l->x + l->ux * 0.17f + l->vx * (d - 0.004f), g1z = l->z + l->uz * 0.17f + l->vz * (d - 0.004f);
+        glow(b, 0, minf_(g0x, g1x), 2.25f, minf_(g0z, g1z), maxf_(g0x, g1x), 2.32f, maxf_(g0z, g1z));
+        lift_box(b, l, steel, LIFT_BUTTON_U - 0.05f, LIFT_BUTTON_U + 0.05f, -0.012f, 0.01f, LIFT_BUTTON_Y - 0.11f, LIFT_BUTTON_Y + 0.11f)->use = OU_USE;
     }
 }
 
@@ -926,10 +1020,12 @@ void office_build(const OfficeFloor *f, float floorH, bool leftHanded, OfficeFin
         plate_slab(&b, f, OFFICE_PLAIN_TILE, 0.0f, 0.0f, f->a, f->b, o->top, o->top + 0.02f);
         build_edges(&b, f);
     }
+    o->nlift = office_lifts(f, o->lift);
     for (int i = 0; i < f->nblock; ++i) {
         const OfficeBlock *k = &f->block[i];
-        plate_slab(&b, f, OFFICE_PLAIN_CORE, k->x0, k->z0, k->x1, k->z1, -0.1f, o->ceil + 0.1f);
-        solid(&b, k->x0, k->z0, k->x1, k->z1);
+        if (o->nlift && o->lift[0].open && o->lift[0].block == i) core_open(&b, f, k);
+        else plate_slab(&b, f, OFFICE_PLAIN_CORE, k->x0, k->z0, k->x1, k->z1, -0.1f, o->ceil + 0.1f);
+        solid(&b, k->x0, k->z0, k->x1, k->z1);   /* (whole: who is in a lift is the lift's: src/app/lifts.c) */
     }
     if (shell) build_facade(&b, f, shell, floorH);
     for (int t = 0; t < f->ntile; ++t) {
@@ -940,7 +1036,7 @@ void office_build(const OfficeFloor *f, float floorH, bool leftHanded, OfficeFin
 }
 
 void office_build_module(const FloorPlan *P, int state, const OfficeBounds *g, OfficeBuild *o) {
-    o->npart = o->nlight = o->nsolid = 0;
+    o->npart = o->nlight = o->nsolid = o->nlift = 0;
     B b;
     memset(&b, 0, sizeof(b));
     b.o = o; b.g = g; b.P = P;

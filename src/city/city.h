@@ -33,6 +33,7 @@
 #define MAX_BARRIERS    256
 #define MAX_ROAD_DECKS  32
 #define MAX_LOBBY_DOORS 24
+#define MAX_LOBBY_LIFTS 24
 #define MAX_HOUSE_GATES 384   /* HM7b1c: the gates and doors that open, of the houses (and lanes) in a chunk */
 #define CITY_OVERHANG   70.0f
 
@@ -125,6 +126,17 @@ typedef struct LobbyDoor {
     float    width, height, y, radius;
 } LobbyDoor;
 
+/* EI5a: the lifts of a lobby that a tower's floors open on, in world terms, for src/app/lifts.c: the tower (its building's place, its
+ * section); the middle of each one's doors on the hall's wall, their leaves' key; the way into the shafts, and the way along the
+ * wall the call plates are; y the lobby's floor. */
+typedef struct LobbyLift {
+    double   ox, oz;
+    int      section, n;
+    double   c[2][2];
+    uint32_t key[2];
+    float    in[2], along[2], y;
+} LobbyLift;
+
 /* HM7b1c: a gate or door the walker opens by hand (E): a house's front gate, its rear door to a lane, its passage gate, or
  * the gated entry across a lane's mouth (city_home_gates, city_lane_gate_recs; src/app/house_gates.c opens, turns and
  * collides with them; the drawing turns their kit leaves alike, KitLeaf). key: the same in the layout and the mesh. A leaf,
@@ -172,6 +184,8 @@ typedef struct BlockLayout {
     RoadDeckSpan rdeck[MAX_ROAD_DECKS]; /* the roads' bridges' decks touching this chunk */
     int      ndoor;
     LobbyDoor door[MAX_LOBBY_DOORS]; /* the automatic doors of the lobbies of the buildings in this chunk */
+    int      nlift;
+    LobbyLift lift[MAX_LOBBY_LIFTS]; /* EI5a: the lifts in those lobbies that go up to floors */
     int      ngate;
     HouseGate gate[MAX_HOUSE_GATES]; /* HM7b1c: the gates that open, of the houses whose rows the chunk owns and the lanes' */
     double   collv[MAX_COLL_VERTS][2];

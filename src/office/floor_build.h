@@ -32,6 +32,7 @@ typedef struct OfficePart {
     uint8_t  part;           /* its look, print, finish or temperature (pmodel.h OFFICE_*) */
     uint8_t  lit, laid, use; /* 1 a light that is on; OK_*; OU_* */
     uint8_t  film;           /* a window's privacy film: how far up it, of 255 */
+    uint8_t  leaf;           /* EI5a: a lift's landing leaf: 1 + the lift << 1 | which side of its opening's middle it slides to (0 -u, 1 +u) */
     uint32_t id;             /* the tile's key, the item and the piece of it: the same whenever the floor is built */
 } OfficePart;
 
@@ -60,12 +61,21 @@ typedef struct OfficeBounds { float mn[OP_COUNT][3], mx[OP_COUNT][3], sofa[2][3]
 /* Reads them from the loaded models (model_get). False if one is missing. */
 bool office_bounds_read(OfficeBounds *b, const Model *(*get)(int pm));
 
+/* A lift's doors on the floor (EI5a; src/core/lift_shape.h): the middle of the opening on the core's face, the way into the
+ * shaft and the way its call plate is from it along the wall, on the plate. open: the wall is cut there, so that a car can stand
+ * behind it; else (the core is too shallow) its doors are only drawn. */
+typedef struct OfficeLift { float x, z, vx, vz, ux, uz; int block; bool open; } OfficeLift;
+#define OFFICE_MAX_LIFTS 4
+/* The lifts of a laid out floor, in no order of their own: how many. */
+int office_lifts(const OfficeFloor *f, OfficeLift out[OFFICE_MAX_LIFTS]);
+
 typedef struct OfficeBuild {
     OfficePart  *part;  int npart, cpart;
     OfficeLight *light; int nlight, clight;
     OfficeSolid *solid; int nsolid, csolid;
     float ceil;              /* the slab's underside over the floor */
     float top;               /* what is seen overhead: that, or a suspended ceiling's tiles */
+    OfficeLift lift[OFFICE_MAX_LIFTS]; int nlift;
     float sill, head;        /* the windows' foot and head over the slab (0 and ceil without a shell) */
 } OfficeBuild;
 

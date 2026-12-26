@@ -197,6 +197,9 @@ struct ChunkSystem {
     ChunksOffice office;
     int        hasOffice, officeRec, officeHalf;
     uint32_t   officeVersion;
+    ChunksLift lift;            /* EI5a: the lifts' cars, the same way */
+    int        hasLift, liftRec;
+    uint32_t   liftVersion;
     LandLights land;   /* this frame's chunks whose lamps light the land (build_land_records) */
     /* The mesh bounds of chunks generated before, kept after they are evicted.
      * A chunk is a pure function of its coordinates, so they stay true, and the
@@ -411,7 +414,8 @@ VkDeviceSize chunks_gpu_buffer_size(void) { return sizeof(ChunkGPU) * MAX_DRAW_C
 VkBuffer chunks_light_buffer(ChunkSystem *cs) { return cs->lightPool.buf; }
 Rt *chunks_rt(ChunkSystem *cs) { return cs->rt; }
 #define OFFICE_LIGHT_BASE (LIGHT_PAGES * LIGHT_PAGE_RECS)   /* the office floor's two tables lie after the chunks' pages */
-VkDeviceSize chunks_light_buffer_size(void) { return (VkDeviceSize)(OFFICE_LIGHT_BASE + 2 * OFFICE_LIGHT_RECS) * 16; }
+#define LIFT_LIGHT_BASE (OFFICE_LIGHT_BASE + 2 * OFFICE_LIGHT_RECS)   /* and the lifts' two after them */
+VkDeviceSize chunks_light_buffer_size(void) { return (VkDeviceSize)(LIFT_LIGHT_BASE + 2 * LIFT_LIGHT_RECS) * 16; }
 ChunkStats chunks_stats(ChunkSystem *cs) { return cs->stats; }
 
 static KnownBounds *known_slot(ChunkSystem *cs, int cx, int cz, bool insert) {
@@ -1104,6 +1108,7 @@ static Portals office_portals_seen(const ChunkSystem *cs, const Frustum *fr, con
     if (off < 0) { const char *e = getenv("NEONCITY_OFFICE_PORTALS"); off = e && atoi(e) == 0; }
     Portals out;
     out.n = 0;
+    if (cs->hasLift && cs->lift.shut && !off) { out.on = true; return out; }   /* EI5a: a car's walls all round */
     out.on = cs->hasOffice && cs->office.inside && !off;
     for (int i = 0; out.on && i < cs->office.nportal; ++i) {
         const float o[3] = { (float)(cs->office.cx * (double)CHUNK_SIZE - cam[0]), -(float)cam[1], (float)(cs->office.cz * (double)CHUNK_SIZE - cam[2]) };
@@ -1337,6 +1342,10 @@ static void update_kit(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t 
         const float o[3] = { (float)(cs->office.cx * P - cam[0]), -(float)cam[1], (float)(cs->office.cz * P - cam[2]) };
         kit_add(cs->kit, slot, cs->office.inst, cs->office.ninst, NULL, 0, o, cs->officeRec, RT_MASK_OFFICE);
     }
+    if (cs->hasLift) {   /* EI5a: the lifts' cars, by theirs */
+        const float o[3] = { (float)(cs->lift.cx * P - cam[0]), (float)((double)cs->lift.rise - cam[1]), (float)(cs->lift.cz * P - cam[2]) };
+        kit_add(cs->kit, slot, cs->lift.inst, cs->lift.ninst, NULL, 0, o, cs->liftRec, RT_MASK_OFFICE);
+    }
     kit_end(cs->kit, slot);
 }
 
@@ -1365,6 +1374,28 @@ static uint32_t build_office_record(ChunkSystem *cs, VkCommandBuffer cmd, int sl
     g->info[0] = o->cx; g->info[1] = o->cz;
     g->info[2] = (int32_t)(OFFICE_LIGHT_BASE + cs->officeHalf * OFFICE_LIGHT_RECS);
     cs->officeRec = (int)nchunk;
+    return nchunk + 1;
+}
+
+/* The lifts' cars' record and table (EI5a), as the floor's; the half of the table written is the one no frame in flight reads. */
+static uint32_t build_lift_record(ChunkSystem *cs, VkCommandBuffer cmd, int slot, const double cam[3], uint32_t nchunk) {
+    cs->liftRec = -1;
+    if (!cs->hasLift || !cs->lift.nrecs || cs->lift.nrecs > LIFT_LIGHT_RECS || nchunk >= MAX_DRAW_CHUNKS) return nchunk;
+    const ChunksLift *l = &cs->lift;
+    const uint32_t base = LIFT_LIGHT_BASE + (l->version & 1u) * LIFT_LIGHT_RECS;
+    if (cs->liftVersion != l->version) {
+        cs->liftVersion = l->version;
+        vkCmdUpdateBuffer(cmd, cs->lightPool.buf, (VkDeviceSize)base * 16, (VkDeviceSize)l->nrecs * 16, l->recs);
+        vk_memory_barrier(cmd, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                          VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT);
+    }
+    ChunkGPU *g = &((ChunkGPU *)cs->chunkData[slot].mapped)[nchunk];
+    memset(g, 0, sizeof(*g));
+    g->origin[0] = (float)(l->cx * (double)CHUNK_SIZE - cam[0]); g->origin[1] = (float)((double)l->rise - cam[1]); g->origin[2] = (float)(l->cz * (double)CHUNK_SIZE - cam[2]);
+    g->origin[3] = 1.0f;
+    g->info[0] = l->cx; g->info[1] = l->cz;
+    g->info[2] = (int32_t)base;
+    cs->liftRec = (int)nchunk;
     return nchunk + 1;
 }
 
@@ -1434,6 +1465,7 @@ void chunks_update(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint64_t fram
     uint32_t viewChunks;
     uint32_t ndraw = build_draw_list(cs, slot, &fr, cam, &viewChunks);
     uint32_t nchunk = build_office_record(cs, cmd, slot, &fr, cam, viewChunks);
+    nchunk = build_lift_record(cs, cmd, slot, cam, nchunk);
     nchunk = build_land_records(cs, slot, cam, nchunk);
     ndraw = build_shelter_draws(cs, slot, cam, ndraw, nchunk);
     build_prepass_draws(cs, slot, ndraw);
@@ -1724,6 +1756,10 @@ void chunks_add_loose_kit(ChunkSystem *cs, int cx, int cz, const KitInst *inst, 
 void chunks_set_office(ChunkSystem *cs, const ChunksOffice *o) {
     cs->hasOffice = o != NULL;
     if (o) cs->office = *o;
+}
+void chunks_set_lift(ChunkSystem *cs, const ChunksLift *l) {
+    cs->hasLift = l != NULL;
+    if (l) cs->lift = *l;
 }
 const ChunksOffice *chunks_office(const ChunkSystem *cs, int *rec) {
     *rec = cs->officeRec;

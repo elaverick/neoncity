@@ -87,6 +87,10 @@ void m_o_card(Pm *pm) { cube(pm, OM_PRINT); }
 void m_o_rug(Pm *pm) { cube(pm, OM_RUG); }
 void m_o_box(Pm *pm) { cube(pm, OM_PLAIN); }
 void m_o_glow(Pm *pm) { cube(pm, OM_GLOW); }
+void m_o_lift(Pm *pm) {   /* its face to +z says something; the rest is its body */
+    pm_mat(pm, PMAT_OFFICE);
+    for (int f = 0; f < 6; ++f) { pm->part = f ? OM_METAL : OM_LIFT; face(pm, CUBE[f], WHOLE); }
+}
 /* a pane of glass: a square a metre each way about its middle, facing +z, seen from both sides (pm_module_glass) */
 void m_o_pane(Pm *pm) {
     pm_mat(pm, PMAT_OFFICE);
