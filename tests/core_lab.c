@@ -3,6 +3,7 @@
 #include "floor_tiles.h"
 #include "gen_common.h"
 #include "hash.h"
+#include "lift_shape.h"
 #include "mathlib.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -79,7 +80,7 @@ int cores_mode(int argc, char **argv) {
     BGraph *g = malloc(sizeof(BGraph));
     ILayout *L = calloc(1, sizeof(ILayout));
     char *buf = malloc(1 << 17);
-    int towers = 0, lobbies = 0, have = 0, kinds[4] = { 0 }, kindHave[4] = { 0 }, two = 0, turned = 0, lifts = 0, shown = 0, through = 0, past = 0, others = 0, otherFloors = 0, floors = 0, noStairIn = 0;
+    int towers = 0, lobbies = 0, have = 0, kinds[4] = { 0 }, kindHave[4] = { 0 }, two = 0, turned = 0, lifts = 0, shown = 0, through = 0, past = 0, others = 0, otherFloors = 0, floors = 0, noStairIn = 0, misplaced = 0;
     float worst = 0.0f, worst2 = 0.0f, worstRect = 0.0f;
     const double T = 300.0;
     /* rings of squares out from the centre */
@@ -138,6 +139,9 @@ int cores_mode(int argc, char **argv) {
                                 interior_to_local(L, L->gx0 + (dr->axis ? line : along), L->gz0 + (dr->axis ? along : line), &door[nd][0], &door[nd][1]);
                                 nd++;
                                 if (L->reg[dr->b].type != IR_LIFT || dr->a != K->hall) BAD("a lift's door opens from region %d on region %d", dr->b, dr->a);
+                                /* in its own shaft's side, not its neighbour's: the wall is cut there for it (emit_lift) */
+                                const float lo = (float)(dr->axis ? L->reg[dr->b].z0 : L->reg[dr->b].x0) * IN_CELL, hi = (float)(dr->axis ? L->reg[dr->b].z1 : L->reg[dr->b].x1) * IN_CELL;
+                                if (along - LIFT_DOOR_HALF < lo || along + LIFT_DOOR_HALF > hi) { misplaced++; BAD("a lift's door stands %.2f m along the wall, its shaft from %.2f to %.2f", along, lo, hi); }
                             }
                             if (nd != K->lifts) BAD("%d lift doors in the lobby for %d lifts", nd, K->lifts);
                             for (int k = 0; k < C.lifts; ++k) {
@@ -203,6 +207,7 @@ int cores_mode(int argc, char **argv) {
     for (int k = 0; k < 4; ++k) printf("  %-15s %5d of %5d\n", KIND[k], kindHave[k], kinds[k]);
     printf("  %d floors to visit; %d lifts in the lobbies, %d of them the floors' (%d towers with two), at most %.3f m apart (a second tower's %.3f); the cores' sides to %.2f m\n", floors, lifts, shown, two, worst, worst2, worstRect);
     printf("  their shafts: %d inside every core below, %d past one of them; %d lobbies' stairs stand beside the core\n", through, past, noStairIn);
+    printf("  %d of their doors stand outside their own shafts\n", misplaced);
     printf("  %d more sections (%d floors) on lifts of their own, which the lobbies don't have\n", others, otherFloors);
     printf("without:\n");
     for (int k = 0; k < g_nwhy; ++k) printf("  %5d  %s\n", g_why[k].n, g_why[k].text);

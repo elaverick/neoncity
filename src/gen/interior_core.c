@@ -318,6 +318,14 @@ void find_tower_cores(Gen *G, int q) {
         for (int i = 0; i < 4; ++i) quarter_turn(4 - q, c.x[i], c.z[i], &f->x[i], &f->z[i]);
         for (int i = 0; i < c.lifts; ++i) quarter_turn(4 - q, c.lx[i], c.lz[i], &f->lx[i], &f->lz[i]);
         quarter_turn(4 - q, c.nx, c.nz, &f->nx, &f->nz);
+        /* low to high along their wall, as their shafts are laid out (place_tower_core): turned half round they come the other
+         * way, and each door would stand in the other's shaft */
+        const float *la = fabsf(f->nx) > fabsf(f->nz) ? f->lz : f->lx;
+        if (f->lifts == 2 && la[0] > la[1]) {
+            const float x = f->lx[0], z = f->lz[0];
+            f->lx[0] = f->lx[1]; f->lz[0] = f->lz[1];
+            f->lx[1] = x; f->lz[1] = z;
+        }
         G->fixedSec[G->nfixed++] = sec[k];
     }
 }
