@@ -1,4 +1,5 @@
 #include "bake.h"
+#include "floor_plate.h"
 #include "floor_tiles.h"
 #include "stb_image_write.h"
 
@@ -391,6 +392,12 @@ static void test_tiles(Gpu *g) {
             c.core = OT_AUTO | (cut ? 128 : 0) | (diag ? 64 : 0);
             if (diag) c.a16 = 16 + (int)(NEXT() % 150u); else if (cut) c.b16 = 16 + (int)(NEXT() % 150u);
             c.face = cut ? (int)(NEXT() % 4u) * 2 + diag : (int)(NEXT() % 4u);
+            if (!cut && NEXT() % 2u) {   /* EI9b1: a tower's, its lifts at one of the places they could be */
+                OfficeHall h[96];
+                c.core = (int)(NEXT() % (uint32_t)OT_AUTO);
+                const int nh = office_halls(c.seed, c.section, c.face & 1 ? c.b16 : c.a16, c.face & 1 ? c.a16 : c.b16, 0, c.core, h, 96);
+                if (nh) { const OfficeHall *q = &h[NEXT() % (uint32_t)nh]; c.extra = OFFICE_HALL_CODE(q->face, q->lifts, q->at); }
+            }
         } else if (kind == 1) { c.core = OT_ELL; c.extra = (int)(NEXT() % (uint32_t)OT_EXTRAS); c.face %= c.extra < 1024 ? 6 : 8; }
         else if (kind == 2) { c.core = OT_PLAIN; c.extra = (int)(NEXT() % 1024u); c.a16 = 20 + (int)(NEXT() % 100u); c.face %= c.extra >= 512 ? 16 : 12; }
         else if (kind == 3) { c.core = OT_PLAIN; c.extra = 1024; c.face %= 12; }

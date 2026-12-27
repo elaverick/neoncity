@@ -246,20 +246,25 @@ take 2.17 GB on the GPU (236 modules; 1.71 before). The 86 tiers took 1 h 23 min
 ## The lobby's core
 
 EI2 (2026-12-24). A tower whose floors are laid out round a core has the same core in its lobby. The lifts its floors open on
-are the lobby's own, door over door, so EI5a's cars run straight up.
+are the lobby's own, door over door, so EI5a's cars run straight up. EI9b1 (2026-12-27) brought all of its banks down, a hall before each wall they open in.
 
 **The lifts.** `office_hall` (`src/office/floor_plate.c`) says where a plate's hall tile has its one or two lifts, without the
-catalogue; `bsec_core` (`src/gen/building_core.c`) puts them, and the core's corners, in the building's frame.
+catalogue; `bsec_core` (`src/gen/building_core.c`) puts them, and the core's corners, in the building's frame; `bsec_banks` gives each bank's place and floors.
 
 **The lobby** (`src/gen/interior_core.c`). In place of the step that looks for a good spot for a core:
 - The planning grid moves back up to half a metre, so that the wall the lifts open in and the middle of the pair fall on its lines. The
   doors are drawn where the floors have them, not in the middle of their cells.
-- The lifts go first, then one or two stairs in what is left of the core, then more lifts along the same wall, as many as
-  the tower's height asks for and the wall has room for (they serve the floors that show no lift of theirs), and risers fill the rest.
+- The banks' lifts go first, then one or two stairs in what is left of the core, and risers fill the rest. There are no other lifts: every door in the lobby opens.
+- Each wall that lifts open in has a hall of its own. If no layout can be made with every bank, the lobby keeps the lowest alone, and the floors of the rest can't be visited.
+- Over each bank a lit sign has the floors it goes to (`emit_bank_signs`).
 - A core too small for a stair has it standing against its side, in the lobby only (one in six).
 - The hall lies before the lifts, 2.5 to 4 m deep. Gates, desk, rooms and furniture are planned round it as before.
 - Drums that would turn into the core give way to sliding doors, and the ceiling's lights take the grid that
   hangs the most of them in the ring round the core.
+- **The gates**: speed gates before every hall or before none, so in a lobby that has them no lift is reached without passing them (the user, 2026-12-27). They stand up to 3 m out
+  from the hall, or on its own edge where there is no room, two lanes and a wide gate or more, one at the least. `interior_lab cores` checks it by walking the lobby with the gates shut.
+  Of 9,446 lobbies with working lifts 85% have them, from 27%: all sizes are tried now, not only the larger, and a lobby that is to have them is planned again until they fit
+  (`GATE_ATTEMPTS`), then without. People can get about before them: every line of gates is reached from the entrance by a way 1.5 m wide that passes no others (`gates_leave_room`).
 - If no layout can be made round it, the lobby places a core of its own as it always did, and the tower can't be visited.
 
 **Which section.** Each stack's tallest section brings its lifts down (`bgen_ground_cores`; a twin's two towers both do). The podium
@@ -273,21 +278,17 @@ counts them:
 
 | Sections with impostor floors, 1 km round the capture spot | Sections | Impostor floors |
 |---|---|---|
-| can be visited | 533 | 4,874 (9 a tower) |
+| can be visited | 535 | 4,886 (9 a tower) |
 | no lobby: shops on the ground | 555 | 3,835 |
 | no core: a round, L, T, U or thin plate | 147 | 836 |
 | lifts of their own that don't come down: podiums and what lies under the tallest section | 251 | 463 |
 | the same, on top of it: setbacks and crowns | 52 | 118 |
-| the lobby could not be laid out round the core | 27 | 208 |
+| the lobby could not be laid out round the core | 25 | 196 |
 
-**One bank, one place.** A tower's lifts stand in one place from the lobby to the top of its tallest section, and all its floors
-show the same one or two of them. Real tall towers divide their lifts into banks by height, and the tallest change lifts at a sky
-lobby, where the shafts can move. Neither is made yet; the plan for both is below ("Banks and the change of lifts").
-
-**Checked** over 10,043 towers (`interior_lab cores`; ctest `lobby_cores` runs 3,000): 9,453 lobbies have their tower's core
+**Checked** over 10,043 towers (`interior_lab cores`; ctest `lobby_cores` runs 3,000): 9,479 lobbies have their tower's core
 (94%; 96% of those that stand square on their lobby), and in every one the lifts of the hall's tile, placed on the plate as the shader
-places them, are the lobby's to the millimetre, and the core's other sides to a quarter of a metre (half a cell). A twin's second tower can be up to
-0.25 m off, as the grid fits only one. 95% of the shafts run down inside the core of every section between;
+places them, are the lobby's to the millimetre for the first bank, and the core's other sides to a quarter of a metre (half a cell). The other banks, and a twin's second tower, can be up to
+0.25 m off, as the grid fits only one: the car makes it up on arrival. 95% of the shafts run down inside the core of every section between;
 the rest pass through the ring of a podium's floor that can't be visited.
 
 **What of the plate matches the building** (the doc's stage 2): its depth, length and cut corners exactly, and the core. The
@@ -296,7 +297,7 @@ glass between two mullions, as it does from the street now; EI4b's shell closes 
 
 ## Banks and the change of lifts
 
-EI9a (2026-12-27, signed off). A plan only: `bgen_lifts` (`src/gen/building_lifts.c`) works out a tower's lifts, and nothing in the game reads it until EI9b.
+EI9a (2026-12-27, signed off) is the plan: `bgen_lifts` (`src/gen/building_lifts.c`). EI9b1 built the banks from the lobby, "As built" below.
 
 **A bank** is one or two lifts with a hall of their own on the plate, wherever a hall's tile can stand (`office_halls`), and a stretch of floors. A
 floor shows the doors of its own bank and no other. Moving the hall needs no new bakes. Banks are chosen together: as many as are wanted, pairs over
@@ -332,6 +333,13 @@ Measured by `interior_lab banks` (ctest `lift_banks` runs 500 m) over the 617 to
 | Setbacks and crowns reached | 55 of 90: most of the rest are on stepped towers of many short sections, or cores with no room left |
 | Floors laid out with the hall moved | 2,658, one of them short of desks: EI9b picks another place for its hall |
 | A tower's plan | 0.25 ms, 28 at worst: work out once a tower, not once a frame |
+
+**As built** (EI9b1). Until EI9c makes the change floor every bank runs from the lobby, up to three to a tower (`bgen_place_lifts`): within 1 km 423 towers have one, 75 two and 37
+three. The plan is worked out once, with the building (0.03 ms on average, 7 at most), and kept in its graph.
+- **A floor's hall** stands at its own bank's place, in the game, the facade and the bakes' floor alike: each facade carries it for its floors as one number
+  (`OFFICE_HALL_CODE`, in the vertex's `extra`), so a wall is cut where one bank's floors end and the next one's begin.
+- **The game works one bank at a time**, the nearest to you; another's button shuts the first one's doors and calls its own. The car's panel has the lobby and its own bank's floors.
+- `NEONCITY_BANKS_NOW=1 interior_lab banks` lays out every impostor floor the lifts come to as built: of 5,545 two are a desk short of the lab's least (one was before). They stay.
 
 **Still out of reach** once EI9b is built, of about 10,300 impostor floors within 1 km:
 
@@ -698,7 +706,7 @@ city's near chunks (EI5b), and the proxies stand for any still to come.
 
 ## The lifts
 
-EI5a (2026-12-26). In a lobby whose core is its tower's, the one or two lifts its floors open on work. The action key (E) at the doors, or at the
+EI5a (2026-12-26). In a lobby whose core is its tower's, every lift works. The action key (E) at the doors, or at the
 call plate beside them, calls the car. In it, the button in the middle of the view lights up and E presses it: G for the lobby and one for each floor
 the lifts stop at. The doors shut, the car goes up its shaft with you in it, the displays count the floors, and the doors open on that floor's lift hall.
 The same lifts bring you back. The room beyond the doors is always the real one, whichever end it is.
@@ -709,12 +717,12 @@ nothing of a floor stands where the car does or in its doorway: every lift opens
 
 **The rider.** The car is moved for real, and the walker with it. `renderer_carry` tells the shadows' history, so they don't smear. As it sets off the eye sinks 3.5 cm, and as it stops
 1.8 cm, whichever way it goes, and eases back without passing where it was (`jolt`; the view never turns): with the displays, all that says it moves. Rides take 5 to 14 s by
-the square root of the height. The city isn't drawn while the doors are shut.
+the square root of the height. The city isn't drawn while the doors are shut,
+nor are the plain boxes that stand in for what isn't (`chunks_drawn`): until EI9b1 they were, the tower's own among them, and the flat roof of each of its sections passed down through the car.
 In the car and its doorway only its own walls and leaves stop you (`lifts_collide`). The doors wait for anyone standing in them.
 
 **Legs.** What a lift stops at is a leg (`src/city/lift_legs.h`): its floors with doors, and those between that it passes blind. A trip is one ride or more, with
-a change where two legs share a floor. Every tower has one leg until EI9. The routing for banks and sky lobbies is written and tested, but the car's
-panel offers only its own leg's floors: changing lifts will need a sky lobby to walk across.
+a change where two legs share a floor. The car's panel offers only its own bank's floors: changing lifts will need EI9c's change floor to walk across.
 
 **Its light.** The car has a light table of its own, like a floor's, with a fixed value for the light its walls send back (`CAR_BOUNCE`), brighter than a
 floor's estimate because it is a small room of steel. Its light doesn't reach the landing, nor the landing's the car: EI7's probes.

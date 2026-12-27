@@ -465,6 +465,30 @@ static void emit_lift(Mesh *m, const BGraph *g, const ILayout *L, const IDoor *d
     emit_lift_leaves(m, g, L, o);
 }
 
+/* Over each bank of a tower's lifts, the floors it goes to (EI9b1): lit figures on a dark plate, across both its doors. */
+static void emit_bank_signs(Mesh *m, const BGraph *g, const ILayout *L) {
+    const BBank *q[4];
+    for (int d = 0; d < L->ndoor; ++d) {
+        LobbyLiftAt o, p;
+        if (!lobby_lift(L, d, &o) || o.k) continue;
+        const int nq = bsec_banks(g, L->core[o.core].section, q, 4);
+        if (o.bank >= nq) continue;
+        float cx = o.c[0], cz = o.c[1];
+        for (int e = d + 1; e < L->ndoor; ++e)
+            if (lobby_lift(L, e, &p) && p.core == o.core && p.bank == o.bank) { cx = 0.5f * (cx + p.c[0]); cz = 0.5f * (cz + p.c[1]); break; }
+        const float hh = 0.15f, hw = 0.52f, out = 0.045f, mid = L->floorY + clampf(0.5f * (LIFT_CASE_H + L->ceilY - L->floorY), LIFT_CASE_H + hh + 0.05f, LIFT_CASE_H + 0.38f);
+        if (mid + hh > L->ceilY - 0.02f) continue;
+        Xf sv = xf_save(m);
+        xf_enter(m, cx, cz, -o.n[1], o.n[0]);   /* x to the right as it is read, z out of the wall */
+        emit_box(m, v3(-hw - 0.02f, mid - hh - 0.02f, -0.02f), v3(hw + 0.02f, mid + hh + 0.02f, out), F_SIDES | F_TOP | F_BOT, imat(g, L, IS_METAL, 0), UV_FACADE);
+        Mat s = imat(g, L, IS_BANK, q[o.bank]->lo);
+        s.aux = (uint32_t)(q[o.bank]->hi - 1);
+        const float uv[4][2] = { { -hw, -hh }, { hw, -hh }, { hw, hh }, { -hw, hh } }, z = out + 0.004f;
+        emit_quad(m, v3(-hw, mid - hh, z), v3(hw, mid - hh, z), v3(hw, mid + hh, z), v3(-hw, mid + hh, z), v3(0, 0, 1), uv, s);
+        xf_restore(m, sv);
+    }
+}
+
 /* Lift shafts, stairs and risers as solids, with doors on the hall face. */
 static void emit_solids(Mesh *m, const BGraph *g, const ILayout *L) {
     int16_t (*rc)[4] = (int16_t (*)[4])malloc(sizeof(int16_t) * 4 * 512);
@@ -488,6 +512,7 @@ static void emit_solids(Mesh *m, const BGraph *g, const ILayout *L) {
         }
     }
     free(rc);
+    emit_bank_signs(m, g, L);
     Mat metal = imat(g, L, IS_METAL, 0), amber = imat(g, L, IS_LIGHT, 1), white = imat(g, L, IS_LIGHT, 2), sign = imat(g, L, IS_SIGN, 0);
     for (int d = 0; d < L->ndoor; ++d) {
         const IDoor *dr = &L->door[d];

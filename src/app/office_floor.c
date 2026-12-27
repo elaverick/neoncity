@@ -145,8 +145,8 @@ static void tell(void) {
     if (office_floor_stats(line, sizeof(line))) printf("%s\n", line);
     printf("office floor: %.0f KB while it is open, its lights' table %.0f KB on the GPU, its models the kit's\n", (double)floor_bytes() / 1024.0, (double)g->nrecs * 16.0 / 1024.0);
     if (!g->plate.round_)   /* the same floor on the baker's path tracer (tools/interior_bake/floor.c floor_still) */
-        printf("office floor: interior_bake --floor %08x,%d,%d,%d,%d,%d,%d,%d,%.4f,%d,%d,%d,%d,%d,%.4f,%.4f,%.4f,%.6f,%.6f,%.6f,%.6f\n", g->t.seed, g->t.section, g->plate.a16, g->plate.b16, g->plate.cut16, g->t.core, g->k, g->state,
-               g->t.floorH, g->t.win == WIN_RIBBON, g->t.palette, g->t.fine != 0, g->shell.face0, g->t.n, g->ox, g->oz, g->slab, g->at.xx, g->at.xz, g->at.zx, g->at.zz);
+        printf("office floor: interior_bake --floor %08x,%d,%d,%d,%d,%d,%d,%d,%.4f,%d,%d,%d,%d,%d,%.4f,%.4f,%.4f,%.6f,%.6f,%.6f,%.6f,%d\n", g->t.seed, g->t.section, g->plate.a16, g->plate.b16, g->plate.cut16, g->t.core, g->k, g->state,
+               g->t.floorH, g->t.win == WIN_RIBBON, g->t.palette, g->t.fine != 0, g->shell.face0, g->t.n, g->ox, g->oz, g->slab, g->at.xx, g->at.xz, g->at.zx, g->at.zz, city_tower_hall(&g->t, g->k));
 }
 
 /* The lifts' leaves where they stand. */
@@ -216,7 +216,7 @@ static bool stand(Floor *g, const CityTower *t, int k, char *why, size_t whySize
     if (!tiles) { snprintf(why, whySize, "the floors' catalogue doesn't load"); return false; }
     if (!office_bounds_read(&g->bounds, model_get)) { snprintf(why, whySize, "the office furniture's models aren't loaded"); return false; }
     OfficePlace place;
-    g->plate = office_plate(t->seed, t->section, t->x, t->z, t->n, t->core, &place);
+    g->plate = office_plate(t->seed, t->section, t->x, t->z, t->n, t->core, city_tower_hall(t, k), &place);
     if (g->plate.cls < 0) { snprintf(why, whySize, "tower %08x/%d's plate has no tiles", t->seed, t->section); return false; }
     g->t = *t;
     g->k = k;

@@ -231,6 +231,7 @@ const int *floor_tiles_slots(void) { return g_slot; }
 /* -------------------------------------------------------------- the rules --- */
 
 OtPlate office_plan(uint32_t seed, int section, int a16, int b16, int cut16, int core) { return otPlan(seed, section, a16, b16, cut16, core); }
+OtPlate office_plan_hall(OtPlate p, int hall) { return otHallAt(p, hall); }
 bool    office_open(const OtPlate *p, int floorIdx) { return otOpen(*p, floorIdx); }
 int     office_state(const OtPlate *p, int floorIdx, uint32_t c0, uint32_t c1, uint32_t c2) { return otState(*p, floorIdx, c0, c1, c2); }
 int     office_tile_state(const OtPlate *p, int floorIdx, const OtTile *t, int state) { return otTileState(*p, floorIdx, *t, state); }
@@ -256,7 +257,7 @@ OtFace office_site_face(int code, int extra, int own, int next, int prev, bool s
 OtPlate office_site_plan(uint32_t seed, int section, const OtFace *f) { return otPlanAt(seed, section, *f); }
 OtFace office_face(int own, int next, int prev, bool square, bool diag, int k) { return otFace(own, next, prev, square, diag, k); }
 
-OtPlate office_plate(uint32_t seed, int section, const float *x, const float *z, int n, int core, OfficePlace *place) {
+OtPlate office_plate(uint32_t seed, int section, const float *x, const float *z, int n, int core, int hall, OfficePlace *place) {
     OtPlate none;
     memset(&none, 0, sizeof(none));
     none.seed = seed; none.section = section;
@@ -269,7 +270,7 @@ OtPlate office_plate(uint32_t seed, int section, const float *x, const float *z,
     place->nx = r.ez; place->nz = -r.ex;
     place->ox = x[r.f0] - r.ex * r.cut; place->oz = z[r.f0] - r.ez * r.cut;
     const int cut16 = r.diag ? otCut16(r.diag) : 0;
-    return otPlan(seed, section, r.own[0] + 2 * cut16, r.own[1] + 2 * cut16, cut16, core);
+    return otHallAt(otPlan(seed, section, r.own[0] + 2 * cut16, r.own[1] + 2 * cut16, cut16, core), hall);
 }
 
 /* A piece of a building's outline as its part's plate has it: where the plate's frame is, from the facade's start (px, pz) and its way along (ex, ez). */

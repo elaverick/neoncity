@@ -570,18 +570,18 @@ static bool carpet_colour(const char *assets, uint32_t hash, float c[3]) {
 /* what: the floor, as the game's log gives it (src/app/office_floor.c); camera: as the game's --cam, x,z,yaw,pitch,y, in the world. */
 int floor_still(Gpu *g, const char *assets, const char *what, const char *camera, const TraceConfig *tc, int w, int h, const char *png, float fov) {
     uint32_t seed;
-    int section, a16, b16, cut16, core, floor, state, ribbon, palette, fine, face0, n;
+    int section, a16, b16, cut16, core, floor, state, ribbon, palette, fine, face0, n, hall = 0;
     float floorH, xx, xz, zx, zz;
     double ox, oz, slab, cx, cz, yaw, pitch, y;
-    if (sscanf(what, "%x,%d,%d,%d,%d,%d,%d,%d,%f,%d,%d,%d,%d,%d,%lf,%lf,%lf,%f,%f,%f,%f", &seed, &section, &a16, &b16, &cut16, &core, &floor, &state, &floorH, &ribbon, &palette, &fine, &face0, &n,
-               &ox, &oz, &slab, &xx, &xz, &zx, &zz) != 21 || sscanf(camera, "%lf,%lf,%lf,%lf,%lf", &cx, &cz, &yaw, &pitch, &y) != 5) {
+    if (sscanf(what, "%x,%d,%d,%d,%d,%d,%d,%d,%f,%d,%d,%d,%d,%d,%lf,%lf,%lf,%f,%f,%f,%f,%d", &seed, &section, &a16, &b16, &cut16, &core, &floor, &state, &floorH, &ribbon, &palette, &fine, &face0, &n,
+               &ox, &oz, &slab, &xx, &xz, &zx, &zz, &hall) < 21 || sscanf(camera, "%lf,%lf,%lf,%lf,%lf", &cx, &cz, &yaw, &pitch, &y) != 5) {
         fprintf(stderr, "--floor wants what the game's log gives, and --beauty x,z,yaw,pitch,y as its --cam\n");
         return 2;
     }
     if (!floor_tiles_load(assets)) return 1;
     static FloorKit F;
     if (!floor_kit(&F, assets)) return 1;
-    const OtPlate p = office_plan(seed, section, a16, b16, cut16, core);
+    const OtPlate p = office_plan_hall(office_plan(seed, section, a16, b16, cut16, core), hall);
     if (p.cls < 0) { fprintf(stderr, "that plate has no tiles\n"); return 1; }
     static OfficeFloor f;
     office_floor(&p, floor, state & 3, &f);

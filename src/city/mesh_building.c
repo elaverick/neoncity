@@ -184,13 +184,28 @@ static Mat facade_mat(const Building *b, const BGraph *g, int si, const FaceKey 
     return mt;
 }
 
+/* The stretches of a section's height whose floors have their lifts' hall in one place, its banks' (building_lifts.c), and that place, which
+ * the facade carries (nrm.y: otSite's extra): from[k] up to the next. How many, 1 at least. */
+static int hall_bands(const BGraph *g, int si, float from[4], int code[4]) {
+    const BBank *q[4];
+    const int n = open_plan_section(g, &g->sec[si]) ? bsec_banks(g, si, q, 4) : 0;
+    from[0] = g->sec[si].y0; code[0] = 0;
+    for (int k = 0; k < n; ++k) {
+        if (k) from[k] = G0 + g->groundH + (float)q[k]->lo * g->floorH;
+        code[k] = bsec_hall_code(g, si, q[k]->lo);
+    }
+    return n ? n : 1;
+}
+
 /* With a real interior behind it (bh), each face is cut round its openings
  * (a lobby's entrance, an arcology's portals), so you can walk in, and split
  * where something opaque stands against it, so the facade there is opaque. */
 static void emit_walls(Mesh *m, const Building *b, const BGraph *g, int si, const Behind *bh, const VendorSpot *stalls, int nstalls) {
     const BSection *s = &g->sec[si];
     const BLoop *loops[2] = { &s->foot.outer, &s->foot.hole };
-    int base = 0;
+    float bandY[4];
+    int base = 0, bandHall[4];
+    const int nband = hall_bands(g, si, bandY, bandHall);
     for (int li = 0; li < 2; ++li) {
         const BLoop *l = loops[li];
         for (int k = 0; k < l->n; ++k) {
@@ -245,7 +260,12 @@ static void emit_walls(Mesh *m, const Building *b, const BGraph *g, int si, cons
                         float uv[4][2] = { { pa, pw }, { pc, pw }, { pc, pw }, { pa, pw } };
                         Mat mp = mq;
                         if (p == 1 && shut[o]) mp.p[3] |= 64;
-                        emit_quad(m, v3(pa, y0, 0), v3(pc, y0, 0), v3(pc, y1, 0), v3(pa, y1, 0), v3(0, 0, 1), uv, mp);
+                        for (int h = 0; h < nband; ++h) {
+                            const float a0 = h ? maxf(y0, bandY[h]) : y0, a1 = h + 1 < nband ? minf(y1, bandY[h + 1]) : y1;
+                            if (a1 - a0 < 1e-3f) continue;
+                            if (bandHall[h]) mp.up = (int8_t)(bandHall[h] > 127 ? bandHall[h] - 255 : bandHall[h]);
+                            emit_quad(m, v3(pa, a0, 0), v3(pc, a0, 0), v3(pc, a1, 0), v3(pa, a1, 0), v3(0, 0, 1), uv, mp);
+                        }
                     }
                     /* the step up to the opening: from its sill (the floor) down to the ground,
                      * or a flight of steps out over the sidewalk where that is too high a step */

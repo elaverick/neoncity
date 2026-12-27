@@ -58,7 +58,9 @@ static struct {
     bool      dead;           /* it can't be visited: nothing answers its buttons */
     LobbyLift lobby;
     CityVisit v;
-    LiftLegs  legs;
+    LiftLegs  legs;           /* the bank's: the lobby and the floors it opens on */
+    LobbyLift other[CITY_TOWER_BANKS];   /* the tower's other banks in the lobby */
+    int       nother, want, wantLift;    /* ...the one of them the walker has called, and its lift; want -1: none */
     int       n, here;        /* its lifts; the walker's landing (-1: on the way) */
     float     Z[2], X[2];     /* the cars' axes, world */
     Lift      lift[2];
@@ -152,6 +154,7 @@ static void visit_worker(void *arg) {
 }
 
 static bool same_lifts(const LobbyLift *a, double ox, double oz, int section) { return fabs(a->ox - ox) < 0.01 && fabs(a->oz - oz) < 0.01 && a->section == section; }
+static bool same_tower(const LobbyLift *a, const LobbyLift *b) { return same_lifts(a, b->ox, b->oz, b->section); }
 
 static void axes(const float in[2]) { g.Z[0] = in[0]; g.Z[1] = in[1]; g.X[0] = in[1]; g.X[1] = -in[0]; }
 
@@ -188,24 +191,32 @@ static bool stand_floor(void) {
     return true;
 }
 
+/* The floors bank b's lifts stop at, lowest first. */
+static int bank_stops(const LobbyLift *b, int16_t *stop) {
+    int n = 0;
+    for (int i = 0; i < g.v.nfloor; ++i) if (g.v.floor[i] >= b->lo && g.v.floor[i] < b->hi) stop[n++] = g.v.floor[i];
+    return n;
+}
+/* Where lift i of bank b waits when nobody has called it: the first at the lobby, the other somewhere up its leg of n landings. */
+static int waits_at(const LobbyLift *b, int i, int n) { return i == 0 ? 0 : (int)(hash_combine(g.v.t.seed, 0x11F7u + (uint32_t)(b->bank * 4 + i)) % (uint32_t)n); }
+
 /* The bank's visit is known: its leg, and where its cars wait: the first where the walker is, the other somewhere up the tower. */
 static void bank_ready(int floor) {
     g.ready = true;
     g.legs.n = 0;
     int16_t stop[CITY_VISIT_FLOORS + 1];
-    int n = 0;
-    for (int i = 0; i < g.v.nfloor; ++i) stop[n++] = g.v.floor[i];
+    int n = bank_stops(&g.lobby, stop);
     if (floor != LIFT_LOBBY) stop[n++] = (int16_t)floor;
-    g.dead = g.v.why != CV_OK || lift_leg_add(&g.legs, true, stop, n) < 0;
-    if (g.dead) { printf("lifts: out of service: %s\n", CITY_VISIT_NAMES[g.v.why]); return; }
+    g.dead = g.v.why != CV_OK || n == 0 || lift_leg_add(&g.legs, true, stop, n) < 0;
+    if (g.dead) { printf("lifts: bank %d out of service: %s\n", g.lobby.bank, g.v.why != CV_OK ? CITY_VISIT_NAMES[g.v.why] : "no floor of its to visit"); return; }
     g.here = landing_of(floor);
     for (int i = 0; i < g.n; ++i) {
         Lift *l = &g.lift[i];
         l->st = LS_SHUT; l->open = 0.0f; l->to = -1;
-        l->at = i == 0 ? g.here : (int)(hash_combine(g.v.t.seed, 0x11F7u + (uint32_t)i) % (uint32_t)leg()->nstop);
+        l->at = i == 0 ? g.here : waits_at(&g.lobby, i, leg()->nstop);
         l->y = landing_y(l->at);
     }
-    printf("lifts: tower %08x/%d: %d lift%s from the lobby to %d floors, %d to %d\n", g.v.t.seed, g.v.t.section, g.n, g.n == 1 ? "" : "s", leg()->nstop - 1, leg()->stop[1],
+    printf("lifts: tower %08x/%d, bank %d of %d: %d lift%s from the lobby to %d floors, %d to %d\n", g.v.t.seed, g.v.t.section, g.lobby.bank, g.nother + 1, g.n, g.n == 1 ? "" : "s", leg()->nstop - 1, leg()->stop[1],
            leg()->stop[leg()->nstop - 1]);
 }
 
@@ -215,11 +226,31 @@ static void bank_lobby(const LobbyLift *b) {
     g.on = true; g.ready = g.dead = false;
     g.lobby = *b;
     g.n = b->n; g.here = 0;
-    g.rider = g.aim = g.calling = -1;
+    g.rider = g.aim = g.calling = g.want = -1;
     g.base = b->y;
     g.nrecs = 0;
     g.cx = (int)floor(b->ox / CHUNK_SIZE); g.cz = (int)floor(b->oz / CHUNK_SIZE);
     stand_lobby();
+    /* the others of its tower in the same lobby */
+    g.nother = 0;
+    const BlockLayout *L = layouts_get(g.cx, g.cz);
+    for (int i = 0; i < L->nlift && g.nother < CITY_TOWER_BANKS; ++i)
+        if (same_tower(&L->lift[i], b) && L->lift[i].bank != b->bank) g.other[g.nother++] = L->lift[i];
+}
+
+/* Over to another bank of the same tower: what is known of it stays. */
+static void bank_change(const LobbyLift *to) {
+    static CityVisit v;
+    const LobbyLift b = *to;
+    const bool ready = g.ready;
+    v = g.v;
+    bank_lobby(&b);
+    if (ready) { g.v = v; bank_ready(LIFT_LOBBY); }
+}
+/* Whether the bank may be left: its doors shut, nobody waiting for it. */
+static bool bank_idle(void) {
+    for (int i = 0; i < g.n; ++i) if (g.lift[i].open > 0.0f || g.lift[i].st == LS_OPENING || (g.lift[i].st == LS_MOVING && g.lift[i].to == g.here)) return false;
+    return g.calling < 0;
 }
 
 void lifts_on_floor(const CityTower *t, int floor_) {
@@ -227,7 +258,7 @@ void lifts_on_floor(const CityTower *t, int floor_) {
     city_visit(t, g_share, &v);
     const LobbyLift *b = NULL;
     const BlockLayout *L = layouts_get((int)floor(t->ox / CHUNK_SIZE), (int)floor(t->oz / CHUNK_SIZE));
-    for (int i = 0; i < L->nlift && !b; ++i) if (same_lifts(&L->lift[i], t->ox, t->oz, t->section)) b = &L->lift[i];
+    for (int i = 0; i < L->nlift && !b; ++i) if (same_lifts(&L->lift[i], t->ox, t->oz, t->section) && floor_ >= L->lift[i].lo && floor_ < L->lift[i].hi) b = &L->lift[i];
     if ((v.why != CV_OK && v.why != CV_NO_FLOOR) || !b) { printf("lifts: none to this floor: %s\n", CITY_VISIT_NAMES[v.why]); return; }
     if (v.why == CV_NO_FLOOR) v.why = CV_OK;   /* (this one, then) */
     bank_lobby(b);
@@ -247,12 +278,27 @@ static void find_bank(const Player *p) {
             const BlockLayout *L = layouts_get(ccx + dx, ccz + dz);
             for (int i = 0; i < L->nlift; ++i) {
                 const LobbyLift *b = &L->lift[i];
-                const double d = hypot(b->c[0][0] - p->feet[0], b->c[0][1] - p->feet[2]) - (g.on && same_lifts(b, g.lobby.ox, g.lobby.oz, g.lobby.section) ? 2.0 : 0.0);
+                double d = 1e30;
+                for (int k = 0; k < b->n; ++k) d = fmin(d, hypot(b->c[k][0] - p->feet[0], b->c[k][1] - p->feet[2]));
+                if (g.on && same_tower(b, &g.lobby)) d -= b->bank == g.lobby.bank ? 2.5 : 2.0;
                 if (d < bd && fabs(p->feet[1] - (double)b->y) < 4.0) { bd = d; best = *b; have = true; }
             }
         }
     if (!have) g.on = false;
-    else if (!g.on || !same_lifts(&best, g.lobby.ox, g.lobby.oz, g.lobby.section)) bank_lobby(&best);
+    else if (!g.on || !same_tower(&best, &g.lobby)) bank_lobby(&best);
+    else if (g.want >= 0) {   /* called: once this one's doors have shut */
+        bool shut = true;
+        for (int i = 0; i < g.n; ++i) {
+            Lift *l = &g.lift[i];
+            if (l->st == LS_OPENING || l->st == LS_OPEN) l->st = LS_SHUTTING;
+            shut = shut && (l->st == LS_MOVING || l->open <= 0.0f);
+        }
+        if (shut) {
+            const int k = g.wantLift;
+            bank_change(&g.other[g.want]);
+            g.calling = g.dead ? -1 : k;
+        }
+    } else if (best.bank != g.lobby.bank && bank_idle()) bank_change(&best);
     if (g_job.job.busy) {
         if (!side_finished(&g_job.job)) return;
         if (g.on && !g.ready && same_lifts(&g.lobby, g_job.ox, g_job.oz, g_job.section)) { g.v = g_job.v; bank_ready(LIFT_LOBBY); }
@@ -434,16 +480,29 @@ static bool press(const Player *p) {
         else { l->to = g.aim; l->hold = minf(l->hold, HOLD_CHOSEN); }
         return true;
     }
-    int best = -1;
+    int best = -1, other = -1;
     double bd = CALL_REACH;
+    for (int k = 0; k < g.nother && g.here == 0; ++k)   /* another bank's in the lobby */
+        for (int i = 0; i < g.other[k].n; ++i) {
+            const LobbyLift *b = &g.other[k];
+            const double x = p->feet[0] - b->c[i][0], z = p->feet[2] - b->c[i][1], v = x * (double)b->in[0] + z * (double)b->in[1], u = x * (double)b->along[0] + z * (double)b->along[1];
+            if (v > 0.0 || p->fwd.x * b->in[0] + p->fwd.z * b->in[1] < 0.25f) continue;
+            const double d = fmin(hypot(u, v), hypot(u - (double)LIFT_BUTTON_U, v));
+            if (d < bd) { bd = d; other = k; best = i; }
+        }
     for (int i = 0; i < g.n && g.here >= 0; ++i) {
         float u, v;
         to_car(&g.lift[i], p->feet[0], p->feet[2], &u, &v);
         if (v > 0.0f || p->fwd.x * g.Z[0] + p->fwd.z * g.Z[1] < 0.25f) continue;
         const double d = fmin(hypot(u, v), hypot(u - g.lift[i].side * LIFT_BUTTON_U, v));
-        if (d < bd) { bd = d; best = i; }
+        if (d < bd) { bd = d; best = i; other = -1; }
     }
     if (best < 0) return false;
+    if (other >= 0) {
+        g.want = other; g.wantLift = best;
+        return true;
+    }
+    g.want = -1;
     if (g.dead) printf("lifts: out of service\n");
     else g.calling = best;
     return true;
@@ -682,13 +741,36 @@ static void build_car(const Lift *l) {
     }
 }
 
+static void landing_kit(const Lift *l, int lamp, int part, int call, bool lit) {
+    says(l, lamp, part, true, 0.0f, 2.285f, -LIFT_CASE_OUT - 0.006f, 0.38f, 0.10f, 0.012f, 0.0f, -1.0f);
+    says(l, call, LIFT_SAYS_NONE, lit, l->side * LIFT_BUTTON_U, LIFT_BUTTON_Y, -0.018f, 0.062f, 0.062f, 0.014f, 0.0f, -1.0f);
+}
 /* A landing's own: what its lamp says over the doors, and its call button. */
 static void build_landing(const Lift *l, int i) {
     const bool works = g.ready && !g.dead;
     const int last = works ? leg()->nstop - 1 : 1;
     const bool lit = g.calling == i || (works && l->st == LS_MOVING && l->to == g.here);
-    says(l, LIFT_DISPLAY | (works ? heading(l) : 0), works ? shown_now(l) : LIFT_SAYS_NONE, true, 0.0f, 2.285f, -LIFT_CASE_OUT - 0.006f, 0.38f, 0.10f, 0.012f, 0.0f, -1.0f);
-    says(l, LIFT_CALL | (g.here < last ? LIFT_UP : 0) | (g.here > 0 ? LIFT_DOWN : 0), LIFT_SAYS_NONE, lit, l->side * LIFT_BUTTON_U, LIFT_BUTTON_Y, -0.018f, 0.062f, 0.062f, 0.014f, 0.0f, -1.0f);
+    landing_kit(l, LIFT_DISPLAY | (works ? heading(l) : 0), works ? shown_now(l) : LIFT_SAYS_NONE, LIFT_CALL | (g.here < last ? LIFT_UP : 0) | (g.here > 0 ? LIFT_DOWN : 0), lit);
+}
+
+/* What the lamps of the tower's other banks in the lobby say, and their call buttons. */
+static void build_others(void) {
+    if (!g.ready || g.v.why != CV_OK) return;
+    for (int k = 0; k < g.nother; ++k) {
+        const LobbyLift *b = &g.other[k];
+        int16_t stop[CITY_VISIT_FLOORS + 1];
+        const int n = bank_stops(b, stop);
+        axes(b->in);
+        for (int i = 0; i < b->n; ++i) {
+            Lift l;
+            memset(&l, 0, sizeof(l));
+            l.c[0] = b->c[i][0]; l.c[1] = b->c[i][1];
+            l.side = b->along[0] * g.X[0] + b->along[1] * g.X[1] > 0.0f ? 1.0f : -1.0f;
+            const int at = waits_at(b, i, n + 1);
+            landing_kit(&l, LIFT_DISPLAY, !n ? LIFT_SAYS_NONE : said(at ? stop[at - 1] : LIFT_LOBBY), LIFT_CALL | LIFT_UP, g.want == k && g.wantLift == i);
+        }
+    }
+    axes(g.lobby.in);
 }
 
 /* The cars' light table: a room over both of their places, black all round, the core solid between them, a panel in each one's
@@ -748,6 +830,7 @@ void lifts_frame(ChunkSystem *cs, const Player *p) {
         if (g.rider == i || (here && l->open > 0.0f)) { build_car(l); if (g.ncar < 2) g.car[g.ncar++] = i; }
         if (g.here >= 0) build_landing(l, i);
     }
+    if (g.here == 0) build_others();
     light_cars();
     bool shut = false;
     if (g.rider >= 0) {
@@ -828,14 +911,14 @@ bool lifts_script_start(double x, double z, int floor_, int stage, Player *p, ch
     bool stops = false;
     for (int i = 0; i < v.nfloor; ++i) stops = stops || v.floor[i] == floor_;
     if (!stops) { snprintf(why, whySize, "its lifts don't stop at floor %d", floor_); return false; }
-    city_visit_lifts_view(&v, 2.6f, cam);
+    city_visit_lifts_view(&v, city_visit_bank(&v, floor_), 1.5f, cam);   /* (nearer than any gate) */
     p->feet[0] = cam[0]; p->feet[2] = cam[1]; p->feet[1] = (double)(v.t.base + v.lobbyY);
     p->yaw = (float)(cam[2] * PI_F / 180.0); p->pitch = 0.0f; p->fly = false;
     memset(&s, 0, sizeof(s));
     s.on = true; s.floor = s.floor0 = floor_; s.stop = stage;
     /* From the pavement, in by the doors (EI8): the way there is found from the lifts out. */
     WalkRoute *w = &s.way;
-    if (walk_route_out(p->feet[0], p->feet[2], p->feet[1], STREET_OUT, w)) {
+    if (walk_route_out(p->feet[0], p->feet[2], p->feet[1], STREET_OUT, true, false, w)) {
         const double *a = w->at[w->n - 1], *b = w->at[w->inside];
         s.leg = w->n - 1;
         p->feet[0] = a[0]; p->feet[2] = a[1];
@@ -915,7 +998,7 @@ void lifts_script(Player *p, PlayerInput *in, bool *use, bool ready, float dt) {
             return;
         }
         if (s.way.n && !walk_way(p, in, dt)) return;
-        if (ready && g.on && g.ready) {
+        if (ready && g.on && g.ready && (g.dead || landing_of(s.floor) > 0)) {   /* (the floor's own bank, which they stand before) */
             if (s.way.n) printf("lift script: in from the street in %.1f s: feet %.2f %.2f %.2f\n", s.walked, p->feet[0], p->feet[1], p->feet[2]);
             s.over = g.dead; next_step();
         }
@@ -926,7 +1009,7 @@ void lifts_script(Player *p, PlayerInput *in, bool *use, bool ready, float dt) {
     const float side = 0.35f * l->side;
     float z, y;
     switch (s.step) {
-    case 1: { const bool there = walk(p, in, l, side, first() ? -2.3f : -1.35f); if (look(p, l, 0.0f, 0.0f, 1.45f, dt) && there) { at_stage(first() ? LSTAGE_LOBBY : LSTAGE_LANDING); next_step(); } break; }
+    case 1: { const bool there = walk(p, in, l, side, first() ? -1.5f : -1.35f); if (look(p, l, 0.0f, 0.0f, 1.45f, dt) && there) { at_stage(first() ? LSTAGE_LOBBY : LSTAGE_LANDING); next_step(); } break; }
     case 2: { const bool there = walk(p, in, l, side, -1.35f); if (look(p, l, 0.0f, 0.3f, 1.35f, dt) && there) { *use = true; next_step(); } break; }
     case 3: if (l->st == LS_OPEN) { if (first()) at_stage(LSTAGE_OPEN); next_step(); } break;
     case 4: look(p, l, 0.0f, 1.9f, 1.4f, dt); if (walk(p, in, l, 0.0f, -0.6f)) next_step(); break;
@@ -972,6 +1055,10 @@ void lifts_script(Player *p, PlayerInput *in, bool *use, bool ready, float dt) {
             if (s.back) at_stage(LSTAGE_BACK); else if (first()) at_stage(LSTAGE_OUT);
             if (s.back) {
                 if (!s.way.n) { s.over = s.ok = true; return; }
+                if (s.way.revolving && !walk_route_out(p->feet[0], p->feet[2], p->feet[1], STREET_OUT, false, true, &s.way)) {   /* by the drum's other half */
+                    printf("lift script: NO WAY out to the street\n");
+                    s.over = true; return;
+                }
                 s.out = true; s.leg = 0; s.t = s.walked = 0.0f;
                 return;
             }

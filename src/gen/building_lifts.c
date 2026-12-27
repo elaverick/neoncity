@@ -1,5 +1,6 @@
 #include "building_internal.h"
 #include "floor_plate.h"
+#include "interior.h"
 
 /* Which lifts an office tower has, and the floors each opens on (explorable interiors EI9a; docs/explorable-interiors-target.md,
  * "Banks and the change of lifts"). Its lifts stand in banks of one or two, each with a hall of its own on a plate the rings leave
@@ -12,7 +13,8 @@
  *   what stands on it    setbacks and crowns: a bank of their own, up through the tower's core
  *   what it stands on    podiums: a bank of their own from the lobby, inside the tower's core if it will go, else beside it
  *
- * Only the plan: nothing reads it yet but interior_lab banks (tests/bank_lab.c). EI9b builds the banks, EI9c the change. */
+ * EI9b1 builds a tower's own banks (bgen_place_lifts: the facades', the floors' and the lobby's halls, src/app/lifts.c), all from the
+ * lobby until there is a floor to change on (EI9c); what stands on it or under it waits for EI9b2. */
 
 #define BANK_FLOORS  22      /* about what a bank serves */
 #define ONE_BANK     25      /* fewer floors than this have one */
@@ -25,7 +27,7 @@
 #define ENTRY_CLEAR  3.6f    /* = DOOR_CLEAR (building_core.c) */
 #define MAX_PLACE    192
 #define MAX_WANT     4
-#define IN_TOWERS    2       /* = IN_MAX_CORE: the towers a lobby has the cores of */
+#define IN_TOWERS    BL_TOWERS
 
 typedef struct Quad { float x[4], z[4]; } Quad;
 typedef struct Place { BHall h; Quad shaft, strip; int own; } Place;   /* where its shafts stand, and the floor before its doors; own: the plate's own hall */
@@ -411,7 +413,7 @@ static int faults(const BGraph *g, const BLifts *L) {
     return n;
 }
 
-static int plan(const BGraph *g, const Building *b, int lobby, int tower, int first_, int shun, BLifts *L) {
+static int plan(const BGraph *g, const Building *b, int lobby, int tower, int changes, int first_, int shun, BLifts *L) {
     memset(L, 0, sizeof(*L));
     L->main = tower; L->change = BL_NOWHERE; L->upper = g->sec[tower].core;
     int lo, hi, top;
@@ -425,7 +427,7 @@ static int plan(const BGraph *g, const Building *b, int lobby, int tower, int fi
     }
     Place p[MAX_WANT], q[MAX_WANT];
     BBank *of[MAX_WANT];
-    int change = top >= CHANGE_FROM && hi - lo >= ONE_BANK + CHANGE_STOREYS ? change_floor(g, tower, lo, hi) : BL_NOWHERE;
+    int change = changes && top >= CHANGE_FROM && hi - lo >= ONE_BANK + CHANGE_STOREYS ? change_floor(g, tower, lo, hi) : BL_NOWHERE;
     for (;;) {
         const int more = change != BL_NOWHERE, end = more ? change - 1 : hi, all = banks_wanted(end - lo), want = more && all > 2 ? 2 : all;
         const int n = choose_halls(g, tower, g->sec[tower].core, want + more, NULL, lobby, shun, p);
@@ -474,16 +476,16 @@ static int plan(const BGraph *g, const Building *b, int lobby, int tower, int fi
     return 1;
 }
 
-int bgen_lifts(const BGraph *g, const Building *b, int lobby, int tower, BLifts *L) {
+int bgen_lifts(const BGraph *g, const Building *b, int lobby, int tower, int change, BLifts *L) {
     BCore c;
     int ground[IN_TOWERS];
     if (!bsec_core(g, tower, &c)) return 0;
     const int nt = bgen_ground_cores(g, lobby, ground, IN_TOWERS), first = nt < 1 || ground[0] == tower;
-    if (!plan(g, b, lobby, tower, first, 0, L)) return 0;
+    if (!plan(g, b, lobby, tower, change, first, 0, L)) return 0;
     int left = faults(g, L);
     for (int v = 1; v < 10 && left > 0; ++v) {   /* its own halls elsewhere, if that puts any of it right */
         BLifts M;
-        if (!plan(g, b, lobby, tower, first, (v % 5 ? 1 << (v % 5 - 1) : 0) | (v >= 5 ? 16 : 0), &M)) continue;
+        if (!plan(g, b, lobby, tower, change, first, (v % 5 ? 1 << (v % 5 - 1) : 0) | (v >= 5 ? 16 : 0), &M)) continue;
         const int m = faults(g, &M);
         if (m < left) { left = m; *L = M; }
     }
@@ -512,4 +514,33 @@ int bgen_lifts_sound(const BGraph *g, const BLifts *L, const char **why) {
         if (n != (on ? 0 : 1)) { *why = "a floor hasn't one bank"; return 0; }
     }
     return 1;
+}
+
+void bgen_place_lifts(BGraph *g, const Building *b) {
+    int sec[4], tower[BL_TOWERS];
+    g->nlifts = 0;
+    if (!interior_sections(g, sec, 4)) return;
+    const int n = bgen_ground_cores(g, sec[0], tower, BL_TOWERS);
+    for (int k = 0; k < n; ++k) if (bgen_lifts(g, b, sec[0], tower[k], 0, &g->lifts[g->nlifts])) g->nlifts++;
+}
+
+const BLifts *bsec_lifts(const BGraph *g, int sec) {
+    for (int k = 0; k < g->nlifts; ++k) if (g->lifts[k].main == sec) return &g->lifts[k];
+    return NULL;
+}
+
+int bsec_banks(const BGraph *g, int sec, const BBank **out, int max) {
+    const BLifts *L = bsec_lifts(g, sec);
+    int n = 0;
+    for (int k = 0; L && k < L->nbank && n < max; ++k) if (L->bank[k].sec == sec && L->bank[k].from == BL_LOBBY && L->bank[k].hi > L->bank[k].lo) out[n++] = &L->bank[k];
+    return n;
+}
+
+int bsec_hall_code(const BGraph *g, int sec, int k) {
+    const BLifts *L = bsec_lifts(g, sec);
+    for (int i = 0; L && i < L->nbank; ++i) {
+        const BBank *q = &L->bank[i];
+        if (q->sec == sec && k >= q->lo && k < q->hi) return OFFICE_HALL_CODE(q->hall.face, q->hall.lifts, q->hall.at);
+    }
+    return 0;
 }

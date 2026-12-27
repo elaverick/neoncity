@@ -4,8 +4,8 @@
 /* ===========================================================================
  * Step 3, a tower's own core (explorable interiors, EI2; docs/explorable-interiors-target.md, "The lobby's core"):
  * where an office tower stands on the lobby and its floors are laid out round a core (building_core.c), the lobby
- * has that core and no other, at the same place. The lifts its floors open on come down in the same shafts, and
- * the hall lies before them; the core's stairs, more lifts (for floors that show none) and risers fill the rest.
+ * has that core and no other, at the same place. The lifts its floors open on come down in the same shafts, bank by
+ * bank (EI9b1: building_lifts.c), with a hall before those of each wall; the core's stairs and risers fill the rest.
  * =========================================================================== */
 
 #define LIFT_CELLS 5          /* = OFFICE_LIFT */
@@ -21,6 +21,15 @@ static void uv_cells(const CoreFrame *F, UvRect r, int *i0, int *j0, int *i1, in
     case 2:  *i0 = F->i0 + r.u0; *i1 = F->i0 + r.u1; *j0 = F->j1 - r.v1; *j1 = F->j1 - r.v0; break;
     case 3:  *j0 = F->j0 + r.u0; *j1 = F->j0 + r.u1; *i0 = F->i0 + r.v0; *i1 = F->i0 + r.v1; break;
     default: *j0 = F->j0 + r.u0; *j1 = F->j0 + r.u1; *i0 = F->i1 - r.v1; *i1 = F->i1 - r.v0; break;
+    }
+}
+
+static UvRect uv_of(const CoreFrame *F, int i0, int j0, int i1, int j1) {
+    switch (F->md) {
+    case 0:  return (UvRect){ i0 - F->i0, j0 - F->j0, i1 - F->i0, j1 - F->j0 };
+    case 2:  return (UvRect){ i0 - F->i0, F->j1 - j1, i1 - F->i0, F->j1 - j0 };
+    case 3:  return (UvRect){ j0 - F->j0, i0 - F->i0, j1 - F->j0, i1 - F->i0 };
+    default: return (UvRect){ j0 - F->j0, F->i1 - i1, j1 - F->j0, F->i1 - i0 };
     }
 }
 
@@ -41,8 +50,8 @@ static int uv_free(const Gen *G, const CoreFrame *F, UvRect r, int flags) {
 static int uv_meet(UvRect a, UvRect b) { return a.u0 < b.u1 && b.u0 < a.u1 && a.v0 < b.v1 && b.v0 < a.v1; }
 
 /* A door two cells wide in side s of r (0 its front, towards the hall; 1 its far u, 2 its back, 3 its near u), the
- * middle first: its first cell along the side, and the 1.5 m of clear floor it opens on. */
-static int uv_door(const Gen *G, const CoreFrame *F, UvRect r, int s, int *at, UvRect *step) {
+ * middle first: its first cell along the side, and the 1.5 m of clear floor it opens on, all in one of the nh halls or all out of them. */
+static int uv_door(const Gen *G, const CoreFrame *F, UvRect r, int s, const UvRect *hall, int nh, int *at, UvRect *step) {
     const int len = (s & 1) ? r.v1 - r.v0 : r.u1 - r.u0, lo = (s & 1) ? r.v0 : r.u0, mid = (len - 2) / 2;
     for (int k = 0; k <= len; ++k) {
         const int o = mid + ((k & 1) ? (k + 1) / 2 : -(k / 2));
@@ -54,6 +63,9 @@ static int uv_door(const Gen *G, const CoreFrame *F, UvRect r, int s, int *at, U
         else             { f.v0 = lo + o; f.v1 = f.v0 + 2; f.u1 = r.u0; f.u0 = f.u1 - 3; }
         const UvRect core = { 0, 0, F->W, F->D };
         if (uv_meet(f, core) || !uv_free(G, F, f, IF_EDGE)) continue;
+        int across = 0;
+        for (int h = 0; h < nh && !across; ++h) across = uv_meet(f, hall[h]) && !(f.u0 >= hall[h].u0 && f.u1 <= hall[h].u1 && f.v0 >= hall[h].v0 && f.v1 <= hall[h].v1);
+        if (across) continue;
         int i0, j0, i1, j1;
         uv_cells(F, f, &i0, &j0, &i1, &j1);
         if (!core_reachable(G, 0, 0, 0, 0, i0, j0, i1, j1)) continue;
@@ -68,7 +80,7 @@ typedef struct CoreStair { UvRect r, step; int side, at; } CoreStair;
 
 /* The best place for a stair: in the core clear of what is in it, else (out) against one of its sides, where the lobby
  * alone has it. Big before small, away from the lifts' row where the core is deep enough for both, its door on the hall. */
-static int put_stair(Gen *G, const CoreFrame *F, const UvRect *in, int nin, int out, CoreStair *best) {
+static int put_stair(Gen *G, const CoreFrame *F, const UvRect *in, int nin, const UvRect *hall, int nh, int out, CoreStair *best) {
     static const int8_t SIZE[6][2] = { { 11, 7 }, { 7, 11 }, { 11, 6 }, { 6, 11 }, { 10, 5 }, { 5, 10 } };
     static const float SIDE[4] = { 0.0f, 1.5f, 2.0f, 1.5f };
     float least = 1e9f;
@@ -85,6 +97,7 @@ static int put_stair(Gen *G, const CoreFrame *F, const UvRect *in, int nin, int 
                 }
                 int clash = 0;
                 for (int q = 0; q < nin && !clash; ++q) clash = uv_meet(r, in[q]);
+                for (int q = 0; q < nh && !clash; ++q) clash = uv_meet(r, hall[q]);
                 if (clash) continue;
                 float s = (float)(k / 2) * 3.0f + (r.v0 < LIFT_CELLS && F->D >= LIFT_CELLS + dv ? 5.0f : 0.0f) + 0.02f * (float)v0;
                 s += u0 == 0 || r.u1 == F->W ? 0.0f : 1.0f;      /* at an end, so the rest is one piece */
@@ -95,7 +108,7 @@ static int put_stair(Gen *G, const CoreFrame *F, const UvRect *in, int nin, int 
                 float add = 1e9f;
                 for (int side = 0; side < 4; ++side) {
                     if (s + SIDE[side] >= least || SIDE[side] >= add) continue;
-                    if (!uv_door(G, F, r, side, &t.at, &t.step)) continue;
+                    if (!uv_door(G, F, r, side, hall, nh, &t.at, &t.step)) continue;
                     t.r = r; t.side = side;
                     add = SIDE[side];
                     *best = t;
@@ -158,186 +171,263 @@ static int entry_needs(const Gen *G, int i, int j) {
     return L->entryDoor == IE_SLIDE && in < 1.0f && along < interior_door_reach(IE_SLIDE, L->entryLeaves, e->w) + 0.4f;
 }
 
+/* The lifts of one wall of the core: its own frame, its shafts (in it) with each one's doors along the wall, and its hall. */
+typedef struct CoreWall { CoreFrame F; int n; UvRect shaft[IN_HALL_LIFTS], hall; float at[IN_HALL_LIFTS]; int bank[IN_HALL_LIFTS]; } CoreWall;
+
+static float wall_org(const ILayout *L, const CoreFrame *F) { return F->md == 0 || F->md == 2 ? L->gx0 + (float)F->i0 * CELL : L->gz0 + (float)F->j0 * CELL; }
+
+/* Bank b's shafts in wall W, clear of the n taken (cells): as near its doors as the grid has them, a cell to either side or a cell less deep if a
+ * neighbour's take that. 0 if they won't go. */
+static int put_shafts(const Gen *G, CoreWall *W, const TowerBank *b, int (*taken)[4], int *n) {
+    static const int8_t TRY[6][2] = { { 0, 0 }, { 0, 1 }, { -1, 0 }, { 1, 0 }, { -1, 1 }, { 1, 1 } };
+    const ILayout *L = G->L;
+    const CoreFrame *F = &W->F;
+    const float *la = F->md == 0 || F->md == 2 ? b->x : b->z, org = wall_org(L, F);
+    const int wide = b->lifts * LIFT_CELLS, near_ = (int)floorf((0.5f * (la[0] + la[b->lifts - 1]) - org) / CELL - 0.5f * (float)wide + 0.5f);
+    if (F->D < LIFT_CELLS || W->n + b->lifts > IN_HALL_LIFTS) return 0;
+    for (int t = 0; t < 6; ++t) {
+        const int u = near_ + TRY[t][0], deep = LIFT_CELLS - TRY[t][1];
+        if (u < 0 || u + wide > F->W) continue;
+        int ok = 1, c[2][4];
+        for (int k = 0; k < b->lifts && ok; ++k) {
+            const UvRect r = { u + k * LIFT_CELLS, 0, u + (k + 1) * LIFT_CELLS, deep };
+            uv_cells(F, r, &c[k][0], &c[k][1], &c[k][2], &c[k][3]);
+            for (int q = 0; q < *n && ok; ++q) ok = !(c[k][0] < taken[q][2] && taken[q][0] < c[k][2] && c[k][1] < taken[q][3] && taken[q][1] < c[k][3]);
+            for (int j = c[k][1]; j < c[k][3] && ok; ++j) for (int i = c[k][0]; i < c[k][2] && ok; ++i) ok = usable(L, i, j);
+        }
+        if (!ok) continue;
+        for (int k = 0; k < b->lifts; ++k) {
+            memcpy(taken[(*n)++], c[k], sizeof(c[k]));
+            W->shaft[W->n] = (UvRect){ u + k * LIFT_CELLS, 0, u + (k + 1) * LIFT_CELLS, deep };
+            W->at[W->n] = la[k]; W->bank[W->n] = b->bank;
+            W->n++;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+/* The hall before a wall's lifts, from the first to the last of them. 0 if there is no room for one. */
+static int put_hall(const Gen *G, CoreWall *W) {
+    int lo = W->shaft[0].u0, hi = W->shaft[0].u1, avail = 0;
+    for (int k = 1; k < W->n; ++k) { lo = W->shaft[k].u0 < lo ? W->shaft[k].u0 : lo; hi = W->shaft[k].u1 > hi ? W->shaft[k].u1 : hi; }
+    while (avail < 40 && uv_free(G, &W->F, (UvRect){ lo, -avail - 1, hi, -avail }, IF_EDGE)) avail++;
+    if (avail < HALL_MIN) return 0;
+    const int most = G->gates && G->attempt ? HALL_MIN : G->attempt >= 2 ? 6 : G->hallD;
+    int deep = W->F.md == 0 && avail < most + 6 ? avail - 6 : avail;   /* leave a vestibule its room if the entrance is across from them */
+    deep = deep > most ? most : deep < HALL_MIN ? HALL_MIN : deep;
+    W->hall = (UvRect){ lo, -deep, hi, 0 };
+    return 1;
+}
+
 int place_tower_core(Gen *G, int ci) {
     ILayout *L = G->L;
     const BCore *C = &G->fixed[ci];
-    CoreFrame F;
-    F.md = fabsf(C->nx) > fabsf(C->nz) ? (C->nx > 0.0f ? 1 : 3) : (C->nz > 0.0f ? 2 : 0);
     for (int k = 0; k < 4; ++k)   /* its corners, a hair in */
         if (!bfoot_contains(&L->foot, 0.99f * C->x[k] + 0.01f * C->x[(k + 2) & 3], 0.99f * C->z[k] + 0.01f * C->z[(k + 2) & 3])) return fail(G, "the tower's core stands past the lobby");
     float x0 = 1e9f, z0 = 1e9f, x1 = -1e9f, z1 = -1e9f;
     for (int k = 0; k < 4; ++k) { x0 = minf(x0, C->x[k]); x1 = maxf(x1, C->x[k]); z0 = minf(z0, C->z[k]); z1 = maxf(z1, C->z[k]); }
 #define LINE(V, G0_) ((int)floorf(((V) - (G0_)) / CELL + 0.5f))
-    F.i0 = LINE(x0, L->gx0); F.i1 = LINE(x1, L->gx0); F.j0 = LINE(z0, L->gz0); F.j1 = LINE(z1, L->gz0);
+    const int i0_ = LINE(x0, L->gx0), i1_ = LINE(x1, L->gx0), j0_ = LINE(z0, L->gz0), j1_ = LINE(z1, L->gz0);
 #undef LINE
-    const int alongX = F.md == 0 || F.md == 2;
-    F.W = alongX ? F.i1 - F.i0 : F.j1 - F.j0;
-    F.D = alongX ? F.j1 - F.j0 : F.i1 - F.i0;
     /* nothing of it where the entrance opens; its outer cells may lie partly past a face it stands against */
-    for (int j = F.j0; j < F.j1; ++j)
-        for (int i = F.i0; i < F.i1; ++i) {
+    for (int j = j0_; j < j1_; ++j)
+        for (int i = i0_; i < i1_; ++i) {
             if (!usable(L, i, j)) continue;
             const int c = IDX(L, i, j);
             if (L->own[c] != NONE || ((L->flag[c] & IF_ENTRY) && entry_needs(G, i, j))) return fail(G, "the tower's core stands in the entrance's way");
         }
 
-    /* the lifts the floors open on: the middle of their bank as near as the grid has it, their doors where they are */
-    const int nf = C->lifts;
-    const float *la = alongX ? C->lx : C->lz;
-    const float mid = 0.5f * (la[0] + la[nf - 1]), org = alongX ? L->gx0 + (float)F.i0 * CELL : L->gz0 + (float)F.j0 * CELL;
-    const int bank = (int)floorf((mid - org) / CELL - 0.5f * (float)(nf * LIFT_CELLS) + 0.5f);
-    if (bank < 0 || bank + nf * LIFT_CELLS > F.W || F.D < LIFT_CELLS) return fail(G, "the tower's lifts stand past its core");
-    UvRect part[2 + 8 + 2];
-    int np = 0, nlift = 0, nstair = 0;
-    for (int k = 0; k < nf; ++k, ++nlift) part[np++] = (UvRect){ bank + k * LIFT_CELLS, 0, bank + (k + 1) * LIFT_CELLS, LIFT_CELLS };
-    for (int k = 0; k < np; ++k) {
-        int i0, j0, i1, j1;
-        uv_cells(&F, part[k], &i0, &j0, &i1, &j1);
-        for (int j = j0; j < j1; ++j) for (int i = i0; i < i1; ++i) if (!usable(L, i, j)) return fail(G, "the tower's lifts stand past the lobby");
+    /* the lifts of each bank, wall by wall, the first bank's wall first */
+    static const char *DIRS[] = { "front", "right", "rear", "left" };
+    CoreWall wall[4];
+    int nw = 0, taken[4 * 2][4], ntaken = 0;
+    for (int b = 0; b < G->nfixedBank[ci] && (b == 0 || !G->oneBank); ++b) {
+        const TowerBank *B = &G->fixedBank[ci][b];
+        const int md = fabsf(B->nx) > fabsf(B->nz) ? (B->nx > 0.0f ? 1 : 3) : (B->nz > 0.0f ? 2 : 0);
+        int w = 0;
+        while (w < nw && wall[w].F.md != md) w++;
+        CoreWall W;
+        if (w < nw) W = wall[w];
+        else {
+            memset(&W, 0, sizeof(W));
+            W.F.md = md; W.F.i0 = i0_; W.F.i1 = i1_; W.F.j0 = j0_; W.F.j1 = j1_;
+            W.F.W = md == 0 || md == 2 ? i1_ - i0_ : j1_ - j0_;
+            W.F.D = md == 0 || md == 2 ? j1_ - j0_ : i1_ - i0_;
+        }
+        const int was = ntaken;
+        const char *why = !put_shafts(G, &W, B, taken, &ntaken) ? "the tower's lifts stand past its core" : !put_hall(G, &W) ? "no room for a hall before the tower's lifts" : NULL;
+        if (!why && w == nw && b) {
+            int a0, a1, a2, a3;
+            uv_cells(&W.F, W.hall, &a0, &a1, &a2, &a3);
+            if (!core_reachable(G, i0_, j0_, i1_, j1_, a0, a1, a2, a3)) why = "no way from the entrance to the tower's lifts";
+        }
+        if (why) {
+            ntaken = was;
+            if (!b) return fail(G, "%s", why);
+            alog(G, "  simplify: bank %d left out: %s\n", B->bank, why);
+            continue;
+        }
+        wall[w] = W;
+        if (w == nw) nw++;
     }
-    /* the hall before them, all it can have now, which the stairs keep clear of */
-    int deep = 0;
-    while (deep < 40 && uv_free(G, &F, (UvRect){ bank, -deep - 1, bank + nf * LIFT_CELLS, -deep }, IF_EDGE)) deep++;
-    if (deep < HALL_MIN) return fail(G, "no room for a hall before the tower's lifts (%.1f m)", (float)deep * CELL);
 
+    /* the stairs, clear of the shafts and the halls, in the first wall's frame */
+    const CoreFrame F = wall[0].F;
+    UvRect part[4 * 2 + 2], hall[4];
+    int np = 0, nstair = 0;
+    for (int k = 0; k < ntaken; ++k) part[np++] = uv_of(&F, taken[k][0], taken[k][1], taken[k][2], taken[k][3]);
+    for (int w = 0; w < nw; ++w) {
+        int a, b, c, d;
+        uv_cells(&wall[w].F, wall[w].hall, &a, &b, &c, &d);
+        hall[w] = uv_of(&F, a, b, c, d);
+    }
     CoreStair st[2];
     const int wantStairs = G->attempt >= 3 ? 1 : G->stairs;
     for (int k = 0; k < wantStairs; ++k) {
-        if (!put_stair(G, &F, part, np, 0, &st[nstair])) break;
+        if (!put_stair(G, &F, part, np, hall, nw, 0, &st[nstair])) break;
         part[np++] = st[nstair++].r;
     }
     if (!nstair) {
-        if (!put_stair(G, &F, part, np, 1, &st[0])) return fail(G, "no place for a stair by the tower's core");
+        if (!put_stair(G, &F, part, np, hall, nw, 1, &st[0])) return fail(G, "no place for a stair by the tower's core");
         nstair = 1;
         part[np++] = st[0].r;
     }
-    /* more lifts along the same wall, for the floors they alone serve */
-    int lo = bank, hi = bank + nf * LIFT_CELLS;
-    for (int tries = 0, side = G->stairSide; nlift < G->lifts && nlift < 8 && tries < 2; side ^= 1) {
-        const UvRect r = side ? (UvRect){ hi, 0, hi + LIFT_CELLS, LIFT_CELLS } : (UvRect){ lo - LIFT_CELLS, 0, lo, LIFT_CELLS };
-        int ok = r.u0 >= 0 && r.u1 <= F.W && uv_free(G, &F, r, 0) && uv_free(G, &F, (UvRect){ r.u0, -HALL_MIN, r.u1, 0 }, IF_EDGE);
-        for (int q = 0; q < np && ok; ++q) ok = !uv_meet(r, part[q]);
-        if (!ok) { tries++; continue; }
-        tries = 0;
-        part[np++] = r;
-        nlift++;
-        if (side) hi = r.u1; else lo = r.u0;
-    }
-    deep = 0;
-    const int most = G->attempt >= 2 ? 6 : G->hallD;
-    int avail = 0;
-    while (avail < 40 && uv_free(G, &F, (UvRect){ lo, -avail - 1, hi, -avail }, IF_EDGE)) avail++;
-    deep = F.md == 0 && avail < most + 6 ? avail - 6 : avail;   /* leave a vestibule its room if the entrance is across from them */
-    deep = deep > most ? most : deep < HALL_MIN ? HALL_MIN : deep;
-    const UvRect hall = { lo, -deep, hi, 0 };
-    int i0, j0, i1, j1;
-    uv_cells(&F, hall, &i0, &j0, &i1, &j1);
 
     /* claim it: what it is made of first, so the ways to its doors are judged round it */
-    ICore *K = &L->core[L->ncore++];
-    memset(K, 0, sizeof(*K));
-    K->x0 = (int16_t)(F.i0 < 0 ? 0 : F.i0); K->z0 = (int16_t)(F.j0 < 0 ? 0 : F.j0);
-    K->x1 = (int16_t)(F.i1 > L->nx ? L->nx : F.i1); K->z1 = (int16_t)(F.j1 > L->nz ? L->nz : F.j1);
-    K->lifts = (uint8_t)nlift; K->stairs = (uint8_t)nstair; K->mouth = (uint8_t)F.md;
-    K->hall = K->secure = -1;
-    K->section = (int16_t)G->fixedSec[ci]; K->shown = (uint8_t)nf;
+    const int c0 = L->ncore;
+    if (c0 + nw > IN_MAX_CORE) return fail(G, "too many lift halls");
+    int reg[4][IN_HALL_LIFTS], stairReg[2];
     char by[24];
     snprintf(by, sizeof(by), "core %d", ci);
-    absorb_columns(G, K->x0, K->z0, K->x1, K->z1, by);
-    int reg[sizeof(part) / sizeof(part[0])];
-    for (int p = 0; p < np; ++p) {
-        const int stair = p >= nf && p < nf + nstair;
+    for (int w = 0; w < nw; ++w) {
+        ICore *K = &L->core[L->ncore++];
+        memset(K, 0, sizeof(*K));
+        K->x0 = (int16_t)(i0_ < 0 ? 0 : i0_); K->z0 = (int16_t)(j0_ < 0 ? 0 : j0_);
+        K->x1 = (int16_t)(i1_ > L->nx ? L->nx : i1_); K->z1 = (int16_t)(j1_ > L->nz ? L->nz : j1_);
+        K->lifts = K->shown = (uint8_t)wall[w].n; K->stairs = (uint8_t)(w ? 0 : nstair); K->mouth = (uint8_t)wall[w].F.md;
+        K->hall = K->secure = -1;
+        K->section = (int16_t)G->fixedSec[ci]; K->of = (int16_t)c0;
+        if (!w) absorb_columns(G, K->x0, K->z0, K->x1, K->z1, by);
+        for (int k = 0; k < wall[w].n; ++k) {
+            int a, b, c, d;
+            uv_cells(&wall[w].F, wall[w].shaft[k], &a, &b, &c, &d);
+            if ((reg[w][k] = add_region(G, IR_LIFT, c0 + w)) < 0) return fail(G, "too many regions");
+            claim_rect(G, reg[w][k], a, b, c, d);
+            K->bank[k] = (uint8_t)wall[w].bank[k];
+        }
+    }
+    for (int k = 0; k < nstair; ++k) {
         int a, b, c, d;
-        uv_cells(&F, part[p], &a, &b, &c, &d);
+        uv_cells(&F, st[k].r, &a, &b, &c, &d);
         absorb_columns(G, a, b, c, d, by);
-        if ((reg[p] = add_region(G, stair ? IR_STAIR : IR_LIFT, ci)) < 0) return fail(G, "too many regions");
-        claim_rect(G, reg[p], a, b, c, d);
+        if ((stairReg[k] = add_region(G, IR_STAIR, c0)) < 0) return fail(G, "too many regions");
+        claim_rect(G, stairReg[k], a, b, c, d);
     }
     int riser = -1;
-    for (int j = K->z0; j < K->z1; ++j)
-        for (int i = K->x0; i < K->x1; ++i) {
+    for (int j = L->core[c0].z0; j < L->core[c0].z1; ++j)
+        for (int i = L->core[c0].x0; i < L->core[c0].x1; ++i) {
             if (!usable(L, i, j) || L->own[IDX(L, i, j)] != NONE) continue;
-            if (riser < 0 && (riser = add_region(G, IR_RISER, ci)) < 0) return fail(G, "too many regions");
+            if (riser < 0 && (riser = add_region(G, IR_RISER, c0)) < 0) return fail(G, "too many regions");
             L->own[IDX(L, i, j)] = (uint8_t)riser;
         }
-    if (!core_reachable(G, 0, 0, 0, 0, i0, j0, i1, j1)) return fail(G, "no way from the entrance to the tower's lifts");
+    for (int w = 0; w < nw; ++w) {
+        int a, b, c, d;
+        uv_cells(&wall[w].F, wall[w].hall, &a, &b, &c, &d);
+        if (!core_reachable(G, 0, 0, 0, 0, a, b, c, d)) return fail(G, "no way from the entrance to the tower's lifts");
+    }
     for (int k = 0; k < nstair; ++k) {
         int a, b, c, d;
         uv_cells(&F, st[k].step, &a, &b, &c, &d);
         if (!core_reachable(G, 0, 0, 0, 0, a, b, c, d)) return fail(G, "no way from the entrance to the tower's stair");
     }
-    const int h = add_region(G, IR_HALL, ci);
-    if (h < 0) return fail(G, "too many regions");
-    snprintf(by, sizeof(by), "lift hall %d", ci);
-    absorb_columns(G, i0, j0, i1, j1, by);
-    claim_rect(G, h, i0, j0, i1, j1);
-    K->hall = (int16_t)h;
-    /* nothing stands in it, nor in the first two metres of any way in */
-    for (int s = 0; s < 4; ++s) {
-        UvRect a = hall;
-        if (s == 0) { a.v0 -= 4; } else if (s == 1) { a.u1 += 3; } else if (s == 2) { a.u0 -= 3; }
-        uv_cells(&F, a, &i0, &j0, &i1, &j1);
-        for (int j = j0; j < j1; ++j)
-            for (int i = i0; i < i1; ++i) {
-                if (!usable(L, i, j) || (L->own[IDX(L, i, j)] != NONE && L->own[IDX(L, i, j)] != h)) continue;
-                if (L->flag[IDX(L, i, j)] & IF_COLUMN) continue;
-                L->flag[IDX(L, i, j)] |= IF_APPROACH;
-            }
-    }
-    /* the lifts' doors in the middle of their shafts, those the floors open on just where the floors have them */
-    for (int p = 0; p < np; ++p) {
-        if (p >= nf && p < nf + nstair) continue;
-        const int at = part[p].u0 + 1;
-        const float cells = org + (float)(at + 1) * CELL;
-        uv_add_door(G, &F, ID_LIFT, part[p], 0, at, h, reg[p], p < nf ? la[p] - cells : 0.5f * CELL);
+    for (int w = 0; w < nw; ++w) {
+        const CoreFrame *Fw = &wall[w].F;
+        ICore *K = &L->core[c0 + w];
+        int a0, b0, a1, b1;
+        const int h = add_region(G, IR_HALL, c0 + w);
+        if (h < 0) return fail(G, "too many regions");
+        uv_cells(Fw, wall[w].hall, &a0, &b0, &a1, &b1);
+        snprintf(by, sizeof(by), "lift hall %d", c0 + w);
+        absorb_columns(G, a0, b0, a1, b1, by);
+        claim_rect(G, h, a0, b0, a1, b1);
+        K->hall = (int16_t)h;
+        /* nothing stands in it, nor in the first two metres of any way in */
+        for (int s = 0; s < 4; ++s) {
+            UvRect a = wall[w].hall;
+            if (s == 0) { a.v0 -= 4; } else if (s == 1) { a.u1 += 3; } else if (s == 2) { a.u0 -= 3; }
+            uv_cells(Fw, a, &a0, &b0, &a1, &b1);
+            for (int j = b0; j < b1; ++j)
+                for (int i = a0; i < a1; ++i) {
+                    if (!usable(L, i, j) || (L->own[IDX(L, i, j)] != NONE && L->own[IDX(L, i, j)] != h)) continue;
+                    if (L->flag[IDX(L, i, j)] & IF_COLUMN) continue;
+                    L->flag[IDX(L, i, j)] |= IF_APPROACH;
+                }
+        }
+        /* the lifts' doors where the floors have them: just there on the grid's own lines, else within a cell of it */
+        const int alongX = Fw->md == 0 || Fw->md == 2;
+        const float line = (alongX ? L->gz0 + (float)(Fw->md == 2 ? j1_ : j0_) * CELL : L->gx0 + (float)(Fw->md == 1 ? i1_ : i0_) * CELL);
+        for (int k = 0; k < wall[w].n; ++k) {
+            const int at = wall[w].shaft[k].u0 + 1;
+            const float mid = wall_org(L, Fw) + (float)(at + 1) * CELL, shift = clampf(wall[w].at[k] - mid, -0.05f, 0.55f);   /* (0.25 is its shaft's middle, which the car must keep near) */
+            uv_add_door(G, Fw, ID_LIFT, wall[w].shaft[k], 0, at, h, reg[w][k], shift);
+            K->lx[k] = alongX ? mid + shift : line; K->lz[k] = alongX ? line : mid + shift;
+        }
+        alog(G, "  info: hall %d: %d lift%s of the tower's core, %.1f m deep, opening to the %s\n", c0 + w, wall[w].n, wall[w].n == 1 ? "" : "s", -(float)wall[w].hall.v0 * CELL, DIRS[Fw->md]);
     }
     for (int k = 0; k < nstair; ++k) {
         int a, b, c, d;
         uv_cells(&F, st[k].step, &a, &b, &c, &d);
-        const int on = L->own[IDX(L, a, b)] == h && L->own[IDX(L, c - 1, d - 1)] == h ? h : 0;
-        uv_add_door(G, &F, ID_STAIR, st[k].r, st[k].side, st[k].at, on, reg[nf + k], 0.0f);
+        const int o = L->own[IDX(L, a, b)];
+        uv_add_door(G, &F, ID_STAIR, st[k].r, st[k].side, st[k].at, o != NONE && L->reg[o].type == IR_HALL ? o : 0, stairReg[k], 0.0f);
     }
-    for (int k = 0; k < nf; ++k) { K->lx[k] = C->lx[k]; K->lz[k] = C->lz[k]; }
-    static const char *DIRS[] = { "front", "right", "rear", "left" };
-    alog(G, "  info: core %d: the tower's (section %d), %.1f x %.1f m, %d of its %d lifts on the floors, %d stair%s, hall %.1f m deep opening to the %s\n", ci, K->section,
-         (float)F.W * CELL, (float)F.D * CELL, nf, nlift, nstair, nstair == 1 ? "" : "s", (float)deep * CELL, DIRS[F.md]);
+    alog(G, "  info: core %d: the tower's (section %d), %.1f x %.1f m, %d lifts in %d wall%s, %d stair%s\n", ci, G->fixedSec[ci],
+         (float)F.W * CELL, (float)F.D * CELL, ntaken, nw, nw == 1 ? "" : "s", nstair, nstair == 1 ? "" : "s");
     return 1;
 }
 
 /* The towers whose cores the lobby is to have, in the planning frame. */
 void find_tower_cores(Gen *G, int q) {
-    int sec[IN_MAX_CORE];
+    int sec[IN_MAX_TOWER];
     G->nfixed = 0;
     if (G->grammar != IG_OFFICE) return;
-    const int n = bgen_ground_cores(G->g, G->si, sec, IN_MAX_CORE);
+    const int n = bgen_ground_cores(G->g, G->si, sec, IN_MAX_TOWER);
     for (int k = 0; k < n; ++k) {
         BCore c, *f = &G->fixed[G->nfixed];
-        if (!bsec_core(G->g, sec[k], &c)) continue;
+        const BBank *bank[4];
+        const int nb = bsec_banks(G->g, sec[k], bank, 4);
+        if (!nb || !bsec_core(G->g, sec[k], &c)) continue;
         if (minf(fabsf(c.nx), fabsf(c.nz)) > 0.01f) continue;   /* turned against the lobby's grid */
         *f = c;
         for (int i = 0; i < 4; ++i) quarter_turn(4 - q, c.x[i], c.z[i], &f->x[i], &f->z[i]);
-        for (int i = 0; i < c.lifts; ++i) quarter_turn(4 - q, c.lx[i], c.lz[i], &f->lx[i], &f->lz[i]);
-        quarter_turn(4 - q, c.nx, c.nz, &f->nx, &f->nz);
-        /* low to high along their wall, as their shafts are laid out (place_tower_core): turned half round they come the other
-         * way, and each door would stand in the other's shaft */
-        const float *la = fabsf(f->nx) > fabsf(f->nz) ? f->lz : f->lx;
-        if (f->lifts == 2 && la[0] > la[1]) {
-            const float x = f->lx[0], z = f->lz[0];
-            f->lx[0] = f->lx[1]; f->lz[0] = f->lz[1];
-            f->lx[1] = x; f->lz[1] = z;
+        for (int b = 0; b < nb; ++b) {
+            const BHall *h = &bank[b]->hall;
+            TowerBank *t = &G->fixedBank[G->nfixed][b];
+            t->bank = b; t->lifts = h->lifts;
+            for (int i = 0; i < h->lifts; ++i) quarter_turn(4 - q, h->x[i], h->z[i], &t->x[i], &t->z[i]);
+            quarter_turn(4 - q, h->nx, h->nz, &t->nx, &t->nz);
+            /* low to high along their wall, as their shafts are laid out (put_shafts): turned half round they come the other
+             * way, and each door would stand in the other's shaft */
+            const float *la = fabsf(t->nx) > fabsf(t->nz) ? t->z : t->x;
+            if (t->lifts == 2 && la[0] > la[1]) {
+                const float x = t->x[0], z = t->z[0];
+                t->x[0] = t->x[1]; t->z[0] = t->z[1];
+                t->x[1] = x; t->z[1] = z;
+            }
         }
+        G->nfixedBank[G->nfixed] = nb;
         G->fixedSec[G->nfixed++] = sec[k];
     }
 }
 
-/* How far to move the grid back from the footprint's corner so that the first tower's lifts stand on its lines: the wall
+/* How far to move the grid back from the footprint's corner so that the first bank of the first tower's lifts stands on its lines: the wall
  * their doors are in, and the middle of the pair or of the one. */
 void core_grid_phase(const Gen *G, float x0, float z0, float *px, float *pz) {
     *px = *pz = 0.0f;
     if (!G->nfixed) return;
-    const BCore *c = &G->fixed[0];
+    const TowerBank *c = &G->fixedBank[0][0];
     const float half = c->lifts == 1 ? 0.5f * (float)LIFT_CELLS * CELL : 0.0f;
-    float x = 0.5f * (c->lx[0] + c->lx[c->lifts - 1]), z = 0.5f * (c->lz[0] + c->lz[c->lifts - 1]);
+    float x = 0.5f * (c->x[0] + c->x[c->lifts - 1]), z = 0.5f * (c->z[0] + c->z[c->lifts - 1]);
     if (fabsf(c->nx) > fabsf(c->nz)) z -= half; else x -= half;
     const float fx = (x - x0) / CELL, fz = (z - z0) / CELL;
     *px = (ceilf(fx - 1e-3f) - fx) * CELL;

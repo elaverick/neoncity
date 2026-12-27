@@ -439,21 +439,25 @@ static void collide_doors(BlockLayout *BL, const Building *b, const BGraph *g, c
 
 /* EI5a: the lifts that go up to its towers' floors, recorded for src/app/lifts.c. Their shafts are solid here: whoever is in one is that
  * file's to keep. */
-static void collide_lifts(BlockLayout *BL, const Building *b, const ILayout *L) {
-    LobbyLift *of[IN_MAX_CORE] = { 0 };
+static void collide_lifts(BlockLayout *BL, const Building *b, const BGraph *g, const ILayout *L) {
+    LobbyLift *of[IN_MAX_CORE][4] = { { 0 } };
     for (int d = 0; d < L->ndoor; ++d) {
         LobbyLiftAt at;
-        if (!lobby_lift(L, d, &at) || at.k >= 2) continue;
-        if (!of[at.core]) {
+        if (!lobby_lift(L, d, &at) || at.k >= 2 || at.bank >= 4) continue;
+        if (!of[at.core][at.bank]) {
             if (BL->nlift >= MAX_LOBBY_LIFTS) continue;
-            LobbyLift *o = of[at.core] = &BL->lift[BL->nlift++];
+            const BBank *q[4];
+            const int nq = bsec_banks(g, L->core[at.core].section, q, 4);
+            if (at.bank >= nq) continue;
+            LobbyLift *o = of[at.core][at.bank] = &BL->lift[BL->nlift++];
             memset(o, 0, sizeof(*o));
             o->ox = b->ox; o->oz = b->oz; o->section = L->core[at.core].section;
+            o->bank = at.bank; o->lo = q[at.bank]->lo; o->hi = q[at.bank]->hi;
             o->in[0] = (float)(b->c * at.n[0] - b->s * at.n[1]); o->in[1] = (float)(b->s * at.n[0] + b->c * at.n[1]);
             o->along[0] = (float)(b->c * at.a[0] - b->s * at.a[1]); o->along[1] = (float)(b->s * at.a[0] + b->c * at.a[1]);
             o->y = building_base(b) + L->floorY;
         }
-        LobbyLift *o = of[at.core];
+        LobbyLift *o = of[at.core][at.bank];
         const DVec2 c = to_world(b, at.c[0], at.c[1]);
         o->c[at.k][0] = c.x; o->c[at.k][1] = c.z; o->key[at.k] = at.key;
         if (at.k >= o->n) o->n = at.k + 1;
@@ -466,7 +470,7 @@ static void collide_interior(BlockLayout *BL, const Building *b, const BGraph *g
     Behind bh = { L, NULL, L->section };
     collide_envelope(BL, b, g, &bh);
     collide_doors(BL, b, g, L);
-    collide_lifts(BL, b, L);
+    collide_lifts(BL, b, g, L);
     IWall *w = (IWall *)malloc(sizeof(IWall) * 4096);
     int16_t (*rc)[4] = (int16_t (*)[4])malloc(sizeof(int16_t) * 4 * 512);
     if (!w || !rc) fatal("out of memory building collision");

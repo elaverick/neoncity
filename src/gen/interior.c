@@ -207,7 +207,7 @@ static void find_towers(Gen *G, int q) {
     const BGraph *g = G->g;
     const BSection *s = &g->sec[G->si];
     G->ntower = G->nfixed;
-    for (int t = 0; t < g->nsec && G->ntower < IN_MAX_CORE; ++t) {
+    for (int t = 0; t < g->nsec && G->ntower < IN_MAX_TOWER; ++t) {
         const BSection *ts = &g->sec[t];
         if (!(ts->type == SEC_TOWER || (ts->type == SEC_SLICE && ts->arr != ARR_STEP))) continue;
         float mx = 0.0f, mz = 0.0f;
@@ -308,7 +308,10 @@ static void choose_params(Gen *G) {
     G->recSide = rng_float(r) < 0.4f;
     G->waiting = G->reception && at < 3 && A >= 300.0f && rng_float(r) < 0.8f;
     G->cafe = office && at < 3 && A >= 650.0f && rng_float(r) < 0.5f;
-    G->gated = office && at < 4 && A >= 360.0f && L->floors >= 6.0f && rng_float(r) < 0.72f;
+    /* gates: of the lobbies whose lifts work most have them (the user, 2026-12-27), whatever their size (interior_plan); of the others the larger */
+    const int large = office && at < 4 && A >= 360.0f && L->floors >= 6.0f && rng_float(r) < 0.72f;
+    G->gated = G->nfixed ? G->gates : large;
+    if (G->gates && at >= 2) G->vestibule = 0;   /* they need the room */
     G->lanes = (int)clampf(floorf(L->floors / 10.0f + 0.5f) + 2.0f, 2.0f, 6.0f);
     G->expansive = rng_float(r) < 0.5f;
     G->bandDepth = G->expansive ? rng_range(r, 4.5f, 5.5f) : rng_range(r, 5.0f, 6.5f);
@@ -428,7 +431,7 @@ static int attempt_layout(Gen *G) {
     if (!place_vestibule(G)) return 0;
     place_void(G);
     for (int k = 0; k < L->ncore; ++k) if (!plan_route(G, k)) return 0;
-    if (G->gated) for (int k = 0; k < L->ncore; ++k) place_gates(G, k);
+    if (G->gated && !place_all_gates(G) && G->gates) return fail(G, "no room for gates before the lifts");
     /* connectivity plan (step 4) */
     int hasVest = 0;
     for (int r = 0; r < L->nreg; ++r) hasVest |= L->reg[r].type == IR_VESTIBULE;
@@ -483,7 +486,7 @@ int interior_plan(const Building *b, const BGraph *g, int si, int variant, ILayo
     G->b = b; G->g = g; G->L = L; G->log = log; G->si = si;
     L->seed = hash_combine(hash_combine(hash_combine(b->seed, 0x1A7E0000u), (uint32_t)si), (uint32_t)variant);
     blog_printf(log, "interior %08x: section %d\n", L->seed, si);
-    if (!prepare(G, IN_MAX_CORE) && !prepare(G, 0)) {
+    if (!prepare(G, IN_MAX_TOWER) && !prepare(G, 0)) {
         blog_printf(log, "  reject: %s; no interior\n", G->why);
         free(G);
         return 0;
@@ -498,18 +501,25 @@ int interior_plan(const Building *b, const BGraph *g, int si, int variant, ILayo
     G->mark = (uint8_t *)malloc(N);
     G->reach = (uint8_t *)malloc(N);
     for (int k = 0; k < IN_MAX_CORE; ++k) G->path[k] = (int *)malloc(sizeof(int) * N);
-    if (!G->sat[0] || !G->sat[1] || !G->sat[2] || !G->sat[3] || !G->dist || !G->cost || !G->hkey || !G->prev || !G->heap || !G->mark || !G->reach || !G->path[0] || !G->path[1])
+    if (!G->sat[0] || !G->sat[1] || !G->sat[2] || !G->sat[3] || !G->dist || !G->cost || !G->hkey || !G->prev || !G->heap || !G->mark || !G->reach || !G->path[IN_MAX_CORE - 1])
         fatal("out of memory planning an interior");
     blog_printf(log, "  info: %s grammar, %.0f m2, %d x %d cells, frame turned %d deg, %.0f floors served\n",
              G->grammar == IG_OFFICE ? "office" : "service", L->area, L->nx, L->nz, L->quarter * 90, L->floors);
     L->planned = 1;
-    /* round the towers' own cores, or fewer of them, or none */
-    for (int towers = G->nfixed; towers >= 0 && !L->ok; --towers) {
+    /* round the towers' own cores with all their banks of lifts, or one bank each, or fewer of them, or none */
+    int banks = 0;
+    for (int k = 0; k < G->nfixed; ++k) banks = G->nfixedBank[k] > banks ? G->nfixedBank[k] : banks;
+    for (int towers = G->nfixed; towers >= 0 && !L->ok; ) {
         if (towers < G->nfixed) {
             blog_printf(log, "  simplify: no layout with %d of the towers' own cores\n", G->nfixed);
             if (!prepare(G, towers)) fatal("an interior's grid no longer fits");   /* it did, with a cell more */
-        }
-        for (int at = 0; at < IN_ATTEMPTS; ++at) {
+        } else if (G->oneBank) blog_printf(log, "  simplify: no layout with every bank of the towers' lifts\n");
+        /* first with gates before its lifts, if it is one to have them, then without */
+        const int gated = G->nfixed && G->grammar == IG_OFFICE && hash_float(hash_combine(L->seed, 0x47415445u)) < 0.92f ? GATE_ATTEMPTS : 0;
+        for (int try_ = 0; try_ < gated + IN_ATTEMPTS; ++try_) {
+            const int at = try_ < gated ? try_ : try_ - gated;
+            G->gates = try_ < gated;
+            if (try_ && try_ == gated) blog_printf(log, "  simplify: no layout with gates; access control dropped\n");
             G->attempt = at;
             init_streams(G);
             reset_attempt(G);
@@ -522,6 +532,7 @@ int interior_plan(const Building *b, const BGraph *g, int si, int variant, ILayo
             }
             blog_printf(log, "  reject: attempt %d: %s\n", at + 1, G->why);
         }
+        if (banks > 1 && !G->oneBank) G->oneBank = 1; else towers--;
     }
     if (!L->ok) {
         /* an open floor plate */

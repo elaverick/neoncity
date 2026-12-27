@@ -39,6 +39,8 @@ typedef struct RoomSpec { uint8_t type; float minW, maxW, minArea, minDim; uint8
 /* A door on the facade, in the frame: centre on the facade, width, outward
  * normal, the side it faces (0..3 = -z, +x, +z, -x) and its BDoor type. */
 typedef struct SDoor { float x, z, w, nx, nz; int side, type; } SDoor;
+/* A bank of a tower's lifts (building_lifts.c) in the frame, low to high along its wall; bank: which of the tower's. */
+typedef struct TowerBank { int bank, lifts; float x[2], z[2], nx, nz; } TowerBank;
 typedef struct Cand { float score; int x, z, o; } Cand;
 typedef struct Gen {
     const Building *b;
@@ -52,10 +54,13 @@ typedef struct Gen {
     int   hasAbove, aboveFloors;
     float aboveArea;
     int   ntower;
-    BFoot tower[IN_MAX_CORE];
+    BFoot tower[IN_MAX_TOWER];
     int   nfixed;             /* the towers' own cores (interior_core.c), and the sections they are of */
-    BCore fixed[IN_MAX_CORE];
-    int   fixedSec[IN_MAX_CORE];
+    BCore fixed[IN_MAX_TOWER];
+    int   fixedSec[IN_MAX_TOWER], nfixedBank[IN_MAX_TOWER];
+    TowerBank fixedBank[IN_MAX_TOWER][4];
+    int   gates;              /* no layout without gates will do (a lobby whose lifts work, if it is to have them: choose_params) */
+    int   oneBank;            /* only the first bank of each: the last thing tried before the lobby does without them */
     SDoor entry;
     int   nserv;
     SDoor serv[BG_MAX_DOOR];
@@ -150,7 +155,7 @@ int place_core(Gen *G, int ci);
 int place_vestibule(Gen *G);
 void place_void(Gen *G);
 int plan_route(Gen *G, int ci);
-void place_gates(Gen *G, int ci);
+int  place_all_gates(Gen *G);
 
 /* interior_core.c */
 void find_tower_cores(Gen *G, int q);

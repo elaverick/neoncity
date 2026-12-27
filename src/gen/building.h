@@ -113,6 +113,25 @@ typedef struct BAccess { int type, section; float x, z, y1, nx, nz; } BAccess;
 /* A vessel (unit) passing through a deck, which bears on a collar on it. */
 typedef struct BHole { int deck, unit; float x, z, r; } BHole;
 
+/* A place for lifts to open on a section's floors: bay `at` on of its plate's face `face` (office_halls), one lift or two, by the middle
+ * of their doors in the core's wall, and the way out of them, in the building's frame. */
+typedef struct BHall { int face, at, lifts; float x[2], z[2], nx, nz; } BHall;
+/* A tower's lifts (building_lifts.c; EI9). Floors are counted as CityTower's are, 0 the first over the ground
+ * floor. A bank starts from the lobby or from the floor the lifts are changed on, opens on the floors [lo, hi) of a section, whose core stands where
+ * `core` says (above the change perhaps not BSection.core), and may go on `to` the change, two storeys high (else BL_NOWHERE). beside: a podium's, which stands clear of the tower's core. */
+#define BL_LOBBY    (-1)
+#define BL_NOWHERE  (-2)
+#define BL_MAX_BANK 12
+#define BL_TOWERS   2           /* a lobby has the lifts of this many (a twin's two) */
+typedef struct BBank  { int sec, core, from, lo, hi, to, beside; BHall hall; } BBank;
+typedef struct BLifts {
+    int      main, change, upper;   /* the tower's section; the floor of the change (BL_NOWHERE: none); where its core stands above that */
+    int      nochange;              /* tall enough for one, but no core leaves room for both sets of doors on a floor */
+    uint32_t missed;                /* sections over or under it with floors round a core that none of its lifts could be brought to */
+    int      nbank;
+    BBank    bank[BL_MAX_BANK];
+} BLifts;
+
 typedef struct BGraph {
     uint32_t seed;
     int      archetype, district, groundMode, fine;
@@ -132,6 +151,9 @@ typedef struct BGraph {
     BPipe    pipe[BG_MAX_PIPE];
     BAccess  acc[BG_MAX_ACCESS];
     BHole    hole[BG_MAX_HOLE];
+    /* EI9b: the lifts of the office towers over its lobby (bgen_place_lifts), in the order of bgen_ground_cores */
+    int      nlifts;
+    BLifts   lifts[BL_TOWERS];
 } BGraph;
 
 /* How far a vessel's head (IH_*) rises above its shell, radius r. */
@@ -163,6 +185,8 @@ static inline int bsec_open(const BSection *s) {
 typedef struct BLog { char *buf; int cap, len; } BLog;
 
 void        bgen_build(const Building *b, BGraph *g, BLog *log);
+/* The same without its towers' lifts, for what only draws it from far off (src/city/proxy.c). */
+void        bgen_build_shape(const Building *b, BGraph *g, BLog *log);
 /* The office towers' cores (building_core.c): sets every open-plan section's BSection.core; bgen_build's last step. */
 void        bgen_place_cores(BGraph *g, const Building *b);
 /* The sides of the building (SIDE_*) section s's core stands against, whose glass is black. */
@@ -174,24 +198,16 @@ float       bsec_core_seat(const BGraph *g, int i, int j);
  * (src/office/floor_plate.h). 0 if the section's floors have no tiles, and so no core. */
 typedef struct BCore { int lifts; float x[4], z[4], lx[2], lz[2], nx, nz; } BCore;
 int         bsec_core(const BGraph *g, int i, BCore *c);
-/* A place for lifts to open on a section's floors: bay `at` on of its plate's face `face` (office_halls), one lift or two, by the middle
- * of their doors in the core's wall, and the way out of them, in the building's frame. */
-typedef struct BHall { int face, at, lifts; float x[2], z[2], nx, nz; } BHall;
-/* A tower's lifts (building_lifts.c; EI9a, read by nothing in the game yet). Floors are counted as CityTower's are, 0 the first over the ground
- * floor. A bank starts from the lobby or from the floor the lifts are changed on, opens on the floors [lo, hi) of a section, whose core stands where
- * `core` says (above the change perhaps not BSection.core), and may go on `to` the change, two storeys high (else BL_NOWHERE). beside: a podium's, which stands clear of the tower's core. */
-#define BL_LOBBY    (-1)
-#define BL_NOWHERE  (-2)
-#define BL_MAX_BANK 12
-typedef struct BBank  { int sec, core, from, lo, hi, to, beside; BHall hall; } BBank;
-typedef struct BLifts {
-    int      main, change, upper;   /* the tower's section; the floor of the change (BL_NOWHERE: none); where its core stands above that */
-    int      nochange;              /* tall enough for one, but no core leaves room for both sets of doors on a floor */
-    uint32_t missed;                /* sections over or under it with floors round a core that none of its lifts could be brought to */
-    int      nbank;
-    BBank    bank[BL_MAX_BANK];
-} BLifts;
-int         bgen_lifts(const BGraph *g, const Building *b, int lobby, int tower, BLifts *L);   /* tower: one of bgen_ground_cores(lobby); 0 if it has no core */
+int         bgen_lifts(const BGraph *g, const Building *b, int lobby, int tower, int change, BLifts *L);   /* tower: one of bgen_ground_cores(lobby); change: whether a tall one's are changed part way up; 0 if it has no core */
+/* Every such tower's, into the graph: bgen_build's last step. EI9b1: none is changed part way up until the floor for it is built (EI9c), so a
+ * tall tower's banks all start from the lobby. */
+void        bgen_place_lifts(BGraph *g, const Building *b);
+/* The lifts of the tower section sec is, NULL if they aren't planned; and its own banks from the lobby (not a podium's or a setback's, EI9b2),
+ * lowest floors first: how many. */
+const BLifts *bsec_lifts(const BGraph *g, int sec);
+int         bsec_banks(const BGraph *g, int sec, const BBank **out, int max);
+/* What the facade and the floors have for where floor k of section sec has its lifts' hall (OFFICE_HALL_CODE; 0: the plate's own place). */
+int         bsec_hall_code(const BGraph *g, int sec, int k);
 int         bgen_lifts_sound(const BGraph *g, const BLifts *L, const char **why);
 int         bsec_floors(const BGraph *g, int i, int *lo, int *hi);   /* its floors, [lo, hi): how many */
 int         bsec_plant_floor(const BSection *s, int k);              /* the shader's plantCode */

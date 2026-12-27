@@ -33,7 +33,7 @@
 #define MAX_BARRIERS    256
 #define MAX_ROAD_DECKS  32
 #define MAX_LOBBY_DOORS 24
-#define MAX_LOBBY_LIFTS 24
+#define MAX_LOBBY_LIFTS 48
 #define MAX_HOUSE_GATES 384   /* HM7b1c: the gates and doors that open, of the houses (and lanes) in a chunk */
 #define CITY_OVERHANG   70.0f
 
@@ -127,11 +127,11 @@ typedef struct LobbyDoor {
 } LobbyDoor;
 
 /* EI5a: the lifts of a lobby that a tower's floors open on, in world terms, for src/app/lifts.c: the tower (its building's place, its
- * section); the middle of each one's doors on the hall's wall, their leaves' key; the way into the shafts, and the way along the
- * wall the call plates are; y the lobby's floor. */
+ * section) and which of its banks they are (building.h: bsec_banks), one entry a bank, opening on the floors [lo, hi); the middle of each one's
+ * doors on the hall's wall, their leaves' key; the way into the shafts, and the way along the wall the call plates are; y the lobby's floor. */
 typedef struct LobbyLift {
     double   ox, oz;
-    int      section, n;
+    int      section, bank, lo, hi, n;
     double   c[2][2];
     uint32_t key[2];
     float    in[2], along[2], y;
@@ -375,10 +375,14 @@ int      city_block_buildings(const Block *bk, Building *out, int max);
  * building's frame (x along c, s from (ox, oz); y up from the street, as the generators build). Floor k's slab lies at
  * G0 + groundH + k * floorH over the frame's base, as the facade shader counts floors (facadeFloorH, facadeGroundH). */
 #define CITY_TOWER_PV 40   /* = BG_MAX_PV */
+#define CITY_TOWER_BANKS 4
 typedef struct CityTower {
     uint32_t seed;            /* the building's: with the section, which floors show impostors (impostorModule) */
     int      archetype, section, plant;   /* ARCH_*, its section in the graph, the section's plant code (no impostor on a plant floor) */
     int      core;            /* where its core stands (BSection.core) */
+    int      nbank;           /* EI9b1: its lifts' banks: floors from bankLo[k] up to the next one's have their hall at hall[k] (OFFICE_HALL_CODE); 0: */
+    int16_t  bankLo[CITY_TOWER_BANKS];   /* none are planned (no lobby under it, or not its lifts that come down to it) */
+    uint8_t  hall[CITY_TOWER_BANKS];
     int      win, palette, fine;   /* its facades' windows (building.h WIN_*), cladding and bays, as the shader has them (EI4b) */
     double   ox, oz;          /* the frame */
     float    c, s, base;      /* (base: world Y of the frame's 0) */
@@ -398,6 +402,7 @@ int      city_tower_at(double x, double z, int floor, CityTower *out);
  * test, impostorModule, short of whether a module suits the plate: interior_plate_mask). */
 float    city_tower_floor_y(const CityTower *t, int k);
 int      city_tower_impostor_floor(const CityTower *t, int k, float share);
+int      city_tower_hall(const CityTower *t, int k);   /* where floor k's lifts open (office_plate's hall) */
 /* Views of floor k (--cam X Z YAW PITCH HEIGHT, HEIGHT the eye's, in fly mode) at its convex corner number corner
  * (city_tower_view 0 for none such). out 0: from inside, 3 m in from both glass faces looking out along the
  * corner's bisector (the worst view out). out > 0: from outside, out metres off the corner looking back at it, or
@@ -423,8 +428,14 @@ typedef struct CityVisit {
     int       lobby;          /* the ground section */
     float     lobbyY;         /* its floor, in the frame */
     float     inX, inZ;       /* where you come in: the open floor inside its doors (the frame) */
-    int       lifts;          /* the lifts its floors open on: the middles of their doors, and the way out of them (the frame) */
-    float     lx[2], lz[2], nx, nz;
+    int       nbank;          /* its lifts, by bank (EI9b1), those the lobby has, lowest floors first */
+    struct CityBank {
+        int   bank, lo, hi;   /* which of the tower's (building.h: bsec_banks); its floors, [lo, hi) */
+        int   lifts;          /* the middles of their doors on the floors' halls, and the way out of them (the frame) */
+        float lx[2], lz[2], nx, nz;
+    } bank[CITY_TOWER_BANKS];
+    bool      gated;          /* speed gates before every hall */
+    int       shut;           /* impostor floors of its banks that the lobby has no room for */
     int       nfloor;         /* the floors the lifts stop at, lowest first (floor k as CityTower counts them) */
     int16_t   floor[CITY_VISIT_FLOORS];
 } CityVisit;
@@ -433,8 +444,9 @@ typedef struct CityVisit {
 int      city_visit_at(double x, double z, float share, CityVisit *out);
 /* The same for a tower from city_towers. 0 if it isn't there. */
 int      city_visit(const CityTower *t, float share, CityVisit *out);
-/* Where to stand (--cam X Z YAW PITCH HEIGHT, in fly mode: speed gates may be in the way) in the lobby looking at the lifts: `back` metres out from them, or (0) where you come in. */
-void     city_visit_lifts_view(const CityVisit *v, float back, double cam[5]);
+/* Where to stand (--cam X Z YAW PITCH HEIGHT, in fly mode: speed gates may be in the way) in the lobby looking at a bank's lifts: `back` metres out from them, or (0) where you come in. */
+void     city_visit_lifts_view(const CityVisit *v, const struct CityBank *k, float back, double cam[5]);
+const struct CityBank *city_visit_bank(const CityVisit *v, int floor);   /* the bank that opens on a floor, NULL for none */
 
 /* The houses' plots of a suburb block (residential roadmap HM1, src/city/plots.c;
  * docs/residential-target.md, "Plots"): rectangles along its streets, each in

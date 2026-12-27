@@ -20,6 +20,7 @@ int interior_boundary(const ILayout *L, int a, int b) {
         return IB_OPEN;
     }
     if (ra->core == rb->core) return IB_OPEN;      /* secure side and its own hall */
+    if (L->core[ra->core].of == L->core[rb->core].of && L->core[ra->core].gated && L->core[rb->core].gated) return IB_OPEN;   /* past the gates of one core */
     return IB_WALL;
 }
 
@@ -136,7 +137,7 @@ int validate(Gen *G) {
     int lobbyCells = 0;
     for (int c = 0; c < N; ++c) lobbyCells += L->own[c] == 0;
     if (!lobbyCells) return fail(G, "no lobby");
-    for (int k = 0; k < L->ncore; ++k) if (!L->core[k].stairs) return fail(G, "core %d has no stair", k);
+    for (int k = 0; k < L->ncore; ++k) if (!L->core[L->core[k].of].stairs) return fail(G, "core %d has no stair", k);
 
     /* reachability from the entrance, crossing boundaries only where they pass */
     int16_t *dm = door_map(L);

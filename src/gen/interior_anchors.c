@@ -199,8 +199,11 @@ static int claim_core(Gen *G, int ci, const Tmpl *t, const Cand *c, int lifts, i
     int W = (c->o & 1) ? t->td : t->tw, D = (c->o & 1) ? t->tw : t->td;
     int mi0, mj0, mi1, mj1;
     rot_rect(t, c->o, c->x, c->z, t->m[0], t->m[1], t->m[2], t->m[3], &mi0, &mj0, &mi1, &mj1);
-    ICore *K = &L->core[L->ncore++];
+    if (L->ncore >= IN_MAX_CORE) return fail(G, "too many lift halls");
+    const int cr = L->ncore++;
+    ICore *K = &L->core[cr];
     memset(K, 0, sizeof(*K));
+    K->of = (int16_t)cr;
     K->lifts = (uint8_t)lifts; K->facing = (uint8_t)facing; K->mouth = (uint8_t)rot_dir(c->o, t->mouth);
     K->x0 = (int16_t)c->x; K->z0 = (int16_t)c->z; K->x1 = (int16_t)(c->x + W); K->z1 = (int16_t)(c->z + D);
     K->hall = K->secure = K->section = -1;
@@ -210,7 +213,7 @@ static int claim_core(Gen *G, int ci, const Tmpl *t, const Cand *c, int lifts, i
     for (int p = 0; p < t->np; ++p) {
         int i0, j0, i1, j1;
         rot_rect(t, c->o, c->x, c->z, t->p[p].u0, t->p[p].v0, t->p[p].u1, t->p[p].v1, &i0, &j0, &i1, &j1);
-        int r = add_region(G, t->p[p].type, ci);
+        int r = add_region(G, t->p[p].type, cr);
         if (r < 0) return fail(G, "too many regions");
         claim_rect(G, r, i0, j0, i1, j1);
         if (t->p[p].type == IR_HALL) {
@@ -225,7 +228,7 @@ static int claim_core(Gen *G, int ci, const Tmpl *t, const Cand *c, int lifts, i
         for (int i = mi0; i < mi1; ++i) if (in_grid(L, i, j)) L->flag[IDX(L, i, j)] |= IF_APPROACH;
     /* lift and stair doors onto the hall */
     for (int r = 0; r < L->nreg; ++r) {
-        if (L->reg[r].core != ci || (L->reg[r].type != IR_LIFT && L->reg[r].type != IR_STAIR)) continue;
+        if (L->reg[r].core != cr || (L->reg[r].type != IR_LIFT && L->reg[r].type != IR_STAIR)) continue;
         Run run = best_run(L, r, K->hall);
         if (run.len < 2) continue;
         int w = 2;
@@ -321,6 +324,8 @@ int place_vestibule(Gen *G) {
             di = i0 + (wv - din) / 2;
             sc = ok ? IDX(L, di + din / 2, j0 + dv) : -1;
             if (ok && (L->occ[sc] != IO_USABLE || L->own[sc] != NONE || (L->flag[sc] & IF_EDGE))) ok = 0;
+            if (G->gated)   /* nor may its inner doors open on a hall, past the gates */
+                for (int i = di; ok && i < di + din; ++i) ok = L->own[IDX(L, i, j0 + dv)] == NONE;
             if (ok && step) alog(G, "  simplify: %s so the vestibule fits\n", WHY[step]);
         }
         if (!ok) { L->entryDoor = type; L->entryLeaves = leaves; }
@@ -481,76 +486,65 @@ int plan_route(Gen *G, int ci) {
     return 1;
 }
 
-/* Secure side and gate line in front of a core (step 3.7). */
-void place_gates(Gen *G, int ci) {
+/* The cells x0..x1 by z0..z1 before a hall for its secure side: `deep` out from its mouth, `wing` past its ends. */
+static void secure_rect(const IRegion *H, int md, int deep, int wing, int q[4]) {
+    q[0] = md == 1 ? H->x1 : md == 3 ? H->x0 - deep : H->x0 - wing;
+    q[2] = md == 1 ? H->x1 + deep : md == 3 ? H->x0 : H->x1 + wing;
+    q[1] = md == 0 ? H->z0 - deep : md == 2 ? H->z1 : H->z0 - wing;
+    q[3] = md == 0 ? H->z0 : md == 2 ? H->z1 + deep : H->z1 + wing;
+}
+
+/* Is it all open floor, clear of doors and of the ways to the other halls? */
+static int secure_free(const Gen *G, int ci, const int q[4]) {
+    const ILayout *L = G->L;
+    if (q[0] < 0 || q[1] < 0 || q[2] > L->nx || q[3] > L->nz) return 0;
+    for (int j = q[1]; j < q[3]; ++j)
+        for (int i = q[0]; i < q[2]; ++i) {
+            const int c = IDX(L, i, j);
+            if (L->occ[c] != IO_USABLE || L->own[c] != NONE || (L->flag[c] & (IF_VOID | IF_EDGE | IF_COLUMN | IF_DOORCLEAR))) return 0;
+        }
+    for (int k = 0; k < L->ncore; ++k)
+        for (int p = 0; k != ci && p < G->npath[k]; ++p) {
+            const int i = G->path[k][p] % L->nx, j = G->path[k][p] / L->nx;
+            if (i >= q[0] && i < q[2] && j >= q[1] && j < q[3]) return 0;
+        }
+    return 1;
+}
+
+/* The gates of hall ci where its route comes in, across the line round its secure side r (or, r < 0, round the hall alone), least
+ * lanes and a wide gate or more. */
+static int gate_line(Gen *G, int ci, int r, int least) {
     ILayout *L = G->L;
     ICore *K = &L->core[ci];
-    const IRegion *H = &L->reg[K->hall];
-    int md = K->mouth, ok = 0;
-    int i0 = 0, j0 = 0, i1 = 0, j1 = 0;
-    for (int wing = 2; wing >= 0 && !ok; wing -= 2) {
-        if (md == 0)      { i0 = H->x0 - wing; i1 = H->x1 + wing; j0 = H->z0 - 6; j1 = H->z0; }
-        else if (md == 2) { i0 = H->x0 - wing; i1 = H->x1 + wing; j0 = H->z1; j1 = H->z1 + 6; }
-        else if (md == 1) { j0 = H->z0 - wing; j1 = H->z1 + wing; i0 = H->x1; i1 = H->x1 + 6; }
-        else              { j0 = H->z0 - wing; j1 = H->z1 + wing; i0 = H->x0 - 6; i1 = H->x0; }
-        ok = i0 >= 0 && j0 >= 0 && i1 <= L->nx && j1 <= L->nz;
-        for (int j = j0; ok && j < j1; ++j)
-            for (int i = i0; ok && i < i1; ++i) {
-                int c = IDX(L, i, j);
-                if (L->occ[c] != IO_USABLE || L->own[c] != NONE || (L->flag[c] & (IF_VOID | IF_EDGE | IF_COLUMN))) ok = 0;
-            }
-    }
-    if (!ok) { alog(G, "  simplify: core %d: no room for a secure side; lift hall left open\n", ci); return; }
-    int r = add_region(G, IR_SECURE, ci);
-    if (r < 0) return;
-    claim_rect(G, r, i0, j0, i1, j1);
-    /* where the route first crosses from the lobby into the secure side or hall */
     const int *path = G->path[ci];
     int k = 1;
     while (k < G->npath[ci] && L->own[path[k]] == NONE) k++;
-    if (k >= G->npath[ci]) { k = -1; }
-    int axis = 0, line = 0, along = 0;
-    if (k > 0) {
-        int a = path[k - 1], b = path[k];
-        int ai = a % L->nx, aj = a / L->nx, bi = b % L->nx, bj = b / L->nx;
-        if (ai != bi && aj != bj) {     /* diagonal: cross orthogonally */
-            if (L->own[IDX(L, bi, aj)] == NONE) { ai = bi; } else { aj = bj; }
-        }
-        if (ai == bi) { axis = 0; line = aj > bj ? aj : bj; along = ai; }
-        else          { axis = 1; line = ai > bi ? ai : bi; along = aj; }
+    if (k >= G->npath[ci] || (L->own[path[k]] != K->hall && L->own[path[k]] != r)) return 0;
+    const int a = path[k - 1], b = path[k];
+    int ai = a % L->nx, aj = a / L->nx, bi = b % L->nx, bj = b / L->nx, axis, line, along;
+    if (ai != bi && aj != bj) {     /* diagonal: cross orthogonally */
+        if (L->own[IDX(L, bi, aj)] == NONE) { ai = bi; } else { aj = bj; }
     }
+    if (ai == bi) { axis = 0; line = aj > bj ? aj : bj; along = ai; }
+    else          { axis = 1; line = ai > bi ? ai : bi; along = aj; }
     /* the straight barrier run holding the crossing */
-    int lo = along, hi = along + 1, okRun = k > 0;
-    if (okRun) {
+    int lo = along, hi = along + 1;
+    for (int way = -1; way <= 1; way += 2)
         for (;;) {
-            int p = lo - 1, ra, rb;
-            if (axis == 0) { ra = region_at(L, p, line - 1); rb = region_at(L, p, line); }
-            else           { ra = region_at(L, line - 1, p); rb = region_at(L, line, p); }
-            int lob = (ra < 0 && usable(L, axis == 0 ? p : line - 1, axis == 0 ? line - 1 : p)) || (rb < 0 && usable(L, axis == 0 ? p : line, axis == 0 ? line : p));
-            int sec = (ra == r || ra == K->hall) || (rb == r || rb == K->hall);
-            if (p < 0 || !lob || !sec) break;
-            lo = p;
+            const int p = way < 0 ? lo - 1 : hi;
+            if (p < 0 || p >= (axis == 0 ? L->nx : L->nz)) break;
+            const int i0 = axis == 0 ? p : line - 1, j0 = axis == 0 ? line - 1 : p, i1 = axis == 0 ? p : line, j1 = axis == 0 ? line : p;
+            const int ra = region_at(L, i0, j0), rb = region_at(L, i1, j1);
+            const int lob = (ra < 0 && usable(L, i0, j0)) || (rb < 0 && usable(L, i1, j1));
+            const int sec = (ra >= 0 && (ra == r || ra == K->hall)) || (rb >= 0 && (rb == r || rb == K->hall));
+            if (!lob || !sec) break;
+            if (way < 0) lo = p; else hi = p + 1;
         }
-        for (;;) {
-            int p = hi, ra, rb;
-            if (axis == 0) { ra = region_at(L, p, line - 1); rb = region_at(L, p, line); }
-            else           { ra = region_at(L, line - 1, p); rb = region_at(L, line, p); }
-            int lob = (ra < 0 && usable(L, axis == 0 ? p : line - 1, axis == 0 ? line - 1 : p)) || (rb < 0 && usable(L, axis == 0 ? p : line, axis == 0 ? line : p));
-            int sec = (ra == r || ra == K->hall) || (rb == r || rb == K->hall);
-            if (p >= (axis == 0 ? L->nx : L->nz) || !lob || !sec) break;
-            hi = p + 1;
-        }
-    }
     int lanes = G->lanes, gl = 0;
-    for (; lanes >= 2; --lanes) { gl = cells_of((float)lanes * 0.9f + 1.2f); if (hi - lo >= gl) break; }
-    if (!okRun || lanes < 2) {
-        for (int c = 0; c < L->nx * L->nz; ++c) if (L->own[c] == r) L->own[c] = NONE;
-        L->nreg--;
-        alog(G, "  simplify: core %d: barrier line too short for two gate lanes; access control dropped\n", ci);
-        return;
-    }
-    int at = (int)clampf((float)(along - gl / 2), (float)lo, (float)(hi - gl));
-    add_door(G, ID_GATE, axis, line, at, gl, 0, r);
+    for (; lanes >= least; --lanes) { gl = cells_of((float)lanes * 0.9f + 1.2f); if (hi - lo >= gl) break; }
+    if (lanes < least) return 0;
+    const int at = (int)clampf((float)(along - gl / 2), (float)lo, (float)(hi - gl));
+    if (add_door(G, ID_GATE, axis, line, at, gl, 0, r < 0 ? K->hall : r) < 0) return 0;
     K->gated = 1; K->lanes = (uint8_t)lanes; K->secure = (int16_t)r;
     G->gateAt[ci] = k;
     /* speed-gate cabinets: one each side of every lane and of the wide gate */
@@ -566,5 +560,109 @@ void place_gates(Gen *G, int ci) {
         if (axis == 0) { f->x0 = L->gx0 + pos[p] - 0.1f; f->x1 = f->x0 + 0.2f; f->z0 = L->gz0 + lineM - 0.7f; f->z1 = f->z0 + 1.4f; }
         else           { f->z0 = L->gz0 + pos[p] - 0.1f; f->z1 = f->z0 + 0.2f; f->x0 = L->gx0 + lineM - 0.7f; f->x1 = f->x0 + 1.4f; }
     }
-    alog(G, "  info: core %d: secure side and %d gate lanes plus a wide gate\n", ci, lanes);
+    alog(G, "  info: hall %d: %s, %d gate lane%s plus a wide gate\n", ci, r < 0 ? "its own edge the line" : "a secure side before it", lanes, lanes == 1 ? "" : "s");
+    return 1;
+}
+
+/* With the gates placed so far, can everyone still get about before them: from the entrance to the front of each hall's gates, and to the halls
+ * that have none yet, by ways 1.5 m wide that pass none? */
+static int gates_leave_room(Gen *G) {
+    ILayout *L = G->L;
+    const int N = L->nx * L->nz, s = L->routeStart, si = s % L->nx, sj = s / L->nx;
+    for (int c = 0; c < N; ++c) {
+        const int o = L->own[c], open = o == NONE || (L->reg[o].type == IR_HALL && !L->core[L->reg[o].core].gated);
+        G->mark[c] = (uint8_t)(L->occ[c] != IO_USABLE || !open || (L->flag[c] & IF_COLUMN));
+    }
+    for (int f = 0; f < L->nfix; ++f) {
+        int i0, j0, i1, j1;
+        if (L->fix[f].type != IX_TURNSTILE || !fix_cells(L, L->fix[f].x0 + 0.01f, L->fix[f].z0 + 0.01f, L->fix[f].x1 - 0.01f, L->fix[f].z1 - 0.01f, &i0, &j0, &i1, &j1)) continue;
+        for (int j = j0; j < j1; ++j) for (int i = i0; i < i1; ++i) G->mark[IDX(L, i, j)] = 1;
+    }
+    if (G->mark[s]) return 0;
+    dist_field(G);
+    memset(G->reach, 0, (size_t)N);
+    int head = 0, tail = 0;
+    G->heap[tail++] = s;
+    G->reach[s] = 1;
+    while (head < tail) {
+        const int c = G->heap[head++], i = c % L->nx, j = c / L->nx;
+        for (int d = 0; d < 4; ++d) {
+            const int a = i + DX[d], b = j + DZ[d];
+            if (!in_grid(L, a, b)) continue;
+            const int n = IDX(L, a, b), by = abs(a - si) <= 3 && abs(b - sj) <= 3;
+            if (G->reach[n] || G->mark[n] || G->dist[n] < (by ? 1.0f : 2.0f)) continue;
+            G->reach[n] = 1;
+            G->heap[tail++] = n;
+        }
+    }
+    for (int d = 0; d < L->ndoor; ++d) {
+        const IDoor *D = &L->door[d];
+        if (D->kind != ID_GATE) continue;
+        const int mid = D->at + D->len / 2, low = D->axis == 0 ? region_at(L, mid, D->line) == D->b : region_at(L, D->line, mid) == D->b;   /* the street's side is the lower */
+        const int out = low ? D->line - 4 : D->line + 3, i = D->axis == 0 ? mid : out, j = D->axis == 0 ? out : mid;
+        if (!in_grid(L, i, j) || !G->reach[IDX(L, i, j)]) return 0;
+    }
+    for (int k = 0; k < L->ncore; ++k) {
+        int in = L->core[k].gated;
+        for (int c = 0; c < N && !in; ++c) in = L->own[c] == L->core[k].hall && G->reach[c];
+        if (!in) return 0;
+    }
+    return 1;
+}
+
+static void gates_undo(Gen *G, int nreg, int ndoor, int nfix) {
+    ILayout *L = G->L;
+    for (int c = 0; c < L->nx * L->nz; ++c) if (L->own[c] != NONE && L->own[c] >= nreg) L->own[c] = NONE;
+    L->nreg = nreg; L->ndoor = ndoor; L->nfix = nfix;
+}
+
+/* Secure side and gate line in front of a hall (step 3.7): 3 m of floor behind the gates if there is room, less if not, and at worst
+ * the line is the hall's own edge. */
+static int place_gates(Gen *G, int ci) {
+    ILayout *L = G->L;
+    ICore *K = &L->core[ci];
+    const int nreg = L->nreg, ndoor = L->ndoor, nfix = L->nfix;
+    static const int8_t TRY[14][2] = { { 6, 2 }, { 6, 0 }, { 5, 2 }, { 5, 0 }, { 4, 2 }, { 4, 0 }, { 3, 2 }, { 3, 0 },
+                                       { 14, 0 }, { 12, 0 }, { 10, 0 }, { 9, 0 }, { 8, 0 }, { 7, 0 } };   /* (the last across the whole way round the core, to its outer wall) */
+    IRegion H = L->reg[K->hall];
+    /* its cells: the regions' own bounds aren't gathered yet (finish_regions) */
+    H.x0 = H.z0 = 32767; H.x1 = H.z1 = -1;
+    for (int c = 0; c < L->nx * L->nz; ++c)
+        if (L->own[c] == K->hall) {
+            const int16_t i = (int16_t)(c % L->nx), j = (int16_t)(c / L->nx);
+            if (i < H.x0) H.x0 = i;
+            if (i >= H.x1) H.x1 = i + 1;
+            if (j < H.z0) H.z0 = j;
+            if (j >= H.z1) H.z1 = j + 1;
+        }
+    for (int least = 2; least >= 1; --least) {
+        for (int t = 0; t < 14; ++t) {
+            int q[4];
+            secure_rect(&H, K->mouth, TRY[t][0], TRY[t][1], q);
+            if (!secure_free(G, ci, q)) continue;
+            const int r = add_region(G, IR_SECURE, ci);
+            if (r < 0) return 0;
+            claim_rect(G, r, q[0], q[1], q[2], q[3]);
+            if (gate_line(G, ci, r, least) && gates_leave_room(G)) return 1;
+            gates_undo(G, nreg, ndoor, nfix);
+            K->gated = K->lanes = 0; K->secure = -1;
+        }
+        if (gate_line(G, ci, -1, least) && gates_leave_room(G)) return 1;
+        gates_undo(G, nreg, ndoor, nfix);
+        K->gated = K->lanes = 0; K->secure = -1;
+    }
+    return 0;
+}
+
+/* The gates before every hall, or none at all (0): in a lobby that has them no lift is reached without passing them. */
+int place_all_gates(Gen *G) {
+    ILayout *L = G->L;
+    const int nreg = L->nreg, ndoor = L->ndoor, nfix = L->nfix;
+    int k = 0;
+    while (k < L->ncore && place_gates(G, k)) k++;
+    if (k == L->ncore) return 1;
+    alog(G, "  simplify: hall %d: no room for a gate line; access control dropped\n", k);
+    gates_undo(G, nreg, ndoor, nfix);
+    for (k = 0; k < L->ncore; ++k) { L->core[k].gated = L->core[k].lanes = 0; L->core[k].secure = -1; }
+    return 0;
 }

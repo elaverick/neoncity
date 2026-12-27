@@ -157,7 +157,8 @@ typedef struct Interiors { int n; ILayout *lay[2]; ALayout *arc; } Interiors;
 /* MAT_INTERIOR surfaces (params y; shadeInterior in shaders/city.frag). */
 enum { IS_FLOOR = 0, IS_ROOMFLOOR, IS_WALL, IS_CEILING, IS_CORE, IS_METAL, IS_WOOD, IS_FABRIC, IS_GLASS,
        IS_LIGHT, IS_PLANT, IS_LINING, IS_STONE, IS_LIFTDOOR, IS_DOOR, IS_SCREEN, IS_SKYLIGHT, IS_OFFICE, IS_SIGN, IS_EMBLEM,
-       IS_BARK, IS_SOIL, IS_MODEL, IS_LEAF, IS_LEAFFRAME };
+       IS_BARK, IS_SOIL, IS_MODEL, IS_LEAF, IS_LEAFFRAME, IS_BANK };
+/* IS_BANK: what floors a bank of lifts goes to (EI9b1), over its doors: params z the first, aux the last, uv metres from its middle. */
 /* IS_PLANT: leaves; IS_BARK: stems (grow_plants); IS_MODEL: a model's own maps (emit_model), params z its PBR_*;
  * IS_LEAF, IS_LEAFFRAME: an automatic door's moving glass and the rest of what moves (src/city/mesh_doors.c) */
 #define POT_HEIGHT 0.55f   /* lobby planters: the pot's rim above the floor */
@@ -319,9 +320,9 @@ void emit_interior_doors(Mesh *m, const BGraph *g, const ILayout *L);
 /* mesh_doors.c */
 void emit_auto_doors(Mesh *m, const BGraph *g, const ILayout *L);
 /* EI5a: a lift of the lobby's that a tower's floors open on: door d's, if it is one (else false). In the building's frame: the middle of its
- * doors on the hall's wall, the way along the wall its call plate is, the way into its shaft; its place among its core's, its
- * core, and its leaves' key. */
-typedef struct LobbyLiftAt { float c[2], a[2], n[2]; int core, k; uint32_t key; } LobbyLiftAt;
+ * doors on the hall's wall, the way along the wall its call plate is, the way into its shaft; its hall (ILayout.core), which of its tower's banks
+ * it is of and its place in that, and its leaves' key. */
+typedef struct LobbyLiftAt { float c[2], a[2], n[2]; int core, bank, k; uint32_t key; } LobbyLiftAt;
 int  lobby_lift(const ILayout *L, int d, LobbyLiftAt *o);
 void emit_lift_leaves(Mesh *m, const BGraph *g, const ILayout *L, const LobbyLiftAt *o);
 

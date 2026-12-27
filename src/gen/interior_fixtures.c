@@ -401,6 +401,7 @@ void place_decoration(Gen *G) {
     /* at the ends of the lift halls */
     for (int k = 0; k < L->ncore; ++k) {
         const ICore *K = &L->core[k];
+        if (K->of != k) continue;   /* a core's first hall alone has them */
         const IRegion *h = &L->reg[K->secure >= 0 ? K->secure : K->hall];
         float hx0 = L->gx0 + h->x0 * CELL, hx1 = L->gx0 + h->x1 * CELL, hz0 = L->gz0 + h->z0 * CELL, hz1 = L->gz0 + h->z1 * CELL;
         float px[2], pz[2];

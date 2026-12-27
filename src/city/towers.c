@@ -17,6 +17,9 @@ static void tower_fill(CityTower *t, const Building *b, const BGraph *g, int si)
     t->section = si;
     t->plant = s->plant & 15;
     t->core = s->core;
+    const BBank *q[CITY_TOWER_BANKS];
+    t->nbank = bsec_banks(g, si, q, CITY_TOWER_BANKS);
+    for (int k = 0; k < t->nbank; ++k) { t->bankLo[k] = (int16_t)q[k]->lo; t->hall[k] = (uint8_t)bsec_hall_code(g, si, q[k]->lo); }
     t->win = s->win; t->palette = s->palette; t->fine = g->fine;
     t->ox = b->ox; t->oz = b->oz; t->c = b->c; t->s = b->s;
     t->base = building_base(b);
@@ -169,6 +172,12 @@ int city_tower_view(const CityTower *t, int k, int corner, int face, float out, 
     return 1;
 }
 
+int city_tower_hall(const CityTower *t, int k) {
+    int i = 0;
+    while (i + 1 < t->nbank && k >= t->bankLo[i + 1]) i++;
+    return t->nbank ? t->hall[i] : 0;
+}
+
 /* ------------------------------------------------------------- visits (EI2) --- */
 
 const char *const CITY_VISIT_NAMES[CV_COUNT] = { "can be visited", "no lobby", "no core", "other lifts", "the lobby has a core of its own", "no impostor floor" };
@@ -180,7 +189,7 @@ static int section_stands_on(const BGraph *g, int i, int j) {
 }
 
 static void visit_fill(CityVisit *v, const Building *b, const BGraph *g, int si, float share) {
-    int sec[4], main_[IN_MAX_CORE];
+    int sec[4], main_[IN_MAX_TOWER];
     BCore C;
     memset(v, 0, sizeof(*v));
     tower_fill(&v->t, b, g, si);
@@ -193,27 +202,41 @@ static void visit_fill(CityVisit *v, const Building *b, const BGraph *g, int si,
     if (!bsec_core(g, si, &C)) return;
     v->why = CV_OTHER_LIFTS;
     int own = 0;
-    for (int k = bgen_ground_cores(g, sec[0], main_, IN_MAX_CORE) - 1; k >= 0; --k) own |= main_[k] == si;
+    for (int k = bgen_ground_cores(g, sec[0], main_, IN_MAX_TOWER) - 1; k >= 0; --k) own |= main_[k] == si;
     if (!own) return;
     ILayout *L = (ILayout *)malloc(sizeof(ILayout));
     if (!L) fatal("out of memory planning a lobby");
     v->why = CV_LOBBY_CORE;
     if (interior_plan(b, g, sec[0], 0, L, NULL) && L->ok) {
-        const ICore *K = NULL;
-        for (int k = 0; k < L->ncore; ++k) if (L->core[k].section == si) K = &L->core[k];
-        if (K) {
+        const BBank *q[CITY_TOWER_BANKS];
+        const int nq = bsec_banks(g, si, q, CITY_TOWER_BANKS);
+        for (int i = 0; i < nq; ++i) {
+            int in = 0;
+            for (int k = 0; k < L->ncore; ++k) for (int l = 0; L->core[k].section == si && l < L->core[k].shown; ++l) in |= L->core[k].bank[l] == i;
+            if (!in) continue;
+            struct CityBank *o = &v->bank[v->nbank++];
+            o->bank = i; o->lo = q[i]->lo; o->hi = q[i]->hi; o->lifts = q[i]->hall.lifts; o->nx = q[i]->hall.nx; o->nz = q[i]->hall.nz;
+            for (int l = 0; l < o->lifts; ++l) { o->lx[l] = q[i]->hall.x[l]; o->lz[l] = q[i]->hall.z[l]; }
+        }
+        for (int k = 0; k < L->ncore; ++k) v->gated = v->gated || (L->core[k].section == si && L->core[k].gated);
+        if (v->nbank) {
             v->lobbyY = L->floorY;
             interior_to_local(L, L->gx0 + ((float)(L->routeStart % L->nx) + 0.5f) * IN_CELL, L->gz0 + ((float)(L->routeStart / L->nx) + 0.5f) * IN_CELL, &v->inX, &v->inZ);
-            v->lifts = C.lifts; v->nx = C.nx; v->nz = C.nz;
-            for (int k = 0; k < C.lifts; ++k) { v->lx[k] = C.lx[k]; v->lz[k] = C.lz[k]; }
             /* a podium atrium's void takes the middle out of the floors right over the lobby */
             const float clear = L->atrium.mode == IA_PODIUM ? L->atrium.topY : 0.0f;
             for (int f = v->t.floor0; f < v->t.floor1 && v->nfloor < CITY_VISIT_FLOORS; ++f)
-                if (G0 + v->t.groundH + (float)f * v->t.floorH > clear - 0.1f && city_tower_impostor_floor(&v->t, f, share)) v->floor[v->nfloor++] = (int16_t)f;
+                if (G0 + v->t.groundH + (float)f * v->t.floorH > clear - 0.1f && city_tower_impostor_floor(&v->t, f, share)) {
+                    if (city_visit_bank(v, f)) v->floor[v->nfloor++] = (int16_t)f; else v->shut++;
+                }
             v->why = v->nfloor ? CV_OK : CV_NO_FLOOR;
         }
     }
     free(L);
+}
+
+const struct CityBank *city_visit_bank(const CityVisit *v, int f) {
+    for (int k = 0; k < v->nbank; ++k) if (f >= v->bank[k].lo && f < v->bank[k].hi) return &v->bank[k];
+    return NULL;
 }
 
 int city_visit(const CityTower *t, float share, CityVisit *out) {
@@ -248,10 +271,10 @@ int city_visit_at(double x, double z, float share, CityVisit *out) {
     return found;
 }
 
-void city_visit_lifts_view(const CityVisit *v, float back, double cam[5]) {
+void city_visit_lifts_view(const CityVisit *v, const struct CityBank *k, float back, double cam[5]) {
     const CityTower *t = &v->t;
-    const float mx = 0.5f * (v->lx[0] + v->lx[v->lifts - 1]), mz = 0.5f * (v->lz[0] + v->lz[v->lifts - 1]);
-    const float x = back > 0.0f ? mx + v->nx * back : v->inX, z = back > 0.0f ? mz + v->nz * back : v->inZ, dx = mx - x, dz = mz - z;
+    const float mx = 0.5f * (k->lx[0] + k->lx[k->lifts - 1]), mz = 0.5f * (k->lz[0] + k->lz[k->lifts - 1]);
+    const float x = back > 0.0f ? mx + k->nx * back : v->inX, z = back > 0.0f ? mz + k->nz * back : v->inZ, dx = mx - x, dz = mz - z;
     cam[0] = t->ox + t->c * x - t->s * z;
     cam[1] = t->oz + t->s * x + t->c * z;
     cam[2] = atan2(t->c * dx - t->s * dz, -(t->s * dx + t->c * dz)) * 57.29577951;

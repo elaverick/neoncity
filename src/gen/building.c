@@ -546,7 +546,7 @@ static void build_simple(Ctx *c) {
     place_doors(c);
 }
 
-void bgen_build(const Building *b, BGraph *g, BLog *log) {
+void bgen_build_shape(const Building *b, BGraph *g, BLog *log) {
     Ctx c;
     blog_printf(log, "building %08x: plot %.0fx%.0f m, height %.0f m, %s\n", b->seed,
          b->foot.x1 - b->foot.x0, b->foot.z1 - b->foot.z0, b->height, DIST_NAMES[district_of(b)]);
@@ -596,4 +596,9 @@ void bgen_build(const Building *b, BGraph *g, BLog *log) {
     g->simplified = 1;
     bgen_place_cores(g, b);
     blog_printf(log, " simplified to a plain block\n");
+}
+
+void bgen_build(const Building *b, BGraph *g, BLog *log) {
+    bgen_build_shape(b, g, log);
+    bgen_place_lifts(g, b);
 }

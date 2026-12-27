@@ -1177,9 +1177,9 @@ static uint32_t build_draw_list(ChunkSystem *cs, int slot, const Frustum *frp, c
         float y0 = -(float)cam[1];
         vec3 mn = v3(x0 + e->mn[0], y0 + e->mn[1], z0 + e->mn[2]);
         vec3 mx = v3(x0 + e->mx[0], y0 + e->mx[1], z0 + e->mx[2]);
-        if (!frustum_test_aabb(&fr, mn, mx) || !portals_see(&portals, mn, mx)) continue;
-
-        e->drawn = cs->frame + 1;
+        if (!frustum_test_aabb(&fr, mn, mx)) continue;
+        e->drawn = cs->frame + 1;   /* (one no window shows is not wanted as boxes either: chunks_drawn) */
+        if (!portals_see(&portals, mn, mx)) continue;
         e->drawRec = (int)nchunk;
         e->drawRecFrame = cs->frame + 1;
         ChunkGPU *g = &gpu[nchunk];
@@ -1745,7 +1745,10 @@ static void draw_list(ChunkSystem *cs, VkCommandBuffer cmd, const Buffer *list, 
 }
 static void draw_range(ChunkSystem *cs, VkCommandBuffer cmd, int slot, uint32_t start, uint32_t n) { draw_list(cs, cmd, &cs->indirect[slot], start, n); }
 
+/* Whether the proxies are to leave a chunk out: it is drawn in full, or nothing of it could be seen. In a lift's car with its doors shut that is all
+ * of them: the proxy of the tower itself, a box with a flat roof to each of its sections, would pass through the car as it rose (EI9b1). */
 bool chunks_drawn(ChunkSystem *cs, int cx, int cz) {
+    if (cs->hasLift && cs->lift.shut) return true;
     int idx = table_find(cs, cx, cz, 0);
     return idx >= 0 && cs->entries[idx].drawn == cs->frame + 1;
 }

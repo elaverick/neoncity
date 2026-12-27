@@ -14,7 +14,7 @@
  * src/gen/building_lifts.c; docs/explorable-interiors-target.md, "Banks and the change of lifts"), for every office tower with a lobby within
  * R of X Z (default 1500 m, the capture spot). How many have which, what the lifts would come to, and that they can be built: no two banks in one
  * shaft, one bank to a floor, its doors where the hall's tile has them, and floors sound with that tile moved to each bank's place, from the
- * tiles there are. DIR: the towers named (their seeds) written there as JSON, and as SVGs the floors at the foot, middle and top of each bank. */
+ * tiles there are. NEONCITY_BANKS_NOW=1: as the game has them until the change floor is built (EI9c). DIR: the towers named (their seeds) written there as JSON, and as SVGs the floors at the foot, middle and top of each bank. */
 
 #define SHARE 0.4f
 #define CHANGE_LIST 55   /* the floors a tower is listed from */
@@ -26,8 +26,7 @@ static int impostor(const BGraph *g, int sec, int k) {
 /* A bank's section's plate, the hall at the bank's place. */
 static OtPlate bank_plate(const BGraph *g, const BBank *b, OfficePlace *pl) {
     const BLoop *l = &g->sec[b->sec].foot.outer;
-    OtPlate p = office_plate(g->seed, b->sec, l->x, l->z, l->n, b->core, pl);
-    p.hall = b->hall.face; p.hallAt = b->hall.at; p.hallBays = b->hall.lifts;
+    OtPlate p = office_plate(g->seed, b->sec, l->x, l->z, l->n, b->core, OFFICE_HALL_CODE(b->hall.face, b->hall.lifts, b->hall.at), pl);
     return p;
 }
 
@@ -99,7 +98,8 @@ static void dump(const char *dir, const Building *b, const BGraph *g, const BLif
 
 int banks_mode(int argc, char **argv) {
     const double R = argc > 2 ? atof(argv[2]) : 1500.0, cx = argc > 4 ? atof(argv[3]) : 1139.3, cz = argc > 4 ? atof(argv[4]) : 262.0;
-    const char *dir = argc > 5 ? argv[5] : NULL;
+    const char *dir = argc > 5 ? argv[5] : NULL, *as = getenv("NEONCITY_BANKS_NOW");
+    const int asNow = as && atoi(as);   /* the lifts the game has so far (EI9b1: no change part way), every impostor floor of theirs laid out */
     if (!floor_tiles_load(NEONCITY_ASSETS)) return 1;
     PlanArea *pa = malloc(sizeof(PlanArea));
     Building *bl = malloc(sizeof(Building) * 256);
@@ -124,9 +124,9 @@ int banks_mode(int argc, char **argv) {
                     const Building *b = &bl[i];
                     if (b->ox < x0 || b->ox >= x0 + T || b->oz < z0 || b->oz >= z0 + T || hypot(b->ox - cx, b->oz - cz) > R) continue;
                     bgen_build(b, g, NULL);
-                    int sec[4], main_[IN_MAX_CORE];
+                    int sec[4], main_[IN_MAX_TOWER];
                     if (!interior_sections(g, sec, 4)) continue;
-                    const int nm = bgen_ground_cores(g, sec[0], main_, IN_MAX_CORE);
+                    const int nm = bgen_ground_cores(g, sec[0], main_, IN_MAX_TOWER);
                     if (!nm) continue;
                     interior_plan(b, g, sec[0], 0, I, NULL);
                     for (int m = 0; m < nm; ++m) {
@@ -135,7 +135,7 @@ int banks_mode(int argc, char **argv) {
                         if (!has) continue;   /* the lobby has a core of its own: no way up as it is */
                         BLifts L;
                         const clock_t t0 = clock();
-                        const int ok = bgen_lifts(g, b, sec[0], main_[m], &L);
+                        const int ok = bgen_lifts(g, b, sec[0], main_[m], !asNow, &L);
                         const double ms = 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC;
                         worst = ms > worst ? ms : worst; spent += ms;
                         const char *why = "it has none";
@@ -185,7 +185,7 @@ int banks_mode(int argc, char **argv) {
                             for (int fl = q->lo; fl < q->hi; ++fl) {
                                 if (!impostor(g, q->sec, fl)) continue;
                                 now++;
-                                if (seen++ >= 3) continue;
+                                if (seen++ >= 3 && !asNow) continue;
                                 int tag, tagWas;
                                 char msg[200] = "", msgWas[200] = "";
                                 office_floor(&p, fl, 0, f);
@@ -195,7 +195,7 @@ int banks_mode(int argc, char **argv) {
                                 checked++;
                                 if (!office_validate(f, &tag, msg, sizeof(msg), NULL)) {
                                     const BLoop *l = &g->sec[q->sec].foot.outer;
-                                    OtPlate w = office_plate(g->seed, q->sec, l->x, l->z, l->n, g->sec[q->sec].core, &pl);
+                                    OtPlate w = office_plate(g->seed, q->sec, l->x, l->z, l->n, g->sec[q->sec].core, 0, &pl);
                                     office_floor(&w, fl, 0, f);
                                     const int was = office_validate(f, &tagWas, msgWas, sizeof(msgWas), NULL);
                                     if (unsound++ < 8) printf("unsound: tower %08x/%d floor %d, bank %d: %s (as it is now: %s)\n", g->seed, q->sec, fl, k, msg, was ? "sound" : msgWas);

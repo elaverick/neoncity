@@ -151,8 +151,8 @@ OT_STRUCT(OtRun) { int from, to, k; };
 /* A facade's place on its plate, from what its vertices carry (otSite). diag: a cut corner's own face, the one after
  * plate face `face`; of a drum's, which one after it, or before (negative). A building that is no rectangle is several plates (sub), each the floor of
  * one of its parts, with walls between them (party, pf, p0, p1, pin: OtPlate's): off16 is where the facade starts along its plate's
- * face. own16: its own width. */
-OT_STRUCT(OtFace) { int a16, b16, cut16, face, diag, core, round_, off16, own16, sub, party, pf, p0, p1, pin; };
+ * face. own16: its own width. hall: where the lifts open on these floors (otHallAt), 0 the plate's own place. */
+OT_STRUCT(OtFace) { int a16, b16, cut16, face, diag, core, round_, off16, own16, sub, party, pf, p0, p1, pin, hall; };
 
 /* The tile behind a point of a face, and where the face's point (u, z) lies in its module:
  * x = ox + xu u + xz z, z' = oz + zu u + zz z. */
@@ -196,7 +196,7 @@ OT_FN OtFace otFace(int own, int next, int prev, bool square, bool diag, int k) 
     f.a16 = (f.face & 1) == 0 ? mine : other;
     f.b16 = (f.face & 1) == 0 ? other : mine;
     f.core = 0; f.round_ = 0; f.off16 = 0; f.own16 = own; f.sub = 0;
-    f.party = 0; f.pf = -1; f.p0 = 0; f.p1 = 0; f.pin = 0;
+    f.party = 0; f.pf = -1; f.p0 = 0; f.p1 = 0; f.pin = 0; f.hall = 0;
     return f;
 }
 
@@ -205,7 +205,7 @@ OT_FN OtFace otPart(int sub, int a16, int b16, int face, int off16, int own16) {
     OT_NEW(OtFace, f)
     f.a16 = a16; f.b16 = b16; f.cut16 = 0; f.face = face; f.diag = 0;
     f.core = OT_AUTO; f.round_ = 0; f.off16 = off16; f.own16 = own16; f.sub = sub;
-    f.party = 0; f.pf = -1; f.p0 = 0; f.p1 = 0; f.pin = 0;
+    f.party = 0; f.pf = -1; f.p0 = 0; f.p1 = 0; f.pin = 0; f.hall = 0;
     return f;
 }
 
@@ -237,12 +237,13 @@ OT_FN OtFace otHalve(OtFace f, int uq) {
 }
 
 /* The same for any facade whose floors are tiled (src/office/floor_plate.c: office_site): code is what it carries in its core's place
- * (diag apart) and extra the widths its neighbours don't tell. Its faces are numbered as the building generator's shapes are
+ * (diag apart) and extra the widths its neighbours don't tell; a rectangle's three tell all, and its extra is where the lifts of these floors
+ * open (otHallAt). Its faces are numbered as the building generator's shapes are
  * (building_archetypes.c: make_foot), k; uq is where along it (1/256 m), as one facade may cross from part to part. */
 OT_FN OtFace otSite(int code, int extra, int own, int next, int prev, bool square, bool diag, int k, int uq) {
     if (code <= OT_AUTO) {
         OtFace f = otFace(own, next, prev, square, diag, k);
-        f.core = code;
+        f.core = code; f.hall = extra;
         return code == OT_AUTO ? otHalve(f, uq) : f;
     }
     int u = uq / 16;
@@ -509,7 +510,13 @@ OT_FN OtPlate otPlanned(OtPlate p) {
 OT_FN OtPlate otPlan(uint seed, int section, int a16, int b16, int cut16, int core) {
     return otPlanned(otShape(seed, section, a16, b16, cut16, core));
 }
-OT_FN OtPlate otPlanAt(uint seed, int section, OtFace f) { return otPlanned(otShapeAt(seed, section, f)); }
+/* A tower's lifts stand in banks, each with its own stretch of floors and its own place on the plate for the hall (EI9;
+ * src/gen/building_lifts.c): 1 + the face it looks out of + 4 for a pair of lifts + 8 * its first bay; 0 the plate's own (floor_plate.h: OFFICE_HALL_CODE). */
+OT_FN OtPlate otHallAt(OtPlate p, int code) {
+    if (code > 0 && p.cls >= 0) { p.hall = (code - 1) & 3; p.hallBays = 1 + (((code - 1) >> 2) & 1); p.hallAt = (code - 1) >> 3; }
+    return p;
+}
+OT_FN OtPlate otPlanAt(uint seed, int section, OtFace f) { return otHallAt(otPlanned(otShapeAt(seed, section, f)), f.hall); }
 
 #endif
 #if !defined(OT_SHAPE_ONLY) && !defined(TILE_RULES)

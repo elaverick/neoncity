@@ -44,7 +44,7 @@ static void why_add(const char *log) {   /* the last reason given before the tow
 static int tile_lifts(const BGraph *g, int si, int floorIdx, float out[4][2]) {
     const BLoop *l = &g->sec[si].foot.outer;
     OfficePlace pl;
-    OtPlate p = office_plate(g->seed, si, l->x, l->z, l->n, g->sec[si].core, &pl);
+    OtPlate p = office_plate(g->seed, si, l->x, l->z, l->n, g->sec[si].core, bsec_hall_code(g, si, floorIdx), &pl);
     static OfficeFloor f;
     if (p.cls < 0) return 0;
     office_floor(&p, floorIdx, 0, &f);
@@ -70,6 +70,33 @@ static float nearest(const float (*p)[2], int n, float x, float z) {
     return d;
 }
 
+/* Can a lift's hall be walked to from the street with the gates taken as shut? Every cell of the lobby to its neighbours, by the open and by
+ * every door but a gate; furniture is no wall. */
+static int past_gates(const ILayout *L) {
+    static int todo[IN_MAX_DIM * IN_MAX_DIM];
+    static uint8_t seen[IN_MAX_DIM * IN_MAX_DIM];
+    int n = 0;
+    memset(seen, 0, sizeof(seen));
+    for (int c = 0; c < L->nx * L->nz; ++c)
+        if (L->occ[c] == IO_USABLE && L->own[c] != 255 && L->reg[L->own[c]].type == IR_LOBBY) { seen[c] = 1; todo[n++] = c; }
+    while (n) {
+        const int c = todo[--n], i = c % L->nx, j = c / L->nx, a = L->own[c];
+        if (L->reg[a].type == IR_HALL && L->core[L->reg[a].core].section >= 0) return 1;
+        for (int d = 0; d < 4; ++d) {
+            const int x = i + (d == 0) - (d == 1), z = j + (d == 2) - (d == 3), e = z * L->nx + x;
+            if (x < 0 || z < 0 || x >= L->nx || z >= L->nz || seen[e] || L->occ[e] != IO_USABLE || L->own[e] == 255) continue;
+            const int b = L->own[e], t = interior_boundary(L, a, b), axis = d < 2, line = axis ? (x > i ? x : i) : (z > j ? z : j), at = axis ? j : i;
+            int way = t == IB_NONE || t == IB_OPEN;
+            for (int k = 0; k < L->ndoor && !way; ++k) {
+                const IDoor *D = &L->door[k];
+                way = D->kind != ID_GATE && D->axis == axis && D->line == line && at >= D->at && at < D->at + D->len;
+            }
+            if (way) { seen[e] = 1; todo[n++] = e; }
+        }
+    }
+    return 0;
+}
+
 int cores_mode(int argc, char **argv) {
     const int want = argc > 2 ? atoi(argv[2]) : 10000;
     int verbose = argc > 3 ? atoi(argv[3]) : 0;
@@ -80,7 +107,8 @@ int cores_mode(int argc, char **argv) {
     BGraph *g = malloc(sizeof(BGraph));
     ILayout *L = calloc(1, sizeof(ILayout));
     char *buf = malloc(1 << 17);
-    int towers = 0, lobbies = 0, have = 0, kinds[4] = { 0 }, kindHave[4] = { 0 }, two = 0, turned = 0, lifts = 0, shown = 0, through = 0, past = 0, others = 0, otherFloors = 0, floors = 0, noStairIn = 0, misplaced = 0;
+    int towers = 0, lobbies = 0, have = 0, kinds[4] = { 0 }, kindHave[4] = { 0 }, two = 0, turned = 0, lifts = 0, through = 0, past = 0, others = 0, otherFloors = 0, floors = 0, noStairIn = 0, misplaced = 0, gated = 0, dropped = 0, working = 0, leak = 0, bankN = 0, bankIn = 0, bankFloors = 0, noBank = 0, plans = 0;
+    double took = 0.0, slow = 0.0;
     float worst = 0.0f, worst2 = 0.0f, worstRect = 0.0f;
     const double T = 300.0;
     /* rings of squares out from the centre */
@@ -95,15 +123,27 @@ int cores_mode(int argc, char **argv) {
                         const Building *b = &bl[i];
                         if (b->ox < x0 || b->ox >= x0 + T || b->oz < z0 || b->oz >= z0 + T) continue;
                         bgen_build(b, g, NULL);
-                        int sec[4], ns = interior_sections(g, sec, 4), main_[IN_MAX_CORE];
+                        int sec[4], ns = interior_sections(g, sec, 4), main_[IN_MAX_TOWER];
                         if (!ns) continue;
-                        const int nm = bgen_ground_cores(g, sec[0], main_, IN_MAX_CORE);
+                        const int nm = bgen_ground_cores(g, sec[0], main_, IN_MAX_TOWER);
                         if (!nm) continue;
                         lobbies++;
                         towers += nm;
                         BLog log = { buf, 1 << 17, 0 };
                         buf[0] = 0;
+                        const double t0 = (double)clock() / CLOCKS_PER_SEC;
                         interior_plan(b, g, sec[0], 0, L, &log);
+                        const double t1 = (double)clock() / CLOCKS_PER_SEC - t0;
+                        took += t1; plans++;
+                        if (t1 > slow) slow = t1;
+                        int works = 0, gates = 0, halls = 0;
+                        for (int k = 0; k < L->ncore && L->ok; ++k) { works |= L->core[k].section >= 0; gates += L->core[k].gated; halls++; }
+                        working += works; gated += works && gates; dropped += works && !gates && strstr(buf, "access control dropped") != NULL;
+                        if (works && gates) {
+                            const int si = L->section;
+                            if (gates != halls) BAD("%d of the lobby's %d halls have gates", gates, halls);
+                            if (past_gates(L)) { leak++; BAD("a lift is reached without passing the gates"); }
+                        }
                         int got = 0;
                         for (int m = 0; m < nm; ++m) {
                             const int si = main_[m], scheme = g->sec[si].core >> 2, kind = !scheme ? 0 : scheme < 3 ? 1 : scheme < 8 ? 2 : 3;
@@ -111,61 +151,79 @@ int cores_mode(int argc, char **argv) {
                             bsec_core(g, si, &C);
                             kinds[kind]++;
                             turned += minf(fabsf(C.nx), fabsf(C.nz)) > 0.01f;
-                            const ICore *K = NULL;
-                            for (int k = 0; k < L->ncore; ++k) if (L->ok && L->core[k].section == si) K = &L->core[k];
-                            /* the floors' lifts are where bsec_core says, whichever floor */
-                            for (int f = 5; f < 9; ++f) {
-                                float at[4][2];
-                                const int na = tile_lifts(g, si, f, at);
-                                if (na != C.lifts) { BAD("floor %d has %d lifts, not %d", f, na, C.lifts); continue; }
-                                for (int k = 0; k < C.lifts; ++k) {
-                                    const float d = nearest(at, na, C.lx[k], C.lz[k]);
-                                    if (d > 0.02f) BAD("floor %d's lift stands %.2f m from the core's", f, d);
+                            const ICore *K = NULL;   /* the core's first hall */
+                            for (int k = 0; k < L->ncore; ++k) if (L->ok && L->core[k].section == si && L->core[k].of == k) K = &L->core[k];
+                            const BBank *q[4];
+                            const int nq = bsec_banks(g, si, q, 4);
+                            if (!nq) { noBank++; if (K) BAD("a core with no banks"); continue; }
+                            for (int u = 1; u < nq; ++u) if (q[u]->lo != q[u - 1]->hi) BAD("bank %d starts at %d, the one below ends at %d", u, q[u]->lo, q[u - 1]->hi);
+                            /* the floors' lifts are where their bank says, whichever floor */
+                            for (int u = 0; u < nq; ++u)
+                                for (int e = 0; e < 3; ++e) {
+                                    const int f = e == 0 ? q[u]->lo : e == 1 ? (q[u]->lo + q[u]->hi) / 2 : q[u]->hi - 1;
+                                    float at[4][2];
+                                    const int na = tile_lifts(g, si, f, at);
+                                    if (na != q[u]->hall.lifts) { BAD("floor %d has %d lifts, not %d", f, na, q[u]->hall.lifts); continue; }
+                                    for (int k = 0; k < na; ++k) {
+                                        const float d = nearest(at, na, q[u]->hall.x[k], q[u]->hall.z[k]);
+                                        if (d > 0.02f) BAD("floor %d's lift stands %.2f m from its bank's", f, d);
+                                    }
                                 }
-                            }
                             if (!K) continue;
                             got++;
                             kindHave[kind]++;
-                            two += C.lifts == 2;
-                            shown += C.lifts; lifts += K->lifts;
+                            two += nq > 1;
                             floors += (int)((g->sec[si].y1 - g->sec[si].y0) / g->floorH + 0.5f);
-                            /* the lobby's lift doors, as they are drawn, in the building's frame */
-                            float door[32][2];
-                            int nd = 0;
-                            for (int d = 0; d < L->ndoor && nd < 32; ++d) {
-                                const IDoor *dr = &L->door[d];
-                                if (dr->kind != ID_LIFT || L->reg[dr->b].core != K - L->core) continue;
-                                const float along = ((float)dr->at + 0.5f * (float)dr->len) * IN_CELL + dr->shift, line = (float)dr->line * IN_CELL;
-                                interior_to_local(L, L->gx0 + (dr->axis ? line : along), L->gz0 + (dr->axis ? along : line), &door[nd][0], &door[nd][1]);
-                                nd++;
-                                if (L->reg[dr->b].type != IR_LIFT || dr->a != K->hall) BAD("a lift's door opens from region %d on region %d", dr->b, dr->a);
-                                /* in its own shaft's side, not its neighbour's: the wall is cut there for it (emit_lift) */
-                                const float lo = (float)(dr->axis ? L->reg[dr->b].z0 : L->reg[dr->b].x0) * IN_CELL, hi = (float)(dr->axis ? L->reg[dr->b].z1 : L->reg[dr->b].x1) * IN_CELL;
-                                if (along - LIFT_DOOR_HALF < lo || along + LIFT_DOOR_HALF > hi) { misplaced++; BAD("a lift's door stands %.2f m along the wall, its shaft from %.2f to %.2f", along, lo, hi); }
-                            }
-                            if (nd != K->lifts) BAD("%d lift doors in the lobby for %d lifts", nd, K->lifts);
-                            for (int k = 0; k < C.lifts; ++k) {
-                                const float d = nearest(door, nd, C.lx[k], C.lz[k]);
-                                if (K == L->core) worst = maxf(worst, d); else worst2 = maxf(worst2, d);
-                                if (d > (K == L->core ? 0.01f : 0.3f)) BAD("the lobby's nearest lift is %.2f m from the floors'", d);
-                                /* its shaft, down through what the tower stands on */
-                                int in = 1;
-                                for (int e = 0; e < 4; ++e) {
-                                    const float s = (e & 1 ? 0.49f : -0.49f) * OFFICE_LIFT, v = e & 2 ? 0.02f : OFFICE_LIFT - 0.02f;
-                                    const float x = C.lx[k] - C.nx * v - C.nz * s, z = C.lz[k] - C.nz * v + C.nx * s;
-                                    for (int j = 0; j < g->nsec; ++j) {
-                                        const BSection *u = &g->sec[j];
-                                        if (u->y1 > g->sec[si].y0 + 0.01f || !bfoot_contains(&g->sec[sec[0]].foot, x, z)) continue;
-                                        BCore D;
-                                        if (!bfoot_contains(&u->foot, x, z)) { if (nm == 1) in = -1; continue; }
-                                        if (!bsec_core(g, j, &D)) continue;
-                                        const float ux = D.x[1] - D.x[0], uz = D.z[1] - D.z[0], vx = D.x[3] - D.x[0], vz = D.z[3] - D.z[0], px = x - D.x[0], pz = z - D.z[0];
-                                        const float a = (px * ux + pz * uz) / (ux * ux + uz * uz), w = (px * vx + pz * vz) / (vx * vx + vz * vz);
-                                        if (in > 0 && (a < -0.01f || a > 1.01f || w < -0.01f || w > 1.01f)) in = 0;
-                                    }
+                            for (int u = 0; u < nq; ++u) {
+                                const BHall *H = &q[u]->hall;
+                                /* the lobby's lift doors of this bank, as they are drawn, in the building's frame */
+                                float door[8][2];
+                                int nd = 0;
+                                for (int d = 0; d < L->ndoor && nd < 8; ++d) {
+                                    const IDoor *dr = &L->door[d];
+                                    if (dr->kind != ID_LIFT || dr->b < 0) continue;
+                                    const int ci = L->reg[dr->b].core;
+                                    if (L->core[ci].section != si) continue;
+                                    int k = 0;
+                                    for (int e = 0; e < d; ++e) k += L->door[e].kind == ID_LIFT && L->door[e].b >= 0 && L->reg[L->door[e].b].core == ci;
+                                    if (k >= L->core[ci].shown || L->core[ci].bank[k] != u) continue;
+                                    const float along = ((float)dr->at + 0.5f * (float)dr->len) * IN_CELL + dr->shift, line = (float)dr->line * IN_CELL;
+                                    interior_to_local(L, L->gx0 + (dr->axis ? line : along), L->gz0 + (dr->axis ? along : line), &door[nd][0], &door[nd][1]);
+                                    nd++;
+                                    if (L->reg[dr->b].type != IR_LIFT || dr->a != L->core[ci].hall) BAD("a lift's door opens from region %d on region %d", dr->b, dr->a);
+                                    /* in its own shaft's side, not its neighbour's: the wall is cut there for it (emit_lift) */
+                                    const float lo = (float)(dr->axis ? L->reg[dr->b].z0 : L->reg[dr->b].x0) * IN_CELL, hi = (float)(dr->axis ? L->reg[dr->b].z1 : L->reg[dr->b].x1) * IN_CELL;
+                                    if (along - LIFT_DOOR_HALF < lo || along + LIFT_DOOR_HALF > hi) { misplaced++; BAD("a lift's door stands %.2f m along the wall, its shaft from %.2f to %.2f", along, lo, hi); }
                                 }
-                                if (in < 0) BAD("a lift's shaft leaves the building on its way down");
-                                through += in > 0; past += in == 0;
+                                bankN++;
+                                if (!nd) { bankFloors += q[u]->hi - q[u]->lo; if (!u) BAD("the lobby hasn't its first bank"); continue; }
+                                bankIn++;
+                                lifts += nd;
+                                if (nd != H->lifts) BAD("bank %d has %d lift doors in the lobby for %d lifts", u, nd, H->lifts);
+                                const int first = !u && !m;
+                                for (int k = 0; k < H->lifts; ++k) {
+                                    const float d = nearest(door, nd, H->x[k], H->z[k]);
+                                    if (first) worst = maxf(worst, d); else worst2 = maxf(worst2, d);
+                                    if (d > (first ? 0.01f : 0.45f)) BAD("bank %d: the lobby's nearest lift is %.2f m from the floors'", u, d);
+                                    /* its shaft, down through what the tower stands on */
+                                    int in = 1;
+                                    for (int e = 0; e < 4; ++e) {
+                                        const float sd = (e & 1 ? 0.49f : -0.49f) * OFFICE_LIFT, v = e & 2 ? 0.02f : OFFICE_LIFT - 0.02f;
+                                        const float x = H->x[k] - H->nx * v - H->nz * sd, z = H->z[k] - H->nz * v + H->nx * sd;
+                                        for (int j = 0; j < g->nsec; ++j) {
+                                            const BSection *w = &g->sec[j];
+                                            if (w->y1 > g->sec[si].y0 + 0.01f || !bfoot_contains(&g->sec[sec[0]].foot, x, z)) continue;
+                                            BCore D;
+                                            if (!bfoot_contains(&w->foot, x, z)) { if (nm == 1) in = -1; continue; }
+                                            if (!bsec_core(g, j, &D)) continue;
+                                            const float ux = D.x[1] - D.x[0], uz = D.z[1] - D.z[0], vx = D.x[3] - D.x[0], vz = D.z[3] - D.z[0], px = x - D.x[0], pz = z - D.z[0];
+                                            const float a = (px * ux + pz * uz) / (ux * ux + uz * uz), t = (px * vx + pz * vz) / (vx * vx + vz * vz);
+                                            if (in > 0 && (a < -0.01f || a > 1.01f || t < -0.01f || t > 1.01f)) in = 0;
+                                        }
+                                    }
+                                    if (in < 0) BAD("a lift's shaft leaves the building on its way down");
+                                    through += in > 0; past += in == 0;
+                                }
                             }
                             /* the core's sides */
                             float x0f = 1e9f, x1f = -1e9f, z0f = 1e9f, z1f = -1e9f;
@@ -205,7 +263,9 @@ int cores_mode(int argc, char **argv) {
     printf("%d office towers with floors round a core over %d lobbies: %d lobbies' cores are the tower's (%.1f%%)\n", towers, lobbies, have, towers ? 100.0 * have / towers : 0.0);
     static const char *KIND[4] = { "in the middle", "off it", "against a face", "in a corner" };
     for (int k = 0; k < 4; ++k) printf("  %-15s %5d of %5d\n", KIND[k], kindHave[k], kinds[k]);
-    printf("  %d floors to visit; %d lifts in the lobbies, %d of them the floors' (%d towers with two), at most %.3f m apart (a second tower's %.3f); the cores' sides to %.2f m\n", floors, lifts, shown, two, worst, worst2, worstRect);
+    printf("  %d floors to visit; %d lifts in the lobbies, all the floors' (%d towers with more banks than one), at most %.3f m apart (past the first bank %.3f); the cores' sides to %.2f m\n", floors, lifts, two, worst, worst2, worstRect);
+    printf("  %d of their %d banks are in the lobbies; %d floors of the rest shut out; %d towers have no plan of lifts\n", bankIn, bankN, bankFloors, noBank);
+    printf("  %d lobbies with working lifts, %d of them with gates (%.1f%%; %d more had no room for them), %d where a lift is reached without passing them; planned in %.2f ms each, %.1f at worst\n", working, gated, working ? 100.0 * gated / working : 0.0, dropped, leak, 1e3 * took / (plans ? plans : 1), 1e3 * slow);
     printf("  their shafts: %d inside every core below, %d past one of them; %d lobbies' stairs stand beside the core\n", through, past, noStairIn);
     printf("  %d of their doors stand outside their own shafts\n", misplaced);
     printf("  %d more sections (%d floors) on lifts of their own, which the lobbies don't have\n", others, otherFloors);

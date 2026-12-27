@@ -891,22 +891,21 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - Corner cores are rare (3% of tiled plates), because the rings stop at 8 m and a corner core then takes 25% of a plate or more.
 - **The lobbies have their towers' cores** (EI2). Left:
   - Podiums and setbacks have lifts of their own that don't come down to the lobby (581 impostor floors in 1 km round the capture spot; EI9b2).
-  - 27 lobbies in 1 km can't be laid out round their tower's core (208 impostor floors; EI9b2 tries them again).
+  - 25 lobbies in 1 km can't be laid out round their tower's core (196 impostor floors; EI9b2 tries them again).
   - **Lift banks and sky lobbies** (the user asked, 2026-12-24): a real tower's lifts are in banks, each with doors only on its own
     stretch of floors, blind past the rest, and the tallest change lifts at a sky lobby, where the shafts can stand elsewhere above.
-    Ours show the same one or two doors on every floor, whatever the lobby has. Both are planned (EI9a: `src/gen/building_lifts.c`; "Banks and the
-    change of lifts" in the target doc), and nothing in the game reads the plan yet: EI9b builds the banks, EI9c the change.
+    The banks are in (EI9b1; "Banks and the change of lifts" in the target doc), all of them from the lobby until EI9c builds the change.
   - Towers with shops on the ground have no lobby, so can't be entered: half of those with impostor floors. EI9e: an office door between two shops, a small
     lift lobby behind it (the user, 2026-12-27), made so that homes can use it later.
   - **Lavatories** behind doors that open, on the change floors (EI9c) and in the lobbies (the user, 2026-12-27): the toilet models come from the user before RM1.
   - A big core's leftover is all risers, up to 9 x 15 m of blank stone in the lobby; its toilets and stores could go in there.
   - A core too small for a stair has it beside it in the lobby, and the office floors show none.
 - **The lifts work** (EI5a: `src/app/lifts.c`; "The lifts" in the target doc). Left:
-  - **Something passes through the car as it leaves the ground floor** (the user, 2026-12-27, from when they first tried the lifts): a flat quad moving down through the
-    room, perhaps the lobby's ceiling or a floor's slab across the shaft. Not looked into yet. To check in EI9b1, going up and coming down, at the lobby and at every
-    slab passed: nothing may cross the car.
+  - **The banks' signs** ("36-66" over the doors: `emit_bank_signs` in `src/city/mesh_lobby.c`, `bankText` in `shaders/city/lobby.glsl`) are to be reworked
+    (the user, 2026-12-27, at EI9b1's sign-off): before EI9b2.
+  - **The lobbies' security gates** are before every lift or none (EI9b1: `place_all_gates`; 85% of the lobbies with working lifts). EI9b2's lifts beside the core must hold to it
+    too. Later, perhaps: glass panels in the lanes that open as you walk up (now they stand open).
   - The car's light goes out of its doors, and the floor's in, by the probes alone: no patch of it lies on the carpet before them.
-  - Only the lifts the floors open on run; the lobby's others, for the floors that show none, stay shut.
   - They make no sound (the game has none yet).
 - **The ride is the loading** (EI5b; "The lifts" in the target doc). Left:
   - Once in most runs, 20-30 s after the start, one frame takes 150-230 ms, with or without a lift: the wait is in `vkWaitForFences` while our own
@@ -997,8 +996,8 @@ Real lobbies stand behind office ground floors (`src/gen/interior.c`, `emit_inte
   is 2D); lifts run only where a tower's floors can be visited (Explorable interiors).
 - **Glazed courtyard atria** (the design's fifth atrium mode) and a mezzanine planned as its own level.
 - **Automatic doors** (see the README): moving parts cast no shadow, and a moving surface may smear its shadow (both
-  under Shadows above). Also to check: a wing pushing the walker round its drum has only been reasoned about, not
-  walked; 10 entrances in 818 have no room for doors and stay open doorways; vestibules came to 467 against 472 before
+  under Shadows above). A wing pushing the walker round its drum works (walked by the `--lift` script,
+  EI9b1: about 8 s through; by the half that comes towards you, or with `--time` stopping the wings, you stick). 10 entrances in 818 have no room for doors and stay open doorways; vestibules came to 467 against 472 before
   doors (the rest stand where a lift core is right beside the entrance). Locking is in (`lobby_doors_lock`,
   `--lockdoors`), but nothing locks a door yet.
 - **Light:** interiors are lit analytically by their ceiling panels; street lamps don't reach in,

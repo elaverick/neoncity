@@ -12,7 +12,9 @@ typedef struct LabPlate {
     float    floorH;
     int      plant;          /* every so many floors is a plant's (the shader's plantCode), 0 none */
     char     name[48];
-    int      core;           /* where its core stands (BSection.core) */
+    int      core;           /* where its core stands (BSection.core), */
+    int      nbank;          /* and its lifts: from floor bankLo[k] on at hall[k] (CityTower's) */
+    int      bankLo[4], hall[4];
     double   ox, oz;         /* where the building is, if it is the city's */
 } LabPlate;
 

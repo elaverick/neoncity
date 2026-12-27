@@ -151,7 +151,7 @@ void city_proxy_tile(int tx, int tz, ProxyTile *t) {
             const Building *b = &bl[i];
             int cx = (int)floor(b->ox / CHUNK_SIZE) - tx * PROXY_TILE_CHUNKS, cz = (int)floor(b->oz / CHUNK_SIZE) - tz * PROXY_TILE_CHUNKS;
             if (cx < 0 || cx >= PROXY_TILE_CHUNKS || cz < 0 || cz >= PROXY_TILE_CHUNKS) continue;
-            bgen_build(b, g, NULL);
+            bgen_build_shape(b, g, NULL);
             if (npend + BG_MAX_SECT > cappend) {
                 cappend *= 2;
                 pend = (Pending *)realloc(pend, sizeof(Pending) * cappend);

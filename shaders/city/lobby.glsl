@@ -358,7 +358,7 @@ const uint IS_BARK = 20u, IS_SOIL = 21u;
 // A baked model (src/city/props.c: emit_model), a lobby's sofa: sub is its material (PBR_*).
 const uint IS_MODEL = 22u;
 // An automatic door's moving glass, and the rest of what moves of it (src/city/mesh_doors.c; city.vert moves them).
-const uint IS_LEAF = 23u, IS_LEAFFRAME = 24u;
+const uint IS_LEAF = 23u, IS_LEAFFRAME = 24u, IS_BANK = 25u;
 const uint LS_KENTIA = 0u, LS_LINEAR = 1u, LS_FIDDLE = 2u, LS_ELLIPTIC = 3u, LS_UMBRELLA = 4u, LS_ZZ = 5u;
 const uint WM_PALM = 0u, WM_CANE = 1u, WM_FICUS = 2u, WM_UMBRELLA = 3u, WM_GREEN = 4u, WM_ZZ = 5u, WM_ROOT = 6u;
 
@@ -496,6 +496,19 @@ vec3 shadePlant(vec3 p, vec3 V, vec3 n, vec2 uv, uint seed, uint surf, uint kind
     float F = 0.04 + 0.96 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
     col += Lc * (spec * 0.1 + 0.05 * F) * gloss * occ;
     return col;
+}
+
+// The floors a bank of lifts goes to, over its doors (EI9b1): lo - hi in lit figures, q metres from the plate's middle.
+float liftText(vec2 q, int num, bool lobby, float dh, float stroke, float px);   // office.glsl
+float bankText(vec2 q, int lo, int hi) {
+    const float DH = 0.17, DASH = 0.34 * DH, GAP = 0.36 * DH;
+    float px = 0.7 * max(length(dFdx(q)), length(dFdy(q)));
+    float w0 = (lo >= 100 ? 2.28 : lo >= 10 ? 1.44 : 0.6) * DH, w1 = (hi >= 100 ? 2.28 : hi >= 10 ? 1.44 : 0.6) * DH;
+    if (lo >= hi) return liftText(q, lo, false, DH, 0.15 * DH, px);
+    float x = q.x + 0.5 * (w0 + w1 + DASH) + GAP, a = w0 + GAP, b = a + DASH;   // from the left end
+    float dash = band(x, a, b, px) * band(q.y, -0.07 * DH, 0.07 * DH, px);
+    float d = 0.5 * (a + b);
+    return max(dash, x < d ? liftText(vec2(x - 0.5 * w0, q.y), lo, false, DH, 0.15 * DH, px) : liftText(vec2(x - b - GAP - 0.5 * w1, q.y), hi, false, DH, 0.15 * DH, px));
 }
 
 vec3 shadeInterior(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
@@ -678,6 +691,8 @@ vec3 shadeInterior(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
         return (Lc * (0.05 + 0.6 * specB) * (sub == 1u ? 0.6 : 1.0) * mix(1.0, 4.0, F) + vec3(0.004, 0.006, 0.006)) * 0.25 / cov;
     } else if (surf == IS_LIGHT) {
         return sub == 1u ? vec3(1.0, 0.45, 0.1) * 4.0 : sub == 3u ? neonColor(seed >> 5) * 5.0 : sub == 4u ? COVE * 3.5 : Lc * (sub == 2u ? 3.0 : 4.0);
+    } else if (surf == IS_BANK) {
+        return vec3(0.006, 0.0065, 0.007) + Lc * 2.2 * bankText(uv, int(sub), int(vAux));
     } else if (surf == IS_SIGN) {
         return vec3(0.1, 1.0, 0.35) * 3.0;
     } else if (surf == IS_SCREEN) {

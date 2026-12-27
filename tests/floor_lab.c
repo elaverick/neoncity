@@ -644,6 +644,12 @@ static void sides_say(const SeeSum *s) {
            s->floors, s->rays, s->rays, s->seen, s->off * 1000.0f, s->side[0], s->side[2], s->side[4], s->side[6], s->side[1], s->side[3], s->side[5], s->side[7], s->hidden, s->wall, s->far_, SEE_TILES, s->edge);
 }
 
+static int lab_hall(const LabPlate *L, int k) {
+    int i = 0;
+    while (i + 1 < L->nbank && k >= L->bankLo[i + 1]) i++;
+    return L->nbank ? L->hall[i] : 0;
+}
+
 int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, int svg) {
     enum { SHOWN = 4096, PPM = 7, CELLW = 58, PER = 10 };
     clock_t load0 = clock();
@@ -673,7 +679,7 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
     for (int i = 0; i < n; ++i) {
         const LabPlate *L = &plate[i];
         OfficePlace place;
-        OtPlate p = office_plate(L->seed, L->section, L->x, L->z, L->n, L->core, &place);
+        OtPlate p = office_plate(L->seed, L->section, L->x, L->z, L->n, L->core, lab_hall(L, L->floor0), &place);
         plates[p.reject]++;
         if (p.cls < 0) {
             for (int k = L->floor0; k < L->floor1; ++k) lost[p.reject] += shows(L, k);
@@ -689,6 +695,7 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
         int nshown[4] = { 0 }, done = 0, first = -1;
         for (int k = L->floor0; k < L->floor1 && (each <= 0 || done < each); ++k) {
             if (!shows(L, k)) continue;
+            p = office_plate(L->seed, L->section, L->x, L->z, L->n, L->core, lab_hall(L, k), &place);
             char why[200] = "";
             int tag;
             clock_t t0 = clock();
@@ -1015,7 +1022,7 @@ int floor_lab_plan(const LabPlate *L, int k, const char *path) {
     static const char *const SEEN[3] = { "", ", from its other side", ", from its far side" };
     if (!floor_tiles_load(NEONCITY_ASSETS)) return 0;
     OfficePlace place;
-    OtPlate p = office_plate(L->seed, L->section, L->x, L->z, L->n, L->core, &place);
+    OtPlate p = office_plate(L->seed, L->section, L->x, L->z, L->n, L->core, lab_hall(L, k), &place);
     if (p.cls < 0) { printf("no tiles: %s\n", REJECT_NAMES[p.reject]); return 0; }
     OfficeFloor *f = malloc(sizeof(OfficeFloor));
     if (!f) return 0;

@@ -42,4 +42,6 @@ bool office_hall(uint32_t seed, int section, int a16, int b16, int cut16, int co
  * stretch some floors open: where the lifts of another stretch of floors could let out (src/gen/building_lifts.c). The hall's own
  * place first. How many. */
 int  office_halls(uint32_t seed, int section, int a16, int b16, int cut16, int core, OfficeHall *out, int max);
+/* One of those places as a facade and a tower's floors carry it (tile_rules.h: otHallAt; under 255). 0: the plate's own. */
+#define OFFICE_HALL_CODE(FACE, LIFTS, AT) (1 + (FACE) + 4 * ((LIFTS) - 1) + 8 * (AT))
 #define OFFICE_LIFT 2.5f     /* a lift's shaft, square (m): the halls' modules have their doors as far apart (floor_gen.c) */

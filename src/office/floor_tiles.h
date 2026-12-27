@@ -22,6 +22,7 @@ const int     *floor_tiles_slots(void);
 
 /* tile_rules.h, compiled for the CPU. uq: 1/256 m along the face. */
 OtPlate office_plan(uint32_t seed, int section, int a16, int b16, int cut16, int core);
+OtPlate office_plan_hall(OtPlate p, int hall);   /* with its lifts' hall there (OFFICE_HALL_CODE) */
 bool    office_open(const OtPlate *p, int floorIdx);
 int     office_state(const OtPlate *p, int floorIdx, uint32_t c0, uint32_t c1, uint32_t c2);
 int     office_tile_state(const OtPlate *p, int floorIdx, const OtTile *t, int state);
@@ -45,7 +46,7 @@ OtFace office_site_face(int code, int extra, int own, int next, int prev, bool s
 OtPlate office_site_plan(uint32_t seed, int section, const OtFace *f);
 OtFace  office_face(int own, int next, int prev, bool square, bool diag, int k);
 typedef struct OfficePlace { float ox, oz, ex, ez, nx, nz; int face0; } OfficePlace;   /* face0: the outline's face that is the plate's 0 */
-OtPlate office_plate(uint32_t seed, int section, const float *x, const float *z, int n, int core, OfficePlace *place);
+OtPlate office_plate(uint32_t seed, int section, const float *x, const float *z, int n, int core, int hall, OfficePlace *place);   /* hall: OFFICE_HALL_CODE of these floors' lifts, 0 the plate's own */
 
 /* Any section's outline as the plates its floors are laid out on: one, or one for each part of a building that is no rectangle, a wall between
  * them (tile_rules.h: otSite). hx, hz: its courtyard's (nh 0: none). f: the plate as the first facade that sees it has it. Returns how many, 0 if the shape

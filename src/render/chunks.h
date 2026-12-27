@@ -141,7 +141,8 @@ VkDeviceSize chunks_light_buffer_size(void);
 ChunkStats   chunks_stats(ChunkSystem *cs);
 const LandLights *chunks_land_lights(const ChunkSystem *cs);
 /* Whether this frame's view draws chunk (cx, cz)'s city layer (after
- * chunks_update): the distant proxies leave out the buildings of such a chunk. */
+ * chunks_update): the distant proxies leave out the buildings of such a chunk. True
+ * of one too that nothing could be seen of: behind a room's walls, or from a lift with its doors shut. */
 bool         chunks_drawn(ChunkSystem *cs, int cx, int cz);
 /* Acceleration structures for ray-traced shadows (src/render/rt.c); NULL without ray queries. */
 struct Rt   *chunks_rt(ChunkSystem *cs);

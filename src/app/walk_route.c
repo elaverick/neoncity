@@ -30,29 +30,35 @@ static int heap_pop(Heap *h, int *n) {
     return top;
 }
 
-/* Whether a walker may stand there with a little to spare. Revolving doors' drums only if they must. */
-static bool clear_at(double x, double z, double y, bool revolve, bool *in) {
+/* Revolving doors' drums: kept out of, or gone through by the half where the wings go the walker's way (out, or in from the street). */
+typedef enum Drums { DRUMS_NONE, DRUMS_OUT, DRUMS_IN } Drums;
+
+/* Whether a walker may stand there with a little to spare. */
+static bool clear_at(double x, double z, double y, Drums drums, bool *in) {
     static const double D[5][2] = { { 0, 0 }, { SPARE, 0 }, { -SPARE, 0 }, { 0, SPARE }, { 0, -SPARE } };
     for (int k = 0; k < 5; ++k) if (!player_stands(x + D[k][0], z + D[k][1], y, k ? NULL : in)) return false;
-    if (revolve) return true;
     const int cx = (int)floor(x / CHUNK_SIZE), cz = (int)floor(z / CHUNK_SIZE);
     for (int dz = -1; dz <= 1; ++dz)
         for (int dx = -1; dx <= 1; ++dx) {
             const BlockLayout *L = layouts_get(cx + dx, cz + dz);
             for (int i = 0; i < L->ndoor; ++i)
-                if (L->door[i].type == IE_REVOLVE && hypot(x - L->door[i].c[0], z - L->door[i].c[1]) < (double)L->door[i].radius) return false;
+                if (L->door[i].type == IE_REVOLVE) {
+                    const LobbyDoor *d = &L->door[i];
+                    const double ox = x - d->c[0], oz = z - d->c[1], inward = ox * d->n[1] - oz * d->n[0];   /* the wings turn from x to z; n points in */
+                    if (hypot(ox, oz) < (double)d->radius && (drums == DRUMS_NONE || (drums == DRUMS_IN ? inward < 0.0 : inward > 0.0))) return false;
+                }
         }
     return true;
 }
 
-static bool clear_line(const double a[2], const double b[2], double y, bool revolve) {
+static bool clear_line(const double a[2], const double b[2], double y, Drums drums) {
     const double d = hypot(b[0] - a[0], b[1] - a[1]);
     const int n = (int)ceil(d / 0.1);
-    for (int i = 1; i < n; ++i) if (!clear_at(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, y, revolve, NULL)) return false;
+    for (int i = 1; i < n; ++i) if (!clear_at(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, y, drums, NULL)) return false;
     return true;
 }
 
-static bool search(double x, double z, double y, float out, bool revolve, WalkRoute *r) {
+static bool search(double x, double z, double y, float out, Drums drums, WalkRoute *r) {
     Node *N = (Node *)calloc((size_t)SIDE * SIDE, sizeof(Node));
     Heap *H = (Heap *)malloc(sizeof(Heap) * (size_t)SIDE * SIDE * 8);
     int *back = (int *)malloc(sizeof(int) * (size_t)SIDE * SIDE);
@@ -76,7 +82,7 @@ static bool search(double x, double z, double y, float out, bool revolve, WalkRo
                     if (N[to].state == 1 && cost >= N[to].cost) continue;
                     if (!N[to].state) {
                         bool in = false;
-                        if (!clear_at(x + (u - SIDE / 2) * CELL, z + (v - SIDE / 2) * CELL, y, revolve, &in)) { N[to].state = 2; continue; }
+                        if (!clear_at(x + (u - SIDE / 2) * CELL, z + (v - SIDE / 2) * CELL, y, drums, &in)) { N[to].state = 2; continue; }
                         N[to].in = in;
                     }
                     N[to].state = 1; N[to].cost = cost; N[to].from = at;
@@ -88,7 +94,7 @@ static bool search(double x, double z, double y, float out, bool revolve, WalkRo
             int n = 0;
             for (int at = best; at >= 0; at = N[at].from) back[n++] = at;
             /* pulled tight: from each point on to the farthest it can go straight to on the same side of the doors */
-            r->n = 0; r->inside = 0; r->length = 0.0f; r->revolving = revolve;
+            r->n = 0; r->inside = 0; r->length = 0.0f; r->revolving = drums != DRUMS_NONE;
             int k = n - 1;
             found = true;
             for (;;) {
@@ -101,7 +107,7 @@ static bool search(double x, double z, double y, float out, bool revolve, WalkRo
                 int far_ = k - 1;
                 for (int q = k - 2; q >= 0 && k - q < 400 && N[back[q]].in == N[back[k]].in; --q) {
                     const double b[2] = { x + (back[q] % SIDE - SIDE / 2) * CELL, z + (back[q] / SIDE - SIDE / 2) * CELL };
-                    if (clear_line(p, b, y, revolve)) far_ = q;
+                    if (clear_line(p, b, y, drums)) far_ = q;
                 }
                 k = far_;
             }
@@ -111,7 +117,7 @@ static bool search(double x, double z, double y, float out, bool revolve, WalkRo
     return found;
 }
 
-bool walk_route_out(double x, double z, double y, float out, WalkRoute *r) {
+bool walk_route_out(double x, double z, double y, float out, bool in, bool drum, WalkRoute *r) {
     memset(r, 0, sizeof(*r));
-    return search(x, z, y, out, false, r) || search(x, z, y, out, true, r);
+    return (!drum && search(x, z, y, out, DRUMS_NONE, r)) || search(x, z, y, out, in ? DRUMS_IN : DRUMS_OUT, r);
 }
