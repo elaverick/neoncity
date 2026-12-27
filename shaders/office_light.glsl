@@ -173,7 +173,10 @@ float olIrradiance(uvec4 r, vec3 p, vec3 n) {
         else if (k == OL_PANEL)  e = olStrip(c, U, h, n, -Y, 0.12);
         else if (k == OL_STRIP)  e = olStrip(c, U, h, n, -Y, 0.001);
         else if (k == OL_COVE_UP) e = olStrip(c, U, h, n, Y, 0.002);
-        else                     e = olStrip(c, U, h, n, olOut(r.w), 0.002) + olStrip(c, U, h, n, -Y, 0.002) + olStrip(c, U, h, n, Y, 0.002);
+        else {   // a bar 2 cm square on a wall: r is just off its front; its top and underside are as far off the wall as their middles, which is all that lights the wall itself
+            vec3 o = olOut(r.w), m = c - o * 0.013;
+            e = olStrip(c, U, h, n, o, 0.002) + olStrip(m - Y * 0.01, U, h, n, -Y, 0.002) + olStrip(m + Y * 0.01, U, h, n, Y, 0.002);
+        }
         e *= per;
     } else {
         float d2 = dot(c, c), d = sqrt(d2), ndl = max(dot(c, n), 0.0) / max(d, 1e-4);

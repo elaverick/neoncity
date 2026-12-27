@@ -68,6 +68,7 @@ vec3 probeSunlight(vec3 p, vec3 n, inout uint seed) {
 /* What a ray that met nothing brings: the city, by what the glass let by; out of a car with no floor to its doors, the lobby's. */
 vec3 probeOutside(vec3 o, vec3 d, vec3 by) {
     if (probeTable.x < 0 || probeVol[0].n.x == 0) return probeWindow.rgb;
+    if (probeInfo.y == 2u) return vec3(0.0);   // NEONCITY_PROBES=2: a black city, as the reference has it
     OfficeTable t = officeTable(probeTable.x);
     float g;
     if (!officeWay(t, officePlate(t, o), d, g)) return vec3(0.0);   // by some crack

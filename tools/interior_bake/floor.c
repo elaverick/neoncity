@@ -1,4 +1,5 @@
 #include "bake.h"
+#include "json.h"
 #include "floor_build.h"
 #include "floor_tiles.h"
 #include "floor_plate.h"
@@ -553,6 +554,19 @@ int match_run(Gpu *g, const BakeSettings *base, const char *assets, const char *
 
 /* ----------------------------------------------------------- the reference --- */
 
+/* The colour the game's carpet is on the whole (assets/materials/office_carpet_<n>.json: its mean, as worn as shaders/city/finish.glsl has it). */
+static bool carpet_colour(const char *assets, uint32_t hash, float c[3]) {
+    char path[1200], err[256];
+    snprintf(path, sizeof(path), "%s/materials/office_carpet_%u.json", assets, FINISH_WHICH(hash));
+    Json *doc = json_load(path, err, sizeof(err));
+    const Json *mean = doc ? json_get(doc, "albedo_mean") : NULL, *par = doc ? json_get(doc, "params") : NULL;
+    const bool ok = mean && par && json_count(mean) == 3 && json_count(par) >= 1;
+    for (int k = 0; ok && k < 3; ++k) c[k] = (float)(json_at(mean, k)->number * json_at(par, 0)->number) * 0.95f;
+    if (!ok) fprintf(stderr, "%s: %s\n", path, doc ? "no albedo_mean and params" : err);
+    json_free(doc);
+    return ok;
+}
+
 /* what: the floor, as the game's log gives it (src/app/office_floor.c); camera: as the game's --cam, x,z,yaw,pitch,y, in the world. */
 int floor_still(Gpu *g, const char *assets, const char *what, const char *camera, const TraceConfig *tc, int w, int h, const char *png, float fov) {
     uint32_t seed;
@@ -574,6 +588,7 @@ int floor_still(Gpu *g, const char *assets, const char *what, const char *camera
     const uint32_t hash = hash3i(seed ^ 0xF100u, floor, 64, section);
     const OfficeShell shell = office_shell(seed, section, ribbon != 0, palette, fine != 0, floor, face0, n);
     OfficeBuild o = { 0 };
+    if (FINISH_CARPET(hash) && !carpet_colour(assets, hash, F.s.mats[F.plain[OFFICE_PLAIN_CARPET]].albedo)) return 1;
     office_build(&f, floorH, xx * zz - xz * zx < 0.0f, (OfficeFinish){ FINISH_TILES(hash), FINISH_CARPET(hash) }, &shell, &F.bounds, &o);
     static const float SAME[12] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 };
     floor_insts(&F, &o, SAME, false);
@@ -582,6 +597,12 @@ int floor_still(Gpu *g, const char *assets, const char *what, const char *camera
     const double dx = cx - ox, dz = cz - oz, a = yaw * 3.14159265358979 / 180.0, fx = sin(a), fz = -cos(a);
     char cam[160];
     snprintf(cam, sizeof(cam), "%.4f,%.4f,%.4f,%.4f,%.4f,%.3f", dx * xx + dz * xz, y - slab, dx * zx + dz * zz, atan2(fx * xx + fz * xz, fx * zx + fz * zz) * 180.0 / 3.14159265358979, pitch, fov);
+    static const struct { const char *name; int plain; } WHAT[] = { { "floor", OFFICE_PLAIN_CARPET }, { "floor", OFFICE_PLAIN_FLOOR }, { "ceiling", OFFICE_PLAIN_TILE }, { "ceiling", OFFICE_PLAIN_SLAB },
+        { "core", OFFICE_PLAIN_CORE }, { "wall", OFFICE_PLAIN_WALL } };
+    printf("what:");   /* (the materials' numbers in the still's .what.pfm: tools/interior_light.py) */
+    for (int i = 0; i < 6; ++i) printf(" %s=%d", WHAT[i].name, F.plain[WHAT[i].plain] + 1);
+    for (int i = 0; i < F.f.desk.nmats; ++i) printf(" desk=%d", F.f.desk.mats[i] + 1);
+    printf("\n");
     printf("floor %d of %08x/%d: %d parts, %d lights on; from %s in it\n", floor, seed, section, o.npart, o.nlight, cam);
     gpu_load_scene(g, &F.s);
     const bool ok = beauty_render(g, &F.s, tc, cam, w, h, png);

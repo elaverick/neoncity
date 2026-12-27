@@ -157,6 +157,7 @@ bool      renderer_proxies_settled(Renderer *r);
 /* The distant proxies' tiles and draws (one line of text). */
 void      renderer_proxy_stats(Renderer *r, char *buf, size_t n);
 bool      renderer_outside_stats(Renderer *r, char *buf, size_t n);   /* the outside cube's; false if it has never been drawn */
+bool      renderer_floor_lit(Renderer *r);    /* the light its probes gather for the office floor set (chunks_set_office) has settled, or it has none to gather; false without a floor */
 bool      renderer_probe_stats(Renderer *r, char *buf, size_t n);     /* the office floor's light probes'; false if they have never run */
 /* Auto exposure (src/render/exposure_gpu.c): manualEv shows the frames at
  * that EV100 (NAN: the eye adapts to the scene, dt seconds since the last

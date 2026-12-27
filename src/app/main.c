@@ -803,6 +803,7 @@ static void run(GLFWwindow *win, VkCore *vk, ChunkSystem *chunks, Renderer *rend
             cap.usedFrame = totalFrames;
         }
         double carry[3];
+        lifts_light(renderer_floor_lit(renderer));
         const bool usedLift = lifts_update(player, use, dt, carry);   /* EI5a: the lifts, and the walker with them */
         renderer_carry(renderer, carry);
         use = use && !usedLift;

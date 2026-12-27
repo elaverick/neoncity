@@ -1,7 +1,7 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 /* The light probes on the screen (EI7a; F10, --probedebug), over the finished scene: the light they give each surface of the floor and
- * the car, on white; or the probes themselves, a ball each, lit as a surface facing that way there would be (one that is off, purple). */
+ * the car, on white; or the probes themselves, a ball each, lit as a surface facing that way there would be (one that is off, purple; one asleep, a smaller one). */
 #include "common.glsl"
 #define PROBE_READ
 #include "probe/volumes.glsl"
@@ -27,9 +27,10 @@ bool ball(int v, vec3 o, vec3 d, inout float to, out int probe, out vec3 n) {
     vec3 next = (vec3(c) + max(vec3(way), 0.0) - q) / e;
     for (int k = 0; k < 160 && t < end; ++k) {
         vec3 m = probePlace(v, c) - o;
+        float size = int(probeState[2 * probeIndex(v, c)].w) == PROBE_ASLEEP ? BALL * 0.5 : BALL;
         float along = dot(m, d), off = dot(m, m) - along * along;
-        if (off < BALL * BALL) {
-            float g = along - sqrt(BALL * BALL - off);
+        if (off < size * size) {
+            float g = along - sqrt(size * size - off);
             if (g > 0.0 && g < to) { to = g; probe = probeIndex(v, c); n = normalize(d * g - m); return true; }
         }
         int ax = next.x < next.y ? (next.x < next.z ? 0 : 2) : (next.y < next.z ? 1 : 2);

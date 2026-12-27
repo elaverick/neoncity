@@ -79,13 +79,14 @@ static struct {
 enum { RIDE_FLOOR = 0,        /* laid out by its worker (office_floor_ask); the lobby is always there */
        RIDE_CITY,             /* what will be in view as the doors open streamed in (ChunksLift.ahead) */
        RIDE_SHADOWS,          /* the structures of what casts round it, and of the furniture's models, built */
-       RIDE_LIGHT,            /* the floor's bounced light settled: nothing to settle until its probes are (EI7c) */
+       RIDE_LIGHT,            /* the floor's bounced light settled (EI7c) */
        RIDE_THINGS };
 static const char *const RIDE_NAMES[RIDE_THINGS] = { "the floor", "the city", "its shadows", "the floor's light" };
 static struct {
     bool  on, open;           /* a ride is under way; its doors are open, and it is still watched */
     int   to;                 /* the floor it is to */
     bool  have[RIDE_THINGS];
+    bool  lit;                /* lifts_light's */
     float at[RIDE_THINGS];    /* s after it set off that each came, */
     float t, late;            /* since then, and past its time at its landing */
     float worst, own, mine;   /* the longest frame, the most of one spent here (ms), and this one's in lifts_update */
@@ -344,7 +345,7 @@ static bool ride_step(float dt, const char **why) {
     }
     now[RIDE_CITY] = g_ride.city.viewAhead && g_ride.city.viewWaiting == 0;
     now[RIDE_SHADOWS] = now[RIDE_CITY] && g_ride.city.castersWaiting == 0;
-    now[RIDE_LIGHT] = now[RIDE_FLOOR];
+    now[RIDE_LIGHT] = g_ride.to == LIFT_LOBBY || (now[RIDE_FLOOR] && g_ride.lit);
     g_ride.t += dt;
     for (int i = 0; i < RIDE_THINGS; ++i) {
         if (now[i] && !g_ride.have[i]) g_ride.at[i] = g_ride.t;
@@ -360,8 +361,8 @@ static bool ride_ready(void) {
 }
 
 static void ride_tell(void) {
-    char what[160] = "";
-    for (int i = 0, n = 0; i < RIDE_LIGHT; ++i) {
+    char what[200] = "";
+    for (int i = 0, n = 0; i < RIDE_THINGS; ++i) {
         if (g_ride.have[i]) n += snprintf(what + n, sizeof(what) - (size_t)n, "%s%s after %.2f s", i ? ", " : "", RIDE_NAMES[i], g_ride.at[i]);
         else n += snprintf(what + n, sizeof(what) - (size_t)n, "%s%s NOT yet", i ? ", " : "", RIDE_NAMES[i]);
     }
@@ -721,6 +722,8 @@ static void light_cars(void) {
     }
     g.version++;
 }
+
+void lifts_light(bool settled) { g_ride.lit = settled; }
 
 void lifts_frame(ChunkSystem *cs, const Player *p) {
     for (int i = 0; i < 4; ++i) office_floor_leaves(i, 0.0f);

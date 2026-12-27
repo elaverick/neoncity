@@ -44,14 +44,15 @@ If the city's plan moves it, `city_test --tower 826.4 727.7 visit` fails with "n
   - `NEONCITY_OFFICE_SLOW=S`: holds each floor's laying out up S seconds, to see a ride wait for it.
 - `NEONCITY_OUTSIDE=0`: no outside cube, the shaders' stand-in for the city in its place; `=2`: the cube shown in the windows, to hold against the city (EI6).
 - `--probedebug [balls]` or F10: the light probes' views ("The bounced light", EI7a). To try them:
-  - `NEONCITY_PROBES=0`: the floor and the cars lit by the stand-in there is for them without ray tracing, to compare.
-  - `NEONCITY_PROBE_CHECK=N`: held against N frames of traced paths, and what came of it printed; `NEONCITY_PROBE_POINTS=FILE` lists every point.
+  - `NEONCITY_PROBES=0`: the floor and the cars lit by the stand-in there is for them without ray tracing, to compare; `=2`: by the probes, but the city sends them nothing.
+  - `NEONCITY_PROBE_CHECK=N`: held against N frames of traced paths, and what came of it printed; `NEONCITY_PROBE_POINTS=FILE` lists every point; `NEONCITY_PROBE_SETTLE=M`: as they are M frames after they begin to gather.
   - `NEONCITY_OFFICE_ROOM=1` or `2`: a closed room on the floor, dark or lit; `NEONCITY_PROBE_SHARE=S`: a settled frame's share.
   - `NEONCITY_DECK_DOWN=M`: every city's cloud deck hung M metres lower (2500 puts all of Los Angeles's towers over it), for the sun and the moon on a floor.
 - `city_test --legs`: the lifts' legs, with banks and sky lobbies no tower has yet (EI5a).
 - `interior_bake --parts [--only NAME]`: the floor the game builds against the scenes the baker does (EI4a).
 - `interior_bake --match [--only NAME] [--out DIR] [--quick]`: the baked pictures against whole floors ("The bakes against the floor", EI1d).
 - `interior_bake --floor SPEC --beauty X,Z,YAW,PITCH,Y --image PNG`: a path-traced still in a whole floor, the reference for its light (EI1d).
+- `tools/interior_light.py`: the floor's light in the game against that reference, by kind of surface and view, within the limits (EI7c); `NEONCITY_LENS=0` leaves the lens's bloom, grain and vignette out of a capture.
 - `tools/interior_capture.py X Z [FLOOR...]`: takes every view at noon and in night rain into
   `build/interior/<label>/`, with `times.csv` of each shot's GPU passes.
 - Code: `src/city/towers.c` (`city_towers`, `city_tower_at`, `city_tower_view`), `tests/city_test_tower.c`.
@@ -89,7 +90,7 @@ GPU at the worst view, inside 16.7 ms:
 | The city through the glass | 6.0 ms | 6.0 at most with every pane open (5.9 before the tiled floors); EI4b: 2.3-3.7 looking out, but up to 7.6 looking down from floor 49 at a window; the frame is 10.1 there |
 | The rest of today's frame (prepass, shadows, proxies, sky, clouds, post) | 2.5 ms | about 2.3 |
 | The floor: shell, glass, fittings, instanced furniture (EI4a/b) | 3.0 ms | |
-| DDGI update (EI7) | 1.5 ms | the doc's 1-1.5 ms; sampling it is in the floor's pass. EI7b: 0.24 on the biggest floor, and 0.4 more in the floor's and the glass's passes to read them |
+| DDGI update (EI7) | 1.5 ms | the doc's 1-1.5 ms; sampling it is in the floor's pass. EI7c: 0.27 on the biggest floor, and 0.5 more in the floor's and the glass's passes to read them |
 | The floor's shadow and glass rays (in the TLAS) | 0.5 ms | |
 | The outside cube (EI6), a face a frame | none set | 1.1 ms, out of the 3.2 left over |
 | **GPU total** | **13.5 ms** | 3.2 ms left for the CPU, presentation and frame-to-frame variance |
@@ -109,7 +110,7 @@ Memory and collision:
 |---|---|---|
 | The active floor's meshes and instances (GPU) | 64 MB | the furniture's models are shared (EI3), loaded once: 134 MB of textures and about 3 MB of meshes |
 | Its BLASes | 32 MB | |
-| DDGI probes | 24 MB | 15.7 MB (EI7a): room for 4,224 probes, irradiance 8x8 and depth 16x16 with borders, the rays' scratch (128 a probe) and their TLAS |
+| DDGI probes | 24 MB | 15.8 MB (EI7c): room for 4,224 probes, irradiance 8x8 and depth 16x16 with borders, the rays' scratch (128 a probe) and their TLAS |
 | The outside cubemap (EI6) | 2 MB | radiance and depth, 128 a face: 0.8 MB; what a face is drawn in takes about 6 MB more |
 | Collision for the walker | 0.1 ms a frame (CPU); built in 50 ms | from the layout, as the lobbies' |
 
@@ -429,10 +430,10 @@ ray is followed through that tile alone, since past it a bake has copies of itse
 - Left out: rays past a bake's layers (0.2%), and 25 cm behind the glass, where only the bakes have glazing bars.
 
 **The reference for the floor's light** (stage 5b). `--floor` traces a whole floor from a camera in it, with the game's layout, finishes, ceiling,
-heights and lights, closed to the outside: no city, sun or sky. Finishes are their plain colours, without the
-game's carpet and concrete grain, and blinds are solid. The game logs the `SPEC` when it builds a floor (`--interior`), and the camera is given as its `--cam`.
+heights and lights, closed to the outside: no city, sun or sky. Finishes are their plain colours, a carpet that of the game's on the whole (EI7c), without the
+game's grain, and blinds are solid. Its `.what.pfm` says what each pixel shows. The game logs the `SPEC` when it builds a floor (`--interior`), and the camera is given as its `--cam`.
 **The tolerance for the game's own light (EI7c):** after the same exposure, the mean brightness of each of floor, ceiling, core wall and desks
-within 1.5 times of the reference, and of the whole picture within 1.25; no light through a wall that the reference has dark.
+within 1.5 times of the reference, and of the whole picture within 1.25; no light through a wall that the reference has dark. Met: "The bounced light".
 
 ## The furniture in the game
 
@@ -669,7 +670,8 @@ What the ride makes ready by the time it is over (`RIDE_*` in `lifts.c`):
   chunk pool, and the city's reach fell from about 800 m to 630.
 - **Its shadows**: the structures of the chunks round the tower. A floor has none of its own: it is instances of the kit's models, whose structures
   are built once, at the start, and must be there too.
-- **The floor's light**: a place kept for the probes (EI7c), always ready until then.
+- **The floor's light** (EI7c): its probes begin as soon as it is laid out, and have 60 frames of light by the time the doors may open, all of the city's cube among them:
+  0.3 s after the doors shut at 250 frames a second, 1.4 s at 60.
 
 The doors stay shut until all of it is there. A ride takes its time by the height, 6 to 14 s in the towers tried; past that the car stands at its landing for the city for
 6 s at most, for its floor as long as it takes, and the console says what it waited for. If a floor can't be laid out the car turns back to the one it
@@ -697,12 +699,18 @@ Windows tells every library in the process, the graphics driver's among them, th
 
 ## The bounced light
 
-EI7a, EI7b (2026-12-26, 27). `src/render/probe_gpu.c`, `shaders/probe/`, `src/office/floor_probes.c`. Dynamic diffuse global illumination (Majercik et al.
+EI7a, EI7b, EI7c (2026-12-26, 27). `src/render/probe_gpu.c`, `shaders/probe/`, `src/office/floor_probes.c`. Dynamic diffuse global illumination (Majercik et al.
 2019): a grid of probes, each with a small picture of the light round it and one of how far off things are. They light the floor and the lifts' cars with
 all that doesn't come straight from a fitting, the sun or the moon. Those have shadow rays of their own (`shaders/shadow_trace.comp`, `shaders/city/office.glsl`).
 
 **Where they are.** Over the floor's plate, at most 1.5 m apart and in three layers, those in the core off: 396 a floor on average and 2,376 at most
 (1,000 towers round the target; `city_test --floors`). A lift's car has 27 of its own, which go with it.
+
+**Where they come to stand** (EI7c, `shaders/probe/settle.comp`). Before a floor's probes gather any light they have 16 frames to move: out of what they are in, or 25 cm clear of
+what they are too near, by less than half a cell, and back again as far as there is room. Their rays are drawn alike each time, so a floor's probes come to stand where they
+did. Then for 8 frames they are judged. One still in something lights nothing. One that sees nothing any point it lights could be on is asleep, and gathers one frame in eight, so that whatever does get there isn't black.
+On floor 49, 127 of 444 move (73 cm at most), 4 stay in something and none sleeps; on the largest floor 380, 58 and 8 of 1,800. Nearly every probe of an office has a desk, a wall, the floor or the
+ceiling by it, so sleeping saves next to nothing here. What moving them mends is the light by the desks: those inside one had laid its red wood's light on the carpet and the wall beside it.
 
 **What they see.** 128 rays each a frame, through a TLAS of their own: the floor's furniture and the facade's inside, by the kit's BLASes, and the cars.
 The TLAS is built again only when something in it moves (a floor, a lift's doors). A surface a ray meets has its own colour, texture and all, and on it
@@ -720,6 +728,11 @@ their light is worked out apart.
 
 **What they give.** Light 8 x 8 texels a probe, distances 16 x 16. A point takes the eight probes round it, each as likely as its distances say it can
 be seen from there, so a wall parts the light on its two sides. No part of this knows of rooms, or takes the floor for one space.
+In a texel's distance the nearer of what its cone met counts for more, by the cube of how far it is (EI7c): a wall then ends no sooner than it does. By the solid angle alone a probe
+beyond a wall's corner took itself to be seen from just inside it.
+
+**How steady they are.** A settled frame counts 1.5% (3% until EI7c): the light at half the points shakes by 0.7%, at all but a twentieth by 2.0% (1.3 and 3.9). When a door moves the share goes
+back up to 6% for the second or so it takes. They have the light on the whole right within 2% from the tenth frame on; what more frames mend is the shaking.
 
 **The sun and the moon** come in only where the cities' cloud over the floor is thin. In Los Angeles none was seen even on floor 135, at 450 m among
 the tallest towers round the spawn, for the deck hangs from the city's highest ground; `NEONCITY_DECK_DOWN` shows them. What does come through the deck, its brighter side with it, is in the outside cube.
@@ -728,25 +741,36 @@ the tallest towers round the spawn, for the deck hangs from the city's highest g
 builds a closed room with no window on the floor (3.2 x 4.2 m, 12 cm walls), 2 the same with a lit fitting; `:x0,z0,x1,z1` puts it elsewhere.
 
 **Held against paths** (`NEONCITY_PROBE_CHECK=256`): the light at 4,096 points of the surfaces the probes see, traced over the same scene in up to 12
-bounces, and as the probes have it. Floor 49:
+bounces, and as the probes have it:
 
 | Light | Where | Probes / traced, on the whole | Half the points under | Nine in ten of them |
 |---|---|---|---|---|
-| Night | the open floor | 0.98 | 1.02 | 0.58-2.03 |
-| Night | the closed room, unlit | 0.95% of the open floor's light, where there should be none | | |
-| Night | the closed room, lit | 1.12 | 1.07 | 0.97-1.48 |
-| Night | a lift's car, its doors open on the floor | 1.04 | 1.05 | 0.83-1.52 |
-| Noon, over the deck (floor 135 of `60b9b98d/2`) | the open floor | 1.13 | 1.04 | 0.69-2.51 |
+| Night | the open floor (49) | 0.97 | 1.01 | 0.55-1.85 |
+| Night | the largest floor | 1.03 | 1.00 | 0.76-1.81 |
+| Night | the closed room, unlit | 0.06% of the open floor's light (0.95% before EI7c, a hairline up its corners); 0.01-0.04% in two others tried | | |
+| Night | the closed room, lit | 1.09 | 1.05 | 0.96-1.42 |
+| Night | a lift's car, its doors open on the floor | 0.98 | 1.02 | 0.75-1.50 |
+| Noon, over the deck (floor 135 of `60b9b98d/2`) | the open floor | 1.12 | 1.03 | 0.73-2.48 |
 
-With the fittings' light in the probes too, as EI7a had it, the lit room came to 1.51: probes 1.5 m apart can't hold it. In the sun it is the surfaces
-facing up that have too much (1.22), by the windows, where a probe sees over a sill that the floor under it doesn't (EI7c).
+With the fittings' light in the probes too, as EI7a had it, the lit room came to 1.51: probes 1.5 m apart can't hold it. In the sun the floor has too much (1.22) in the half
+metre under the windows' sills, where the probes over it see out and it doesn't; moving the probes doesn't change that. The check leaves out the near occlusion that the picture darkens just there with (`officeRound`).
 
-**Held against the path tracer** (`interior_bake --floor ... --beauty`, its windows black; four views of floor 49 by night): the core's wall is 0.81-1.06 of the
-reference's (0.80-1.33 with the stand-in), the ceiling away from the strips 1.0-1.7 (1.5-3). The carpet is about 1.8, but the reference lays a plain floor of 0.08 where the game has
-carpet 1, of 0.146: 1.83 times, so the light on it agrees. EI7c's limits have to take a surface's finish out first, and keep to where neither bloom nor the city outside shows.
+**Held against the path tracer** (`python tools/interior_light.py`, four views of floor 49 by night, the city's light left out of the probes as it is of the reference), game / reference:
 
-**The cost** (the floor with the most probes, `de49bd32/1` floor 2, 48.6 x 34.7 m: 1,800 on; EI7a's build and this by turns, three runs each): **0.24 ms** of GPU
-time for the probes, 0.29 more in the floor's pass, which reads them, and 0.12 in the glass's; the shadow rays the same. 15.7 MB: 8.4 of pictures, 4.1 of rays, 3.2 of TLAS.
+| View | Floor | Ceiling | Core wall | Desks | The picture |
+|---|---|---|---|---|---|
+| A, along the core | 1.11 | 1.05 | 1.37 | 0.78 | 1.02 |
+| B, by the desks | 1.05 | 1.27 | 1.35 | 0.81 | 0.91 |
+| C, the meeting room | 1.17 | 1.25 | 1.07 | | 0.81 |
+| D, from the lift | 1.03 | 1.04 | | | 0.94 |
+| The limit | 1.5 | 1.5 | 1.5 | 1.5 | 1.25 |
+
+All are within it. The core's wall was not at first (1.59): the bar of light along its head lit the wall beside it twice as strongly as it should, by its own light and not the
+bounce's. Its top and underside had been put at its front edge, 2.3 cm off the wall, where they are 1 cm off on the whole, and how much of it a wall that near gets goes by that. Mended in `olIrradiance`.
+View C is the nearest to its limit: half of it is behind the room's glass and left out, and in the rest the reference's blinds are solid and pale where the game's are slats.
+
+**The cost** (the floor with the most probes, `de49bd32/1` floor 2, 48.6 x 34.7 m: 1,800 on; each step's build and the last one's by turns, three runs each): **0.27 ms** of GPU
+time for the probes (EI7b: 0.22), 0.35 more in the floor's pass, which reads them (0.29), and 0.16 in the glass's (0.12); the shadow rays the same. 15.8 MB: 8.4 of pictures, 4.1 of rays, 3.2 of TLAS, 0.1 of where they stand.
 Their GPU side is made at the start.
 The main thread's part is 0.01 ms a frame and 0.2-0.4 in one that builds the TLAS again: each frame the doors move, none on the way. A `--lift` run took as
 long as without them, its longest frames within the same spread.

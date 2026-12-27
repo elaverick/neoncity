@@ -275,6 +275,7 @@ typedef struct OutsideGpu OutsideGpu;
 void outside_gpu_create(Renderer *r);
 void outside_gpu_destroy(Renderer *r);
 VkImageView outside_gpu_cube(const Renderer *r);
+bool outside_gpu_whole(const Renderer *r);   /* all six of its faces are this floor's */
 void outside_gpu_update(Renderer *r, int slot, const double cam[3], const FrameUBO *u, FrameUBO *mapped);
 void outside_gpu_record(Renderer *r, VkCommandBuffer cmd, int slot);
 /* probe_gpu.c: the explored office floor's light probes and the lifts' cars', which light them where rays are traced (EI7). Update once the frame's chunks are; record

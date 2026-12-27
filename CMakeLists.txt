@@ -170,7 +170,7 @@ set(SHADERS city.vert kit.vert city.frag fullscreen.vert sky.frag composite.frag
             terrain/planet.vert terrain/planet.frag terrain/terrain_rt.comp terrain/cave.vert terrain/cave.frag terrain/cave_shelter.frag
             proxy/proxy.vert proxy/proxy.frag flame.vert flame.frag smoke.vert smoke.frag steam.vert steam.frag
             interior/capture.comp interior/capture_mpi.comp interior/truth.comp interior/recon.comp interior/tiles_test.comp   # the interior baker's
-            probe/trace.comp probe/blend.comp probe/check.comp probe/debug.frag   # the explored office floor's light probes
+            probe/trace.comp probe/settle.comp probe/blend.comp probe/check.comp probe/debug.frag   # the explored office floor's light probes
             grass/rules_test.comp   # grass_test --gpu's
             grass/prepare.comp grass/prepare_city.comp grass/finish.comp grass/blade.vert grass/blade.frag)
 # Variants of a shader built with defines: output:source:define[+define...]. Ray-traced

@@ -13,6 +13,8 @@ layout(set = 0, binding = 29, rgba16f) uniform image2D irrOut;
 layout(set = 0, binding = 30, rg16f) uniform image2D depOut;
 
 const float SHARP = 50.0;   // the distances' cone: a texel is some 11 degrees across
+/* Of what a cone meets the nearer counts for more, by the cube of its distance: a wall's edge is then as wide as the cone, and what is past it stays out of the light on the near
+ * side. By the solid angle alone 0.9% of an office's light got into a closed room, along its corners; so, under 0.1%. */
 const float BEHIND = 0.2;   // a back met is nearer than it is: what it is inside of is a wall between it and all else
 
 shared vec4 gRay[PROBE_RAYS];     // each ray's way, and its length
@@ -35,8 +37,14 @@ void main() {
     bool off = (e & PROBE_OFF) != 0u;
     int probe = int(e & 0xFFFFu), v = int((e >> 16) & 3u);
     ivec2 tile = ivec2(probe % PROBE_COLS, probe / PROBE_COLS);
+    if (!off) {
+        if (probeBefore(v)) return;   // (settle.comp's)
+        off = int(probeState[2 * probe].w) == PROBE_INSIDE;
+        if (!off && !probeGathers(probe, v)) return;
+    }
     vec4 spin = probeSpin(probe);
     float far_ = probeVol[v].size.w, share = probeVol[v].shift.w;
+    if (int(probeState[2 * probe].w) == PROBE_ASLEEP && probeVol[v].at.w >= 96.0) share = min(share * 4.0, 1.0);   // (it has fewer frames to follow the light by)
     if (!off)
         for (uint i = id; i < PROBE_RAYS; i += 64u) {
             uvec2 r = rays[gl_WorkGroupID.x * PROBE_RAYS + i];
@@ -64,6 +72,7 @@ void main() {
         if (!off)
             for (int i = 0; i < PROBE_RAYS; ++i) {
                 float w = pow(max(dot(gRay[i].xyz, n), 0.0), SHARP), d = min(gRay[i].w < 0.0 ? -gRay[i].w * BEHIND : gRay[i].w, far_);
+                w /= d * d * d + 1e-3;
                 sum += vec3(d, d * d, 1.0) * w;
             }
         vec2 was = imageLoad(depOut, tile * (PROBE_DEP + 2) + 1 + q).xy;

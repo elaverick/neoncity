@@ -13,7 +13,7 @@
  *
  * Path traced (P_trace2.x = 1; the tests, and IM4's look-dev): each pass adds
  * its share of the samples, each a ray through a random point of the pixel,
- * and a is 0. */
+ * and a is 0; or, of a perspective still, 1 + the material of what the pixel's middle shows, 0 if it is the glass. */
 layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(std430, set = 0, binding = 6) buffer OutColor { vec4 outColor[]; };
@@ -46,6 +46,18 @@ vec4 truthRay(vec3 o) {
     return vec4(glassR + glassT * col, z);
 }
 
+// The material of the first thing along d that can't be seen through, and 1; 0: there is none. Less than 0: seen through glass.
+float stillShows(vec3 o, vec3 d) {
+    float t = 0.0, by = 1.0;
+    for (int it = 0; it < 32; ++it) {
+        Hit h;
+        if (!traceNext(o, d, t, 1000.0, h)) return 0.0;
+        if ((insts[h.inst].flags & BF_GLASS) == 0u) return by * (float(insts[h.inst].material) + 1.0);
+        t = h.t + 1e-4; by = -1.0;
+    }
+    return 0.0;
+}
+
 /* P_glass.w x P_glass.w rays a pixel, on a regular grid, averaged. */
 void main() {
     ivec2 px = ivec2(gl_GlobalInvocationID.xy);
@@ -68,6 +80,10 @@ void main() {
             sum += ptTrace(o, d, rng);
         }
         vec4 c = vec4(sum / float(P_trace.z), 0.0);
+        if (P_flags.y != 0 && P_trace.x == 0) {
+            vec2 m = (vec2(px) + 0.5) / vec2(P_evalDim.xy) * 2.0 - 1.0;
+            c.a = stillShows(P_cam.xyz, normalize(P_camFwd.xyz + P_camRight.xyz * m.x + P_camUp.xyz * m.y));
+        }
         outColor[at] = P_trace.x > 0 ? outColor[at] + c : c;
         return;
     }

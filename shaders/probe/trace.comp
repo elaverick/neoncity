@@ -14,7 +14,7 @@
 #include "probe/light.glsl"
 
 layout(local_size_x = PROBE_RAYS) in;
-layout(std430, set = 0, binding = 25) writeonly buffer Rays { uvec2 rayOut[]; };   // its light (E5B9G9R9), its length (m; less than 0: it met a back)
+layout(std430, set = 0, binding = 25) writeonly buffer Rays { uvec2 rayOut[]; };   // its light (E5B9G9R9), its length (m; less than 0: it met a back; over PROBE_OUT: it went out, and by how much more, how far off the glass is)
 layout(std430, set = 0, binding = 26) readonly buffer List { uint list[]; };       // a probe | its volume << 16 | PROBE_OFF
 
 uint packE5(vec3 c) {
@@ -29,13 +29,18 @@ void main() {
     uint e = list[gl_WorkGroupID.x];
     if ((e & PROBE_OFF) != 0u) return;
     int probe = int(e & 0xFFFFu), v = int((e >> 16) & 3u), i = int(gl_LocalInvocationID.x);
+    if (!probeBefore(v) && !probeGathers(probe, v)) return;
     vec3 o = probePlace(v, probeCell(v, probe - probeVol[v].n.w)), d = probeRay(i, probeSpin(probe)), light;
     ProbeHit h;
-    float t = 1000.0;
+    float t = PROBE_OUT + 100.0;
     uint seed = probeSeed(probe, i);
     if (probeSee(v, o, d, seed, h, light)) {
         t = h.back ? -h.t : h.t;
         if (!h.back) light += h.albedo * probeLight(o + d * h.t, h.n, -d);
+    } else if (v == 0 && probeTable.x >= 0) {
+        OfficeTable table = officeTable(probeTable.x);
+        float g;
+        if (officeWay(table, officePlate(table, o), d, g)) t = PROBE_OUT + g;
     }
     rayOut[gl_WorkGroupID.x * PROBE_RAYS + uint(i)] = uvec2(packE5(light), floatBitsToUint(t));
 }

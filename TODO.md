@@ -909,10 +909,12 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - It takes 1.1 ms of GPU time every frame on a floor, which no budget has. To try: a face every second or third frame, no 4x MSAA under its 2x
     supersampling, fewer proxies.
   - Its update takes the main thread up to 1.0 ms, the whole of a ride's share.
-- **The floor and the lifts' cars are lit by light probes** (EI7a, EI7b: `src/render/probe_gpu.c`; "The bounced light" in the target doc). Left:
-  - By a window, what faces up has too much (x1.22 of traced in the sun): a probe sees over a sill that the floor under it doesn't (EI7c).
-  - A floor just come to starts on the stand-in and takes the probes' light as they settle (EI7c: during the ride).
-  - 1% of the open floor's light gets into a closed room, most of it as a hairline up its corners; furniture has probes inside it (EI7c).
+- **The floor and the lifts' cars are lit by light probes** (EI7a-EI7c: `src/render/probe_gpu.c`; "The bounced light" in the target doc). Left:
+  - In the half metre under the windows' sills the floor has too much in the sun (x1.22 of traced for all that faces up): the probes over it see out and it doesn't. Moving
+    them (EI7c) doesn't mend it; a closer lowest layer, or the windows' light worked out apart from the probes', would.
+  - A computer's screen lights what is before it in one colour for the whole floor (mostly blue), whatever its picture: a green one casts blue. Each picture's own mean colour would do.
+  - High up the core's walls, by the bars of light, the probes have about a third of the bounce there is within 40 cm of the ceiling: 1.5 m apart they can't hold it.
+  - 58 of the largest floor's 1,800 probes can't get out of what they are in within half a cell. No point is darker for it that the check finds.
 - **Glass lifts** (the user, 2026-12-23: definitely wanted, now that the lifts work): glass panels in place of that black
   glass, so you can see the lift cars moving behind them.
 - **Every ring is baked and drawn from tiles** (EI1c2b, 2026-12-25). Left, for the next time the bakes are made anyway:

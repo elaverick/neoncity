@@ -11,8 +11,18 @@
 #define PROBE_RAYS    128     /* a probe's, a frame */
 #define PROBE_IRR     8       /* a tile's texels a side, without the border of one round it: of the light, */
 #define PROBE_DEP     16      /* and of the distances */
-/* a volume's gather this frame */
-#define PROBE_OFF     0x80000000u   /* in the list of probes: one that stands in something solid: only cleared */
+#define PROBE_OUT     1000.0  /* a ray's length that went out: past this, and by how much, how far off the glass is */
+/* a volume's frames before it gathers (EI7c): its probes move clear of what stands about them, then are judged where they stand */
+#define PROBE_MOVES   16
+#define PROBE_JUDGED  8
+#define PROBE_BEFORE  (PROBE_MOVES + PROBE_JUDGED)
+/* what a probe is then (probe/volumes.glsl: probeState) */
+#define PROBE_AWAKE   0
+#define PROBE_ASLEEP  1       /* nothing near enough to be lit by it: it gathers one frame in PROBE_TURNS */
+#define PROBE_INSIDE  2       /* it couldn't get out of something solid, and lights nothing */
+#define PROBE_TURNS   8
+/* in the list of probes: one that stands in the core or out of the glass: only cleared */
+#define PROBE_OFF     0x80000000u
 /* the check (NEONCITY_PROBE_CHECK) */
 #define PROBE_POINTS  4096
 #endif

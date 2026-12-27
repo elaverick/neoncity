@@ -103,7 +103,7 @@ void outside_gpu_create(Renderer *r) {
 
     /* a frame slot's sets: the scene's, the terrain's, the clouds' and the resolve's; and the clouds' blend */
     const VkDescriptorPoolSize sizes[5] = {
-        { UB, (5 + 3 + 2 + 1) * MAX_FRAMES }, { SB, (3 + 3 + 1) * MAX_FRAMES }, { SI, (3 + 1) * MAX_FRAMES },
+        { UB, (5 + 3 + 2 + 1) * MAX_FRAMES }, { SB, (4 + 3 + 1) * MAX_FRAMES }, { SI, (3 + 1) * MAX_FRAMES },
         { CIS, (PBR_TEXTURE_COUNT + ADVERT_TABLE_SIZE + INTERIOR_IMAGES + 10 + PBR_TEXTURE_COUNT + 2 + 2) * MAX_FRAMES + 4 },
         { VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, MAX_FRAMES },
     };
@@ -233,9 +233,9 @@ void outside_gpu_update(Renderer *r, int slot, const double cam[3], const FrameU
 
     /* the scene's set and the terrain's, but for the buffers that are the eye's (this slot's last frame is over: frame_acquire). The
      * scene's changes as the interiors stream. */
-    const uint32_t sb[20][2] = { { 2, 1 }, { 3, PBR_TEXTURE_COUNT }, { 4, 1 }, { 8, 1 }, { 9, 1 }, { 10, ADVERT_TABLE_SIZE }, { 11, 1 }, { 12, INTERIOR_IMAGES },
-                                 { 13, 1 }, { 14, 1 }, { 15, 1 }, { 16, 1 }, { 17, 1 }, { 18, 1 }, { 5, 1 }, { 6, 1 }, { 7, 1 }, { 20, 1 }, { 27, 1 }, { 28, 1 } };
-    copy_set(r->vk, r->sceneSet[slot], o->scene[slot], sb, r->rt ? 20 : 14);
+    const uint32_t sb[21][2] = { { 2, 1 }, { 3, PBR_TEXTURE_COUNT }, { 4, 1 }, { 8, 1 }, { 9, 1 }, { 10, ADVERT_TABLE_SIZE }, { 11, 1 }, { 12, INTERIOR_IMAGES },
+                                 { 13, 1 }, { 14, 1 }, { 15, 1 }, { 16, 1 }, { 17, 1 }, { 18, 1 }, { 5, 1 }, { 6, 1 }, { 7, 1 }, { 20, 1 }, { 27, 1 }, { 28, 1 }, { 34, 1 } };
+    copy_set(r->vk, r->sceneSet[slot], o->scene[slot], sb, r->rt ? 21 : 14);
     if (!o->copied[slot]) {
         const uint32_t tb[6][2] = { { 1, 1 }, { 2, 1 }, { 3, PBR_TEXTURE_COUNT }, { 8, 1 }, { 10, 1 }, { 4, 1 } };
         copy_set(r->vk, terrain_gpu_set(r, slot), o->terrain[slot], tb, 6);
@@ -253,6 +253,8 @@ void outside_gpu_update(Renderer *r, int slot, const double cam[3], const FrameU
     o->slowestMs = fmax(o->slowestMs, o->ms);
     o->frames++;
 }
+
+bool outside_gpu_whole(const Renderer *r) { return r->outside->have && r->outside->filled == 6; }
 
 bool renderer_outside_stats(Renderer *r, char *buf, size_t n) {
     const OutsideGpu *o = r->outside;

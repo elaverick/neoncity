@@ -9,7 +9,7 @@
  * floor's lift hall (src/app/office_floor.c), and the same way back. What it stops at is a leg (src/city/lift_legs.h).
  *
  * The ride is the loading (EI5b): by the way the floor is laid out on a worker and the city streamed in for where the doors will open, and
- * they stay shut until both are there. A ride has its own length by its height; what isn't ready by then is waited for at the landing.
+ * they stay shut until both are there, and the floor's bounced light has settled (EI7c). A ride has its own length by its height; what isn't ready by then is waited for at the landing.
  *
  * One bank of lifts is worked at a time: the one near the walker, or that whose floor they are on. The cars are kit
  * instances of their own (chunks_set_lift), drawn where the walker is: at the landing they stand at, or the one they ride. Both the
@@ -21,6 +21,8 @@ struct ChunkSystem;
 void lifts_init(float share);
 /* The walker starts on the open office floor (--interior): works its tower's lifts from there. */
 void lifts_on_floor(const CityTower *t, int floor);
+/* Before it, once a frame: whether the light of the floor being got ready has settled (renderer_floor_lit). */
+void lifts_light(bool settled);
 /* Once a frame, after the walker moves. use: whether the action key went down; returns whether a lift took it. It moves the walker with
  * the car they ride; carry: how far they were carried this frame, for the renderer's history (renderer_carry). */
 bool lifts_update(Player *p, bool use, float dt, double carry[3]);

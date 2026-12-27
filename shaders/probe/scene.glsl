@@ -23,7 +23,7 @@ struct ProbeHit {
     uint  what;          // OM_*
 };
 
-uint  probeSeed(int probe, int ray) { return hash_u32(uint(probe) * 0x9E3779B1u ^ hash_u32(uint(ray) + 0x5EEDu) ^ hash_u32(uint(probeEye.w) * 0x85EBCA6Bu)); }
+uint  probeSeed(int probe, int ray) { return hash_u32(uint(probe) * 0x9E3779B1u ^ hash_u32(uint(ray) + 0x5EEDu) ^ hash_u32(probeFrame(probe) * 0x85EBCA6Bu)); }
 float probeDraw(inout uint seed) { seed = hash_u32(seed + 0x9E3779B9u); return hfloat(seed); }
 
 uint kitIndex(uint i) { uint w = kitIdx[i >> 1]; return (i & 1u) != 0u ? w >> 16 : w & 0xFFFFu; }

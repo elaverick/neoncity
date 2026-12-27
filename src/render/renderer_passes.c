@@ -420,6 +420,9 @@ void record_composite(Renderer *r, VkCommandBuffer cmd, uint32_t imageIndex, con
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->compositePipe);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, r->compositePL, 0, 1, &r->compositeSet, 0, NULL);
     CompositePush cp = { ubo->camPos[3], 0.14f, ubo->exposure[1], 0.035f, (float)W, (float)H, 0.008f, 0.32f };
+    static int lens = -1;   /* NEONCITY_LENS=0: none of the lens's own, for a capture to be measured (tools/interior_light.py) */
+    if (lens < 0) { const char *e = getenv("NEONCITY_LENS"); lens = !e || atoi(e) != 0; }
+    if (!lens) cp.bloom = cp.grain = cp.aberration = cp.vignette = 0.0f;
     for (int k = 0; k < 3; ++k) {
         cp.right[k] = ubo->rayBasis.m[k]; cp.up[k] = ubo->rayBasis.m[4 + k]; cp.fwd[k] = ubo->rayBasis.m[8 + k];
     }

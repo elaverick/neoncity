@@ -1,0 +1,70 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+/* Where each light probe stands, and whether it is of use (EI7c; probe/volumes.glsl): a group a probe of the frame's list, in the frames before its volume gathers.
+ *
+ * For PROBE_MOVES frames each takes what its rays met (trace.comp) for the way out of what it is in, or off what it is too near, and back
+ * towards its place in the grid as far as there is room: a probe in a desk sees the inside of it, and one against a wall sees half of the room and
+ * nothing of what the wall's other end is lit by. Then for PROBE_JUDGED frames it stays and is judged: in something after all, or with nothing about
+ * it that any point it lights could be on (asleep). Majercik et al. 2021, "Scaling probe-based real-time dynamic global illumination". */
+#include "common.glsl"
+#define PROBE_SETTLE
+#include "probe/volumes.glsl"
+
+layout(local_size_x = 1) in;
+layout(std430, set = 0, binding = 25) readonly buffer Rays { uvec2 rays[]; };
+layout(std430, set = 0, binding = 26) readonly buffer List { uint list[]; };
+layout(std430, set = 0, binding = 35) buffer Told { uint told[4 * PROBE_VOLUMES]; };   // of each volume's: how many are off their places, asleep, inside something; and the most one has moved (mm)
+
+const float CLEAR = 0.25;      // m: what it keeps off all it sees: as far as a surface's probes are asked of
+const float INSIDE = 0.25;     // of its rays that meet a back: it is in something
+const float REACH = 0.45;      // of a cell: the farthest it moves, each way
+const float NEAR = 0.35;       // m: how far past its cells what it sees still counts
+
+void main() {
+    uint e = list[gl_WorkGroupID.x];
+    if ((e & PROBE_OFF) != 0u) { probeState[2 * int(e & 0xFFFFu)] = vec4(0.0, 0.0, 0.0, float(PROBE_INSIDE)); return; }
+    int probe = int(e & 0xFFFFu), v = int((e >> 16) & 3u), at = int(probeVol[v].at.w) + PROBE_BEFORE;
+    if (at < 0 || at >= PROBE_BEFORE) return;
+    if (at == 0) { probeState[2 * probe] = vec4(0.0); probeState[2 * probe + 1] = vec4(0.0); return; }   // (its rays went from where the last floor had it)
+    vec4 spin = probeSpin(probe);
+    vec3 cell = probeStep(v), off = probeState[2 * probe].xyz;
+    float backs = 0.0, backT = 1e9, frontT = 1e9, farT = 0.0;
+    vec3 backD = vec3(0.0), frontD = vec3(0.0), farD = vec3(0.0);
+    bool near_ = false;
+    for (int i = 0; i < PROBE_RAYS; ++i) {
+        float t = uintBitsToFloat(rays[gl_WorkGroupID.x * PROBE_RAYS + uint(i)].y);
+        vec3 d = probeTurn(v, probeRay(i, spin));
+        if (t < 0.0) {
+            backs += 1.0;
+            if (-t < backT) { backT = -t; backD = d; }
+            continue;
+        }
+        if (t >= PROBE_OUT) t -= PROBE_OUT;   // to the glass
+        if (t < frontT) { frontT = t; frontD = d; }
+        if (t > farT) { farT = t; farD = d; }
+        near_ = near_ || all(lessThan(abs(off + d * t), cell + NEAR));
+    }
+    if (at < PROBE_MOVES) {
+        vec3 to = off;
+        if (backs > INSIDE * float(PROBE_RAYS)) to += backD * (backT + 0.5 * CLEAR);
+        else if (frontT < CLEAR) {
+            // off what is nearest, straight back from it; or if that is no way, to where there is most room
+            vec3 way = dot(frontD, farD) <= 0.0 ? farD : -frontD;
+            to += way * min(CLEAR - frontT + 0.02, 0.5 * farT);
+        } else if (dot(off, off) > 1e-6) {
+            float back = min(frontT - CLEAR, length(off));
+            if (back > 0.03) to -= normalize(off) * back;
+        }
+        if (all(lessThanEqual(abs(to), REACH * cell))) probeState[2 * probe].xyz = to;
+        return;
+    }
+    vec4 sum = (at == PROBE_MOVES ? vec4(0.0) : probeState[2 * probe + 1]) + vec4(backs, near_ ? 1.0 : 0.0, 0.0, 0.0);
+    probeState[2 * probe + 1] = sum;
+    if (at < PROBE_BEFORE - 1) return;
+    int is = sum.x > INSIDE * float(PROBE_RAYS * PROBE_JUDGED) ? PROBE_INSIDE : sum.y > 0.0 ? PROBE_AWAKE : PROBE_ASLEEP;
+    probeState[2 * probe].w = float(is);
+    if (length(off) > 0.01) atomicAdd(told[4 * v], 1u);
+    if (is == PROBE_ASLEEP) atomicAdd(told[4 * v + 1], 1u);
+    if (is == PROBE_INSIDE) atomicAdd(told[4 * v + 2], 1u);
+    atomicMax(told[4 * v + 3], uint(length(off) * 1000.0));
+}

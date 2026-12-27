@@ -11,12 +11,15 @@
  * point is lit by the eight round it, each as far as it faces the surface and as likely as it is to be seen from there, by
  * Chebyshev's inequality over those distances. So a wall between them parts their light whatever room is on either side.
  *
+ * A probe is moved off its place in the grid (EI7c: settle.comp) where that is in a desk or too near a wall, by less than half a cell, and
+ * the cells stay the grid's: a point is still between the same eight.
+ *
  * It all stands in the scene's frame, that of the rays' TLAS: the floor's chunk's, with the world's height. A car stands in it where it will
  * when it is at the floor, wherever it is on its way there; probeFrom takes a point beside the eye into it. */
 #include "probe_shape.h"
 
 struct ProbeVolume {
-    vec4  at;      // its corner in the scene; w: how many of its frames are gathered (0: none yet, its probes hold another's)
+    vec4  at;      // its corner in the scene; w: how many of its frames are gathered (0: none yet, its probes hold another's; less: how many are to come before)
     vec4  axes;    // the ways its x and z run there, x and z of each
     vec4  size;    // the box (m); w: how far its probes look (their distances' limit)
     vec4  shift;   // where it is now, less where it stands in the scene; w: this frame's share of its probes' light
@@ -31,6 +34,12 @@ layout(std140, set = 0, binding = 20) uniform Probes {
     ivec4 probeTable;    // where the floor's light table is in the light buffer, and the cars' (-1: there is none)
     vec4  probeCars;     // from the cars' table's frame to the scene
 };
+// Of each probe: how far off its place it stands (m, in its volume's frame), and what it is (PROBE_AWAKE ..); then what settle.comp judges it by.
+#ifdef PROBE_SETTLE
+layout(std430, set = 0, binding = 34) buffer ProbeStates { vec4 probeState[]; };
+#else
+layout(std430, set = 0, binding = 34) readonly buffer ProbeStates { vec4 probeState[]; };
+#endif
 #ifdef PROBE_READ
 layout(set = 0, binding = 27) uniform sampler2D probeIrr;
 layout(set = 0, binding = 28) uniform sampler2D probeDep;
@@ -49,7 +58,16 @@ vec3 probeOut(int v, vec3 q) {
 vec3 probeTurn(int v, vec3 d) { vec4 a = probeVol[v].axes; return vec3(dot(d.xz, a.xy), d.y, dot(d.xz, a.zw)); }   // a direction, into its frame
 ivec3 probeCell(int v, int i) { ivec3 n = probeVol[v].n.xyz; return ivec3(i % n.x, i / n.x % n.y, i / (n.x * n.y)); }
 int   probeIndex(int v, ivec3 c) { ivec3 n = probeVol[v].n.xyz; return probeVol[v].n.w + c.x + n.x * (c.y + n.y * c.z); }
-vec3  probePlace(int v, ivec3 c) { return probeOut(v, (vec3(c) + 0.5) * probeStep(v)); }
+vec3  probePlace(int v, ivec3 c) { return probeOut(v, (vec3(c) + 0.5) * probeStep(v) + probeState[2 * probeIndex(v, c)].xyz); }
+int   probeOwner(int probe) { return probe < PROBES_FLOOR ? 0 : 1 + (probe - PROBES_FLOOR) / PROBES_CAR; }   // the volume a probe is of
+bool  probeBefore(int v) { return probeVol[v].at.w < 0.0; }
+// The frame its rays are drawn by: before it gathers its volume's own, so that a floor's probes come to stand where they did each time.
+uint  probeFrame(int probe) { int v = probeOwner(probe); return uint(probeBefore(v) ? probeVol[v].at.w + float(PROBE_BEFORE) : probeEye.w); }
+// Whether it gathers this frame. One asleep takes its turn, once it has something.
+bool  probeGathers(int probe, int v) {
+    int s = int(probeState[2 * probe].w);
+    return s == PROBE_AWAKE || (s == PROBE_ASLEEP && (probeVol[v].at.w < 96.0 || (uint(probeEye.w) + uint(probe)) % uint(PROBE_TURNS) == 0u));
+}
 
 /* The volume a point of the scene is in: a car's if it is within its walls, else the floor's; -1: neither. */
 int probeVolumeOf(vec3 p) {
@@ -86,7 +104,7 @@ vec2 probeUV(int probe, vec3 d, int side) {
 
 /* ---- a probe's rays: evenly over the sphere (a spherical Fibonacci spiral), turned at random for each probe in each frame */
 vec4 probeSpin(int probe) {   // a rotation, all of them as likely (Shoemake 1992)
-    uint h = hash_u32(uint(probe) * 0x9E3779B1u ^ uint(probeEye.w));
+    uint h = hash_u32(uint(probe) * 0x9E3779B1u ^ probeFrame(probe));
     float a = hfloat(h), b = 6.2831853 * hfloat(hash_u32(h ^ 0x51u)), c = 6.2831853 * hfloat(hash_u32(h ^ 0xA7u));
     return vec4(sqrt(1.0 - a) * vec2(sin(b), cos(b)), sqrt(a) * vec2(sin(c), cos(c)));
 }

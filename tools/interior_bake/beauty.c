@@ -59,6 +59,20 @@ bool beauty_render(Gpu *g, const Scene *s, const TraceConfig *tc, const char *ca
         char path[1200];
         snprintf(path, sizeof(path), "%.*s.%s.pfm", stem, png, names[b]);
         ok &= write_pfm(path, one, w, h);
+        if (b == 0) {   /* and what each pixel shows: its material's number and 1, 0 the glass, less than 0 seen through some; its albedo's luminance */
+            float *what = malloc(px * 16);
+            if (!what) fatal("out of memory rendering a still");
+            for (size_t i = 0; i < px; ++i) {
+                const int m = (int)(fabsf(one[i * 4 + 3]) + 0.5f) - 1;
+                const BakeMat *q = m >= 0 && m < s->nmats ? &s->mats[m] : NULL;
+                what[i * 4] = one[i * 4 + 3];
+                what[i * 4 + 1] = q ? 0.2126f * q->albedo[0] + 0.7152f * q->albedo[1] + 0.0722f * q->albedo[2] : 0.0f;
+                what[i * 4 + 2] = 0.0f;
+            }
+            snprintf(path, sizeof(path), "%.*s.what.pfm", stem, png);
+            ok &= write_pfm(path, what, w, h);
+            free(what);
+        }
         for (size_t i = 0; i < px; ++i)
             for (int k = 0; k < 3; ++k)
                 sum[i * 3 + k] += one[i * 4 + k] * (b == 0 ? BAKE_SCALE : LOOK[b - 1][k]);
