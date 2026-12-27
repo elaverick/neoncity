@@ -369,7 +369,7 @@ vec3 officePlant(vec3 p, vec3 V, vec3 n, vec2 uv, uint seed, uint what) {
     return gOffice ? officeLit(p, n, V, alb, vec3(0.04), rough, 0.0, 0.1, occ, trans) : officeTestLight(p, n, V, alb, vec3(0.04), rough, occ);
 }
 
-/* EI5a: a lift's button, its display or a landing's call button (PMK_O_LIFT): size the face's (m), uv from its top left. The numerals
+/* EI5a: a lift's button or a landing's call button (PMK_O_LIFT): size the face's (m), uv from its top left. The numerals
  * are the house numbers' strokes (hnDigit); what lights up is amber, or green where the walker points. */
 float liftText(vec2 q, int num, bool lobby, float dh, float stroke, float px) {   // q from its middle (m), y up
     int n = lobby ? 1 : num >= 100 ? 3 : num >= 10 ? 2 : 1;
@@ -392,12 +392,6 @@ vec3 officeLift(vec3 p, vec3 V, vec3 n, vec2 uv, vec2 size, uint part, bool lit,
     uint kind = what & 3u;
     bool lobby = part == 255u, says = part != 254u, up = (what & 4u) != 0u, down = (what & 8u) != 0u, aimed = (what & 16u) != 0u;
     const vec3 AMBER = vec3(1.0, 0.42, 0.08), ICE = vec3(0.75, 0.9, 1.0);
-    if (kind == 1u) {   // a display: numerals on black glass
-        bool arrow = up || down;
-        float dh = 0.62 * size.y, t = says ? liftText(q - vec2(arrow ? 0.13 * size.x : 0.0, 0.0), int(part), lobby, dh, 0.15 * dh, px) : 0.0;
-        if (arrow) t = max(t, liftArrow(q + vec2(0.30 * size.x, 0.0), 0.55 * size.y, up, px));
-        return officeShade(p, n, V, vec3(0.008), vec3(0.04), 0.12, 1.0) + AMBER * (0.002 + t * 2.0);
-    }
     float r = kind == 2u ? 0.5 * s : 0.46 * s, d = length(q), disc = 1.0 - smoothstep(r - px, r + px, d), ring = disc * smoothstep(0.82 * r - px, 0.82 * r + px, d);
     vec3 steel = officeShade(p, n, V, vec3(0.02), vec3(0.42), 0.42, 1.0), dark = officeShade(p, n, V, vec3(0.03), vec3(0.04), 0.35, 1.0);
     float t = kind == 2u ? max(up ? liftArrow(q - vec2(0.0, down ? 0.2 * s : 0.0), 0.42 * s, true, px) : 0.0, down ? liftArrow(q + vec2(0.0, up ? 0.2 * s : 0.0), 0.42 * s, false, px) : 0.0)
@@ -419,6 +413,10 @@ vec3 shadeOffice(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint w
     }
     if (what == OM_PLAIN) return officeBox(p, V, n, part, seed, (prm.w & 2u) != 0u);   // OFFICE_LIT_MOVES
     if (what == OM_LIFT) return officeLift(p, V, n, uv, vLitter.xy, part, lit, (prm.w >> 8) & 255u);
+    if (what >= OM_NIXIE) {   // a lift's indicator
+        NixieLook k = nixieLook(V, n, vLitter.z, uv, vLitter.y, what - OM_NIXIE, int(prm.w >> 13 & 3u), part, (prm.w & (4u << 8)) != 0u, (prm.w & (8u << 8)) != 0u);
+        return officeShade(p, k.n, V, k.alb, k.f0, k.rough, 1.0) + k.glow;
+    }
     bool lamp = what == OM_TABLE_LAMP || what == OM_SHADE;
     if (what == OM_GLASS) return officeGlass(p, rel, V, n, part, prm.w);
     if (what >= OM_LEAF && !lamp) return officePlant(p, V, n, uv, seed, what);

@@ -715,6 +715,15 @@ The same lifts bring you back. The room beyond the doors is always the real one,
 (`core_open`) and the car are all built from it, so the car fits every opening it stops at. `interior_lab floors` and `city_test --floors` check that
 nothing of a floor stands where the car does or in its doorway: every lift opens, on every shape of plate the lab has and on the city's towers.
 
+**The indicators** (2026-12-27; the user's reference is `docs/reference/lifts/nixie_indicator.jpg`). What floor a car is at is told by Nixie tubes behind a brushed steel
+masking plate: over the doors of every landing, over the doors in the car, and small over its buttons. One tube is the arrow's, lit while the car moves or is called; one to three are
+the figures', as many as the top floor of the tower has (`nixie_figures`): three only past floor 99. Floors have noughts before them (02, 002), so that a dark figure is a broken one. The ground floor is G, GF or GND by the figures
+there are, a basement B, BF or BMT, and a lift that isn't working shows dashes. A tube shows only characters drawn for it in `nxFigure`: 0-9, B, D, F, G, M, N, T, the dash and the arrows. A lobby's lifts that don't run have the
+same plate, standing at a floor (`emit_indicator`). The plate, its rounded lips and bores and its screws are geometry (`src/gen/pmodel_nixie.c`, PMK_O_NIXIE). What is in a tube is
+`shaders/city/nixie.glsl`, layer behind layer along the ray, so it has depth from any side: the anode's honeycomb, ten cathodes of thin wire of which one glows, the back mesh and the can. The
+glow is a sheath round the lit wire; the wires near it catch its light, less the farther they are from it in all three directions. Neon's light is orange red with hardly any green (the constants
+at the top of the file), and it is held near one brightness on the screen, because the tone curve bleaches it to yellow when the eye opens up in a dark room.
+
 **The rider.** The car is moved for real, and the walker with it. `renderer_carry` tells the shadows' history, so they don't smear. As it sets off the eye sinks 3.5 cm, and as it stops
 1.8 cm, whichever way it goes, and eases back without passing where it was (`jolt`; the view never turns): with the displays, all that says it moves. Rides take 5 to 14 s by
 the square root of the height. The city isn't drawn while the doors are shut,

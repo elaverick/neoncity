@@ -205,6 +205,7 @@ void        bgen_place_lifts(BGraph *g, const Building *b);
 /* The lifts of the tower section sec is, NULL if they aren't planned; and its own banks from the lobby (not a podium's or a setback's, EI9b2),
  * lowest floors first: how many. */
 const BLifts *bsec_lifts(const BGraph *g, int sec);
+int         bgen_top_floor(const BGraph *g, int sec);   /* the highest floor of a section, as they are numbered; -1: of them all, but for a crown */
 int         bsec_banks(const BGraph *g, int sec, const BBank **out, int max);
 /* What the facade and the floors have for where floor k of section sec has its lifts' hall (OFFICE_HALL_CODE; 0: the plate's own place). */
 int         bsec_hall_code(const BGraph *g, int sec, int k);

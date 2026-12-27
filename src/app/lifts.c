@@ -33,6 +33,8 @@
 #define CAR_FLOOR     0.012f          /* the car's floor over its landing's height (landing_y), and */
 #define LOBBY_LIFTED  0.014f          /* a lobby's stone over its floor's (mesh_lobby.c) */
 #define MAX_KIT       640
+#define CAR_PLATE     0.145f          /* m, the height of the indicator over a car's doors, */
+#define PANEL_PLATE   0.064f          /* and of the one over its buttons */
 #define CAR_LUMENS    2600.0f
 #define CAR_BOUNCE    0.16f           /* what comes back off a car's walls: a small bright room of steel, where the floors' own estimate (floor_light.c) is for wide dark ones */
 
@@ -672,12 +674,18 @@ static void slab(const Lift *l, int module, int part, int lit, float x0, float x
     put(l, module, part, lit, 0, o, ax, ay, az);
 }
 static void box(const Lift *l, int finish, float x0, float x1, float y0, float y1, float z0, float z1) { slab(l, PMK_O_BOX, finish, 0, x0, x1, y0, y1, z0, z1); }
-/* A button or a display, w x h and d thick, on a wall whose way out is (nx, nz). */
+/* A button, w x h and d thick, on a wall whose way out is (nx, nz). */
 static void says(const Lift *l, int what, int part, bool lit, float x, float y, float z, float w, float h, float d, float nx, float nz) {
     const float o[3] = { x, y, z }, ax[3] = { nz * w, 0, -nx * w }, ay[3] = { 0, h, 0 }, az[3] = { nx * d, 0, nz * d };
     put(l, PMK_O_LIFT, part, lit, what, o, ax, ay, az);
 }
-static int said(int floor_) { return floor_ == LIFT_LOBBY ? LIFT_SAYS_LOBBY : floor_ < LIFT_SAYS_NONE ? floor_ : LIFT_SAYS_NONE; }
+/* A floor indicator, its plate `high` and its middle at (x, y) on a wall at z whose way out is (0, nz) or (nx, 0): what is said, an arrow. */
+static void indicator(const Lift *l, int what, int part, float x, float y, float z, float high, float nx, float nz) {
+    const float o[3] = { x, y, z }, ax[3] = { nz * high, 0, -nx * high }, ay[3] = { 0, high, 0 }, az[3] = { nx * high, 0, nz * high };
+    const int figures = nixie_figures(g.lobby.top);
+    put(l, PMK_O_NIXIE + figures - 1, part, true, what | NIXIE_FIGURES(figures), o, ax, ay, az);
+}
+static int said(int floor_) { return floor_ == LIFT_LOBBY ? LIFT_SAYS_LOBBY : floor_ < LIFT_LOBBY ? LIFT_SAYS_BASEMENT : floor_ < LIFT_SAYS_BASEMENT ? floor_ : LIFT_SAYS_NONE; }
 static int shown_now(const Lift *l) { return said(l->st == LS_MOVING ? floor_at(l->y) : landing_floor(l->at)); }
 static int heading(const Lift *l) {
     if (l->st == LS_MOVING) return landing_y(l->to) > l->y0 ? LIFT_UP : LIFT_DOWN;
@@ -728,11 +736,11 @@ static void build_car(const Lift *l) {
     if (e <= 0.0f) box(l, dark, -0.0015f, 0.0015f, f + 0.004f, h + 0.01f, 0.104f, 0.120f);
     /* the floor it is at: over the doors, and over its buttons */
     const int now = shown_now(l), way = heading(l);
-    says(l, LIFT_DISPLAY | way, now, true, 0.0f, 0.5f * (h + top - 0.02f), z0 + 0.004f, 0.32f, 0.115f, 0.010f, 0.0f, 1.0f);
+    indicator(l, way, now, 0.0f, 0.5f * (h + top - 0.02f), z0, CAR_PLATE, 0.0f, 1.0f);
     const Panel q = panel();
-    const float pw = (float)q.cols * q.pitch, ph = (float)q.rows * q.pitch;
-    box(l, steel, H - 0.012f, H + 0.004f, q.y0 - 0.04f, q.y0 + ph + 0.15f, q.z0 - 0.035f, q.z0 + pw + 0.035f);
-    says(l, LIFT_DISPLAY | way, now, true, H - 0.014f, q.y0 + ph + 0.075f, q.z0 + 0.5f * pw, maxf(pw, 0.12f), 0.075f, 0.006f, -1.0f, 0.0f);
+    const float pw = (float)q.cols * q.pitch, ph = (float)q.rows * q.pitch, zm = q.z0 + 0.5f * pw, hw = 0.5f * maxf(pw + 0.07f, NIXIE_WIDTH(nixie_figures(g.lobby.top)) * PANEL_PLATE + 0.024f);
+    box(l, steel, H - 0.012f, H + 0.004f, q.y0 - 0.04f, q.y0 + ph + 0.15f, zm - hw, zm + hw);
+    indicator(l, way, now, H - 0.012f, q.y0 + ph + 0.075f, zm, PANEL_PLATE, -1.0f, 0.0f);
     for (int j = 0; j < leg()->nstop; ++j) {
         float z, y;
         button(&q, j, &z, &y);
@@ -741,8 +749,8 @@ static void build_car(const Lift *l) {
     }
 }
 
-static void landing_kit(const Lift *l, int lamp, int part, int call, bool lit) {
-    says(l, lamp, part, true, 0.0f, 2.285f, -LIFT_CASE_OUT - 0.006f, 0.38f, 0.10f, 0.012f, 0.0f, -1.0f);
+static void landing_kit(const Lift *l, int way, int part, int call, bool lit) {
+    indicator(l, way, part, 0.0f, 0.5f * (LIFT_DOOR_H + LIFT_CASE_H), -LIFT_CASE_OUT, NIXIE_LANDING_H, 0.0f, -1.0f);
     says(l, call, LIFT_SAYS_NONE, lit, l->side * LIFT_BUTTON_U, LIFT_BUTTON_Y, -0.018f, 0.062f, 0.062f, 0.014f, 0.0f, -1.0f);
 }
 /* A landing's own: what its lamp says over the doors, and its call button. */
@@ -750,7 +758,7 @@ static void build_landing(const Lift *l, int i) {
     const bool works = g.ready && !g.dead;
     const int last = works ? leg()->nstop - 1 : 1;
     const bool lit = g.calling == i || (works && l->st == LS_MOVING && l->to == g.here);
-    landing_kit(l, LIFT_DISPLAY | (works ? heading(l) : 0), works ? shown_now(l) : LIFT_SAYS_NONE, LIFT_CALL | (g.here < last ? LIFT_UP : 0) | (g.here > 0 ? LIFT_DOWN : 0), lit);
+    landing_kit(l, works ? heading(l) : 0, works ? shown_now(l) : LIFT_SAYS_NONE, LIFT_CALL | (g.here < last ? LIFT_UP : 0) | (g.here > 0 ? LIFT_DOWN : 0), lit);
 }
 
 /* What the lamps of the tower's other banks in the lobby say, and their call buttons. */
@@ -767,7 +775,7 @@ static void build_others(void) {
             l.c[0] = b->c[i][0]; l.c[1] = b->c[i][1];
             l.side = b->along[0] * g.X[0] + b->along[1] * g.X[1] > 0.0f ? 1.0f : -1.0f;
             const int at = waits_at(b, i, n + 1);
-            landing_kit(&l, LIFT_DISPLAY, !n ? LIFT_SAYS_NONE : said(at ? stop[at - 1] : LIFT_LOBBY), LIFT_CALL | LIFT_UP, g.want == k && g.wantLift == i);
+            landing_kit(&l, 0, !n ? LIFT_SAYS_NONE : said(at ? stop[at - 1] : LIFT_LOBBY), LIFT_CALL | LIFT_UP, g.want == k && g.wantLift == i);
         }
     }
     axes(g.lobby.in);

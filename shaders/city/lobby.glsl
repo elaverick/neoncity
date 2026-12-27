@@ -358,7 +358,7 @@ const uint IS_BARK = 20u, IS_SOIL = 21u;
 // A baked model (src/city/props.c: emit_model), a lobby's sofa: sub is its material (PBR_*).
 const uint IS_MODEL = 22u;
 // An automatic door's moving glass, and the rest of what moves of it (src/city/mesh_doors.c; city.vert moves them).
-const uint IS_LEAF = 23u, IS_LEAFFRAME = 24u, IS_BANK = 25u;
+const uint IS_LEAF = 23u, IS_LEAFFRAME = 24u, IS_BANK = 25u, IS_NIXIE = 26u;
 const uint LS_KENTIA = 0u, LS_LINEAR = 1u, LS_FIDDLE = 2u, LS_ELLIPTIC = 3u, LS_UMBRELLA = 4u, LS_ZZ = 5u;
 const uint WM_PALM = 0u, WM_CANE = 1u, WM_FICUS = 2u, WM_UMBRELLA = 3u, WM_GREEN = 4u, WM_ZZ = 5u, WM_ROOT = 6u;
 
@@ -509,6 +509,16 @@ float bankText(vec2 q, int lo, int hi) {
     float dash = band(x, a, b, px) * band(q.y, -0.07 * DH, 0.07 * DH, px);
     float d = 0.5 * (a + b);
     return max(dash, x < d ? liftText(vec2(x - 0.5 * w0, q.y), lo, false, DH, 0.15 * DH, px) : liftText(vec2(x - b - GAP - 0.5 * w1, q.y), hi, false, DH, 0.15 * DH, px));
+}
+
+/* A lift's smooth steel is what it mirrors: the lobby across the hall, its hairline smearing that along the wall until only how high it is
+ * still tells. Up it the lit ceiling (if it is low enough to come into it), then the walls, dark, then the floor under the lights. */
+vec3 steelOf(vec3 n, vec3 V, vec3 f0, float y, float ceilH, vec3 light, vec3 p) {
+    vec3 R = reflect(-V, n);
+    float hit = y + R.y * 8.0 / max(length(R.xz), 0.05);   // where it meets a wall 8 m off
+    float over = smoothstep(ceilH - 1.5, ceilH + 1.5, hit), under = 1.0 - smoothstep(-1.8, 1.4, hit);
+    vec3 f = f0 + (1.0 - f0) * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+    return f * (light * (0.055 + 0.40 * over + 0.085 * under) + ambientLight(n, p.y - gBase) * 0.5);
 }
 
 vec3 shadeInterior(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
@@ -690,7 +700,7 @@ vec3 shadeInterior(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
         float cov = paneCoverage(F);
         return (Lc * (0.05 + 0.6 * specB) * (sub == 1u ? 0.6 : 1.0) * mix(1.0, 4.0, F) + vec3(0.004, 0.006, 0.006)) * 0.25 / cov;
     } else if (surf == IS_LIGHT) {
-        return sub == 1u ? vec3(1.0, 0.45, 0.1) * 4.0 : sub == 3u ? neonColor(seed >> 5) * 5.0 : sub == 4u ? COVE * 3.5 : Lc * (sub == 2u ? 3.0 : 4.0);
+        return sub == 5u ? NX_GLOW * 1.2 : sub == 1u ? vec3(1.0, 0.45, 0.1) * 4.0 : sub == 3u ? neonColor(seed >> 5) * 5.0 : sub == 4u ? COVE * 3.5 : Lc * (sub == 2u ? 3.0 : 4.0);
     } else if (surf == IS_BANK) {
         return vec3(0.006, 0.0065, 0.007) + Lc * 2.2 * bankText(uv, int(sub), int(vAux));
     } else if (surf == IS_SIGN) {
@@ -766,16 +776,12 @@ vec3 shadeInterior(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
         gloss *= mix(1.4, 0.6, rough);
     }
 
+    if (surf == IS_NIXIE) {   // the indicator over a lift that doesn't run
+        NixieLook k = nixieLook(V, n, float(vAux >> 16) / 65535.0 * 6.2831853 - 3.14159265, uv, NX_LANDING_H, sub, int(vAux >> 8 & 3u), vAux & 255u, false, false);
+        return steelOf(k.n, V, k.f0, y, ceilH, Lc * panels, p) + k.alb * diff + k.glow;
+    }
     if (surf == IS_LIFTDOOR || (surf == IS_LEAFFRAME && (sub >> 1u) == 5u)) {
-        /* A lift's smooth steel is what it mirrors: the lobby across the hall, its hairline smearing that along the wall until only
-         * how high it is still tells. Up it the lit ceiling (if it is low enough to come into it), then the walls, dark, then the
-         * floor under the lights. */
-        vec3 R = reflect(-V, n);
-        float hit = y + R.y * 8.0 / max(length(R.xz), 0.05);   // where it meets a wall 8 m off
-        float over = smoothstep(ceilH - 1.5, ceilH + 1.5, hit), under = 1.0 - smoothstep(-1.8, 1.4, hit);
-        vec3 f0 = alb * vec3(1.32, 1.38, 1.44), f = f0 + (1.0 - f0) * pow(1.0 - max(dot(n, V), 0.0), 5.0);
-        vec3 room = Lc * panels * (0.055 + 0.40 * over + 0.085 * under) + ambientLight(n, p.y - gBase) * 0.5;
-        return f * room + alb * diff * 0.08;
+        return steelOf(n, V, alb * vec3(1.32, 1.38, 1.44), y, ceilH, Lc * panels, p) + alb * diff * 0.08;
     }
 
     vec3 col = alb * (diff + irr) + Lc * specB * gloss * 0.08 * panels + emit;

@@ -118,6 +118,12 @@ static int in_entrance(const BGraph *g, const Quad *q) {
 
 /* ------------------------------------------------------------- the floors --- */
 
+int bgen_top_floor(const BGraph *g, int sec) {
+    int top = 0;
+    for (int i = 0, lo, hi; i < g->nsec; ++i)
+        if ((sec < 0 ? bsec_facade(&g->sec[i]) && g->sec[i].type != SEC_CROWN : i == sec) && bsec_floors(g, i, &lo, &hi) > 0 && hi - 1 > top) top = hi - 1;
+    return top;
+}
 int bsec_floors(const BGraph *g, int i, int *lo, int *hi) {
     const float first = G0 + g->groundH;
     *lo = (int)ceilf((g->sec[i].y0 - 0.5f - first) / g->floorH);

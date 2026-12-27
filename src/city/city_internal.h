@@ -157,8 +157,10 @@ typedef struct Interiors { int n; ILayout *lay[2]; ALayout *arc; } Interiors;
 /* MAT_INTERIOR surfaces (params y; shadeInterior in shaders/city.frag). */
 enum { IS_FLOOR = 0, IS_ROOMFLOOR, IS_WALL, IS_CEILING, IS_CORE, IS_METAL, IS_WOOD, IS_FABRIC, IS_GLASS,
        IS_LIGHT, IS_PLANT, IS_LINING, IS_STONE, IS_LIFTDOOR, IS_DOOR, IS_SCREEN, IS_SKYLIGHT, IS_OFFICE, IS_SIGN, IS_EMBLEM,
-       IS_BARK, IS_SOIL, IS_MODEL, IS_LEAF, IS_LEAFFRAME, IS_BANK };
-/* IS_BANK: what floors a bank of lifts goes to (EI9b1), over its doors: params z the first, aux the last, uv metres from its middle. */
+       IS_BARK, IS_SOIL, IS_MODEL, IS_LEAF, IS_LEAFFRAME, IS_BANK, IS_NIXIE };
+/* IS_BANK: what floors a bank of lifts goes to (EI9b1), over its doors: params z the first, aux the last, uv metres from its middle.
+ * IS_NIXIE: a floor indicator over a lift that doesn't run (pmodel_nixie.c): params z its piece (from OM_NIXIE), aux its number (LIFT_SAYS_*), from bit 8
+ * how many figures it has and from bit 16 the way it faces in the world. */
 /* IS_PLANT: leaves; IS_BARK: stems (grow_plants); IS_MODEL: a model's own maps (emit_model), params z its PBR_*;
  * IS_LEAF, IS_LEAFFRAME: an automatic door's moving glass and the rest of what moves (src/city/mesh_doors.c) */
 #define POT_HEIGHT 0.55f   /* lobby planters: the pot's rim above the floor */

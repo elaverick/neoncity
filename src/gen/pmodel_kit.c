@@ -2055,7 +2055,10 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_O_PLANT + 3]  = { "o_plant3",     m_o_plant3,     { 15000, 15000, 5500 }, 0 },
     [PMK_O_PLANT + 4]  = { "o_plant4",     m_o_plant4,     { 15000, 15000, 5500 }, 0 },
     [PMK_O_PLANT + 5]  = { "o_plant5",     m_o_plant5,     { 15000, 15000, 5500 }, 0 },
-    [PMK_O_LIFT]       = { "o_lift",       m_o_lift,       { 12, 12, 12 }, 0 },   /* EI5a: its buttons and displays */
+    [PMK_O_LIFT]       = { "o_lift",       m_o_lift,       { 12, 12, 12 }, 0 },   /* EI5a: its buttons */
+    [PMK_O_NIXIE]      = { "o_nixie1",     m_o_nixie1,     { 2200, 900, 420 }, 0 },   /* and its indicators (pmodel_nixie.c) */
+    [PMK_O_NIXIE + 1]  = { "o_nixie2",     m_o_nixie2,     { 2600, 1100, 520 }, 0 },
+    [PMK_O_NIXIE + 2]  = { "o_nixie3",     m_o_nixie3,     { 3000, 1300, 620 }, 0 },
 };
 
 int pm_module_is_icon(int id) { return (id >= PMK_ICON_BOWL && id <= PMK_ICON_CUP) || (id >= PMK_ICON_SKEWER && id <= PMK_ICON_FLAME); }

@@ -158,7 +158,8 @@ enum {
 /* PMAT_OFFICE's vertex pieces: the models' in their own order (models.h OP_*), then the rest. shaders/office_tables.glsl's numbers. */
 enum { OM_SCREEN = 14, OM_SOFA, OM_PRINT, OM_RUG, OM_TROFFER, OM_GLOW, OM_METAL, OM_MUG, OM_PLAIN, OM_GLASS,
        OM_LEAF, OM_BARK = OM_LEAF + 6,
-       OM_TABLE_LAMP = 40, OM_SHADE, OM_LIFT };   /* a plant's, by its leaf's shape (plant.h LS_*) and its stem's stuff (WM_*) */
+       OM_TABLE_LAMP = 40, OM_SHADE, OM_LIFT,
+       OM_NIXIE /* a lift's indicator: its plate, for 1 to 3 figures, */, OM_NIXIE_SCREW = OM_NIXIE + 3, OM_NIXIE_TUBE /* and its tubes' glasses: the units', the tens', the hundreds', the arrow's */, OM_NIXIE_END = OM_NIXIE_TUBE + 4 };   /* a plant's, by its leaf's shape (plant.h LS_*) and its stem's stuff (WM_*) */
 /* An office instance's part: a model's look; what a card or a book shows (a cell of the office_print atlas, tools/office_pack.py);
  * what a screen shows (0..3); a plain box's colour; a light's temperature (0 2700 K, 1 3000, 2 4000, 3 6500). Its flags' bit 0: lit. */
 enum { OFFICE_PRINT_PAPER = 0, OFFICE_PRINT_CHART = 4, OFFICE_PRINT_BOOK = 10 };   /* 4 papers, 6 charts, 7 books */
@@ -175,7 +176,7 @@ _Static_assert(PMAT_HAIRCON == 90 && PMAT_POD == 91 && PMAT_POD_GLASS == 93, "ho
 /* An instance's flags: bit 0 lit; and for a plain box (OM_PLAIN), its finish goes with it as it moves (a lift's leaves), laid from
  * its own middle and not the world's (kit.vert, office.glsl officeBox) */
 #define OFFICE_LIT_MOVES 2
-_Static_assert(PMAT_OFFICE == 94 && OM_PLAIN == 22 && OM_LEAF == 24 && OFFICE_PLAIN_COUNT == 30 && OM_TABLE_LAMP == 40, "office_tables.glsl's PMAT_OFFICE and OM_* are these");
+_Static_assert(PMAT_OFFICE == 94 && OM_PLAIN == 22 && OM_LEAF == 24 && OFFICE_PLAIN_COUNT == 30 && OM_TABLE_LAMP == 40 && OM_NIXIE == 43 && OM_NIXIE_END == 51, "office_tables.glsl's PMAT_OFFICE and OM_* are these");
 
 /* The authored material each PMAT_* is drawn with (its file's name in
  * assets/materials/, without .json), or NULL where the shader paints it.
@@ -523,7 +524,7 @@ enum {
     PMK_O_SCREEN, PMK_O_DIFFUSER,   /* a computer's lit screen and a lamp's lit panel, in their model's frame */
     PMK_O_SOFA, PMK_O_CARD, PMK_O_RUG, PMK_O_BOOK_FLAT, PMK_O_BOOK_UP, PMK_O_MUG, PMK_O_TROFFER, PMK_O_PENDANT, PMK_O_SHADE /* the table lamp's, in its frame */, PMK_O_BOX,
     /* EI4a: a lit strip's surface (a box that casts nothing), a pane of glass (a square, drawn blended), a cut corner's prism, the plants */
-    PMK_O_GLOW, PMK_O_PANE, PMK_O_WEDGE, PMK_O_PLANT, PMK_O_LIFT = PMK_O_PLANT + 6, PMK_COUNT
+    PMK_O_GLOW, PMK_O_PANE, PMK_O_WEDGE, PMK_O_PLANT, PMK_O_LIFT = PMK_O_PLANT + 6, PMK_O_NIXIE, PMK_COUNT = PMK_O_NIXIE + 3
 };
 typedef struct PmModuleDef {
     const char *name;
@@ -531,11 +532,20 @@ typedef struct PmModuleDef {
     int         budget[PM_LODS];   /* triangles at most at each level */
     uint8_t     closed;            /* every shell watertight */
 } PmModuleDef;
-/* EI5a: PMK_O_LIFT, a lift's button or display: a unit cube with its face to +z (shaders/city/office.glsl officeLift). Its part is the floor
+/* EI5a: PMK_O_LIFT, a lift's button: a unit cube with its face to +z (shaders/city/office.glsl officeLift). Its part is the floor
  * it says (LIFT_SAYS_*: none, the lobby); its film (KitInst.flags >> 8) what it is, with an arrow and whether it is pointed at. */
-enum { LIFT_BUTTON = 0, LIFT_DISPLAY, LIFT_CALL, LIFT_UP = 4, LIFT_DOWN = 8, LIFT_AIMED = 16 };
-#define LIFT_SAYS_LOBBY 255
-#define LIFT_SAYS_NONE  254
+enum { LIFT_BUTTON = 0, LIFT_CALL = 2, LIFT_UP = 4, LIFT_DOWN = 8, LIFT_AIMED = 16 };
+#define LIFT_SAYS_LOBBY    255
+#define LIFT_SAYS_NONE     254
+#define LIFT_SAYS_BASEMENT 253   /* and floors below it are said as numbers */
+/* PMK_O_NIXIE + figures - 1, a lift's floor indicator (pmodel_nixie.c): Nixie tubes behind a brushed plate, one for an arrow and one to three
+ * for the floor. Scaled alike every way to the plate's height; its part and its film as the buttons' (LIFT_SAYS_*, LIFT_UP, LIFT_DOWN) with
+ * NIXIE_FIGURES. As many figures as the building's top floor has: three only past 99. */
+#define NIXIE_FIGURES(figures) ((figures) << 5)
+#define NIXIE_WIDTH(figures) (0.87f + 0.88f + 0.645f * (float)((figures) - 1) + 0.83f)   /* in its heights; shaders/city/nixie.glsl */
+#define NIXIE_DEEP 0.085f
+#define NIXIE_LANDING_H 0.18f   /* m, over a landing's doors (nixie.glsl has it too) */
+static inline int nixie_figures(int top) { return top > 99 ? 3 : top > 9 ? 2 : 1; }
 int                pm_module_count(void);
 const PmModuleDef *pm_module(int id);
 /* Places module `id` with the builder's current transform: an instance, or built in. */

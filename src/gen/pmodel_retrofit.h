@@ -179,6 +179,7 @@ void m_o_book_up(Pm *pm);   void m_o_mug(Pm *pm);        void m_o_troffer(Pm *pm
 void m_o_box(Pm *pm);
 /* EI4a */
 void m_o_glow(Pm *pm);      void m_o_pane(Pm *pm);       void m_o_wedge(Pm *pm);    void m_o_lift(Pm *pm);
+void m_o_nixie1(Pm *pm);    void m_o_nixie2(Pm *pm);     void m_o_nixie3(Pm *pm);   /* (pmodel_nixie.c) */
 void m_o_plant0(Pm *pm);    void m_o_plant1(Pm *pm);     void m_o_plant2(Pm *pm);     void m_o_plant3(Pm *pm);   void m_o_plant4(Pm *pm);  void m_o_plant5(Pm *pm);
 /* the urban pod's pieces (pmodel.h PMK_V_POD_*) */
 void m_v_pod_body(Pm *pm);  void m_v_pod_glass(Pm *pm);  void m_v_pod_door_l(Pm *pm);  void m_v_pod_door_l_glass(Pm *pm);

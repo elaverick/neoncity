@@ -135,6 +135,7 @@ typedef struct LobbyLift {
     double   c[2][2];
     uint32_t key[2];
     float    in[2], along[2], y;
+    int      top;            /* the top floor of their tower, for how many figures its indicators have (nixie_figures) */
 } LobbyLift;
 
 /* HM7b1c: a gate or door the walker opens by hand (E): a house's front gate, its rear door to a lane, its passage gate, or

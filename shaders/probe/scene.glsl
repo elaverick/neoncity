@@ -45,6 +45,7 @@ vec3 probeAlbedo(uint what, uint part, vec2 uv, vec3 p) {
         }
         return OFFICE_PLAIN[part].rgb * 0.95;   // (as worn and stained as officeBox has it, on the whole)
     }
+    if (what >= OM_NIXIE) return vec3(what < OM_NIXIE_TUBE ? 0.4 : 0.02);
     if (what == OM_LIFT) return vec3(0.05);
     if (what == OM_GLOW) return vec3(0.5);
     bool lamp = what == OM_TABLE_LAMP || what == OM_SHADE;

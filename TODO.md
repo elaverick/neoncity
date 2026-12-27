@@ -902,7 +902,7 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - A core too small for a stair has it beside it in the lobby, and the office floors show none.
 - **The lifts work** (EI5a: `src/app/lifts.c`; "The lifts" in the target doc). Left:
   - **The banks' signs** ("36-66" over the doors: `emit_bank_signs` in `src/city/mesh_lobby.c`, `bankText` in `shaders/city/lobby.glsl`) are to be reworked
-    (the user, 2026-12-27, at EI9b1's sign-off): before EI9b2.
+    (the user, 2026-12-27, at EI9b1's sign-off): before EI9b2. The floor indicators are Nixie tubes since ("The indicators" in the target doc); these signs are still white figures on black: matching brushed plates lit from behind were offered, not yet answered.
   - **The lobbies' security gates** are before every lift or none (EI9b1: `place_all_gates`; 85% of the lobbies with working lifts). EI9b2's lifts beside the core must hold to it
     too. Later, perhaps: glass panels in the lanes that open as you walk up (now they stand open).
   - The car's light goes out of its doors, and the floor's in, by the probes alone: no patch of it lies on the carpet before them.

@@ -458,7 +458,7 @@ static void emit_lift(Mesh *m, const BGraph *g, const ILayout *L, const IDoor *d
     LB(w, w + c, d, s, 0.0f, LIFT_CASE_H, F_NOBOT, metal);
     LB(-w, w, d, s, LIFT_DOOR_H, LIFT_CASE_H, F_NOBOT | F_BOT, metal);
     LB(-w, w, 0.0f, 0.085f, 0.0f, 0.026f, F_NOBOT, metal);                                                            /* its sill */
-    LB(-0.17f, 0.17f, d - 0.004f, d, 2.25f, 2.32f, F_NOBOT, imat(g, L, IS_LIGHT, 1));                                  /* its lamp, */
+    LB(-0.17f, 0.17f, d - 0.004f, d, 2.25f, 2.32f, F_NOBOT, imat(g, L, IS_LIGHT, 5));                                  /* its indicator from afar (src/app/lifts.c hangs the real one over it), */
     LB(LIFT_BUTTON_U - 0.05f, LIFT_BUTTON_U + 0.05f, -0.012f, 0.0f, LIFT_BUTTON_Y - 0.11f, LIFT_BUTTON_Y + 0.11f, F_NOBOT | F_BOT, metal);   /* and its call plate */
     LB(LIFT_BUTTON_U - 0.02f, LIFT_BUTTON_U + 0.02f, -0.014f, -0.012f, LIFT_BUTTON_Y - 0.02f, LIFT_BUTTON_Y + 0.02f, F_NOBOT, imat(g, L, IS_LIGHT, 2));
 #undef LB
@@ -489,6 +489,27 @@ static void emit_bank_signs(Mesh *m, const BGraph *g, const ILayout *L) {
     }
 }
 
+/* The floor indicator over a lift that doesn't run, saying `num`: its middle at height y, its back on the wall at (x, z) (the building's frame),
+ * whose way out is (nx, nz). The lifts that do run have theirs from src/app/lifts.c. */
+static void emit_indicator(Mesh *m, const BGraph *g, const ILayout *L, float x, float y, float z, float nx, float nz, int num) {
+    PmMesh pm;
+    memset(&pm, 0, sizeof(pm));
+    const int figures = nixie_figures(bgen_top_floor(g, -1));
+    pm_module_mesh(PMK_O_NIXIE + figures - 1, PM_LOD1, &pm);
+    const Xf sv = xf_save(m);
+    xf_enter(m, x, z, nz, -nx);   /* x to the right as it is read, z out of the wall */
+    Mat mt = imat(g, L, IS_NIXIE, 0);
+    mt.aux = (uint32_t)num | (uint32_t)figures << 8 | (uint32_t)((atan2f(-m->xs, m->xc) + PI_F) / (2.0f * PI_F) * 65535.0f + 0.5f) << 16;
+    for (uint32_t t = 0; t < pm.ni; ++t) {
+        const PmVertex *v = &pm.v[pm.idx[t]];
+        const float h = NIXIE_LANDING_H;
+        mt.p[2] = (uint8_t)(v->part - OM_NIXIE);
+        mesh_push(m, v3(v->p[0] * h, y + v->p[1] * h, v->p[2] * h), v3(v->n[0], v->n[1], v->n[2]), v->uv[0], v->uv[1], mt.seed, mt.p, mt.aux);
+    }
+    xf_restore(m, sv);
+    pm_mesh_free(&pm);
+}
+
 /* Lift shafts, stairs and risers as solids, with doors on the hall face. */
 static void emit_solids(Mesh *m, const BGraph *g, const ILayout *L) {
     int16_t (*rc)[4] = (int16_t (*)[4])malloc(sizeof(int16_t) * 4 * 512);
@@ -513,7 +534,7 @@ static void emit_solids(Mesh *m, const BGraph *g, const ILayout *L) {
     }
     free(rc);
     emit_bank_signs(m, g, L);
-    Mat metal = imat(g, L, IS_METAL, 0), amber = imat(g, L, IS_LIGHT, 1), white = imat(g, L, IS_LIGHT, 2), sign = imat(g, L, IS_SIGN, 0);
+    Mat metal = imat(g, L, IS_METAL, 0), white = imat(g, L, IS_LIGHT, 2), sign = imat(g, L, IS_SIGN, 0);
     for (int d = 0; d < L->ndoor; ++d) {
         const IDoor *dr = &L->door[d];
         LobbyLiftAt at;
@@ -531,7 +552,14 @@ static void emit_solids(Mesh *m, const BGraph *g, const ILayout *L) {
         door_panel(m, L, dr, sg, ac + hw, ac + hw + 0.08f, 0.0f, 0.06f, y0, y0 + h + 0.08f, frame);
         door_panel(m, L, dr, sg, ac - hw, ac + hw, 0.0f, 0.06f, y0 + h, y0 + h + 0.08f, frame);
         if (lift) {
-            door_panel(m, L, dr, sg, ac - 0.25f, ac + 0.25f, 0.0f, 0.04f, y0 + h + 0.25f, y0 + h + 0.38f, amber);   /* floor indicator */
+            /* its indicator, on the wall over its frame: standing at some floor, as often as not this one */
+            const float lm = (dr->axis == 0 ? L->gz0 : L->gx0) + dr->line * IN_CELL, on = lm + sg * 0.001f;
+            const uint32_t at_ = hash_combine(L->seed, 0x41C1u + (uint32_t)d);
+            const int floors = bgen_top_floor(g, -1), top = floors < LIFT_SAYS_BASEMENT ? floors : LIFT_SAYS_BASEMENT - 1;
+            float ix, iz, ox, oz;
+            interior_to_local(L, dr->axis == 0 ? ac : on, dr->axis == 0 ? on : ac, &ix, &iz);
+            interior_to_local(L, dr->axis == 0 ? ac : on + sg, dr->axis == 0 ? on + sg : ac, &ox, &oz);
+            emit_indicator(m, g, L, ix, y0 + h + 0.21f, iz, ox - ix, oz - iz, top < 1 || (at_ & 1u) ? LIFT_SAYS_LOBBY : 1 + (int)((at_ >> 1) % (uint32_t)top));
             door_panel(m, L, dr, sg, ac + hw + 0.25f, ac + hw + 0.35f, 0.0f, 0.03f, y0 + 1.0f, y0 + 1.2f, white);  /* call button */
         } else {
             door_panel(m, L, dr, sg, ac - 0.18f, ac + 0.18f, 0.0f, 0.04f, y0 + h + 0.2f, y0 + h + 0.36f, sign);    /* exit sign */

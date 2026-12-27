@@ -456,6 +456,7 @@ static void collide_lifts(BlockLayout *BL, const Building *b, const BGraph *g, c
             o->in[0] = (float)(b->c * at.n[0] - b->s * at.n[1]); o->in[1] = (float)(b->s * at.n[0] + b->c * at.n[1]);
             o->along[0] = (float)(b->c * at.a[0] - b->s * at.a[1]); o->along[1] = (float)(b->s * at.a[0] + b->c * at.a[1]);
             o->y = building_base(b) + L->floorY;
+            o->top = bgen_top_floor(g, o->section);
         }
         LobbyLift *o = of[at.core][at.bank];
         const DVec2 c = to_world(b, at.c[0], at.c[1]);

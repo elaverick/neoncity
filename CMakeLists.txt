@@ -271,7 +271,7 @@ set(GEN_SOURCES src/city/city.c src/city/chunk_gen.c src/city/lots.c src/city/pl
                 src/gen/interior_fixtures.c src/gen/interior_validate.c src/gen/interior_lights.c src/gen/interior_doors.c
                 src/gen/arcology.c src/gen/arcology_anchors.c src/gen/arcology_subdivide.c src/gen/arcology_style.c
                 src/gen/vendor.c src/gen/vendor_structure.c src/gen/vendor_tables.c src/gen/vendor_mesh.c src/gen/vendor_validate.c
-                src/gen/pmodel.c src/gen/pmodel_parts.c src/gen/pmodel_kit.c src/gen/pmodel_food.c src/gen/pmodel_house.c src/gen/pmodel_retrofit.c src/gen/pmodel_region.c src/gen/pmodel_fence.c src/gen/pmodel_yard.c src/gen/pmodel_block.c src/gen/pmodel_office.c src/gen/pmodel_bake.c src/gen/noodle_bar.c src/gen/vault.c
+                src/gen/pmodel.c src/gen/pmodel_parts.c src/gen/pmodel_kit.c src/gen/pmodel_food.c src/gen/pmodel_house.c src/gen/pmodel_retrofit.c src/gen/pmodel_region.c src/gen/pmodel_fence.c src/gen/pmodel_yard.c src/gen/pmodel_block.c src/gen/pmodel_office.c src/gen/pmodel_nixie.c src/gen/pmodel_bake.c src/gen/noodle_bar.c src/gen/vault.c
                 src/office/floor_plate.c)   # the plates the towers' facades carry (EI1c)
 # The office floors' generator (src/office, EI1a): the planner, its kit and the scene a plan becomes, shared by the
 # interior baker and the game (docs/Neoncity-Explorable-Interiors-Roadmap.md, stage 1). A layout must come out of
@@ -317,11 +317,11 @@ target_include_directories(plant_lab PRIVATE ${SRC_DIRS} ${stb_SOURCE_DIR})
 # the mix by affluence; contact sheets (vendor_lab [seeds] [out_dir] [verbose_seed]).
 add_executable(vendor_lab tests/vendor_lab.c src/gen/vendor.c src/gen/vendor_structure.c src/gen/vendor_tables.c
                src/gen/vendor_mesh.c src/gen/vendor_validate.c src/gen/gen_common.c
-               src/gen/noodle_bar.c src/gen/vault.c src/gen/pmodel.c src/gen/pmodel_parts.c src/gen/pmodel_kit.c src/gen/pmodel_food.c src/gen/pmodel_house.c src/gen/pmodel_retrofit.c src/gen/pmodel_region.c src/gen/pmodel_fence.c src/gen/pmodel_yard.c src/gen/pmodel_block.c src/gen/pmodel_office.c src/gen/pmodel_bake.c)
+               src/gen/noodle_bar.c src/gen/vault.c src/gen/pmodel.c src/gen/pmodel_parts.c src/gen/pmodel_kit.c src/gen/pmodel_food.c src/gen/pmodel_house.c src/gen/pmodel_retrofit.c src/gen/pmodel_region.c src/gen/pmodel_fence.c src/gen/pmodel_yard.c src/gen/pmodel_block.c src/gen/pmodel_office.c src/gen/pmodel_nixie.c src/gen/pmodel_bake.c)
 target_include_directories(vendor_lab PRIVATE ${SRC_DIRS} ${stb_SOURCE_DIR})
 # The procedural modelling kit (src/gen/pmodel*.c; the noodle bar slice, NB1): determinism, closure, normals,
 # budgets per level; contact sheets lit with ray-traced shadows (pmodel_lab [out_dir] [--only NAME]).
-add_executable(pmodel_lab tests/pmodel_lab.c src/gen/pmodel.c src/gen/pmodel_parts.c src/gen/pmodel_kit.c src/gen/pmodel_food.c src/gen/pmodel_house.c src/gen/pmodel_retrofit.c src/gen/pmodel_region.c src/gen/pmodel_fence.c src/gen/pmodel_yard.c src/gen/pmodel_block.c src/gen/pmodel_office.c src/gen/pmodel_bake.c src/gen/noodle_bar.c src/gen/vault.c)
+add_executable(pmodel_lab tests/pmodel_lab.c src/gen/pmodel.c src/gen/pmodel_parts.c src/gen/pmodel_kit.c src/gen/pmodel_food.c src/gen/pmodel_house.c src/gen/pmodel_retrofit.c src/gen/pmodel_region.c src/gen/pmodel_fence.c src/gen/pmodel_yard.c src/gen/pmodel_block.c src/gen/pmodel_office.c src/gen/pmodel_nixie.c src/gen/pmodel_bake.c src/gen/noodle_bar.c src/gen/vault.c)
 target_include_directories(pmodel_lab PRIVATE ${SRC_DIRS} ${stb_SOURCE_DIR})
 # Terrain determinism, bounds, slopes, the city footprint, levels of detail and the clipmap
 # (terrain_test [--earth <test bake>] [--fingerprint]).
