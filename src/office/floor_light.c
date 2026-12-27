@@ -78,11 +78,8 @@ uint32_t office_light_table(const OfficeFloor *f, const OfficeBuild *o, const Of
     put4(recs + 16, f->cut, 0.0f, 0.0f, o->sill);   /* no black glass is in reach: the core stands before it */
     recs[17] = (uint32_t)tint << 8;
     recs[18] = hash;
-    /* the screens' colour, as the floor's impostor has it (impostorLight): mostly cool, some warmer or green; at luminance 0.8 */
-    const float k = hash_float(hash_combine(hash, 30u));
-    static const float S[3][3] = { { 0.30f, 0.50f, 0.85f }, { 0.62f, 0.70f, 0.80f }, { 0.32f, 0.72f, 0.55f } };
-    const float *sc = S[k < 0.65f ? 0 : k < 0.85f ? 1 : 2], sl = 0.8f / (0.2126f * sc[0] + 0.7152f * sc[1] + 0.0722f * sc[2]);
-    put4(recs + 20, sc[0] * sl, sc[1] * sl, sc[2] * sl, minf(o->head, o->top));
+    /* the screens' colour: the mean of what they show (office_screen's four pictures, all of them green and within a few hundredths of each other), at luminance 0.8 */
+    put4(recs + 20, 0.19f, 1.03f, 0.35f, minf(o->head, o->top));
 
     static const float TINT[4][3] = { { 1.4725f, 0.9130f, 0.4712f }, { 1.3580f, 0.9370f, 0.5703f }, { 1.1594f, 0.9739f, 0.7884f }, { 0.9650f, 1.0065f, 1.0377f } };   /* OFFICE_TINT */
     for (int c = 0; c < nc; ++c) {

@@ -912,7 +912,7 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
 - **The floor and the lifts' cars are lit by light probes** (EI7a-EI7c: `src/render/probe_gpu.c`; "The bounced light" in the target doc). Left:
   - In the half metre under the windows' sills the floor has too much in the sun (x1.22 of traced for all that faces up): the probes over it see out and it doesn't. Moving
     them (EI7c) doesn't mend it; a closer lowest layer, or the windows' light worked out apart from the probes', would.
-  - A computer's screen lights what is before it in one colour for the whole floor (mostly blue), whatever its picture: a green one casts blue. Each picture's own mean colour would do.
+  - The screens are green on a floor you are on, light and all, but from outside most floors' still glow blue or white and a fifth of them cycle through colours (`impostorLight`, `impScreenShow`).
   - High up the core's walls, by the bars of light, the probes have about a third of the bounce there is within 40 cm of the ceiling: 1.5 m apart they can't hold it.
   - 58 of the largest floor's 1,800 probes can't get out of what they are in within half a cell. No point is darker for it that the check finds.
 - **Glass lifts** (the user, 2026-12-23: definitely wanted, now that the lifts work): glass panels in place of that black
