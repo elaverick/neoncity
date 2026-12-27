@@ -890,15 +890,21 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
     through the ring of a podium's floor.
   - Corner cores are rare (3% of tiled plates), because the rings stop at 8 m and a corner core then takes 25% of a plate or more.
 - **The lobbies have their towers' cores** (EI2). Left:
-  - Podiums and setbacks have lifts of their own that don't come down to the lobby (581 impostor floors in 1 km round the capture spot; EI9).
+  - Podiums and setbacks have lifts of their own that don't come down to the lobby (581 impostor floors in 1 km round the capture spot; EI9b2).
+  - 27 lobbies in 1 km can't be laid out round their tower's core (208 impostor floors; EI9b2 tries them again).
   - **Lift banks and sky lobbies** (the user asked, 2026-12-24): a real tower's lifts are in banks, each with doors only on its own
     stretch of floors, blind past the rest, and the tallest change lifts at a sky lobby, where the shafts can stand elsewhere above.
-    Ours show the same one or two doors on every floor, whatever the lobby has. EI9 designs both; the lifts are already legs
-    (`src/city/lift_legs.h`), so that they can.
-  - Towers with shops on the ground have no lobby, so can't be entered: half of those with impostor floors.
+    Ours show the same one or two doors on every floor, whatever the lobby has. Both are planned (EI9a: `src/gen/building_lifts.c`; "Banks and the
+    change of lifts" in the target doc), and nothing in the game reads the plan yet: EI9b builds the banks, EI9c the change.
+  - Towers with shops on the ground have no lobby, so can't be entered: half of those with impostor floors. EI9e: an office door between two shops, a small
+    lift lobby behind it (the user, 2026-12-27), made so that homes can use it later.
+  - **Lavatories** behind doors that open, on the change floors (EI9c) and in the lobbies (the user, 2026-12-27): the toilet models come from the user before RM1.
   - A big core's leftover is all risers, up to 9 x 15 m of blank stone in the lobby; its toilets and stores could go in there.
   - A core too small for a stair has it beside it in the lobby, and the office floors show none.
 - **The lifts work** (EI5a: `src/app/lifts.c`; "The lifts" in the target doc). Left:
+  - **Something passes through the car as it leaves the ground floor** (the user, 2026-12-27, from when they first tried the lifts): a flat quad moving down through the
+    room, perhaps the lobby's ceiling or a floor's slab across the shaft. Not looked into yet. To check in EI9b1, going up and coming down, at the lobby and at every
+    slab passed: nothing may cross the car.
   - The car's light goes out of its doors, and the floor's in, by the probes alone: no patch of it lies on the carpet before them.
   - Only the lifts the floors open on run; the lobby's others, for the floors that show none, stay shut.
   - They make no sound (the game has none yet).

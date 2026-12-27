@@ -174,6 +174,27 @@ float       bsec_core_seat(const BGraph *g, int i, int j);
  * (src/office/floor_plate.h). 0 if the section's floors have no tiles, and so no core. */
 typedef struct BCore { int lifts; float x[4], z[4], lx[2], lz[2], nx, nz; } BCore;
 int         bsec_core(const BGraph *g, int i, BCore *c);
+/* A place for lifts to open on a section's floors: bay `at` on of its plate's face `face` (office_halls), one lift or two, by the middle
+ * of their doors in the core's wall, and the way out of them, in the building's frame. */
+typedef struct BHall { int face, at, lifts; float x[2], z[2], nx, nz; } BHall;
+/* A tower's lifts (building_lifts.c; EI9a, read by nothing in the game yet). Floors are counted as CityTower's are, 0 the first over the ground
+ * floor. A bank starts from the lobby or from the floor the lifts are changed on, opens on the floors [lo, hi) of a section, whose core stands where
+ * `core` says (above the change perhaps not BSection.core), and may go on `to` the change, two storeys high (else BL_NOWHERE). beside: a podium's, which stands clear of the tower's core. */
+#define BL_LOBBY    (-1)
+#define BL_NOWHERE  (-2)
+#define BL_MAX_BANK 12
+typedef struct BBank  { int sec, core, from, lo, hi, to, beside; BHall hall; } BBank;
+typedef struct BLifts {
+    int      main, change, upper;   /* the tower's section; the floor of the change (BL_NOWHERE: none); where its core stands above that */
+    int      nochange;              /* tall enough for one, but no core leaves room for both sets of doors on a floor */
+    uint32_t missed;                /* sections over or under it with floors round a core that none of its lifts could be brought to */
+    int      nbank;
+    BBank    bank[BL_MAX_BANK];
+} BLifts;
+int         bgen_lifts(const BGraph *g, const Building *b, int lobby, int tower, BLifts *L);   /* tower: one of bgen_ground_cores(lobby); 0 if it has no core */
+int         bgen_lifts_sound(const BGraph *g, const BLifts *L, const char **why);
+int         bsec_floors(const BGraph *g, int i, int *lo, int *hi);   /* its floors, [lo, hi): how many */
+int         bsec_plant_floor(const BSection *s, int k);              /* the shader's plantCode */
 /* The sections whose lifts come down to ground section si, tallest first, one for each stack that stands on it (a twin's two
  * towers); a stack's other sections have lifts of their own that don't. Returns how many (at most max). */
 int         bgen_ground_cores(const BGraph *g, int si, int *out, int max);

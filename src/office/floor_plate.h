@@ -36,6 +36,10 @@ int  office_cut16(int diag16);   /* how far a cut corner's face reaches along ea
 /* Where a plate's lifts let you out, the same on every floor of the section (tile_rules.h: the hall's tile): the face the hall
  * looks out of, the doors (one or two), how far their middle is along that face (m, as r above: the plate's frame) and how far
  * apart they stand. False if the plate has no tiles. */
-typedef struct OfficeHall { int face, lifts; float u, pitch; } OfficeHall;
+typedef struct OfficeHall { int face, at, lifts; float u, pitch; } OfficeHall;   /* at: the first bay of the face's run it takes */
 bool office_hall(uint32_t seed, int section, int a16, int b16, int cut16, int core, OfficeHall *h);
+/* Everywhere else on the plate a hall's tile could stand instead, one bay or two of any face the core leaves free and clear of the
+ * stretch some floors open: where the lifts of another stretch of floors could let out (src/gen/building_lifts.c). The hall's own
+ * place first. How many. */
+int  office_halls(uint32_t seed, int section, int a16, int b16, int cut16, int core, OfficeHall *out, int max);
 #define OFFICE_LIFT 2.5f     /* a lift's shaft, square (m): the halls' modules have their doors as far apart (floor_gen.c) */

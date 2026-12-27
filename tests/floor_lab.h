@@ -31,5 +31,8 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
 /* One floor of a plate: its tiles listed, face by face as the street sees them, and drawn to path as an SVG with each
  * named. Returns 0 if the plate has no tiles. */
 int floor_lab_plan(const LabPlate *plate, int floorIdx, const char *path);
+/* A floor of a planned plate drawn as an SVG (its lifts may have been put elsewhere on it: tests/bank_lab.c). */
+struct OtPlate;
+void floor_lab_draw(const struct OtPlate *p, int floorIdx, const char *path, const char *title);
 /* The tiles of a floor of a plate that is no rectangle (EI1c3), part by part. */
 void floor_lab_parts(const LabPlate *plate, const float *hx, const float *hz, int nh, int floorIdx);

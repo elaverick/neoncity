@@ -12,6 +12,7 @@
  *   building_poly.c        simple polygons: area, containment, distance, triangulation
  *   building_archetypes.c  the footprint grammar and the building grammar's archetypes
  *   building_core.c        where the office towers' cores stand
+ *   building_lifts.c       which lifts go where in them: banks by height, a change of lifts part way up
  *   building_industry.c    industrial plants and electrical substations: their grammar and rules */
 
 /* ---------------------------------------------------------------------------
@@ -67,6 +68,13 @@ int arch_shophouse(Ctx *c);
 int arch_housing(Ctx *c, int point);
 int arch_shed(Ctx *c);
 int add_support(Ctx *c, int type, int sec, float x0, float y0, float z0, float x1, float y1, float z1, float size);
+
+/* building_core.c. For building_lifts.c: a section's core were it to stand where `core` says (BSection.core), and everywhere its floors
+ * could have a hall, their own first; how ill such a place suits the plate, whatever it stands on (below 0: it won't do); does
+ * section i stand, by way of others, on section j? */
+int   core_halls(const BGraph *g, int i, int core, BCore *c, BHall *out, int max);
+float core_suits(const BGraph *g, const Building *b, int i, int core);
+int   core_stacked(const BGraph *g, int i, int j);
 
 /* building_industry.c */
 int arch_plant(Ctx *c, int simplify);

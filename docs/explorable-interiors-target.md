@@ -49,6 +49,8 @@ If the city's plan moves it, `city_test --tower 826.4 727.7 visit` fails with "n
   - `NEONCITY_PROBE_CHECK=N`: held against N frames of traced paths, and what came of it printed; `NEONCITY_PROBE_POINTS=FILE` lists every point; `NEONCITY_PROBE_SETTLE=M`: as they are M frames after they begin to gather.
   - `NEONCITY_OFFICE_ROOM=1` or `2`: a closed room on the floor, dark or lit; `NEONCITY_PROBE_SHARE=S`: a settled frame's share.
   - `NEONCITY_DECK_DOWN=M`: every city's cloud deck hung M metres lower (2500 puts all of Los Angeles's towers over it), for the sun and the moon on a floor.
+- `interior_lab banks [R [X Z [DIR ID...]]]`: every tower's lifts planned as banks and a change of lifts, checked and counted; DIR: the
+  towers named written there as JSON, and floors of each bank as SVGs ("Banks and the change of lifts", EI9a).
 - `city_test --legs`: the lifts' legs, with banks and sky lobbies no tower has yet (EI5a).
 - `interior_bake --parts [--only NAME]`: the floor the game builds against the scenes the baker does (EI4a).
 - `interior_bake --match [--only NAME] [--out DIR] [--quick]`: the baked pictures against whole floors ("The bakes against the floor", EI1d).
@@ -280,7 +282,7 @@ counts them:
 
 **One bank, one place.** A tower's lifts stand in one place from the lobby to the top of its tallest section, and all its floors
 show the same one or two of them. Real tall towers divide their lifts into banks by height, and the tallest change lifts at a sky
-lobby, where the shafts can move. Neither is made yet (EI9; TODO "Explorable interiors").
+lobby, where the shafts can move. Neither is made yet; the plan for both is below ("Banks and the change of lifts").
 
 **Checked** over 10,043 towers (`interior_lab cores`; ctest `lobby_cores` runs 3,000): 9,453 lobbies have their tower's core
 (94%; 96% of those that stand square on their lobby), and in every one the lifts of the hall's tile, placed on the plate as the shader
@@ -291,6 +293,56 @@ the rest pass through the ring of a podium's floor that can't be visited.
 **What of the plate matches the building** (the doc's stage 2): its depth, length and cut corners exactly, and the core. The
 tiles' bays don't: a tile is baked 3.1 m a bay, and a facade's bays are 2.4 to 5 m, the building's own. A room's wall can meet the
 glass between two mullions, as it does from the street now; EI4b's shell closes it to the glass.
+
+## Banks and the change of lifts
+
+EI9a (2026-12-27, signed off). A plan only: `bgen_lifts` (`src/gen/building_lifts.c`) works out a tower's lifts, and nothing in the game reads it until EI9b.
+
+**A bank** is one or two lifts with a hall of their own on the plate, wherever a hall's tile can stand (`office_halls`), and a stretch of floors. A
+floor shows the doors of its own bank and no other. Moving the hall needs no new bakes. Banks are chosen together: as many as are wanted, pairs over
+singles, room for a stair left in the core, and the lowest bank where the lifts are today if it can be. No two banks share a shaft, and
+nothing stands within 2.5 m of a bank's doors.
+
+| A tower's top office floor | Banks |
+|---|---|
+| under 25 floors | one |
+| 25 to 59 | two or three, about 22 floors each |
+| 60 or higher | up to two to the change, a lift to the change, then up to three from there |
+
+**The change of lifts** is one floor two storeys high, near half way up, over a floor of plant (a tower with none there is given one). The plant takes the
+machine rooms of the lifts below and the pits of those above, the stairs cross over on it, and no lift opens there. Only the lifts from the lobby and those that go on
+stand on the change floor. Above it the core stays in line with the one below, as real towers' do (the user, 2026-12-27); only where both sets of doors
+don't fit on the floor that way, with a walk between them, does it stand elsewhere on the plate. One change a tower, so no trip is more than two rides. Where there is no room for a lift that
+goes only to the change, the bank below it goes on up to it. On the floor: a sign over each hall with the floors it serves, a desk, seats at the glass, a coffee
+counter, and lavatories behind doors that open (their models are to come from the user before RM1; the lobbies get them then too). No people, no planting.
+
+**What stands on the tower** (setbacks, crowns) has a bank straight up through its core, from the lobby or the change. **What it stands on** (podiums) has one from the
+lobby, where the podium's own hall is: in the tower's core if it fits, else in a block beside it, clear of the street door. If something is
+missed, the tower's own halls are tried elsewhere to make room. Interchange floors at setbacks, as the doc has them, aren't needed: 84 of the 90 setbacks
+within 1.5 km are on towers of under 20 floors.
+
+Measured by `interior_lab banks` (ctest `lift_banks` runs 500 m) over the 617 towers with their lobby within 1.5 km of the capture spot:
+
+| | |
+|---|---|
+| Towers of 25 to 59 floors with two banks | 49 of 76 (the rest have no room for a second) |
+| Towers of 60 or more that change lifts | 70 of 76: the core stays in line in 63 and moves in 7. Moving it wherever that gave more room made it 68, for 133 banks above the change in place of 123 |
+| Impostor floors the lifts come to | 5,464, from 5,093; 75 make way for the change |
+| Podiums reached | 247 of 279, 132 by a lift beside the core |
+| Setbacks and crowns reached | 55 of 90: most of the rest are on stepped towers of many short sections, or cores with no room left |
+| Floors laid out with the hall moved | 2,658, one of them short of desks: EI9b picks another place for its hall |
+| A tower's plan | 0.25 ms, 28 at worst: work out once a tower, not once a frame |
+
+**Still out of reach** once EI9b is built, of about 10,300 impostor floors within 1 km:
+
+| | Impostor floors | |
+|---|---|---|
+| Towers with shops on the ground | 3,835 | EI9e: an office door between two shops, a small lift lobby behind it; made to suit homes later too |
+| Plates with no core: round, L, T, U, thin | 836 | EI11 |
+| Lobbies that can't be laid out round their tower's core | 208 | EI9b2 tries them again |
+| Podiums, setbacks and crowns no lift could be brought to | 74 | EI9b2 tries them again; else stairs from the next floor (EI10) |
+
+The change floors and their plant take the place of 73 more. The three floors in five that aren't impostors have no layout to visit until EI11.
 
 ## Drawn from tiles
 

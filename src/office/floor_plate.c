@@ -179,14 +179,39 @@ int office_auto_walls(uint32_t seed, int section, int a16, int b16, int cut16) {
     return p.cls < 0 ? 0 : p.wall;
 }
 
+/* The hall's tile over bays [at, at + bays) of a face's run. */
+static OfficeHall hall_at(OtPlate p, int face, int at, int bays) {
+    const OtRun r = otRun(p, face);
+    const float bay = (float)(r.to - r.from) / (256.0f * (float)r.k);
+    OfficeHall h;
+    h.face = face; h.at = at; h.lifts = bays;
+    h.u = (float)r.from / 256.0f + ((float)at + 0.5f * (float)bays) * bay;
+    h.pitch = OFFICE_LIFT * bay * 16.0f / (float)otBay16(otClass(p, face));   /* the tile is stretched along the wall */
+    return h;
+}
+
 bool office_hall(uint32_t seed, int section, int a16, int b16, int cut16, int core, OfficeHall *h) {
     OtPlate p = otPlan(seed, section, a16, b16, cut16, core);
     if (p.cls < 0) return false;
-    OtRun r = otRun(p, p.hall);
-    const float bay = (float)(r.to - r.from) / (256.0f * (float)r.k);
-    h->face = p.hall;
-    h->lifts = p.hallBays;
-    h->u = (float)r.from / 256.0f + ((float)p.hallAt + 0.5f * (float)p.hallBays) * bay;
-    h->pitch = OFFICE_LIFT * bay * 16.0f / (float)otBay16(otClass(p, p.hall));   /* the tile is stretched along the wall */
+    *h = hall_at(p, p.hall, p.hallAt, p.hallBays);
     return true;
+}
+
+int office_halls(uint32_t seed, int section, int a16, int b16, int cut16, int core, OfficeHall *out, int max) {
+    const OtPlate p = otPlan(seed, section, a16, b16, cut16, core);
+    int n = 0;
+    if (p.cls < 0 || max < 1) return 0;
+    if (p.hallBays) out[n++] = hall_at(p, p.hall, p.hallAt, p.hallBays);
+    for (int f = 0; f < 4; ++f) {
+        if (otWall(p, f)) continue;
+        const OtRun r = otRun(p, f);
+        int lo = 0, hi = r.k;
+        if (p.tBays > 0 && (f & 1) == p.longf) { if ((p.tSide == 0) == (f == p.longf)) lo = p.tBays; else hi = r.k - p.tBays; }
+        /* two lifts where the plate's own hall may have them: a run of two or three bays beside a core that leaves few sides free keeps one for desks */
+        const int most = p.core < 4 || r.k >= 4 ? 2 : 1;
+        for (int w = most; w >= 1; --w)
+            for (int at = lo; at + w <= hi && n < max; ++at)
+                if (f != p.hall || at != p.hallAt || w != p.hallBays) out[n++] = hall_at(p, f, at, w);
+    }
+    return n;
 }

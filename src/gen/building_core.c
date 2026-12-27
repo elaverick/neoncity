@@ -97,26 +97,36 @@ static int door_side(const BGraph *g) {
     return 0;
 }
 
+#define TO_BUILDING(PX, PZ, X, Z) do { const float u = (PX), v = (PZ); (X) = p->ox + p->ex * u + p->ez * v; (Z) = p->oz + p->ez * u - p->ex * v; } while (0)
+/* The lifts of hall h of a plate p whose core is r, in the building's frame. */
+static BHall hall_in_building(const CorePlate *p, const Rect *r, const OfficeHall *h) {
+    static const float E[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };   /* the way each face of a plate runs, in its frame; it looks in the way the next one does */
+    BHall q;
+    memset(&q, 0, sizeof(q));
+    const float a = (float)p->a16 / 16.0f, b = (float)p->b16 / 16.0f;
+    const float *e = E[h->face], *n = E[(h->face + 1) & 3];
+    const float ox = h->face == 1 || h->face == 2 ? a : 0.0f, oz = h->face >= 2 ? b : 0.0f;
+    const float in = h->face == 0 ? r->z0 : h->face == 1 ? a - r->x1 : h->face == 2 ? b - r->z1 : r->x0;
+    q.face = h->face; q.at = h->at; q.lifts = h->lifts;
+    for (int k = 0; k < h->lifts; ++k) {
+        const float along = h->u + ((float)k - 0.5f * (float)(h->lifts - 1)) * h->pitch;
+        TO_BUILDING(ox + e[0] * along + n[0] * in, oz + e[1] * along + n[1] * in, q.x[k], q.z[k]);
+    }
+    q.nx = -(p->ex * n[0] + p->ez * n[1]); q.nz = -(p->ez * n[0] - p->ex * n[1]);
+    return q;
+}
+
 /* Section i's core, standing where `core` says on its plate p. */
 static int core_at(const BGraph *g, int i, const CorePlate *p, int core, BCore *c) {
-    static const float E[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };   /* the way each face of a plate runs, in its frame; it looks in the way the next one does */
     Rect r;
     OfficeHall h;
     memset(c, 0, sizeof(*c));
     if (!p->ok || !core_rect(p, core, &r, NULL) || !office_hall(g->seed, i, p->a16, p->b16, p->cut16, core, &h)) return 0;
-    const float a = (float)p->a16 / 16.0f, b = (float)p->b16 / 16.0f;
-    const float *e = E[h.face], *n = E[(h.face + 1) & 3];
-    const float ox = h.face == 1 || h.face == 2 ? a : 0.0f, oz = h.face >= 2 ? b : 0.0f;
-    const float in = h.face == 0 ? r.z0 : h.face == 1 ? a - r.x1 : h.face == 2 ? b - r.z1 : r.x0;
-#define TO_BUILDING(PX, PZ, X, Z) do { const float u = (PX), v = (PZ); (X) = p->ox + p->ex * u + p->ez * v; (Z) = p->oz + p->ez * u - p->ex * v; } while (0)
     for (int k = 0; k < 4; ++k) TO_BUILDING(k == 1 || k == 2 ? r.x1 : r.x0, k >= 2 ? r.z1 : r.z0, c->x[k], c->z[k]);
-    c->lifts = h.lifts;
-    for (int k = 0; k < h.lifts; ++k) {
-        const float along = h.u + ((float)k - 0.5f * (float)(h.lifts - 1)) * h.pitch;
-        TO_BUILDING(ox + e[0] * along + n[0] * in, oz + e[1] * along + n[1] * in, c->lx[k], c->lz[k]);
-    }
-#undef TO_BUILDING
-    c->nx = -(p->ex * n[0] + p->ez * n[1]); c->nz = -(p->ez * n[0] - p->ex * n[1]);
+    const BHall q = hall_in_building(p, &r, &h);
+    c->lifts = q.lifts;
+    for (int k = 0; k < q.lifts; ++k) { c->lx[k] = q.x[k]; c->lz[k] = q.z[k]; }
+    c->nx = q.nx; c->nz = q.nz;
     return 1;
 }
 
@@ -279,6 +289,26 @@ float bsec_core_seat(const BGraph *g, int i, int j) {
 int bsec_core(const BGraph *g, int i, BCore *c) {
     const CorePlate p = plate_of(g, &g->sec[i]);
     return core_at(g, i, &p, g->sec[i].core, c);
+}
+
+int core_halls(const BGraph *g, int i, int core, BCore *c, BHall *out, int max) {
+    enum { MOST = 192 };
+    OfficeHall h[MOST];
+    const CorePlate p = plate_of(g, &g->sec[i]);
+    Rect r;
+    if (!core_at(g, i, &p, core, c)) return 0;
+    core_rect(&p, core, &r, NULL);
+    const int n = office_halls(g->seed, i, p.a16, p.b16, p.cut16, core, h, max < MOST ? max : MOST);
+    for (int k = 0; k < n; ++k) out[k] = hall_in_building(&p, &r, &h[k]);
+    return n;
+}
+
+int core_stacked(const BGraph *g, int i, int j) { return stack_on(g, i, j); }
+
+float core_suits(const BGraph *g, const Building *b, int i, int core) {
+    const CorePlate p = plate_of(g, &g->sec[i]);
+    const float cost = p.ok ? core_cost(g, b, i, &p, core, NULL, 0, 0) : -1.0f;
+    return cost >= NO_LANDING ? cost - NO_LANDING : cost;
 }
 
 int bgen_ground_cores(const BGraph *g, int si, int *out, int max) {

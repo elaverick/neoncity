@@ -1003,6 +1003,14 @@ void floor_lab_parts(const LabPlate *L, const float *hx, const float *hz, int nh
     }
 }
 
+void floor_lab_draw(const OtPlate *p, int floorIdx, const char *path, const char *title) {
+    OfficeFloor *f = malloc(sizeof(OfficeFloor));
+    if (!f) return;
+    office_floor(p, floorIdx, 0, f);
+    svg_floor(path, f, title);
+    free(f);
+}
+
 int floor_lab_plan(const LabPlate *L, int k, const char *path) {
     static const char *const SEEN[3] = { "", ", from its other side", ", from its far side" };
     if (!floor_tiles_load(NEONCITY_ASSETS)) return 0;
