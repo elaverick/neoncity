@@ -19,6 +19,7 @@
 #define KIT_L0_FAR    8.0f    /* m: L0 to here, */
 #define KIT_L1_FAR    30.0f   /* L1 to here, L2 beyond (docs/noodle-bar-target.md) */
 #define KIT_TRI_PX    0.15f   /* triangles a pixel a module's level may put on the screen (its bounding disc) */
+#define KIT_PLANT_PX  12.0f   /* an office plant whose radius covers fewer pixels than this has its coarse level */
 #define KIT_PX_GONE   0.6f    /* a module whose radius covers fewer pixels than this is not drawn */
 #define KIT_FADE_K    200.0f  /* a module fades out by KIT_FADE_K times its radius (KIT_FADE_MIN .. KIT_DISTANCE) */
 #define KIT_FADE_MIN  6.0f
@@ -73,8 +74,9 @@ struct KitGpu {
 };
 
 /* Whether a module gets a BLAS: it casts, or only some of the office's own rays trace it: a light's own face, which casts nothing (the
- * probes': kit_rays), and its panes, which let light by (EI7b: the probes', and RT_MASK_PANE) */
-static bool traced(int m) { return pm_module_casts(m) || m == PMK_O_GLOW || m == PMK_O_PANE; }
+ * probes': kit_rays), its panes, which let light by (EI7b: the probes', and RT_MASK_PANE), and a table lamp's shade, for its windows to
+ * mirror (EI8: RT_MASK_SHADE) */
+static bool traced(int m) { return pm_module_casts(m) || m == PMK_O_GLOW || m == PMK_O_PANE || m == PMK_O_SHADE; }
 
 uint32_t kit_pane_look(const KitInst *inst) {
     if (inst->part & OPANE_WINDOW) return (uint32_t)inst->flags >> 8;
@@ -149,7 +151,8 @@ KitGpu *kit_create(VkCore *vk, Rt *rt) {
                 r2 = maxf(r2, dx * dx + dy * dy + dz * dz);
             }
             k->radius[mod] = sqrtf(r2);
-            k->fade[mod] = clampf(KIT_FADE_K * k->radius[mod], KIT_FADE_MIN, KIT_DISTANCE);
+            /* an office floor's things never shrink away: there is one floor, and a lit lamp shows from one end of it to the other (EI8) */
+            k->fade[mod] = pm_module_is_office(mod) ? KIT_DISTANCE * 4.0f / 3.0f : clampf(KIT_FADE_K * k->radius[mod], KIT_FADE_MIN, KIT_DISTANCE);
         }
         if (lod == PM_LODS - 1) {   /* nor past the reach of its coarsest level with anything in it */
             static const float REACH[PM_LODS] = { KIT_L0_FAR, KIT_L1_FAR, KIT_DISTANCE };
@@ -337,7 +340,7 @@ void kit_add(KitGpu *k, int slot, const KitInst *inst, uint32_t n, const KitLeaf
                 k->st.rtInstances++;
             }
         } else if (k->rt && k->blas[m] >= 0 && m != PMK_O_GLOW && rad >= KIT_RT_RADIUS && d < KIT_RT_RANGE + rad) {
-            rt_add_instance_xf(k->rt, slot, k->blas[m], (const float (*)[4])row, mask, RT_INST_CITY, true);
+            rt_add_instance_xf(k->rt, slot, k->blas[m], (const float (*)[4])row, m == PMK_O_SHADE ? RT_MASK_SHADE : mask, RT_INST_CITY, true);
             k->st.rtInstances++;
         }
         if (rec < 0) continue;
@@ -352,7 +355,10 @@ void kit_add(KitGpu *k, int slot, const KitInst *inst, uint32_t n, const KitLeaf
          * empty, as rivets' past L0 and bolts' past L1, is not drawn) */
         int lod = d < KIT_L0_FAR ? PM_LOD0 : d < KIT_L1_FAR ? PM_LOD1 : PM_LOD2;
         float area = 3.14159265f * px * px;
-        for (;;) {
+        /* an office floor's plants keep their leaves (EI8): the coarse level has few, and by triangles a pixel it began 4 m off */
+        const bool plant = m >= PMK_O_PLANT && m < PMK_O_PLANT + OFFICE_PLANTS;
+        if (plant) lod = px < KIT_PLANT_PX ? PM_LOD2 : lod < PM_LOD1 ? lod : PM_LOD1;
+        for (; !plant;) {
             int next = lod + 1;
             while (next < PM_LODS && !k->group[m][next].indexCount) next++;
             if (next >= PM_LODS || (float)(k->group[m][lod].indexCount / 3) <= KIT_TRI_PX * area) break;

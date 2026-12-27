@@ -2,7 +2,7 @@
 
 The first building of the explorable interiors (docs/Neoncity-Explorable-Interiors-Roadmap.md, "Initial milestone";
 the steps in ~/.claude/plans/explorable-interiors.md), the budgets each step is measured against, and the harness
-that measures them. Written at EI0 (2026-12-23); EI8 refines the budgets.
+that measures them. Written at EI0 (2026-12-23). The first building passed its gate at EI8 (2026-12-27: "The gate"), which also refined the budgets.
 
 ## The tower
 
@@ -38,9 +38,10 @@ If the city's plan moves it, `city_test --tower 826.4 727.7 visit` fails with "n
     impostor's with them.
   - `NEONCITY_OFFICE_OPEN=1`: leaves out that floor's band of the tower's facade, to look at the floor from outside
     beside its impostor.
-- `NeonCity --lift X Z FLOOR [STAGE]`: goes by lift from the lobby of that tower to FLOOR, on to another floor, to FLOOR again and back, by script but by the
-  same keys and steps as anyone (EI5a), and says whether it got there, whether FLOOR was the same to the bit the second time, and what each ride
-  waited for (EI5b); with `--shot`, STAGE 1-9 is where it stops for the picture (`src/app/lifts.h`).
+- `NeonCity --lift X Z FLOOR [STAGE]`: walks in from the pavement by the tower's doors, goes by lift to FLOOR, on to another floor, to FLOOR again and down, and walks out
+  again, by script but by the same keys and steps as anyone (EI5a, EI8), and says whether it got there, whether FLOOR was the same to the bit the second time, and what each ride
+  waited for (EI5b); with `--shot`, STAGE 1-11 is where it stops for the picture (`src/app/lifts.h`; 10 on the pavement, 11 in the
+  doorway). The way in is found on a 0.1 m grid of where the walker can stand (`src/app/walk_route.c`).
   - `NEONCITY_OFFICE_SLOW=S`: holds each floor's laying out up S seconds, to see a ride wait for it.
 - `NEONCITY_OUTSIDE=0`: no outside cube, the shaders' stand-in for the city in its place; `=2`: the cube shown in the windows, to hold against the city (EI6).
 - `--probedebug [balls]` or F10: the light probes' views ("The bounced light", EI7a). To try them:
@@ -53,6 +54,7 @@ If the city's plan moves it, `city_test --tower 826.4 727.7 visit` fails with "n
 - `interior_bake --match [--only NAME] [--out DIR] [--quick]`: the baked pictures against whole floors ("The bakes against the floor", EI1d).
 - `interior_bake --floor SPEC --beauty X,Z,YAW,PITCH,Y --image PNG`: a path-traced still in a whole floor, the reference for its light (EI1d).
 - `tools/interior_light.py`: the floor's light in the game against that reference, by kind of surface and view, within the limits (EI7c); `NEONCITY_LENS=0` leaves the lens's bloom, grain and vignette out of a capture.
+- `tools/interior_gate.py [--parts trip,sides,costs]`: the gate itself ("The gate", EI8): the trip, the impostor against the floor from every side, and the worst views' costs.
 - `tools/interior_capture.py X Z [FLOOR...]`: takes every view at noon and in night rain into
   `build/interior/<label>/`, with `times.csv` of each shot's GPU passes.
 - Code: `src/city/towers.c` (`city_towers`, `city_tower_at`, `city_tower_view`), `tests/city_test_tower.c`.
@@ -83,16 +85,17 @@ floor 49, 6.7-7.6 ms a frame, the city 4.9-5.9; floor 96, 5.6-6.7, the city 4.1-
 
 ### The budgets
 
-GPU at the worst view, inside 16.7 ms:
+GPU at the worst view, inside 16.7 ms. Refined at EI8 from what the whole thing measures: the floor from 3.0 ms to 2.5 and the probes from 1.5 to 0.5,
+which gives the outside cube 1.5 of its own; the total is the same. The rooms (RM4) have the floor's 2.5 to fit in.
 
 | Part | Budget | Today / note |
 |---|---|---|
-| The city through the glass | 6.0 ms | 6.0 at most with every pane open (5.9 before the tiled floors); EI4b: 2.3-3.7 looking out, but up to 7.6 looking down from floor 49 at a window; the frame is 10.1 there |
+| The city through the glass | 6.0 ms | 2.3-4.4 looking out; **over at a window looking down from floor 49: 7.4** (EI8; the frame is 11.3 there) |
 | The rest of today's frame (prepass, shadows, proxies, sky, clouds, post) | 2.5 ms | about 2.3 |
-| The floor: shell, glass, fittings, instanced furniture (EI4a/b) | 3.0 ms | |
-| DDGI update (EI7) | 1.5 ms | the doc's 1-1.5 ms; sampling it is in the floor's pass. EI7c: 0.27 on the biggest floor, and 0.5 more in the floor's and the glass's passes to read them |
-| The floor's shadow and glass rays (in the TLAS) | 0.5 ms | |
-| The outside cube (EI6), a face a frame | none set | 1.1 ms, out of the 3.2 left over |
+| The floor: shell, glass, fittings, instanced furniture (EI4a/b), and reading the probes | 2.5 ms | 0.7-1.3 |
+| DDGI update (EI7) | 0.5 ms | 0.06 on the target tower, 0.17-0.27 on the biggest floor; about 0.5 more in the floor's and the glass's passes to read them |
+| The floor's shadow and glass rays (in the TLAS) | 0.5 ms | 0.1-0.35; up to 0.7 with a desk filling the view. The filter takes 0.6-0.8 more, which is in no row |
+| The outside cube (EI6), a face a frame | 1.5 ms | 1.1-1.2, 1.4-1.5 on the biggest floor |
 | **GPU total** | **13.5 ms** | 3.2 ms left for the CPU, presentation and frame-to-frame variance |
 
 The lift ride (EI5b, EI6, EI7c), off the main thread:
@@ -112,7 +115,7 @@ Memory and collision:
 | Its BLASes | 32 MB | |
 | DDGI probes | 24 MB | 15.8 MB (EI7c): room for 4,224 probes, irradiance 8x8 and depth 16x16 with borders, the rays' scratch (128 a probe) and their TLAS |
 | The outside cubemap (EI6) | 2 MB | radiance and depth, 128 a face: 0.8 MB; what a face is drawn in takes about 6 MB more |
-| Collision for the walker | 0.1 ms a frame (CPU); built in 50 ms | from the layout, as the lobbies' |
+| Collision for the walker | 0.1 ms a frame (CPU); built in 50 ms | from the layout, as the lobbies'. EI8: 0.007 ms on a floor, 0.06 in the lobby and on the street (0.3-0.4 at most) |
 
 ## The tiled floor
 
@@ -449,6 +452,8 @@ fits these too. What lights up (the computer's screen, the lamp's panel) is a me
   surface than its limit (`lost_surface`). The second was needed: the desk's kneehole panels are two faces at one place, welded they
   have no edge, and the simplifier folded one away whole while reporting an error under a millimetre. `--sheets` keeps the two sides
   apart; only the desk needs it, and scans simplify far worse with it.
+- **On a floor nothing shrinks away** (EI8). The kit fades a small thing out by its size, so from 30-40 m, through the glass, lit lamps were gone. An office's things now last as far as
+  the kit draws at all. Its plants keep the middle level until they are 12 pixels in radius: by the rule below they had the coarse one, with hardly a leaf, from 4 m.
 - **The middle level's size** is set by the kit's rule of 0.15 triangles a pixel at 10 m, where a chair may have 1,430: a little over
   that and the coarsest is drawn instead, without its castors.
 
@@ -593,7 +598,8 @@ under zero, off the edge of an edge-on sliver, in an `exp`), some of them infini
 **What the glass mirrors.** The room behind the viewer is on no screen, so instead of SSR with a cubemap behind it, the floor is drawn
 into a 512-pixel cube round the eye, a face a frame (all six on arrival). A ray through the floor's TLAS finds what the pane mirrors, and
 that point is looked up in the cube. Without ray tracing the plate's box stands in for the ray. What the eye itself cannot see, behind a
-beam or a partition, smears. Head on, a window mirrors 0.10 of it, less what the tint takes of the outer pane's (`windowMirror`): 0.07-0.09.
+beam or a partition, smears. A table lamp's shade casts nothing, so the ray went through it and the mirrored lamp had no head; the shades are now in the TLAS under a mask only
+this ray asks for (`RT_MASK_SHADE`, EI8). Head on, a window mirrors 0.10 of it, less what the tint takes of the outer pane's (`windowMirror`): 0.07-0.09.
 It was 0.13 at first, too strong for the user (EI6).
 
 **The city's cost.** The floor is drawn first. Chunks outside every window in view are skipped. Litter, street furniture and
@@ -774,6 +780,42 @@ time for the probes (EI7b: 0.22), 0.35 more in the floor's pass, which reads the
 Their GPU side is made at the start.
 The main thread's part is 0.01 ms a frame and 0.2-0.4 in one that builds the TLAS again: each frame the doors move, none on the way. A `--lift` run took as
 long as without them, its longest frames within the same spread.
+
+## The gate
+
+EI8 (2026-12-27). The roadmap's "Initial milestone" walked on the target tower, `b2796419/2`, floor 49, and its stage 9 measured (`tools/interior_gate.py`, three runs of each).
+
+| The milestone asks | How it was checked | Came out |
+|---|---|---|
+| In the city as it was | the impostor stands until you ride there; the floor's own is left out for that floor alone | yes |
+| Entered through its lobby | `--lift` from the pavement, 31 m by the doors to the lifts, and out again | in 17 s, out 18 s, in each run; six more towers the same |
+| A lift to an impostor floor, the ride covering its making | the same run: floors 49, 98, 49 and the lobby | rides 10.8-11.1 s, all ready within 0.35 s |
+| The floor matches the impostor, desk for desk, from every side | the two pictures from 4 corners and 8 places before the faces, their upright edges matched and then slid 1 m sideways as a control | all 12 best within 2 pixels (3 cm), at 0.30-0.59 against 0.23 at most slid |
+| Game-weight models and collision | EI3's models; the walker's way in, over the floors and out | yes |
+| The live city through its windows | nothing of the city missing as the doors open | 0 parts, 12 arrivals |
+| Light that agrees with the path tracer | `tools/interior_light.py`, four views | none out of its limits; the whole picture x0.81-1.02 |
+| The same every time | the floor's hash, twice in a run and in three processes | `1fbc0807` each time |
+
+The two pictures aren't the same to the pixel, which is why edges are compared. The impostor's window film doesn't blur the lamps behind it, and what stands behind its glass is a little lighter.
+The blinds hang in the same bays, down to the same height, but are pale on the impostor and dark on the floor: the floor's glass is made to be looked through from inside, and lights a
+blind's near side by the room, whichever side that is. In play a floor is only ever seen from inside: every plate that can be entered is convex, so none looks across at its own windows.
+
+**The cost**, GPU ms, medians of three:
+
+| Floor 49 | Night rain: city, floor, rays, cube, frame | Noon: city, floor, rays, cube, frame |
+|---|---|---|
+| Out by a corner | 2.9, 1.0, 0.1, 1.1, 6.6 | 2.9, 1.0, 0.2, 1.2, 6.9 |
+| At a window, looking down | **7.4**, 0.8, 0.1, 1.1, 11.0 | **7.4**, 0.7, 0.3, 1.2, 11.3 |
+| From deep in the floor | 3.1, 1.3, 0.2, 1.2, 7.3 | 3.2, 1.3, 0.2, 1.2, 7.4 |
+| Before the lifts | 3.5, 1.0, 0.1, 1.1, 7.2 | 3.6, 1.0, 0.2, 1.2, 7.6 |
+| Over the desks | 2.3, 1.1, 0.2, 1.1, 6.1 | 2.3, 1.1, 0.2, 1.2, 6.3 |
+
+The probes are 0.06 ms in all of them. On the biggest floor (`de49bd32/1`, floor 2) the worst of four views is 10.0 ms, with 0.17 for the probes. **Only the city looking down is over its
+own budget, and no frame is over the 13.5.** The whole game held 7.6 GB on the GPU and 6.9 of main memory at most, of which a floor is under 1 MB. The longest frame in a ride was 24 ms, once in
+12 rides, and 11 otherwise.
+
+**What the gate mended:** things that shrank out of sight and leafless plants ("The furniture in the game"), the mirrored lamp without its shade ("The glass and the city outside"), and
+`NEONCITY_OFFICE_OPEN`, which since EI5a had shown the impostor in place of the floor, because the lifts let go of any floor the walker wasn't on.
 
 ## Before: the impostors today
 

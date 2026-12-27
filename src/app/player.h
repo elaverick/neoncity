@@ -32,3 +32,6 @@ typedef struct Player {
 void player_init(Player *p);
 void player_set_fov(float deg);   /* HM10b0: the vertical field of view (degrees; 72 by default), before player_init */
 void player_update(Player *p, const PlayerInput *in, float dt);
+/* Whether a walker can stand at (x, z), feet at that height, down at the street or in a lobby, with every lobby's door open (EI8); *in: on a building's floor or
+ * its steps, not the pavement. */
+bool player_stands(double x, double z, double feet, bool *in);

@@ -244,6 +244,7 @@ static void add_parts(ProbeGpu *g, const KitGpu *kit, int slot, const KitInst *i
         if (k->module < FIRST || k->module >= PMK_COUNT) continue;
         const KitRays m = kit_rays(kit, k->module);
         const bool pane = k->module == PMK_O_PANE;
+        if (k->module == PMK_O_SHADE) continue;   /* (it hinders no light: only the windows mirror it, RT_MASK_SHADE) */
         if (m.blas < 0 || (pane && !(k->part & (OPANE_WINDOW | OPANE_BLIND)))) continue;   /* (a meeting room's glass: as if it weren't there) */
         if (k->module == PMK_O_BOX || k->module == PMK_O_GLOW) {
             float e[3];

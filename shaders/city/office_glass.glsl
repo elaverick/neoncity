@@ -10,7 +10,7 @@
  * (outThrough), what it adds as another (dual-source blending).
  *
  * A pane mirrors the room behind the viewer: a ray finds what it meets
- * (RT_MASK_OFFICE), and that place is looked up in roomCube, the room as seen
+ * (RT_MASK_OFFICE; RT_MASK_SHADE), and that place is looked up in roomCube, the room as seen
  * from near the eye, a face of it redrawn each frame. Where that is a window
  * too the city is mirrored, faintly, as the outside cube has it (outside.glsl).
  * ==================================================================== */
@@ -46,7 +46,7 @@ vec3 roomMirrored(vec3 rel, vec3 n, vec3 R) {
     t = R.y < -1e-4 ? min(t, gOffP.y / -R.y) : R.y > 1e-4 ? min(t, (gOff.at.w - gOffP.y) / R.y) : t;   // the plate's own box
 #ifdef RT_SHADOWS
     rayQueryEXT q;
-    rayQueryInitializeEXT(q, tlas, gl_RayFlagsOpaqueEXT, RT_MASK_OFFICE, rel + n * 0.02, 0.0, R, max(t, 0.0) + 0.1);
+    rayQueryInitializeEXT(q, tlas, gl_RayFlagsOpaqueEXT, RT_MASK_OFFICE | RT_MASK_SHADE, rel + n * 0.02, 0.0, R, max(t, 0.0) + 0.1);
     while (rayQueryProceedEXT(q)) {}
     if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT) t = rayQueryGetIntersectionTEXT(q, true);
 #endif

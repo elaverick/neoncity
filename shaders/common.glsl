@@ -250,6 +250,7 @@ const uint  RT_MASK_TERRAIN = 0x08u;                     // src/render/rt.h: the
 const uint  RT_MASK_CAVE = 0x10u;                        // src/render/rt.h: the caves' bricks (only the moon's rays in the caves)
 const uint  RT_MASK_OFFICE = 0x20u;                      // src/render/rt.h: the office floor being explored, which only its own rays trace
 const uint  RT_MASK_PANE = 0x40u;                        // src/render/rt.h: its windows and blinds, for its sun's rays
+const uint  RT_MASK_SHADE = RT_MASK_CAVE;                // src/render/rt.h: its table lamps' shades, for its windows' mirror rays
 const uint  RT_MASK_LAMPS = 0xFFu & ~(RT_MASK_CAVE | RT_MASK_OFFICE | RT_MASK_PANE);   // what the city's lamps' rays trace (no cave lies near a city)
 const uint  RT_INST_TERRAIN = 1u, RT_INST_CAVE = 2u;     // src/render/rt.h: an instance's custom index's low two bits
 const float LIGHT_NEGLIGIBLE = 0.002;                    // a light this faint shows no shadow worth tracing

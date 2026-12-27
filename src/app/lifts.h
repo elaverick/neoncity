@@ -37,9 +37,9 @@ bool lifts_collide(double *x, double *z, double feet, float r);
 void lifts_frame(struct ChunkSystem *cs, const Player *p);
 int  lifts_doors_frame(uint32_t *keys, float (*state)[4], int n);
 
-/* --lift X Z FLOOR [STAGE]: the walker, by script, from the lobby of the tower at (x, z) to a floor of it, on to another, to the first again (which
- * must be the same to the bit) and back, by the same keys and steps as anyone. It stops at a stage for a capture (LSTAGE_*; 0: none, and the game ends once it is back). */
-enum { LSTAGE_NONE = 0, LSTAGE_LOBBY, LSTAGE_OPEN, LSTAGE_IN, LSTAGE_PANEL, LSTAGE_RIDE, LSTAGE_ARRIVE, LSTAGE_OUT, LSTAGE_LANDING, LSTAGE_BACK };
+/* --lift X Z FLOOR [STAGE]: the walker, by script, from the pavement before the tower at (x, z) in by its doors (EI8), to a floor of it, on to another, to the
+ * first again (which must be the same to the bit), back and out again, by the same keys and steps as anyone. It stops at a stage for a capture (LSTAGE_*; 0: none, and the game ends once it is back). */
+enum { LSTAGE_NONE = 0, LSTAGE_LOBBY, LSTAGE_OPEN, LSTAGE_IN, LSTAGE_PANEL, LSTAGE_RIDE, LSTAGE_ARRIVE, LSTAGE_OUT, LSTAGE_LANDING, LSTAGE_BACK, LSTAGE_STREET, LSTAGE_DOORS };
 bool lifts_script_start(double x, double z, int floor, int stage, Player *p, char *why, size_t whySize);
 /* Before player_update: the script's keys and where it looks. ready: the city has streamed in. */
 void lifts_script(Player *p, PlayerInput *in, bool *use, bool ready, float dt);

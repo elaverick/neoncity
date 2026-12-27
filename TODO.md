@@ -906,7 +906,7 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - Once in most runs, 20-30 s after the start, one frame takes 150-230 ms, with or without a lift: the wait is in `vkWaitForFences` while our own
     passes on the GPU take 4.6 ms, so it looks like the driver's. When it falls in a ride, the ride's longest frame is that one.
 - **The outside cube is in** (EI6: `src/render/outside_gpu.c`). Left:
-  - It takes 1.1 ms of GPU time every frame on a floor, which no budget has. To try: a face every second or third frame, no 4x MSAA under its 2x
+  - It takes 1.1-1.5 ms of GPU time every frame on a floor, inside the 1.5 EI8 gave it. To try: a face every second or third frame, no 4x MSAA under its 2x
     supersampling, fewer proxies.
   - Its update takes the main thread up to 1.0 ms, the whole of a ride's share.
 - **The floor and the lifts' cars are lit by light probes** (EI7a-EI7c: `src/render/probe_gpu.c`; "The bounced light" in the target doc). Left:
@@ -914,6 +914,11 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
     them (EI7c) doesn't mend it; a closer lowest layer, or the windows' light worked out apart from the probes', would.
   - High up the core's walls, by the bars of light, the probes have about a third of the bounce there is within 40 cm of the ceiling: 1.5 m apart they can't hold it.
   - 58 of the largest floor's 1,800 probes can't get out of what they are in within half a cell. No point is darker for it that the check finds.
+- **The first building is through its gate** (EI8: `tools/interior_gate.py`; "The gate" in the target doc). Left, small differences between a floor and its impostor:
+  - The impostor's window film doesn't blur the lamps behind it, as the floor's own does.
+  - What stands behind the impostor's glass is a little lighter than on the floor.
+  - From outside, the floor's blinds are dark where the impostor's are pale: its glass lights a blind's near side by the room, whichever side that is.
+    Not to be seen in play yet: every plate that can be entered is convex. It will be once an L, T, U, cross or courtyard plate can be, looking from one wing to another.
 - **Glass lifts** (the user, 2026-12-23: definitely wanted; 2026-12-27: after phase 2 of the roadmap): glass panels in place of that black
   glass, so you can see the lift cars moving behind them.
 - **Every ring is baked and drawn from tiles** (EI1c2b, 2026-12-25). Left, for the next time the bakes are made anyway:
@@ -945,7 +950,7 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
 - **The bakes' ceiling panels have no diffuser** (the floor you walk on has, as the lobbies do): add it to `src/office/furniture.c` when the floors are next baked
   for another reason; not worth a bake of its own (the user, 2026-12-25).
 - **The floor's glass and the city through it** (EI4b). Left:
-  - **At a window looking down from floor 49 the city takes up to 7.6 ms**, over its 6.0 (the frame 10.1 of 13.5). Culling to the windows doesn't help
+  - **At a window looking down from floor 49 the city takes 7.4 ms** (EI8), over its 6.0 (the frame 11.3 of 13.5). Culling to the windows doesn't help
     there: it is the towers' own shading.
   - By day a stepped white band shows along the horizon, over the distant proxies and under the cloud (orange at dusk). It was there before EI4b.
   - Reflections smear where the eye can't see what the glass mirrors (behind beams, partitions, hanging lights).

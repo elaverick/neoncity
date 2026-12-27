@@ -11,6 +11,7 @@
 #include "pmodel.h"
 #include "terrain.h"
 #include "side_work.h"
+#include "walk_route.h"
 
 /* The towers' lifts: see lifts.h.
  *
@@ -460,7 +461,13 @@ static bool update(Player *p, bool use, float dt, double carry[3]) {
     if (g.rider < 0 && !(g.on && g.here > 0)) find_bank(p);
     if (!g.on) return false;
     /* off its floor by some other way than its lifts */
-    if (g.here > 0 && !office_floor_at(p->feet[0], p->feet[2], p->feet[1], 1.0, NULL)) { office_floor_close(); g.on = false; g.rider = -1; return false; }
+    if (g.here > 0 && !office_floor_at(p->feet[0], p->feet[2], p->feet[1], 1.0, NULL)) {
+        uint32_t band[4];
+        office_floor_band(band);
+        if (!band[3]) office_floor_close();   /* (but one opened to be looked at from outside: NEONCITY_OFFICE_OPEN) */
+        g.on = false; g.rider = -1;
+        return false;
+    }
     if (!g.ready || g.dead) return use && press(p);
 
     if (g.rider < 0 || g.lift[g.rider].st != LS_MOVING) {
@@ -786,7 +793,8 @@ int lifts_doors_frame(uint32_t *keys, float (*state)[4], int n) {
 
 /* ------------------------------------------------------------ the script --- */
 
-#define LIFT_EYE 1.68f   /* player.c EYE_HEIGHT */
+#define LIFT_EYE   1.68f   /* player.c EYE_HEIGHT */
+#define STREET_OUT 7.0f    /* the script starts this far before the doors' steps (m) */
 
 static struct {
     bool  on, held, over, ok, back;   /* back: bound for the lobby */
@@ -797,6 +805,10 @@ static struct {
     float gave;               /* how far the eye was thrown as this trip set off, */
     float stopped;            /* and as it stopped */
     float t;                  /* s in this step */
+    WalkRoute way;            /* from before the lifts out to the pavement (EI8), */
+    int   leg;                /* the point of it bound for: in at the start, out again at the end */
+    bool  out;                /* on the way out */
+    float walked;             /* s on the way */
 } s;
 
 static void next_step(void) { s.step++; s.t = 0.0f; fflush(stdout); }
@@ -821,12 +833,22 @@ bool lifts_script_start(double x, double z, int floor_, int stage, Player *p, ch
     p->yaw = (float)(cam[2] * PI_F / 180.0); p->pitch = 0.0f; p->fly = false;
     memset(&s, 0, sizeof(s));
     s.on = true; s.floor = s.floor0 = floor_; s.stop = stage;
+    /* From the pavement, in by the doors (EI8): the way there is found from the lifts out. */
+    WalkRoute *w = &s.way;
+    if (walk_route_out(p->feet[0], p->feet[2], p->feet[1], STREET_OUT, w)) {
+        const double *a = w->at[w->n - 1], *b = w->at[w->inside];
+        s.leg = w->n - 1;
+        p->feet[0] = a[0]; p->feet[2] = a[1];
+        p->feet[1] = (double)city_ground_y(a[0], a[1]) + 1.0;   /* (they drop onto it) */
+        p->yaw = atan2f((float)(b[0] - a[0]), -(float)(b[1] - a[1])); p->pitch = 0.18f;
+        printf("lift script: %.0f m from the pavement to the lifts%s, by %d points\n", w->length, w->revolving ? ", through a revolving door" : "", w->n);
+    } else printf("lift script: NO WAY in from the street: it starts in the lobby\n");
     return true;
 }
 
-/* Turns towards a point of lift l's frame; true once it looks there. */
-static bool look(Player *p, const Lift *l, float u, float v, float y, float dt) {
-    const float dx = (float)(l->c[0] - p->eye[0]) + g.X[0] * u + g.Z[0] * v, dz = (float)(l->c[1] - p->eye[2]) + g.X[1] * u + g.Z[1] * v, dy = (float)(l->y - p->eye[1]) + y;
+/* Turns towards a point in the world; true once it looks there. */
+static bool look_at(Player *p, double x, double y, double z, float dt) {
+    const float dx = (float)(x - p->eye[0]), dz = (float)(z - p->eye[2]), dy = (float)(y - p->eye[1]);
     float dyaw = atan2f(dx, -dz) - p->yaw;
     while (dyaw > PI_F) dyaw -= 2.0f * PI_F;
     while (dyaw < -PI_F) dyaw += 2.0f * PI_F;
@@ -834,11 +856,30 @@ static bool look(Player *p, const Lift *l, float u, float v, float y, float dt) 
     p->yaw += clampf(dyaw, -m, m); p->pitch += clampf(dp, -m, m);
     return fabsf(dyaw) < 0.004f && fabsf(dp) < 0.004f;
 }
-static bool walk(const Player *p, PlayerInput *in, const Lift *l, float u, float v) {
-    const float dx = (float)(l->c[0] - p->feet[0]) + g.X[0] * u + g.Z[0] * v, dz = (float)(l->c[1] - p->feet[2]) + g.X[1] * u + g.Z[1] * v, d = sqrtf(dx * dx + dz * dz);
+/* ...towards a point of lift l's frame. */
+static bool look(Player *p, const Lift *l, float u, float v, float y, float dt) {
+    return look_at(p, l->c[0] + (double)(g.X[0] * u + g.Z[0] * v), l->y + (double)y, l->c[1] + (double)(g.X[1] * u + g.Z[1] * v), dt);
+}
+static bool walk_to(const Player *p, PlayerInput *in, double x, double z) {
+    const float dx = (float)(x - p->feet[0]), dz = (float)(z - p->feet[2]), d = sqrtf(dx * dx + dz * dz);
     if (d < 0.08f) return true;
     const float sy = sinf(p->yaw), cy = cosf(p->yaw), k = minf(d / 0.35f, 1.0f) / d;
     in->moveZ = (dx * sy - dz * cy) * k; in->moveX = (dx * cy + dz * sy) * k;
+    return false;
+}
+static bool walk(const Player *p, PlayerInput *in, const Lift *l, float u, float v) {
+    return walk_to(p, in, l->c[0] + (double)(g.X[0] * u + g.Z[0] * v), l->c[1] + (double)(g.X[1] * u + g.Z[1] * v));
+}
+/* Along the way between the pavement and the lifts; true at its end. */
+static bool walk_way(Player *p, PlayerInput *in, float dt) {
+    const WalkRoute *w = &s.way;
+    const int end = s.out ? w->n - 1 : 0, by = s.out ? 1 : -1;
+    const double *at = w->at[s.leg];
+    if (hypot(at[0] - p->feet[0], at[1] - p->feet[2]) > 0.6) look_at(p, at[0], p->feet[1] + (double)LIFT_EYE, at[1], dt);
+    s.walked += dt;
+    if (!walk_to(p, in, at[0], at[1])) return false;
+    if (s.leg == end) return true;
+    s.leg += by; s.t = 0.0f;
     return false;
 }
 /* Whether the walker stands where they should at that end of the trip. */
@@ -856,8 +897,28 @@ void lifts_script(Player *p, PlayerInput *in, bool *use, bool ready, float dt) {
         s.over = true;
         return;
     }
+    if (s.out) {
+        if (!walk_way(p, in, dt)) return;
+        bool inside;
+        player_stands(p->feet[0], p->feet[2], p->feet[1], &inside);
+        printf("lift script: %s in %.1f s\n", inside ? "NOT out on the pavement" : "out on the pavement again", s.walked);
+        s.over = true; s.ok = !inside;
+        return;
+    }
     if (s.step == 0) {
-        if (ready && g.on && g.ready) { s.over = g.dead; next_step(); }
+        if (s.leg > 0) {   /* still on the way in */
+            if (!ready && s.walked == 0.0f) { s.t = 0.0f; return; }
+            if (s.t > 40.0f) { printf("lift script: stuck on the way in, at %.2f %.2f %.2f\n", p->feet[0], p->feet[1], p->feet[2]); s.over = true; return; }
+            if (s.stop == LSTAGE_STREET) { s.held = true; return; }
+            if (s.stop == LSTAGE_DOORS && s.leg < s.way.inside) { s.held = true; return; }
+            walk_way(p, in, dt);
+            return;
+        }
+        if (s.way.n && !walk_way(p, in, dt)) return;
+        if (ready && g.on && g.ready) {
+            if (s.way.n) printf("lift script: in from the street in %.1f s: feet %.2f %.2f %.2f\n", s.walked, p->feet[0], p->feet[1], p->feet[2]);
+            s.over = g.dead; next_step();
+        }
         return;
     }
     const Lift *l = &g.lift[0];
@@ -909,7 +970,11 @@ void lifts_script(Player *p, PlayerInput *in, bool *use, bool ready, float dt) {
                 s.hash = office_floor_hash();
             }
             if (s.back) at_stage(LSTAGE_BACK); else if (first()) at_stage(LSTAGE_OUT);
-            if (s.back) { s.over = s.ok = true; return; }
+            if (s.back) {
+                if (!s.way.n) { s.over = s.ok = true; return; }
+                s.out = true; s.leg = 0; s.t = s.walked = 0.0f;
+                return;
+            }
             if (first() && another(s.floor) != s.floor) s.floor = another(s.floor);
             else if (s.floor != s.floor0) s.floor = s.floor0;
             else s.back = true;

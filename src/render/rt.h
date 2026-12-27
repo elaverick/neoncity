@@ -29,6 +29,7 @@ typedef struct Rt Rt;
 #define RT_MASK_CAVE      0x10u   /* the caves' bricks (cave_gpu.c): only the moon's rays in the caves trace them */
 #define RT_MASK_OFFICE    0x20u   /* the office floor being explored (chunks_set_office): only its own rays trace it, and nothing else */
 #define RT_MASK_PANE      0x40u   /* EI7b: that floor's windows and blinds (non-opaque; kit_gpu.c), for its sun's rays only */
+#define RT_MASK_SHADE     RT_MASK_CAVE   /* EI8: that floor's table lamps' shades, for its windows' mirror rays only: they cast nothing. The caves' bit: none is near a tower */
 
 /* Instance custom indices' low two bits: what an instance is, for the rays
  * that test its non-opaque ones' hits (terrain/dir_shadow.glsl). The rest is

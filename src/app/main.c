@@ -126,9 +126,9 @@ static void usage(void) {
            "               walls and ribbon windows as baked interior impostors (docs/interior-impostors.md; F8 toggles)\n"
            "  --furniture the office floors' furniture set out in a test room (or ROOMS of them) before the camera, or at\n"
            "              --furniture-at's place, the middle of its near side (explorable interiors, EI3)\n"
-           "  --lift      go by lift, by script, from the lobby of the office tower at X Z to floor FLOOR, on to another, to FLOOR again and back, and say how it went;\n"
-           "              with --shot, STAGE 1-9 is where it stops for it: the lobby, the doors open, in the car, its panel, on the way,\n"
-           "              come there, out on the floor, before the lifts again, back in the lobby\n"
+           "  --lift      walk by script from the street into the office tower at X Z, go by lift to floor FLOOR, on to another, to FLOOR again, back and out, and say how it went;\n"
+           "              with --shot, STAGE 1-11 is where it stops for it: the lobby, the doors open, in the car, its panel, on the way,\n"
+           "              come there, out on the floor, before the lifts again, back in the lobby, before the building, inside its doors\n"
            "  --interior  build floor FLOOR of the office tower at X Z and stand on it, where its lifts let you out or at a\n"
            "              corner's window (city_test --tower's), to walk round (explorable interiors, EI4a); --cam looks at it from\n"
            "              elsewhere. Its glass and the city's own are still to come (EI4b)\n"
@@ -475,6 +475,8 @@ typedef struct Capture {
     uint64_t    usedFrame;
     bool        lift;            /* --lift: the shot waits for its stage */
     int         liftStage, liftFrames;
+    float       walkMs[2], walkWorst[2];   /* player_update's time down at the street and in the lobby, and up on a floor: in all, the longest */
+    int         walkFrames[2];
     /* during the walk: in-view chunks near enough to miss (ChunkStats.inViewMissing), summed over frames, and the most */
     long        missingSum;
     int         missingFrames, missingMost;
@@ -514,6 +516,8 @@ static void capture_step(Capture *c, GLFWwindow *win, ChunkSystem *chunks, Rende
         if (c->liftStage == LSTAGE_RIDE || c->liftFrames > 150 + (check ? atoi(check) + 200 : 0)) {   /* (on the way it is shot as it goes; else once the view has stood) */
             if (c->path) renderer_request_screenshot(renderer, c->path);
             printf("lift: %s; frame time %.2f ms (avg), drawn chunks %d, resident %d\n", ok ? "all right" : "FAILED", emaDt * 1000.0f, s.drawnChunks, s.resident);
+            for (int i = 0; i < 2; ++i)
+                if (c->walkFrames[i]) printf("walker %s: %.3f ms a frame, %.2f at most, over %d\n", i ? "on the floors" : "below", c->walkMs[i] / (float)c->walkFrames[i], c->walkWorst[i], c->walkFrames[i]);
             char cube[512];
             if (renderer_outside_stats(renderer, cube, sizeof(cube))) printf("%s\n", cube);
             if (renderer_probe_stats(renderer, cube, sizeof(cube))) printf("%s\n", cube);
@@ -793,7 +797,13 @@ static void run(GLFWwindow *win, VkCore *vk, ChunkSystem *chunks, Renderer *rend
         capture_walk(&cap, &in, dt, totalFrames);
         bool scripted = false;
         if (cap.lift) lifts_script(player, &in, &scripted, cap.settledFrames > 30 || totalFrames > 900, dt);
+        const double walk0 = glfwGetTime();
         player_update(player, &in, dt);
+        if (cap.lift && totalFrames > 60) {   /* what a walker costs, down at the street, in the lobby and on the floors (EI8) */
+            const float ms = (float)((glfwGetTime() - walk0) * 1000.0);
+            const int at = office_floor_at(player->feet[0], player->feet[2], player->feet[1], 1.0, NULL) ? 1 : 0;
+            cap.walkMs[at] += ms; cap.walkFrames[at]++; cap.walkWorst[at] = maxf(cap.walkWorst[at], ms);
+        }
         if (!opt->noWake) grass_wake_step(&wake, player->feet, !player->fly, now - startTime);
         double shaderTime = opt->fixedTime >= 0.0 ? opt->fixedTime : now - startTime;
         lobby_doors_update(player, shaderTime, dt);

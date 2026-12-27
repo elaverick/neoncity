@@ -252,9 +252,14 @@ static void push_out_barrier(double *x, double *z, const Barrier *b) {
  * stands at street level (walls, piers, lift cores, columns) is solid; the
  * space under arcades, void decks and gateways is open; lobbies' doors stop
  * the walker where their leaves and wings stand now. */
+static void collide_street(double *x, double *z, double feet, bool doors);
 static void collide(double *x, double *z, double feet) {
     if (lifts_collide(x, z, feet, RADIUS)) return;   /* EI5a: in a lift, or its doorway: its walls and leaves alone */
     if (office_floor_at(*x, *z, feet, 1.0, NULL)) { office_floor_collide(x, z, RADIUS); return; }   /* EI4a: what stands there is its own */
+    collide_street(x, z, feet, true);
+}
+/* doors false: as if every lobby's door stood open. */
+static void collide_street(double *x, double *z, double feet, bool doors) {
     int ccx = (int)floor(*x / CHUNK_SIZE), ccz = (int)floor(*z / CHUNK_SIZE);
     const Rect pole = { -0.2f, -0.2f, 0.2f, 0.2f };
     int down = feet < city_ground_y(*x, *z) - CHANNEL_DOWN;   /* in a river's channel: its walls stop the feet, not its parapets */
@@ -264,7 +269,7 @@ static void collide(double *x, double *z, double feet) {
                 const BlockLayout *L = layouts_get(ccx + dx, ccz + dz);
                 for (int i = 0; i < L->ncoll; ++i)
                     if (L->coll[i].hours < 0 || nb_open_now((uint8_t)L->coll[i].hours)) push_out_poly(x, z, L, &L->coll[i]);   /* SF4 */
-                if (dx == 0 && dz == 0) lobby_doors_collide(x, z, feet, RADIUS);   /* every door near: lobby_doors_update's */
+                if (doors && dx == 0 && dz == 0) lobby_doors_collide(x, z, feet, RADIUS);   /* every door near: lobby_doors_update's */
                 if (dx == 0 && dz == 0) house_gates_collide(x, z, feet, RADIUS);   /* HM7b1c: the gates near: house_gates_update's */
                 if (dx == 0 && dz == 0) vehicles_collide(x, z, feet, RADIUS);      /* the car and its open doors */
                 for (int i = 0; i < L->nlamps; ++i) push_out_frame(x, z, L->lamp[i].x, L->lamp[i].z, 1.0f, 0.0f, pole);
@@ -279,6 +284,14 @@ static void collide(double *x, double *z, double feet) {
 }
 
 /* ------------------------------------------------------------------------ */
+
+bool player_stands(double x, double z, double feet, bool *in) {
+    double px = x, pz = z;
+    float y;
+    if (in) *in = floor_height(x, z, &y);
+    collide_street(&px, &pz, feet, false);
+    return fabs(px - x) + fabs(pz - z) < 0.002;
+}
 
 void player_init(Player *p) {
     memset(p, 0, sizeof(*p));
