@@ -54,9 +54,6 @@ vec3 roomMirrored(vec3 rel, vec3 n, vec3 R) {
     return c.rgb + (1.0 - clamp(c.a, 0.0, 1.0)) * outsideLook(rel + R * t, R) * officeWindow(gOff);
 }
 
-// A pane's faces, at an angle: a meeting room's glass, and each of a window's two panes.
-float paneMirror(float ndv, float head) { return head + (0.75 - head) * pow(1.0 - clamp(ndv, 0.0, 1.0), 5.0); }
-
 /* Rain on the outside of a window. q: metres along it and up; amount 0..1; px: a pixel, in metres. xy: how the water there
  * leans, as a lens; z: how much of the pixel is water. Beads stand and shrink away; runs start at the top of their stretch,
  * stick and slip down it, wander, wipe the beads out of their way and leave small ones behind them. */
@@ -115,11 +112,6 @@ vec3 rainOnGlass(vec2 q, float amount, float time, float px) {
     return best;
 }
 
-/* A window's, both panes: the outer one's comes back through the tint twice. Head on it is WINDOW_MIRROR, less than plain glass's
- * 0.13 (the user, 2026-12-26: the room mirrored was too strong): the panes have a light coating against it. */
-const float WINDOW_MIRROR = 0.10;
-vec3 windowMirror(float ndv, vec3 tint) { return paneMirror(ndv, WINDOW_MIRROR) * 0.5 * (1.0 + tint * tint); }
-
 // The building's own window, from inside (or, of a floor seen through its facade, from outside).
 vec3 windowPane(vec3 p, vec3 rel, vec3 V, vec3 n, float film) {
     if (frame.outside.w > 1.5) { gThrough = vec3(0.0); return outsideLook(rel, -V); }   // NEONCITY_OUTSIDE=2: the cube in place of the city
@@ -129,6 +121,7 @@ vec3 windowPane(vec3 p, vec3 rel, vec3 V, vec3 n, float film) {
     float px = max(length(dFdx(q)), length(dFdy(q)));
     vec3 F = windowMirror(dot(nv, V), tint);
     vec3 room = officeBounce(gOffBase, gOff, gOffP).rgb, outside = officeOutside();
+    if (gOffProbes) room = officeRound(nv, V);   // on its inside (nv: to the eye)
 
     // the years' dirt on its outside, where no one reaches: thick along the foot and into the corners, streaked down from the head
     float edge = min(min(x, wide - x), h), foot = smoothstep(0.35, 0.0, h);
@@ -165,7 +158,7 @@ vec3 windowPane(vec3 p, vec3 rel, vec3 V, vec3 n, float film) {
     return col + roomMirrored(rel, nv, R) * F;
 }
 
-// A venetian blind let down inside a window: the facade's (blindAt), its near side lit by the room.
+// A venetian blind let down inside a window: the facade's (blindAt), its near side lit by the room: the probes' light, and the fittings' straight on it (unshadowed: little stands between).
 vec3 blindPane(vec3 V, vec3 n) {
     Room r;
     r.lit = false; r.tv = false; r.shop = false; r.person = false;
@@ -173,7 +166,17 @@ vec3 blindPane(vec3 V, vec3 n) {
     r.h = vSeed;
     vec3 T = vec3(n.z, 0.0, -n.x), d = vec3(dot(-V, T), -V.y, dot(-V, n));
     if (d.z < 0.0) d = -d;   // the way in or the way out lies along the same line
-    gWinE = officeBounce(gOffBase, gOff, gOffP).rgb * 1.5 + officeOutside() * 0.12;   // and what of the day comes through its slats
+    if (gOffProbes) {
+        vec3 nv = dot(n, V) < 0.0 ? -n : n, fit = vec3(0.0), p = vRel - gC.origin.xyz;
+        int first, count;
+        officeCell(gOffBase, gOff, gOffP, first, count);
+        for (int i = 0; i < count; ++i) {
+            uvec4 l = lightRec[first + i];
+            fit += (olKind(l.w) == OL_SCREEN ? gOff.screens : OFFICE_TINT[(l.w >> 23) & 3u]) * olIrradiance(l, p, nv);
+        }
+        gWinE = officeRound(nv, V) + fit * gOff.size.y;
+    } else gWinE = officeBounce(gOffBase, gOff, gOffP).rgb * 1.5;
+    gWinE += officeOutside() * 0.12;   // and what of the day comes through its slats
     if (!pbrLoaded(PBR_BLIND) || !pbrLoaded(PBR_BLIND_RAIL)) { gThrough = vec3(0.35); return gWinE * 0.25; }
     vec4 b = blindAt(r, vUV.x * vLitter.x, vLitter.x, (1.0 - vUV.y) * vLitter.y, d);
     gThrough = vec3(1.0 - b.a);
@@ -181,7 +184,6 @@ vec3 blindPane(vec3 V, vec3 n) {
 }
 #endif
 
-const uint OPANE_WINDOW = 0x80u, OPANE_BLIND = 0x40u;   // src/office/floor_build.h
 vec3 officeGlass(vec3 p, vec3 rel, vec3 V, vec3 n, uint part, uint flags) {
 #ifdef GLASS_PASS
     if (gOffice && (part & OPANE_WINDOW) != 0u) return windowPane(p, rel, V, n, float(flags >> 8) / 255.0);

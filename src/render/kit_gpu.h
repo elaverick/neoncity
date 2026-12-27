@@ -85,5 +85,8 @@ typedef struct KitRays { uint32_t firstIndex; int32_t vertexOffset; int blas; fl
 KitRays  kit_rays(const KitGpu *k, int module);
 const Buffer *kit_vertices(const KitGpu *k);
 const Buffer *kit_indices(const KitGpu *k);
+/* EI7b: what of an office's pane (PMK_O_PANE) the rays that go through it must know besides its part, in 8 bits: how far a window's film
+ * reaches up it, or how a blind's slats are tilted (shaders/office_light.glsl: panePasses). */
+uint32_t kit_pane_look(const struct KitInst *inst);
 /* Another number once any of the modules from `first` on has a BLAS it hadn't, or another (rt_blas_address). */
 uint64_t kit_rays_stamp(const KitGpu *k, int first);

@@ -547,9 +547,9 @@ void rt_scene_destroy(RtScene *s) {
 
 void rt_scene_begin(RtScene *s) { s->n = 0; }
 
-bool rt_scene_add(RtScene *s, int slot, int h, const float xf[3][4], uint32_t custom) {
+bool rt_scene_add(RtScene *s, int slot, int h, const float xf[3][4], uint32_t mask, uint32_t custom, bool opaque) {
     if (h < 0 || !s->rt->blas[h].live || s->n >= s->max) return false;
-    write_instance((VkAccelerationStructureInstanceKHR *)s->inst[slot].mapped + s->n++, s->rt->blas[h].addr, xf, 0xFFu, custom, true);
+    write_instance((VkAccelerationStructureInstanceKHR *)s->inst[slot].mapped + s->n++, s->rt->blas[h].addr, xf, mask, custom, opaque);
     return true;
 }
 

@@ -28,6 +28,7 @@ typedef struct Rt Rt;
 #define RT_MASK_TERRAIN   0x08u   /* the clipmap's near levels (terrain_rt.c) */
 #define RT_MASK_CAVE      0x10u   /* the caves' bricks (cave_gpu.c): only the moon's rays in the caves trace them */
 #define RT_MASK_OFFICE    0x20u   /* the office floor being explored (chunks_set_office): only its own rays trace it, and nothing else */
+#define RT_MASK_PANE      0x40u   /* EI7b: that floor's windows and blinds (non-opaque; kit_gpu.c), for its sun's rays only */
 
 /* Instance custom indices' low two bits: what an instance is, for the rays
  * that test its non-opaque ones' hits (terrain/dir_shadow.glsl). The rest is
@@ -90,7 +91,8 @@ typedef struct RtScene RtScene;
 RtScene *rt_scene_create(Rt *rt, uint32_t maxInstances);
 void     rt_scene_destroy(RtScene *s);
 void     rt_scene_begin(RtScene *s);
-bool     rt_scene_add(RtScene *s, int slot, int h, const float xf[3][4], uint32_t custom);   /* false: no room, or no such BLAS */
+/* mask, opaque: as rt_add_instance_xf's, the scene's own. False: no room, or no such BLAS. */
+bool     rt_scene_add(RtScene *s, int slot, int h, const float xf[3][4], uint32_t mask, uint32_t custom, bool opaque);
 /* After the frame's rt_build_tlas (whose barrier the BLASes built this frame need); leaves it for fragment and compute shaders. */
 void     rt_scene_build(RtScene *s, VkCommandBuffer cmd, int slot);
 VkAccelerationStructureKHR rt_scene_tlas(const RtScene *s);

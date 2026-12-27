@@ -1375,8 +1375,8 @@ does for every finish: the engine lays them (`shaders/city/finish.glsl`), on the
 
 Its lit fittings are in a table of their own in the light buffer (`src/office/floor_light.c`, `shaders/office_light.glsl`):
 2.5 m cells, each with the lights that reach it, in lumens on the bakes' scale. `shaders/city/office.glsl` lights the floor
-with them and wears its finishes. The light that comes back off its surfaces is one value a cell for now. Probes that gather it
-by tracing rays round the floor and the lifts' cars (`src/render/probe_gpu.c`, `shaders/probe/`) run for their debug views alone so far.
+with them and wears its finishes. All the rest of its light, what its surfaces send on and what the city sends in by the glass, is from
+probes that gather it by tracing rays round the floor and the lifts' cars (`src/render/probe_gpu.c`, `shaders/probe/`); without ray tracing it is one value a cell.
 See `docs/explorable-interiors-target.md`, "The floor in the game" and "The bounced light".
 
 Lifts take you there from the lobby (`src/app/lifts.c`): E at the doors calls the car, E in it presses the floor's button you are looking at.

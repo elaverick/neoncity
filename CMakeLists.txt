@@ -177,7 +177,7 @@ set(SHADERS city.vert kit.vert city.frag fullscreen.vert sky.frag composite.frag
 # shadows need ray queries in the scene pass, and a depth prepass.
 set(SHADER_VARIANTS city_rt.frag:city.frag:RT_SHADOWS city_pre.vert:city.vert:PREPASS
                     kit.frag:city.frag:KIT_FRAG kit_rt.frag:city.frag:RT_SHADOWS+KIT_FRAG   # the vendors' kit: early depth tests
-                    kit_cube.vert:kit.vert:CUBE_VIEW kit_cube.frag:city.frag:KIT_FRAG+CUBE_VIEW   # the explored office floor's room cube
+                    kit_cube.vert:kit.vert:CUBE_VIEW kit_cube.frag:city.frag:KIT_FRAG+CUBE_VIEW kit_cube_lit.frag:city.frag:KIT_FRAG+CUBE_VIEW+PROBE_LIT   # the explored office floor's room cube
                     office_glass.frag:city.frag:KIT_FRAG+GLASS_PASS office_glass_rt.frag:city.frag:RT_SHADOWS+KIT_FRAG+GLASS_PASS   # and its glass
                     grass/blade_rt.frag:grass/blade.frag:GRASS_SLOTS   # a city blade reads its root's shadow slots
                     terrain/terrain_cut.frag:terrain/terrain.frag:CAVE_CUT   # the caves' mouths cut: only the tiles near one

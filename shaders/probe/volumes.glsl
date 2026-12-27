@@ -25,9 +25,11 @@ struct ProbeVolume {
 layout(std140, set = 0, binding = 20) uniform Probes {
     ProbeVolume probeVol[PROBE_VOLUMES];
     vec4  probeEye;      // the eye in the scene, for what is not in a car; w: the frame, for the rays
-    vec4  probeWindow;   // the stand-in for what comes in by the glass: rgb; w: the same for a lit fitting's face
+    vec4  probeWindow;   // what is out of a car's doors where there is no floor: rgb; w: how bright a lit fitting's face is
     vec4  probeRoom;     // the closed test room: x0, z0, x1, z1 on the plate (x1 <= x0: none)
-    uvec4 probeInfo;     // the floor's hash (its carpet), nothing, how many are listed, what the check does
+    uvec4 probeInfo;     // the floor's hash (its carpet), whether it is lit by them (NEONCITY_PROBES), how many are listed, what the check does
+    ivec4 probeTable;    // where the floor's light table is in the light buffer, and the cars' (-1: there is none)
+    vec4  probeCars;     // from the cars' table's frame to the scene
 };
 #ifdef PROBE_READ
 layout(set = 0, binding = 27) uniform sampler2D probeIrr;
@@ -95,11 +97,10 @@ vec3 probeRay(int i, vec4 q) {
 }
 
 #ifdef PROBE_READ
-/* The light on a surface at p (in the scene) facing n, seen from the way toEye: its mean radiance, to be taken by its albedo. */
+/* The light on a surface at p (in the scene) facing n, seen from the way toEye: its mean radiance, to be taken by its albedo. All
+ * but the fittings' own and the sun's, which are for whoever asks to add (EI7b). */
 const float PROBE_BIAS_N = 0.10, PROBE_BIAS_V = 0.15;   // m: how far off the surface its probes are asked of, as their distances are only so sharp
-vec3 probeLight(vec3 p, vec3 n, vec3 toEye) {
-    int v = probeVolumeOf(p);
-    if (v < 0 || probeVol[v].at.w < 0.5) return vec3(0.0);
+vec3 probeLightIn(int v, vec3 p, vec3 n, vec3 toEye) {
     vec3 from = p + n * PROBE_BIAS_N + toEye * PROBE_BIAS_V, g = probeInto(v, from) / probeStep(v) - 0.5;
     ivec3 c0 = clamp(ivec3(floor(g)), ivec3(0), probeVol[v].n.xyz - 2);
     vec3 f = clamp(g - vec3(c0), 0.0, 1.0);
@@ -121,6 +122,11 @@ vec3 probeLight(vec3 p, vec3 n, vec3 toEye) {
         sum += vec4(e.rgb, 1.0) * (max(w, 1e-7) * e.a);
     }
     return sum.a > 0.0 ? sum.rgb / sum.a : vec3(0.0);
+}
+bool probeThere(int v) { return v >= 0 && probeVol[v].at.w >= 0.5; }
+vec3 probeLight(vec3 p, vec3 n, vec3 toEye) {
+    int v = probeVolumeOf(p);
+    return probeThere(v) ? probeLightIn(v, p, n, toEye) : vec3(0.0);
 }
 #endif
 #endif

@@ -6,6 +6,8 @@
 #include "pmodel.h"
 #include "noodle_bar.h"
 #include "plant.h"
+#include "floor_build.h"
+#include "hash.h"
 
 /* The vendors' kit drawn instanced: see kit_gpu.h. */
 
@@ -70,8 +72,14 @@ struct KitGpu {
     int         ngate;
 };
 
-/* Whether a module gets a BLAS: it casts, or only the office's probes trace it (kit_rays): a light's own face, which casts nothing */
-static bool traced(int m) { return pm_module_casts(m) || m == PMK_O_GLOW; }
+/* Whether a module gets a BLAS: it casts, or only some of the office's own rays trace it: a light's own face, which casts nothing (the
+ * probes': kit_rays), and its panes, which let light by (EI7b: the probes', and RT_MASK_PANE) */
+static bool traced(int m) { return pm_module_casts(m) || m == PMK_O_GLOW || m == PMK_O_PANE; }
+
+uint32_t kit_pane_look(const KitInst *inst) {
+    if (inst->part & OPANE_WINDOW) return (uint32_t)inst->flags >> 8;
+    return (uint32_t)(hash_float(hash_combine(inst->seed, 57u)) * 255.0f + 0.5f);   /* (blindAt's tilt, shaders/city/rooms.glsl) */
+}
 
 /* ------------------------------------------------------------- library --- */
 
@@ -323,7 +331,12 @@ void kit_add(KitGpu *k, int slot, const KitInst *inst, uint32_t n, const KitLeaf
             c[r] = row[r][0] * ce[0] + row[r][1] * ce[1] + row[r][2] * ce[2] + row[r][3];
         }
         float rad = k->radius[m] * sc, d = sqrtf(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
-        if (k->rt && k->blas[m] >= 0 && m != PMK_O_GLOW && rad >= KIT_RT_RADIUS && d < KIT_RT_RANGE + rad) {
+        if (k->rt && k->blas[m] >= 0 && m == PMK_O_PANE) {   /* the building's own glass and its blinds; a meeting room's hinders no ray */
+            if (mask == RT_MASK_OFFICE && (ki->part & (OPANE_WINDOW | OPANE_BLIND)) && d < KIT_RT_RANGE + rad) {
+                rt_add_instance_xf(k->rt, slot, k->blas[m], (const float (*)[4])row, RT_MASK_PANE, RT_INST_CITY | (uint32_t)ki->part << 2 | kit_pane_look(ki) << 10, false);
+                k->st.rtInstances++;
+            }
+        } else if (k->rt && k->blas[m] >= 0 && m != PMK_O_GLOW && rad >= KIT_RT_RADIUS && d < KIT_RT_RANGE + rad) {
             rt_add_instance_xf(k->rt, slot, k->blas[m], (const float (*)[4])row, mask, RT_INST_CITY, true);
             k->st.rtInstances++;
         }

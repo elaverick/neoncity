@@ -899,7 +899,7 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - A big core's leftover is all risers, up to 9 x 15 m of blank stone in the lobby; its toilets and stores could go in there.
   - A core too small for a stair has it beside it in the lobby, and the office floors show none.
 - **The lifts work** (EI5a: `src/app/lifts.c`; "The lifts" in the target doc). Left:
-  - The car's light stops at its doors, and so does the landing's: on a dark floor they open on black (EI7's probes).
+  - The car's light goes out of its doors, and the floor's in, by the probes alone: no patch of it lies on the carpet before them.
   - Only the lifts the floors open on run; the lobby's others, for the floors that show none, stay shut.
   - They make no sound (the game has none yet).
 - **The ride is the loading** (EI5b; "The lifts" in the target doc). Left:
@@ -909,9 +909,9 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - It takes 1.1 ms of GPU time every frame on a floor, which no budget has. To try: a face every second or third frame, no 4x MSAA under its 2x
     supersampling, fewer proxies.
   - Its update takes the main thread up to 1.0 ms, the whole of a ride's share.
-- **The light probes run, and light nothing yet** (EI7a: `src/render/probe_gpu.c`; "The bounced light" in the target doc). Left:
-  - The floor's real lights at what their rays meet, the sun and moon, the outside cube, and the probes in the picture (EI7b). Then their GPU side should
-    be made at the start: made when first wanted, it holds a frame up for 10 ms, or 370 the first time the driver sees its shaders.
+- **The floor and the lifts' cars are lit by light probes** (EI7a, EI7b: `src/render/probe_gpu.c`; "The bounced light" in the target doc). Left:
+  - By a window, what faces up has too much (x1.22 of traced in the sun): a probe sees over a sill that the floor under it doesn't (EI7c).
+  - A floor just come to starts on the stand-in and takes the probes' light as they settle (EI7c: during the ride).
   - 1% of the open floor's light gets into a closed room, most of it as a hairline up its corners; furniture has probes inside it (EI7c).
 - **Glass lifts** (the user, 2026-12-23: definitely wanted, now that the lifts work): glass panels in place of that black
   glass, so you can see the lift cars moving behind them.
@@ -936,8 +936,6 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - **Half the impostors' tiles show their pieces mirrored**, print included (the module frame is left-handed). The floor you walk on mirrors
     the pieces with no text to match, and keeps what has text the right way round (the user, 2026-12-24); the bakes stay as they are.
 - **The floor can be walked on** (EI4a: `--interior`). Left:
-  - The bounce is a stand-in until the probes (EI7): beside the path tracer the core's walls come out at 0.3-0.5 of what they should
-    be and the ceiling at about twice.
   - Its shadow rays reach 0.69 ms with a desk filling the view and about 0.6 before the lifts, over the 0.5 budgeted (EI0); the filter
     takes up to 0.8 more, which no budget has. Six lights a pixel and two rays for the glass: fewer of either is the first thing to try.
   - Its lights stay in the state they had when the floor was first drawn; they don't follow the clock while you are on it.
@@ -950,7 +948,7 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
     there: it is the towers' own shading.
   - By day a stepped white band shows along the horizon, over the distant proxies and under the cloud (orange at dusk). It was there before EI4b.
   - Reflections smear where the eye can't see what the glass mirrors (behind beams, partitions, hanging lights).
-  - Blinds cast no shadows, and the sun and moon don't come in through the windows (EI7b).
+  - Blinds shade the sun and the moon, but not what a floor's own fittings throw on the glass behind them.
   - A floor the street sees as interior-mapped rooms (no impostor) shows curtains in some bays; the floor you walk on has only blinds and film there.
 - **Tiled floors' memory:** 1.7 GB on the GPU with every ring, side and light state (410 MB with the 6 m ring alone).
 - **Tiled floors' cost:** every ring against the 6 m one alone is +0.0 to 0.2 ms on the city pass, and +0.65 on the street

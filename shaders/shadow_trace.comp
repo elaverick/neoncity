@@ -128,10 +128,37 @@ void traceSun(ivec2 px, vec3 rel, float dist, vec3 n, uint mask, DaySun s, inout
 }
 
 /* A surface of the office floor being explored (PG_OFFICE, EI4a): its slots are the OFFICE_SLOTS of its cell's lights that
- * light it most, their highlights on it counted; how much of the rest reaches it city/office.glsl takes from these. And
+ * light it most, their highlights on it counted; how much of the rest reaches it city/office.glsl takes from these. The sun, or the
+ * moon, takes the first slot where it is bright enough and the surface faces it (EI7b: officeSunRay). And
  * SKY_RAYS rays, by day and night, to see how much of the glass it sees: one that gets as far as the glass has seen out
  * (raw.x's sky bits, as traceSky's, all of them "up"), and one that meets nothing within SKY_NEAR isn't shut in. */
 const int OFFICE_SLOTS = 6;
+
+/* One ray to a point of the sun's disc (EI7b), out by a window: past what stands in the room and the blinds and films in its way (a
+ * blind's slats, or a film, let by a share of the rays, by lot), then past the city from 1.5 m out of the glass, clear of the
+ * building's own face. True: it got there. at: else how far off it was stopped. */
+bool officeSunRay(OfficeTable t, vec3 plate, vec3 rel, vec3 o, vec3 d, float xi, out float at) {
+    float g;
+    bool way = officeWay(t, plate, d, g);
+    at = g;
+    if (!way) return false;
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, tlas, gl_RayFlagsTerminateOnFirstHitEXT, RT_MASK_OFFICE | RT_MASK_PANE, o, 0.0, d, g);
+    while (rayQueryProceedEXT(q)) {
+        uint id = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(q, false));   // kit_gpu.c: its part << 2, its look << 10
+        vec3 n = normalize(rayQueryGetIntersectionObjectToWorldEXT(q, false)[2]);
+        float up = (rayQueryGetIntersectionWorldToObjectEXT(q, false) * vec4(o + d * rayQueryGetIntersectionTEXT(q, false), 1.0)).y + 0.5;
+        xi = fract(xi + 0.618034);
+        if (xi >= panePasses((id >> 2) & 255u, id >> 10, up, d, n)) rayQueryConfirmIntersectionEXT(q);
+    }
+    if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT) { at = rayQueryGetIntersectionTEXT(q, true); return false; }
+    rayQueryInitializeEXT(q, tlas, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsOpaqueEXT, RT_MASK_LAMPS, rel, g + 1.5, d, SUN_RANGE);
+    while (rayQueryProceedEXT(q)) {}
+    if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT) return true;
+    at = rayQueryGetIntersectionTEXT(q, true);
+    return false;
+}
+
 void traceOffice(ivec2 px, vec3 rel, float dist, vec3 p, vec3 n, vec3 V, ChunkGPU c, inout uvec4 ids, inout uvec2 raw) {
     int base = c.info.z;
     if (dot(n, V) < 0.0) n = -n;   // a leaf's underside: shaded facing the eye (officePlant), so traced that way
@@ -161,12 +188,24 @@ void traceOffice(ivec2 px, vec3 rel, float dist, vec3 p, vec3 n, vec3 V, ChunkGP
     vec3 xi0 = vec3(ign(vec2(px) + fr * 5.588238), ign(vec2(px.yx) + vec2(41.0, 17.0) + fr * 5.588238),
                     ign(vec2(px) + vec2(23.0, 71.0) + fr * 5.588238));
     vec3 lift = n * (0.006 + dist * 2e-4);
-    for (int k = 0; k < nk; ++k) {
-        if (imp[k] < total * 0.012) break;
-        uvec4 r = lightRec[first + keep[k]];
+    OfficeSun sun = officeSun(skyCover(rel));
+    int s0 = officeSunny(sun) && dot(n, sun.dir) > 0.0 ? 1 : 0;
+    if (s0 == 1) {
+        ids.x |= SUN_ID;
+        float sg = sun.dir.z >= 0.0 ? 1.0 : -1.0, sa = -1.0 / (sg + sun.dir.z), sb = sun.dir.x * sun.dir.y * sa;   // (Duff et al. 2017)
+        vec3 u1 = vec3(1.0 + sg * sun.dir.x * sun.dir.x * sa, sg * sb, -sg * sun.dir.x), u2 = vec3(sb, sg + sun.dir.y * sun.dir.y * sa, -sun.dir.y);
+        float w = tan(sun.cone) * sqrt(xi0.x), ph = 6.2831853 * xi0.y, at;
+        vec3 d = normalize(sun.dir + w * (cos(ph) * u1 + sin(ph) * u2));
+        if (officeSunRay(t, plate, rel, rel + lift, d, xi0.z, at)) raw.x |= 1u;
+        else raw.y |= penEncode(2.0 * tan(sun.cone) * at);
+    }
+    for (int i = 0; i < nk; ++i) {
+        if (imp[i] < total * 0.012) break;
+        int k = i + s0;   // its slot
+        uvec4 r = lightRec[first + keep[i]];
         ids[k >> 1] |= olId(r) << (16u * uint(k & 1));
         float size;
-        vec3 xi = fract(xi0 + float(k) * vec3(0.7548777, 0.5698403, 0.618034));
+        vec3 xi = fract(xi0 + float(i) * vec3(0.7548777, 0.5698403, 0.618034));
         vec3 e = olPoint(r, xi, p, size) + c.origin.xyz, o = rel + lift * (dot(n, e - rel) >= 0.0 ? 1.0 : -1.0), toE = e - o;
         float len = length(toE);
         rayQueryEXT q;

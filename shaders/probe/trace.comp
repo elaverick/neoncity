@@ -7,9 +7,11 @@
 #include "common.glsl"
 #include "pbr.glsl"
 #include "office_tables.glsl"
+#include "office_light.glsl"
 #define PROBE_READ
 #include "probe/volumes.glsl"
 #include "probe/scene.glsl"
+#include "probe/light.glsl"
 
 layout(local_size_x = PROBE_RAYS) in;
 layout(std430, set = 0, binding = 25) writeonly buffer Rays { uvec2 rayOut[]; };   // its light (E5B9G9R9), its length (m; less than 0: it met a back)
@@ -30,8 +32,10 @@ void main() {
     vec3 o = probePlace(v, probeCell(v, probe - probeVol[v].n.w)), d = probeRay(i, probeSpin(probe)), light;
     ProbeHit h;
     float t = 1000.0;
-    if (!probeTrace(o, d, 0.0, t, h)) light = probeWindow.rgb;
-    else if (h.back) { light = vec3(0.0); t = -h.t; }
-    else { light = h.glow + h.albedo * probeLight(o + d * h.t, h.n, -d); t = h.t; }
+    uint seed = probeSeed(probe, i);
+    if (probeSee(v, o, d, seed, h, light)) {
+        t = h.back ? -h.t : h.t;
+        if (!h.back) light += h.albedo * probeLight(o + d * h.t, h.n, -d);
+    }
     rayOut[gl_WorkGroupID.x * PROBE_RAYS + uint(i)] = uvec2(packE5(light), floatBitsToUint(t));
 }

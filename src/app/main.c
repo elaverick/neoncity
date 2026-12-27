@@ -510,7 +510,8 @@ static void capture_step(Capture *c, GLFWwindow *win, ChunkSystem *chunks, Rende
         bool ok;
         if (!lifts_script_done(&ok)) return;
         c->liftFrames++;
-        if (c->liftStage == LSTAGE_RIDE || c->liftFrames > 150) {   /* (on the way it is shot as it goes; else once the view has stood) */
+        const char *check = getenv("NEONCITY_PROBE_CHECK");   /* (the probes' check takes that long after they have settled) */
+        if (c->liftStage == LSTAGE_RIDE || c->liftFrames > 150 + (check ? atoi(check) + 200 : 0)) {   /* (on the way it is shot as it goes; else once the view has stood) */
             if (c->path) renderer_request_screenshot(renderer, c->path);
             printf("lift: %s; frame time %.2f ms (avg), drawn chunks %d, resident %d\n", ok ? "all right" : "FAILED", emaDt * 1000.0f, s.drawnChunks, s.resident);
             char cube[512];

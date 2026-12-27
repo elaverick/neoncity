@@ -92,6 +92,59 @@ float officeToGlass(OfficeTable t, vec3 q, vec3 dir, out bool black) {
     return s;
 }
 
+/* ---- the panes the light goes through (EI4b, EI7b): the building's own glass and the blinds before it ---- */
+const uint OPANE_WINDOW = 0x80u, OPANE_BLIND = 0x40u;   // src/office/floor_build.h; a window's low bits are its tint (OFFICE_TINTED)
+// A pane's faces, at an angle: a meeting room's glass, and each of a window's two panes.
+float paneMirror(float ndv, float head) { return head + (0.75 - head) * pow(1.0 - clamp(ndv, 0.0, 1.0), 5.0); }
+/* A window's, both panes: the outer one's comes back through the tint twice. Head on it is WINDOW_MIRROR, less than plain glass's
+ * 0.13 (the user, 2026-12-26: the room mirrored was too strong): the panes have a light coating against it. */
+const float WINDOW_MIRROR = 0.10;
+vec3 windowMirror(float ndv, vec3 tint) { return paneMirror(ndv, WINDOW_MIRROR) * 0.5 * (1.0 + tint * tint); }
+const float WINDOW_DIRT = 0.04;     // the years' dirt on a window (windowPane), on the whole
+const float WINDOW_FILM = 0.20;     // what the dark film up some windows lets by
+const vec3  BLIND_ALBEDO = vec3(0.35, 0.33, 0.30);   // a blind's slats, as the bakes have them (tools/interior_bake/floor.c)
+/* What such a pane lets by, of light along the unit d: the share, before a window's tint and mirror (paneGlass). look: src/render/
+ * kit_gpu.c kit_pane_look; up: how far up it, 0..1; n: its normal. A blind's is how much of the view its slats leave open, as blindAt
+ * lays them (assets/materials/blind.json: 33 mm either way of their middles, 55 apart). */
+float panePasses(uint part, uint look, float up, vec3 d, vec3 n) {
+    float x = float(look) / 255.0;
+    if ((part & OPANE_WINDOW) != 0u) return up < x ? WINDOW_FILM : 1.0;
+    float into = dot(d, n), slope = d.y / (abs(into) < 0.05 ? (into < 0.0 ? -0.05 : 0.05) : into), tilt = mix(0.25, 1.0, x);
+    return 1.0 - min(1.2 * abs(cos(tilt) + slope * sin(tilt)), 1.0);
+}
+vec3 paneGlass(uint part, vec3 d, vec3 n) {
+    vec3 tint = OFFICE_TINTED[part & 3u];
+    return tint * (1.0 - windowMirror(abs(dot(d, n)), tint)) * (1.0 - WINDOW_DIRT);
+}
+
+/* The one light from outside with a direction and an edge (EI7b): the sun where the cities' cloud over the floor is thin or below it, or the
+ * moon (all else of the day, the deck's bright side too, is in the outside cube, which the probes' rays read). light: on a surface
+ * square on to it, outside the glass. */
+struct OfficeSun { vec3 dir, light; float cone; };
+OfficeSun officeSun(float cover) {
+    vec3 by = (1.0 - cover) * deckLight(cover), sun = SUN_LAND * by, moon = MOON_LAND * by;
+    bool day = luma(sun) >= luma(moon);
+    return OfficeSun(day ? SUN_DIR : MOON_DIR, day ? sun : moon, day ? SUN_RADIUS : MOON_RADIUS);
+}
+bool officeSunny(OfficeSun s) { return luma(s.light) > LIGHT_NEGLIGIBLE; }
+/* The way to look at the outside cube in for d: beside the sun and the moon, whose discs it has too, or officeSun's light counts twice. */
+vec3 besideDisc(vec3 d, vec3 s) {
+    const float R = 0.02;   // rad: a disc, and the cube's texel or two that it is spread over
+    float c = dot(d, s);
+    if (c < cos(R)) return d;
+    vec3 q = d - s * c;
+    if (dot(q, q) < 1e-10) q = cross(s, abs(s.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0));
+    return s * cos(R) + normalize(q) * sin(R);
+}
+vec3 besideSun(vec3 d) { return besideDisc(besideDisc(d, MOON_DIR), SUN_DIR); }
+// Does the ray from the plate's point q along d leave by a window, and how far off (m)?
+bool officeWay(OfficeTable t, vec3 q, vec3 d, out float g) {
+    bool black;
+    g = officeToGlass(t, q, d, black);
+    float y = q.y + d.y * g;
+    return !black && y > t.sill + 0.04 && y < t.head - 0.04;
+}
+
 /* The light of a strip 2h long on a surface at the origin facing n: its middle at c, along U, each metre of it giving
  * `per` lumens the way Nl faces (square to U), as Lambert's law has it. What it sums is per / pi (r.n)(-r.Nl) / r^4 ds.
  * soft: added to the distance's square (a wide panel, a strip's own thickness). */

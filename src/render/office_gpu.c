@@ -16,6 +16,9 @@ static const uint32_t SPV_kit_cube_vert[] = {
 static const uint32_t SPV_kit_cube_frag[] = {
 #include "kit_cube.frag.inc"
 };
+static const uint32_t SPV_kit_cube_lit_frag[] = {
+#include "kit_cube_lit.frag.inc"
+};
 static const uint32_t SPV_office_glass_frag[] = {
 #include "office_glass.frag.inc"
 };
@@ -99,7 +102,8 @@ void office_gpu_pipelines(Renderer *r, const GfxDesc *kit) {
     OfficeGpu *o = r->office;
     GfxDesc c = *kit;
     c.vs = SPV_kit_cube_vert; c.vsBytes = sizeof(SPV_kit_cube_vert);
-    c.fs = SPV_kit_cube_frag; c.fsBytes = sizeof(SPV_kit_cube_frag);
+    c.fs = r->rt ? SPV_kit_cube_lit_frag : SPV_kit_cube_frag;
+    c.fsBytes = r->rt ? sizeof(SPV_kit_cube_lit_frag) : sizeof(SPV_kit_cube_frag);
     c.layout = o->cubePL;
     c.colorFormat2 = VK_FORMAT_UNDEFINED;
     o->cubePipe = make_graphics(r->vk, &c);

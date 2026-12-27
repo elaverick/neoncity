@@ -15,7 +15,7 @@
 #define OFFICE_LIGHT_HEAD 6       /* records before the cells */
 /* How far each kind of light is followed, as office_light.glsl's OL_REACH. */
 static const float REACH[OL_COUNT] = { 9.5f, 8.5f, 4.0f, 7.0f, 6.0f, 6.0f, 2.2f, 3.0f };
-/* what comes back off a floor's surfaces of the light its fittings shed: they are dark, mostly. Until the probes (EI7) */
+/* what comes back off a floor's surfaces of the light its fittings shed: they are dark, mostly. Only where there are no probes (EI7: without ray tracing) */
 #define OFFICE_BOUNCE 0.28f
 #define OFFICE_LUX (0.375f * 0.01f / 3.14159265f)   /* as office_light.glsl's */
 

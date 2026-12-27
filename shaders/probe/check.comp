@@ -3,14 +3,17 @@
 #extension GL_EXT_ray_query : require
 #extension GL_EXT_nonuniform_qualifier : require
 /* How right the light probes are (EI7a; NEONCITY_PROBE_CHECK, src/render/probe_gpu.c): PROBE_POINTS points of the surfaces the probes themselves can
- * see, whose light is gathered by tracing, with the same rays over the same surfaces, until it is known, and as the probes give it.
+ * see, whose light is gathered by tracing, with the same rays over the same surfaces lit the same way (light.glsl), until it is known, and as the
+ * probes give it: all but what the fittings and the sun throw straight on the point, which isn't the probes' to give.
  * probeInfo.w: 1 to choose the points; 2 to trace; | 4 to take the probes' answer too. */
 #include "common.glsl"
 #include "pbr.glsl"
 #include "office_tables.glsl"
+#include "office_light.glsl"
 #define PROBE_READ
 #include "probe/volumes.glsl"
 #include "probe/scene.glsl"
+#include "probe/light.glsl"
 
 layout(local_size_x = 32) in;
 layout(std430, set = 0, binding = 26) readonly buffer List { uint list[]; };
@@ -39,7 +42,8 @@ void choose(uint i) {
         o = probeOut(v, o);
         vec3 d = sphere();
         ProbeHit h;
-        if (!probeTrace(o, d, 0.0, 1000.0, h) || h.back || h.t < 0.05 || h.glow.g > 0.0 || h.what == OM_GLASS) continue;
+        vec3 by;
+        if (!probeTrace(o, d, 0.0, 1000.0, gSeed, h, by) || h.back || h.t < 0.05 || h.glow.g > 0.0 || h.what == OM_GLASS) continue;
         vec3 p = o + d * h.t;
         r.p = vec4(p, float(h.what));
         r.n = vec4(h.n, v > 0 ? 2.0 : inRoom(probeInto(0, p)) ? 1.0 : 0.0);
@@ -59,9 +63,10 @@ void main() {
         vec3 o = r.p.xyz + r.n.xyz * 0.002, d = aboveBy(r.n.xyz), through = vec3(1.0);
         for (int b = 0; b < BOUNCES; ++b) {
             ProbeHit h;
-            if (!probeTrace(o, d, 0.0, 1000.0, h)) { sum += through * probeWindow.rgb; break; }
-            if (h.back) break;
-            sum += through * h.glow;
+            vec3 light;
+            bool met = probeSee(probeVolumeOf(o), o, d, gSeed, h, light);
+            sum += through * light;
+            if (!met || h.back) break;
             through *= h.albedo;
             o += d * h.t + h.n * 0.002;
             d = aboveBy(h.n);

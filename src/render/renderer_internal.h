@@ -277,7 +277,7 @@ void outside_gpu_destroy(Renderer *r);
 VkImageView outside_gpu_cube(const Renderer *r);
 void outside_gpu_update(Renderer *r, int slot, const double cam[3], const FrameUBO *u, FrameUBO *mapped);
 void outside_gpu_record(Renderer *r, VkCommandBuffer cmd, int slot);
-/* probe_gpu.c: the explored office floor's light probes and the lifts' cars' (EI7a). Update once the frame's chunks are; record
+/* probe_gpu.c: the explored office floor's light probes and the lifts' cars', which light them where rays are traced (EI7). Update once the frame's chunks are; record
  * outside any rendering, after rt_build_tlas and before the scene pass; debug draws the probes' views (DEBUG_VIEW_PROBES, _BALLS)
  * over the finished scene, r->hdr a colour attachment before and after, the scene's depth and normals being read. */
 typedef struct ProbeGpu ProbeGpu;

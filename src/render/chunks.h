@@ -121,6 +121,10 @@ const ChunksOffice *chunks_office(const ChunkSystem *cs, int *rec);
 const ChunksLift   *chunks_lift_set(const ChunkSystem *cs);
 /* The floor set, in view or not, a lift still on its way to it or not (NULL: none). */
 const ChunksOffice *chunks_office_set(const ChunkSystem *cs);
+/* EI7b: where the light tables of the floor set and of the lifts' cars are this frame in the light buffer, in records, after chunks_update;
+ * -1: there is none. */
+int          chunks_office_table(const ChunkSystem *cs);
+int          chunks_lift_table(const ChunkSystem *cs);
 /* The resident chunks' city layers within `reach` metres of another eye than the frame's and in its view, for the outside cube
  * (outside_gpu.c), after chunks_update: their records (relative to that eye) in a buffer of their own, chunks_outside_buffer, and
  * their draws, the city pipeline's. Returns how many. chunks_outside_drew: whether chunk (cx, cz) is among them. */

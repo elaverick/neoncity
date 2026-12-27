@@ -1793,6 +1793,12 @@ const ChunksOffice *chunks_office(const ChunkSystem *cs, int *rec) {
 }
 const ChunksOffice *chunks_office_set(const ChunkSystem *cs) { return cs->hasOffice ? &cs->office : NULL; }
 const ChunksLift *chunks_lift_set(const ChunkSystem *cs) { return cs->hasLift ? &cs->lift : NULL; }
+int chunks_office_table(const ChunkSystem *cs) {
+    return cs->hasOffice && cs->office.nrecs && cs->officeVersion == cs->office.version ? (int)(OFFICE_LIGHT_BASE + cs->officeHalf * OFFICE_LIGHT_RECS) : -1;
+}
+int chunks_lift_table(const ChunkSystem *cs) {
+    return cs->hasLift && cs->lift.nrecs && cs->liftVersion == cs->lift.version ? (int)(LIFT_LIGHT_BASE + (cs->lift.version & 1u) * LIFT_LIGHT_RECS) : -1;
+}
 KitGpu *chunks_kit(ChunkSystem *cs) { return cs->kit; }
 
 int chunks_outside(ChunkSystem *cs, int slot, const double eye[3], const mat4 *viewProj, float reach) {

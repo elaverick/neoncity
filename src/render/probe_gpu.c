@@ -1,5 +1,6 @@
 #include "renderer_internal.h"
 #include "city.h"
+#include "floor_build.h"
 #include "floor_probes.h"
 #include "pmodel.h"
 #include "terrain.h"
@@ -10,7 +11,8 @@
  * Each frame every probe that is on sends PROBE_RAYS rays (trace.comp) through a TLAS of its own: the floor's and the cars'
  * instances of the kit, by the BLASes the kit has them in, the shell of the building with them (src/office/floor_build.c builds
  * the facade's inside), and works what they bring into its pictures of the light and the distances round it (blend.comp). A surface
- * a ray meets is lit by the probes as they were the frame before, so the light goes on from wall to wall, a bounce a frame.
+ * a ray meets is lit by the fittings and the sun (EI7b: shaders/probe/light.glsl), and by the probes as they were the frame before, so the
+ * light goes on from wall to wall, a bounce a frame. A ray out of the windows brings the city's light (outside_gpu.c).
  *
  * The TLAS is built again only when something in it stands elsewhere: a floor, a lift's doors. A car is in it at the floor being
  * explored, wherever it is in its shaft: with its doors shut it could as well be anywhere, and with them open that is where it is.
@@ -18,8 +20,8 @@
  * A floor's probes begin when it is first known of, laid out during the ride to it (ChunksOffice.coming). What is new to them is
  * taken in fast, each frame's rays counting two in all those so far and two, until a frame's share is down to PROBE_SHARE.
  *
- * Nothing is lit by them yet (EI7b): they run for the debug views (F10) and for a check of them, or with NEONCITY_PROBES=1.
- * NEONCITY_PROBE_CHECK=N, once all is in place, traces N frames of paths from points of what the probes see, and says how the
+ * The floor and the cars are lit by them (shaders/city/office.glsl) wherever rays are traced; NEONCITY_PROBES=0: by the stand-in
+ * for them, to compare. NEONCITY_PROBE_CHECK=N, once all is in place, traces N frames of paths from points of what the probes see, and says how the
  * probes' light compares (check.comp). */
 
 static const uint32_t SPV_trace[] = {
@@ -44,19 +46,23 @@ static const uint32_t SPV_probe_fullscreen[] = {
 #define THIN         0.04f    /* m: a box thinner than this two ways (a tee, a wire) or shorter than SHORT stands in no light's way */
 #define SHORT        0.15f
 #define FIRST        PMK_O_CHAIR   /* the kit's first module of an office's */
-/* the stand-in light until EI7b: what a window gives, and a lit fitting's face */
-#define WINDOW       0.09f
-#define FITTING      3.0f
+#define FITTING      3.0f     /* a lit fitting's face, to the probes of a room its light isn't worked out in: some 2500 lumens from 0.8 m2, in the engine's units */
+#define LOBBY        0.19f    /* what there is out of a car's doors with no floor there: a lobby's walls (officeTestLight: 4000 K panels) */
+/* the instances' masks (shaders/probe/scene.glsl) */
+#define M_SOLID      1u
+#define M_GLOW       2u
+#define M_PANE       4u
 #define CHECK_SETTLE 150      /* frames the probes have before they are checked, */
 #define CHECK_LOOK   64       /* and the last of the check's that their own light is taken in */
 
 /* shaders/probe/volumes.glsl: Probes */
 typedef struct VolumeGPU { float at[4], axes[4], size[4], shift[4]; int32_t n[4]; } VolumeGPU;
-typedef struct ProbesGPU { VolumeGPU vol[PROBE_VOLUMES]; float eye[4], window[4], room[4]; uint32_t info[4]; } ProbesGPU;
+typedef struct ProbesGPU { VolumeGPU vol[PROBE_VOLUMES]; float eye[4], window[4], room[4]; uint32_t info[4]; int32_t table[4]; float cars[4]; } ProbesGPU;
 typedef struct CheckPoint { float p[4], n[4], traced[4], probes[4]; } CheckPoint;   /* check.comp: Point */
 
 struct ProbeGpu {
-    bool     always, built, fresh;    /* NEONCITY_PROBES; its GPU side is there; its images are in no layout yet */
+    bool     built, fresh;            /* they are wanted, and there; the images are in no layout yet */
+    bool     lit;                     /* NEONCITY_PROBES: the floor is lit by them, or (0) they only run for the debug views and the check */
     bool     on;                      /* this frame gathers */
     RtScene *scene;
     Buffer   ubo[MAX_FRAMES], list[MAX_FRAMES], rays, modules, points;
@@ -74,7 +80,6 @@ struct ProbeGpu {
     uint32_t nlist, nparts, left;     /* the probes listed this frame; the TLAS's instances, and those left out as too small */
     uint32_t frame;
     float    share;
-    float    window, fitting;         /* the stand-in light (NEONCITY_PROBE_LIGHT=window,fitting: to try them with one alone) */
     /* the check */
     int      checkFrames, checkAt;    /* how many it is to trace, how many it has; -1 before it begins, -2 once it is told */
     int      builds;
@@ -87,20 +92,23 @@ static uint64_t hash_bytes(uint64_t h, const void *p, size_t n) {
     return h;
 }
 
+static void build(Renderer *r);
+
 void probe_gpu_create(Renderer *r) {
     ProbeGpu *g = r->probes = (ProbeGpu *)calloc(1, sizeof(ProbeGpu));
     if (!g) fatal("out of memory");
     const char *on = getenv("NEONCITY_PROBES"), *check = getenv("NEONCITY_PROBE_CHECK"), *share = getenv("NEONCITY_PROBE_SHARE");
     g->checkFrames = check ? atoi(check) : 0;
     g->checkAt = g->checkFrames > 0 ? -1 : -2;
-    g->always = (on && atoi(on) != 0) || g->checkFrames > 0;
+    g->lit = !on || atoi(on) != 0;
     g->share = share ? clampf((float)atof(share), 0.001f, 1.0f) : PROBE_SHARE;
-    g->window = WINDOW; g->fitting = FITTING;
-    const char *light = getenv("NEONCITY_PROBE_LIGHT");
-    if (light && sscanf(light, "%f,%f", &g->window, &g->fitting) != 2) fprintf(stderr, "NEONCITY_PROBE_LIGHT: what a window gives, a fitting's face\n");
+    if (!r->rt) return;
+    const double t = glfwGetTime();
+    build(r);
+    g->makeMs = (glfwGetTime() - t) * 1000.0;
 }
 
-/* Its GPU side, made when the probes are first wanted. */
+/* Its GPU side, and the scene's sets' part of it. */
 static void build(Renderer *r) {
     ProbeGpu *g = r->probes;
     VkCore *vk = r->vk;
@@ -122,13 +130,13 @@ static void build(Renderer *r) {
         ((uint32_t *)g->modules.mapped)[2 * (m - FIRST) + 1] = (uint32_t)k.vertexOffset;
     }
 
-    const VkDescriptorSetLayoutBinding b[17] = {
-        { 0, UB, 1, CS | FS, NULL }, { 3, CIS, PBR_TEXTURE_COUNT, CS, NULL }, { 8, UB, 1, CS, NULL }, { 20, UB, 1, CS | FS, NULL },
+    const VkDescriptorSetLayoutBinding b[20] = {
+        { 0, UB, 1, CS | FS, NULL }, { 2, SB, 1, CS, NULL }, { 5, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1, CS, NULL }, { 18, CIS, 1, CS, NULL }, { 3, CIS, PBR_TEXTURE_COUNT, CS, NULL }, { 8, UB, 1, CS, NULL }, { 20, UB, 1, CS | FS, NULL },
         { 21, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1, CS, NULL }, { 22, SB, 1, CS, NULL }, { 23, SB, 1, CS, NULL }, { 24, SB, 1, CS, NULL },
         { 25, SB, 1, CS, NULL }, { 26, SB, 1, CS, NULL }, { 27, CIS, 1, CS | FS, NULL }, { 28, CIS, 1, CS | FS, NULL }, { 29, SI, 1, CS, NULL }, { 30, SI, 1, CS, NULL },
         { 31, SB, 1, CS, NULL }, { 32, CIS, 1, FS, NULL }, { 33, CIS, 1, FS, NULL },
     };
-    g->layout = make_set_layout(vk, b, 17);
+    g->layout = make_set_layout(vk, b, 20);
     g->pl = make_pipeline_layout(vk, g->layout, 0, 0);
     g->debugPL = make_pipeline_layout(vk, g->layout, sizeof(int32_t), FS);
     g->trace = make_compute(vk, SPV_trace, sizeof(SPV_trace), g->pl);
@@ -138,8 +146,8 @@ static void build(Renderer *r) {
     d.blend = true;
     g->debug = make_graphics(vk, &d);
 
-    const VkDescriptorPoolSize sizes[5] = { { UB, 3 * MAX_FRAMES }, { SB, 6 * MAX_FRAMES }, { SI, 2 * MAX_FRAMES }, { CIS, (PBR_TEXTURE_COUNT + 4) * MAX_FRAMES },
-                                            { VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, MAX_FRAMES } };
+    const VkDescriptorPoolSize sizes[5] = { { UB, 3 * MAX_FRAMES }, { SB, 7 * MAX_FRAMES }, { SI, 2 * MAX_FRAMES }, { CIS, (PBR_TEXTURE_COUNT + 5) * MAX_FRAMES },
+                                            { VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 2 * MAX_FRAMES } };
     VkDescriptorPoolCreateInfo pi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
     pi.maxSets = MAX_FRAMES; pi.poolSizeCount = 5; pi.pPoolSizes = sizes;
     VK_CHECK(vkCreateDescriptorPool(vk->device, &pi, NULL, &g->pool));
@@ -152,6 +160,9 @@ static void build(Renderer *r) {
         const VkDescriptorSet s = g->set[i];
         write_buf_set(vk, s, 0, UB, r->ubo[i].buf, sizeof(FrameUBO));
         write_material_set(r, s);
+        write_buf_set(vk, s, 2, SB, chunks_light_buffer(r->chunks), chunks_light_buffer_size());
+        write_as_set(vk, s, 5, rt_tlas(r->rt, i));
+        write_tex_set(vk, s, 18, CIS, r->linearClamp, outside_gpu_cube(r), VK_IMAGE_LAYOUT_GENERAL);
         write_buf_set(vk, s, 20, UB, g->ubo[i].buf, sizeof(ProbesGPU));
         write_as_set(vk, s, 21, rt_scene_tlas(g->scene));
         write_buf_set(vk, s, 22, SB, kit_vertices(kit)->buf, kit_vertices(kit)->size);
@@ -164,6 +175,11 @@ static void build(Renderer *r) {
         write_tex_set(vk, s, 29, SI, VK_NULL_HANDLE, g->irr.view, VK_IMAGE_LAYOUT_GENERAL);
         write_tex_set(vk, s, 30, SI, VK_NULL_HANDLE, g->dep.view, VK_IMAGE_LAYOUT_GENERAL);
         write_buf_set(vk, s, 31, SB, g->points.buf, g->points.size);
+        /* and what is lit by them reads */
+        memset(g->ubo[i].mapped, 0, sizeof(ProbesGPU));
+        write_buf_set(vk, r->sceneSet[i], 20, UB, g->ubo[i].buf, sizeof(ProbesGPU));
+        write_tex_set(vk, r->sceneSet[i], 27, CIS, r->linearClamp, g->irr.view, VK_IMAGE_LAYOUT_GENERAL);
+        write_tex_set(vk, r->sceneSet[i], 28, CIS, r->linearClamp, g->dep.view, VK_IMAGE_LAYOUT_GENERAL);
     }
     g->built = true;
 }
@@ -201,7 +217,8 @@ static void add_parts(ProbeGpu *g, const KitGpu *kit, int slot, const KitInst *i
         const KitInst *k = &inst[i];
         if (k->module < FIRST || k->module >= PMK_COUNT) continue;
         const KitRays m = kit_rays(kit, k->module);
-        if (m.blas < 0) continue;
+        const bool pane = k->module == PMK_O_PANE;
+        if (m.blas < 0 || (pane && !(k->part & (OPANE_WINDOW | OPANE_BLIND)))) continue;   /* (a meeting room's glass: as if it weren't there) */
         if (k->module == PMK_O_BOX || k->module == PMK_O_GLOW) {
             float e[3];
             for (int c = 0; c < 3; ++c) e[c] = sqrtf(k->xf[c] * k->xf[c] + k->xf[4 + c] * k->xf[4 + c] + k->xf[8 + c] * k->xf[8 + c]);
@@ -211,7 +228,8 @@ static void add_parts(ProbeGpu *g, const KitGpu *kit, int slot, const KitInst *i
         float xf[3][4];
         memcpy(xf, k->xf, sizeof(xf));
         for (int a = 0; a < 3; ++a) xf[a][3] += d[a];
-        if (rt_scene_add(g->scene, slot, m.blas, (const float (*)[4])xf, (uint32_t)(k->module - FIRST) | (uint32_t)k->part << 8 | (uint32_t)(k->flags & 1u) << 16)) g->nparts++;
+        const uint32_t what = (uint32_t)(k->module - FIRST) | (uint32_t)k->part << 8 | (pane ? kit_pane_look(k) : (uint32_t)(k->flags & 1u)) << 16;
+        if (rt_scene_add(g->scene, slot, m.blas, (const float (*)[4])xf, pane ? M_PANE : k->module == PMK_O_GLOW ? M_GLOW : M_SOLID, what, !pane)) g->nparts++;
         else g->left++;
     }
 }
@@ -237,13 +255,16 @@ static void place(ProbeGpu *g, VolumeGPU *v, int i, const ProbeBox *b, const flo
 void probe_gpu_update(Renderer *r, int slot, const double cam[3]) {
     ProbeGpu *g = r->probes;
     g->on = g->build = false;
-    if (!r->rt) return;
+    if (!g->built) return;
     const ChunksOffice *f = chunks_office_set(r->chunks);
     const ChunksLift *l = chunks_lift_set(r->chunks);
     const bool looking = r->shadowDebug == DEBUG_VIEW_PROBES || r->shadowDebug == DEBUG_VIEW_BALLS;
     const bool floor_ = f && f->probes;
-    if (!(g->always || looking) || (!floor_ && !(l && l->ncar))) { memset(g->key, 0, sizeof(g->key)); return; }
-    if (!g->built) { const double t = glfwGetTime(); build(r); g->makeMs = (glfwGetTime() - t) * 1000.0; }
+    if (!(g->lit || looking || g->checkFrames > 0) || (!floor_ && !(l && l->ncar))) {
+        memset(g->key, 0, sizeof(g->key));
+        memset(g->ubo[slot].mapped, 0, sizeof(ProbesGPU));   /* (what reads it finds no volumes) */
+        return;
+    }
     const double t0 = glfwGetTime();
 
     /* the scene's frame: the floor's chunk's, or the lifts' */
@@ -296,8 +317,12 @@ void probe_gpu_update(Renderer *r, int slot, const double cam[3]) {
     g->nlist = n;
     u.eye[0] = (float)(cam[0] - cx * (double)CHUNK_SIZE); u.eye[1] = (float)cam[1]; u.eye[2] = (float)(cam[2] - cz * (double)CHUNK_SIZE);
     u.eye[3] = (float)(g->frame++ & 0xFFFFu);
-    if (floor_) { u.window[0] = 1.1f * g->window; u.window[1] = g->window; u.window[2] = 0.9f * g->window; }   /* (a car without a floor: nothing where its doors would open) */
-    u.window[3] = g->fitting;
+    u.window[0] = 1.16f * LOBBY; u.window[1] = 0.97f * LOBBY; u.window[2] = 0.79f * LOBBY;
+    u.window[3] = FITTING;
+    u.table[0] = floor_ ? chunks_office_table(r->chunks) : -1;
+    u.table[1] = cars ? chunks_lift_table(r->chunks) : -1;
+    memcpy(u.cars, toScene, sizeof(toScene));
+    u.info[1] = g->lit;
     u.info[2] = n;
 
     /* the check, once the floor is there, all of it in the TLAS and its probes settled; begun again if they are */
@@ -368,15 +393,16 @@ static void tell_check(ProbeGpu *g) {
 
 void probe_gpu_record(Renderer *r, VkCommandBuffer cmd, int slot) {
     ProbeGpu *g = r->probes;
-    if (!g->on) return;
+    if (!g->built) return;
     const VkPipelineStageFlags2 CS = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, FS = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
     const VkAccessFlags2 SR = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT, SW = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
-    if (g->build) rt_scene_build(g->scene, cmd, slot);
-    if (g->fresh) {
-        vk_image_barrier(cmd, g->irr.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, CS, SR | SW, 0, 1);
-        vk_image_barrier(cmd, g->dep.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, CS, SR | SW, 0, 1);
+    if (g->fresh) {   /* (the scene's sets have them, probes or no) */
+        vk_image_barrier(cmd, g->irr.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, CS | FS, SR | SW, 0, 1);
+        vk_image_barrier(cmd, g->dep.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, CS | FS, SR | SW, 0, 1);
         g->fresh = false;
     }
+    if (!g->on) return;
+    if (g->build) rt_scene_build(g->scene, cmd, slot);
     vk_memory_barrier(cmd, CS | FS, SW, CS, SR | SW);   /* the last frame's reads of them and writes to them */
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g->pl, 0, 1, &g->set[slot], 0, NULL);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g->trace);

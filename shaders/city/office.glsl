@@ -11,10 +11,12 @@
  *
  * The floor being explored (EI4a) is lit by its own fittings from its own
  * table (office_light.glsl, src/app/office_floor.c), as its impostor shows
- * them on, each shadowed by the rays of shadow_trace.comp; by what of the
- * city's light comes in by the glass it sees, traced too; and, until the
- * probes (EI7), by a stand-in for the bounce worked out once for each part of
- * the floor. The furniture's test set (NeonCity --furniture) has no table: it
+ * them on, each shadowed by the rays of shadow_trace.comp, and by the sun or
+ * the moon where one comes in by a window; and by its light probes (EI7:
+ * probe/volumes.glsl) with all the rest: what those send on from wall to wall,
+ * and what the city sends in by the glass. Without ray tracing there are no
+ * probes: a stand-in for the bounce is worked out once for each part of the
+ * floor, and one for the city's light. The furniture's test set (NeonCity --furniture) has no table: it
  * is lit as the interior bakes' calibration room, 1.2 m panels on a 3.6 m
  * grid, 4000 K, at the lobbies' level (docs/interior-impostors.md, section
  * 16). No rain and no street lamp comes into either.
@@ -28,6 +30,10 @@
 #include "city/finish.glsl"
 
 #include "office_tables.glsl"
+#if defined(RT_SHADOWS) || defined(PROBE_LIT)   // (PROBE_LIT: the room cube's pass, which has them without the screen's shadows)
+#define PROBE_READ
+#include "probe/volumes.glsl"
+#endif
 
 /* ------------------------------------------------ the test set's light --- */
 
@@ -62,6 +68,9 @@ vec3 gOffP = vec3(0.0);         // and where on it this is (officePlate)
 uvec4 gOffIds = uvec4(0u), gOffVis = uvec4(0u);
 bool gOffSlots = false;         // its shadow slots, this pixel's or a neighbour's on the same surface
 float gOffOpen = 0.0, gOffAo = 1.0;   // how much of what it faces is glass it can see, and how little shuts it in close by
+bool gOffProbes = false;        // it has light probes round it: of volume gOffVol, in whose scene it is at gOffAt
+int  gOffVol = -1;
+vec3 gOffAt = vec3(0.0);
 
 /* Reads what the shadow passes traced for this surface (shadow_trace.comp traceOffice): a pixel whose first sample was
  * another surface's borrows a neighbour's. The glass and the near occlusion come from two rays a pixel, stored in a few
@@ -72,6 +81,13 @@ void officeBegin(vec3 p) {
     gOffP = officePlate(gOff, p);
     gOffOpen = officeBounce(gOffBase, gOff, gOffP).w;
     gOffAo = 1.0;
+#ifdef PROBE_READ
+    if (probeInfo.y != 0u) {
+        gOffAt = probeFrom(p + gC.origin.xyz);
+        gOffVol = probeVolumeOf(gOffAt);
+        gOffProbes = probeThere(gOffVol);
+    }
+#endif
 #ifdef RT_SHADOWS
     if (gShadowFade >= 1.0) return;
     ivec2 px = ivec2(gl_FragCoord.xy);
@@ -92,10 +108,9 @@ void officeBegin(vec3 p) {
 #endif
 }
 
-// A light's visibility from the slots, or -1 if it isn't among them.
-float officeSlot(uvec4 r) {
+// A light's visibility from the slots, or -1 if it isn't among them. id: olId's, or SUN_ID.
+float officeSlot(uint id) {
     if (!gOffSlots) return -1.0;
-    uint id = olId(r);
     for (int k = 0; k < SHADOW_SLOTS; ++k) {
         uint s = (gOffIds[k >> 1] >> (16u * uint(k & 1))) & 0xFFFFu;
         if (s == 0u) break;
@@ -113,6 +128,17 @@ vec3 officeSpec(vec3 n, vec3 V, vec3 l, float e, float len, float d, vec3 f0, fl
     vec3 H = normalize(l + V);
     float D = brdfGgxD(max(dot(n, H), 0.0), a2);
     return brdfSchlick(f0, max(dot(V, H), 0.0)) * (e * share * 3.14159265 * D * brdfSmithVis(ndl, max(dot(n, V), 1e-4), a2) * ndl);
+}
+
+const float OFFICE_NEAR = 0.35;   // of the light round a surface, what is left of it where it is shut in all round
+/* The light round a surface here that faces n: the probes', less where something shuts it in closer by than they stand apart. What
+ * is that near is lit too, so it is never all dark. */
+vec3 officeRound(vec3 n, vec3 V) {
+#ifdef PROBE_READ
+    return probeLightIn(gOffVol, gOffAt, n, V) * mix(OFFICE_NEAR, 1.0, gOffAo);
+#else
+    return vec3(0.0);
+#endif
 }
 
 // What the city sends in by the glass, as the radiance seen out of it: the towers across, the signs, the overcast or the day.
@@ -143,7 +169,7 @@ vec3 officeLit(vec3 p, vec3 n, vec3 V, vec3 alb, vec3 f0, float rough, float coa
         if (E <= 0.0 && dot(n, l) <= 0.0) continue;
         vec3 s = officeSpec(n, V, l, e, len, d, f0, rough);
         if (coat > 0.0) s += coat * officeSpec(n, V, l, e, len, d, vec3(0.04), coatRough);
-        float v = officeSlot(r);
+        float v = officeSlot(olId(r));
         if (v >= 0.0) { diff += c * (E * v); spec += c * s * v; lit += E; seen += E * v; }
         else { restD += c * E; restS += c * s; }
     }
@@ -151,16 +177,34 @@ vec3 officeLit(vec3 p, vec3 n, vec3 V, vec3 alb, vec3 f0, float rough, float coa
     diff += restD * rest; spec += restS * rest;
     diff *= gOff.size.y * mix(1.0, ao, 0.25); spec *= gOff.size.y;   // its lights' shadows are traced: its own hollows take only a little more
 
-    /* the bounce, more of it from the floor than the dark ceiling; and the glass */
-    vec4 b = officeBounce(gOffBase, gOff, gOffP);
-    float near_ = mix(0.35, 1.0, gOffAo);
-    vec3 outside = officeOutside(), round_ = (b.rgb + outside * (0.35 * b.w + 0.012)) * near_;   // (what comes in by the glass goes round the room too)
-    diff += (round_ * (1.0 - 0.3 * n.y) + outside * gOffOpen) * ao;
+    float shone = officeSlot(SUN_ID);
+    if (shone > 0.0) {   // the sun or the moon, in by a window (only traced: a surface without the shadow passes' slots has none)
+        OfficeSun s = officeSun(skyCover(p + gC.origin.xyz));
+        vec3 tint = officeWindow(gOff), c = s.light * tint * (1.0 - windowMirror(max(abs(dot(s.dir.xz, gOff.axes.xy)), abs(dot(s.dir.xz, gOff.axes.zw))), tint)) * ((1.0 - WINDOW_DIRT) * shone);
+        float ndl = dot(n, s.dir);
+        diff += c * (max(ndl, 0.0) + through * max(-ndl, 0.0));
+        spec += c * officeSpec(n, V, s.dir, 1.0, 0.0, 100.0, f0, rough);
+        if (coat > 0.0) spec += c * coat * officeSpec(n, V, s.dir, 1.0, 0.0, 100.0, vec3(0.04), coatRough);
+    }
+
     // what it mirrors: the room about it, or the city where the ray gets to the glass
     bool black;
     float g = officeToGlass(gOff, gOffP, R, black), y = gOffP.y + R.y * g, blur = 0.05 + g * rough * rough * 1.5;   // as wide as the lobe is by then
     float out_ = black ? 0.0 : smoothstep(gOff.sill - blur, gOff.sill + blur, y) * (1.0 - smoothstep(gOff.head - blur, gOff.head + blur, y));
-    vec3 env = mix(round_, outside, out_ * clamp(gOffOpen * 2.5, 0.0, 1.0));
+    vec3 env;
+    if (gOffProbes) {
+        diff += officeRound(n, V) * ao;
+        if (through > 0.0) diff += through * officeRound(-n, V) * ao;
+        env = officeRound(R, V);   // (the glass with it, as wide as a cosine's lobe: about right for what is rough)
+        float sharp = out_ * clamp(gOffOpen * 2.5, 0.0, 1.0) * (1.0 - smoothstep(0.2, 0.5, rough));
+        if (sharp > 0.0) env = mix(env, outsideLook(p + gC.origin.xyz, besideSun(R)) * officeWindow(gOff), sharp);
+    } else {
+        /* the stand-in: the bounce, more of it from the floor than the dark ceiling; and the glass */
+        vec4 b = officeBounce(gOffBase, gOff, gOffP);
+        vec3 outside = officeOutside(), round_ = (b.rgb + outside * (0.35 * b.w + 0.012)) * mix(OFFICE_NEAR, 1.0, gOffAo);   // (what comes in by the glass goes round the room too)
+        diff += (round_ * (1.0 - 0.3 * n.y) + outside * gOffOpen) * ao;
+        env = mix(round_, outside, out_ * clamp(gOffOpen * 2.5, 0.0, 1.0));
+    }
     float bias = envBRDF(0.0, rough, ndv);
     vec3 F = f0 * (envBRDF(1.0, rough, ndv) - bias) + bias;
     float occ = clamp(ao * 1.5 - 0.1, 0.0, 1.0);

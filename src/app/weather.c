@@ -2,6 +2,7 @@
 #include "noise.h"
 #include "plan.h"
 #include "city.h"
+#include <stdlib.h>
 
 void weather_update(Weather *w, double t, float dt, float fixedRain) {
     /* The megacities' rain never stops: left to drift, it stays between a
@@ -35,10 +36,13 @@ void weather_frame(const Weather *w, const double eye[3], FrameUBO *ubo) {
     const double far = CLOUD_REACH + CLOUD_BORDER + CLOUD_FADE + CLOUD_RAGGED;
     static TerrainDir disc[PLAN_MAX_SETTLEMENTS];
     static int known;
+    static float deckDown;   /* NEONCITY_DECK_DOWN=M hangs every deck this much lower, for captures: over 670 m less than a floor's height, clear sky over it */
     int ns = plan_settlement_count();
     if (!known) {
         for (int k = 0; k < ns; ++k) disc[k] = terrain_frame_dir(plan_frame_settlement(k), plan_settlement(k).disc.x, plan_settlement(k).disc.z);
         known = 1;
+        const char *down = getenv("NEONCITY_DECK_DOWN");
+        if (down) deckDown = (float)atof(down);
     }
     TerrainDir at = terrain_world_dir(eye[0], eye[2]);
     Near nearest[CLOUD_CITIES];
@@ -57,7 +61,7 @@ void weather_frame(const Weather *w, const double eye[3], FrameUBO *ubo) {
         ubo->cities[i][0] = (float)(x - eye[0]);
         ubo->cities[i][1] = (float)(z - eye[2]);
         ubo->cities[i][2] = (float)plan_settlement(nearest[i].k).radius;
-        ubo->cities[i][3] = city_settlement_deck(nearest[i].k);   /* the ground its deck hangs over: its highest */
+        ubo->cities[i][3] = city_settlement_deck(nearest[i].k) - deckDown;   /* the ground its deck hangs over: its highest */
     }
     double edge = n > 0 ? nearest[0].edge : 1e9;
     /* the ground the deck over the eye hangs over (deckDatum in shaders/common.glsl) */
