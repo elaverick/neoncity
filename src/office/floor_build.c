@@ -182,7 +182,7 @@ static void build_desk(B *b, const FloorItem *it) {
     if (it->variant && on(b, it, 0)) {
         const OfficePart *p = put(b, PMK_O_SCREEN, (int)(look(sd, 80u) * 3.99f), 1, OK_PRINT, OU_USE, WX(cx, cz), top, WZ(cx, cz), yaw, 1, 1, 1);
         const float *s = g->screen, at[3] = { p->xf[3] + p->xf[0] * s[0] + p->xf[2] * s[2], top + s[1], p->xf[11] + p->xf[8] * s[0] + p->xf[10] * s[2] };
-        light(b, OL_SCREEN, 3, WX(cx, cz), top + s[1], WZ(cx, cz), c, -n, n, c, 0.0f, 35.0f);
+        light(b, OL_SCREEN, 3, WX(cx, cz), top + s[1], WZ(cx, cz), c, -n, n, c, 0.0f, 30.0f);
         OfficeLight *l = &b->o->light[b->o->nlight - 1];
         l->p[0] = at[0] + l->out[0] * 0.03f; l->p[2] = at[2] + l->out[1] * 0.03f;   /* clear of its glass */
     }

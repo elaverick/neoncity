@@ -456,6 +456,6 @@ vec3 shadeOffice(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint w
         float thick = dot(base, vec3(0.2126, 0.7152, 0.0722)) / 0.28;
         col = kelvin(2700.0) * 2.6 * clamp(thick * thick, 0.25, 2.0) * mix(vec3(1.0), base / max(max(base.r, base.g), base.b), 0.5) * mix(0.75, 1.0, max(dot(n, V), 0.0));
     }
-    if (what == OM_SCREEN && lit) col += texture(pbrMaps[nonuniformEXT(i + PBR_EMISSIVE)], st).rgb * vec3(1.8);
+    if (what == OM_SCREEN && lit) col += texture(pbrMaps[nonuniformEXT(i + PBR_EMISSIVE)], st).rgb * vec3(1.5);
     return col;
 }

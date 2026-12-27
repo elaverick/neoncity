@@ -912,10 +912,9 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
 - **The floor and the lifts' cars are lit by light probes** (EI7a-EI7c: `src/render/probe_gpu.c`; "The bounced light" in the target doc). Left:
   - In the half metre under the windows' sills the floor has too much in the sun (x1.22 of traced for all that faces up): the probes over it see out and it doesn't. Moving
     them (EI7c) doesn't mend it; a closer lowest layer, or the windows' light worked out apart from the probes', would.
-  - The screens are green on a floor you are on, light and all, but from outside most floors' still glow blue or white and a fifth of them cycle through colours (`impostorLight`, `impScreenShow`).
   - High up the core's walls, by the bars of light, the probes have about a third of the bounce there is within 40 cm of the ceiling: 1.5 m apart they can't hold it.
   - 58 of the largest floor's 1,800 probes can't get out of what they are in within half a cell. No point is darker for it that the check finds.
-- **Glass lifts** (the user, 2026-12-23: definitely wanted, now that the lifts work): glass panels in place of that black
+- **Glass lifts** (the user, 2026-12-23: definitely wanted; 2026-12-27: after phase 2 of the roadmap): glass panels in place of that black
   glass, so you can see the lift cars moving behind them.
 - **Every ring is baked and drawn from tiles** (EI1c2b, 2026-12-25). Left, for the next time the bakes are made anyway:
   - The baker no longer leaves solids open to the tile's end (EI1c-s, "ei1cs-solids-1"), so all 252 tiers count as out of date. The bakes in
@@ -968,7 +967,7 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
     ones). They stop at the wall they share with the next compartment (`partyWall`), but their furniture still differs from face to face.
     Tiles of their own, and a short bake, would mend it.
   - **The wall between two compartments has a door on one side and not the other** (the user, 2026-12-26). Each side is drawn as a stretch of the
-    ring's core wall, doors and pictures with it, so the two don't agree. To settle before those floors can be walked on: no doors, or one in the same place on both sides.
+    ring's core wall, doors and pictures with it, so the two don't agree. To settle before those floors can be walked on: no doors, or one in the same place on both sides. Waits for the roadmap's RM1, which may change those floors entirely (the user, 2026-12-27).
 
 ## Interior mapping rework (later)
 The interior-mapped rooms read cartoony beside the baked office impostors (the user, 2026-12-06): flat furniture cards in

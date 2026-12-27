@@ -37,22 +37,16 @@ float gImpShownE;              // how much of the fetched colour is a screen's o
 
 /* What a screen is showing now, as a tint on its baked image (doc, section 23). There is no per-screen
  * data in a bake, so "which screen" is a smooth field over the floor's plan, about a desk across. Its
- * values set each screen's programme: a share are off, and they come and go; code scrolls in jumps up
- * most; a few cycle through colours, a screensaver. */
+ * values set each screen's programme: a share are off, and they come and go; text scrolls in jumps up
+ * the rest. */
 vec3 impScreenShow() {
     float id = vnoise(gImpHit.xz * 1.4, gImpFloor & 0xFFFFu), k = fract(id * 17.0), t = gTime;
     vec3 c = gImpC[3];
     // a dark floor has fewer left on (gImpLit), and any of them goes off now and then
     float on = smoothstep(gImpLit > 0.0 ? 0.08 : 0.68, gImpLit > 0.0 ? 0.14 : 0.74, fract(id * 5.0 + t * 0.006));
-    float show;
-    if (k < 0.18) {
-        c = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.1) * (0.65 + 0.55 * cos(t * 0.35 + id * 30.0 + vec3(0.0, 2.1, 4.2)));
-        show = 1.1;
-    } else {
-        // lines of text, one screenful climbing in jumps, as a terminal does
-        float rate = 2.0 + 7.0 * k, scroll = floor(t * rate) / rate * 0.09;
-        show = 0.6 + 0.75 * smoothstep(0.25, 0.45, fract((gImpHit.y + scroll) / 0.09 + id * 9.0));
-    }
+    // lines of text, one screenful climbing in jumps, as a terminal does
+    float rate = 2.0 + 7.0 * k, scroll = floor(t * rate) / rate * 0.09;
+    float show = 0.6 + 0.75 * smoothstep(0.25, 0.45, fract((gImpHit.y + scroll) / 0.09 + id * 9.0));
     return c * show * on * (1.0 + 0.04 * sin(t * 47.0 + id * 90.0));
 }
 
@@ -180,9 +174,8 @@ void impostorLight(vec3 lamps, vec3 glassT, float height, uint floorHash, float 
     // a floor sees signs from afar, even where none stand just below it
     gImpC[1] = neonHue(gWorld) * mix(0.4, 1.0, neonDensity(gWorld)) * mix(0.35, 1.0, exp(-height / 40.0)) * 5.0 * glassT;
     gImpC[2] = (mix(CLOUD_DECK, vec3(0.03, 0.035, 0.045), 0.5) * 1.4 + dayOvercast(gSkyCover)) * glassT;
-    // mostly cool, some warmer or green, breathing as what they show changes
-    float k = hf(floorHash, 30u);
-    vec3 screen = k < 0.65 ? vec3(0.30, 0.50, 0.85) : k < 0.85 ? vec3(0.62, 0.70, 0.80) : vec3(0.32, 0.72, 0.55);
+    // the green of the floor's own (src/office/floor_light.c), breathing as what they show changes
+    vec3 screen = vec3(0.13, 0.70, 0.24);
     // and what they show changes every few seconds: the light they shed steps, over a quarter of a second
     float beat = gTime * (0.15 + 0.2 * hf(floorHash, 35u)) + hf(floorHash, 36u), scene = floor(beat);
     float was = hfloat(floorHash ^ (uint(scene) * 0x9E3779B1u)), now = hfloat(floorHash ^ (uint(scene + 1.0) * 0x9E3779B1u));
