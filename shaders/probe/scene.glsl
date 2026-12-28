@@ -37,7 +37,8 @@ vec3 probeMap(int m, vec2 st) {
 
 /* What a piece reflects, of any light: a metal's shine too, all but scattered as a room's light sees it. The looks are shadeOffice's. */
 vec3 probeAlbedo(uint what, uint part, vec2 uv, vec3 p) {
-    if (what == OM_PLAIN) {
+    if (what == OM_PLAIN || what >= OM_FINISH) {
+        if (what >= OM_FINISH) part = what - OM_FINISH;
         part = min(part, OF_COUNT - 1u);
         if (part == OF_CARPET && probeVol[0].n.x != 0) {
             int m = carpetOf(probeInfo.x);
@@ -45,7 +46,7 @@ vec3 probeAlbedo(uint what, uint part, vec2 uv, vec3 p) {
         }
         return OFFICE_PLAIN[part].rgb * 0.95;   // (as worn and stained as officeBox has it, on the whole)
     }
-    if (what >= OM_NIXIE) return vec3(what < OM_NIXIE_TUBE ? 0.4 : 0.02);
+    if (what >= OM_NIXIE) return vec3(what < OM_NIXIE_TUBE || what == OM_SIGN ? 0.4 : 0.02);
     if (what == OM_LIFT) return vec3(0.05);
     if (what == OM_GLOW) return vec3(0.5);
     bool lamp = what == OM_TABLE_LAMP || what == OM_SHADE;

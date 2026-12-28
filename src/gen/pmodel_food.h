@@ -53,3 +53,5 @@ void m_icon_flame(Pm *pm);
 #define FOOD_CREPE_TOP    0.12f    /* a crepe plate's top */
 #define FOOD_CHESTNUT_BED 0.085f   /* the chestnut wok's grit, over its bottom */
 #define FOOD_CHESTNUT_S   0.36f    /* the chestnut wok's sphere (its rim 0.26 out, its ears to 0.29 at its sides) */
+void m_cafe_table(Pm *pm);   /* (pmodel_kit.c: the office floors borrow them, pmodel_office.c) */
+void m_low_stool(Pm *pm);

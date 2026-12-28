@@ -362,6 +362,30 @@ three. The plan is worked out once, with the building (0.03 ms on average, 7 at 
 
 The change floors and their plant take the place of 73 more. The three floors in five that aren't impostors have no layout to visit until EI11.
 
+## The change floor
+
+EI9c1 (signed off 2026-12-28): the floor where a tall tower's lifts are changed, planned, built, lit and walked on. You change by hand: out of one lift, across the floor, into another,
+whose panel has its own floors. EI9c2 makes the lifts stop there; until then the city's lifts run as in EI9b,
+and `NEONCITY_CHANGE=1 NeonCity --interior 826.4 727.7 45` opens the target tower's.
+
+- **The site** is the tower's own (`bsec_change_site`): the plate, the core that goes on up, and each bank that stops there by where its lifts' doors are. `city_tower_change` finds it again from the city's plan.
+- **The plan** (`src/office/change_floor.c`, pure C): what is solid is rects filled and rects cut out of them, so a hall can be an alcove in the core and no two walls share a face. The stairs and the lavatory
+  go in the core where there is room, else in a block against it. Then the desk in view of the lobby's lifts, the coffee counter with stools by it, a lounge, sofas, benches along the
+  glass and columns, each with its floor clear before it. The same tower always gets the same floor; nothing is kept.
+- **The build** (`src/office/change_build.c`) is of the office floors' kit (`build_kit.h` has what the two share). Two storeys of the tower's own windows, 6.4 m to the bare slab. Up to 3.2 m the walls are
+  clad in the stone of the tower's lobby, and the floor is its lobby's too (`OFFICE_PLAIN_STONE`, `_CLAD`: the lobby's own shader); over a ledge they are bare concrete.
+- **Light**: lamps hung in a ring at 4.35 m from trunking under the slab, and a rail of light off the walls at the ledge that washes the concrete and the stone. They are always on.
+- **Signs** (`PMK_O_SIGN`): brushed steel with the letters cut out and lit from behind in the lifts' amber. One over each hall with the floors it goes to, a row hung before the lobby's lifts with arrows to the
+  others, and one over each door. The hung ones say the same on their backs, arrows turned round, and over them is one that says LOBBY to whoever comes back from the glass, as they hide the one on
+  the wall from there. The panes mirror them without their letters (`SIGN_HANGS`): a pane looks what it mirrors up as the eye sees it, so it would show the front where the back should be.
+- **The lavatory** is tiled, lit and empty, behind a door that opens with E, stops against you and can't be walked through (`OfficeHinge`, `office_floor_doors`). RM1-RM4's doors can use the same.
+  The stairs' door stays shut until EI10.
+- **For a floor two storeys high**: the light table has a seventh record at its head (where the upper storey begins and the lower one's windows end), for the rays that ask
+  whether they leave by a window; the probes stand in up to six layers.
+
+`interior_lab change` (ctest `change_floors`) plans and builds every one within 1.5 km, 71 of them: all sound, nothing in a lift's way, every place reached from the lobby's lifts, no parts that would flicker,
+each rail lighting its wall. They have 12 to 66 seats, 32 on average; 659 parts on average, 996 at most; at most 52 lights and 1,750 probes. Planning takes 2.6 ms (11 at worst), building 0.3.
+
 ## Drawn from tiles
 
 EI1c1 (2026-12-23) for the 6 m ring, EI1c2b for the rest. On a rectangular plate, its corners square or cut alike, every facade

@@ -12,7 +12,7 @@
 #endif
 #define OFFICE_CELL 2.5f          /* m: a cell */
 #define OFFICE_COVE 8.0f          /* m: a longer strip is several */
-#define OFFICE_LIGHT_HEAD 6       /* records before the cells */
+#define OFFICE_LIGHT_HEAD 7       /* records before the cells */
 /* How far each kind of light is followed, as office_light.glsl's OL_REACH. */
 static const float REACH[OL_COUNT] = { 9.5f, 8.5f, 4.0f, 7.0f, 6.0f, 6.0f, 2.2f, 3.0f };
 /* what comes back off a floor's surfaces of the light its fittings shed: they are dark, mostly. Only where there are no probes (EI7: without ray tracing) */
@@ -25,9 +25,9 @@ static float minf(float a, float b) { return a < b ? a : b; }
 static float maxf(float a, float b) { return a > b ? a : b; }
 static float clampf(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
 
-static bool crosses(const OfficeBlock *b, float ax, float az, float bx, float bz) {   /* the segment a to b meets the block, 5 cm in */
+static bool crosses(const OfficeBlock *b, float ax, float az, float bx, float bz) {   /* the segment a to b meets the block, 5 cm in (or as far as its walls stand back from its foot) */
     float t0 = 0.0f, t1 = 1.0f;
-    const float o[2] = { ax, az }, d[2] = { bx - ax, bz - az }, lo[2] = { b->x0 + 0.05f, b->z0 + 0.05f }, hi[2] = { b->x1 - 0.05f, b->z1 - 0.05f };
+    const float in = 0.05f + b->ledge, o[2] = { ax, az }, d[2] = { bx - ax, bz - az }, lo[2] = { b->x0 + in, b->z0 + in }, hi[2] = { b->x1 - in, b->z1 - in };
     for (int i = 0; i < 2; ++i) {
         if (fabsf(d[i]) < 1e-6f) { if (o[i] < lo[i] || o[i] > hi[i]) return false; continue; }
         float a = (lo[i] - o[i]) / d[i], c = (hi[i] - o[i]) / d[i];
@@ -36,8 +36,9 @@ static bool crosses(const OfficeBlock *b, float ax, float az, float bx, float bz
     }
     return t0 < t1;
 }
-static bool blocked(const OfficeFloor *f, float ax, float az, float bx, float bz) {
-    for (int i = 0; i < f->nblock; ++i) if (crosses(&f->block[i], ax, az, bx, bz)) return true;
+/* y: how high the light is at a; walls that stop short of the slab don't stop what is from over them (EI9c). */
+static bool blocked(const OfficeFloor *f, float y, float ax, float az, float bx, float bz) {
+    for (int i = 0; i < f->nblock; ++i) if ((f->block[i].top <= 0.0f || y < f->block[i].top) && crosses(&f->block[i], ax, az, bx, bz)) return true;
     return false;
 }
 
@@ -80,6 +81,7 @@ uint32_t office_light_table(const OfficeFloor *f, const OfficeBuild *o, const Of
     recs[18] = hash;
     /* the screens' colour: the mean of what they show (office_screen's four pictures, all of them green and within a few hundredths of each other), at luminance 0.8 */
     put4(recs + 20, 0.19f, 1.03f, 0.35f, minf(o->head, o->top));
+    put4(recs + 24, o->storey, o->lowHead, 0.0f, 0.0f);   /* two storeys: office_light.glsl officeWindows */
 
     static const float TINT[4][3] = { { 1.4725f, 0.9130f, 0.4712f }, { 1.3580f, 0.9370f, 0.5703f }, { 1.1594f, 0.9739f, 0.7884f }, { 0.9650f, 1.0065f, 1.0377f } };   /* OFFICE_TINT */
     for (int c = 0; c < nc; ++c) {
@@ -94,7 +96,7 @@ uint32_t office_light_table(const OfficeFloor *f, const OfficeBuild *o, const Of
             /* what comes back off the surfaces round it: thinning over a few metres, a little of it round the core */
             const float dx = mx - lx, dz = mz - lz, d2 = dx * dx + dz * dz;
             const float all = q->lumens * (q->kind == OL_PENDANT ? 1.4f : q->kind == OL_COVE ? 3.0f : 1.0f);
-            const float e = all * OFFICE_BOUNCE * expf(-sqrtf(d2) / 8.0f) / (2.0f * PI_F * (d2 + 6.25f) * 2.4f) * (blocked(f, lx, lz, mx, mz) ? 0.15f : 1.0f);
+            const float e = all * OFFICE_BOUNCE * expf(-sqrtf(d2) / 8.0f) / (2.0f * PI_F * (d2 + 6.25f) * 2.4f) * (blocked(f, q->p[1], lx, lz, mx, mz) ? 0.15f : 1.0f);
             static const float SURFACE[3] = { 1.08f, 0.98f, 0.86f };   /* off warm greys and wood */
             for (int r = 0; r < 3; ++r) back[r] += e * (q->kind == OL_SCREEN ? 1.0f : TINT[q->kelvin & 3][r]) * SURFACE[r];
             /* can it reach the cell? the nearest point of it to the cell's box, then a way there clear of the core */
@@ -108,7 +110,7 @@ uint32_t office_light_table(const OfficeFloor *f, const OfficeBuild *o, const Of
             if (best > REACH[q->kind]) continue;
             bool sees = false;
             for (int s = 0; s < 3 && !sees; ++s)
-                for (int m = 0; m < 5 && !sees; ++m) sees = !blocked(f, lx + q->along[0] * h * (float)(s - 1), lz + q->along[1] * h * (float)(s - 1), S5[m][0], S5[m][1]);
+                for (int m = 0; m < 5 && !sees; ++m) sees = !blocked(f, q->p[1], lx + q->along[0] * h * (float)(s - 1), lz + q->along[1] * h * (float)(s - 1), S5[m][0], S5[m][1]);
             if (!sees) continue;
             if (next >= max || count >= 4095u) { free(l); return 0; }
             uint32_t *r = &recs[(size_t)next * 4];
@@ -126,8 +128,8 @@ uint32_t office_light_table(const OfficeFloor *f, const OfficeBuild *o, const Of
             const float up = e ? maxf(o->sill - 0.75f, 0.0f) : minf(o->head, o->top) - 0.75f;
             if (up <= 0.0f) continue;
             share += (e ? -1.0f : 1.0f) *
-                     ((blocked(f, mx, mz, mx, 0.0f) ? 0.0f : glass_share(mz, up, -mx, a - mx)) + (blocked(f, mx, mz, mx, b) ? 0.0f : glass_share(b - mz, up, -mx, a - mx)) +
-                      (blocked(f, mx, mz, 0.0f, mz) ? 0.0f : glass_share(mx, up, -mz, b - mz)) + (blocked(f, mx, mz, a, mz) ? 0.0f : glass_share(a - mx, up, -mz, b - mz)));
+                     ((blocked(f, 0.75f, mx, mz, mx, 0.0f) ? 0.0f : glass_share(mz, up, -mx, a - mx)) + (blocked(f, 0.75f, mx, mz, mx, b) ? 0.0f : glass_share(b - mz, up, -mx, a - mx)) +
+                      (blocked(f, 0.75f, mx, mz, 0.0f, mz) ? 0.0f : glass_share(mx, up, -mz, b - mz)) + (blocked(f, 0.75f, mx, mz, a, mz) ? 0.0f : glass_share(a - mx, up, -mz, b - mz)));
         }
         put4(&recs[((size_t)bounce + (size_t)c) * 4], back[0] * OFFICE_LUX * dim, back[1] * OFFICE_LUX * dim, back[2] * OFFICE_LUX * dim, clampf(share, 0.0f, 1.0f));
     }

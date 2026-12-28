@@ -1,10 +1,12 @@
 #include "office_floor.h"
 #include "assets.h"
 #include "building.h"
+#include "change_floor.h"
 #include "chunks.h"
 #include "city_hours.h"
 #include "floor_build.h"
 #include "floor_probes.h"
+#include "gates.h"
 #include "hash.h"
 #include "lift_shape.h"
 #include "noodle_bar.h"
@@ -48,6 +50,11 @@ typedef struct Floor {
     float       open_[OFFICE_MAX_LIFTS];    /* and how far open each lift's stand */
     ProbeBox    probes;       /* EI7a: its light probes, */
     uint8_t     off[PROBES_FLOOR];          /* those in its core among them, */
+    bool        change;       /* EI9c: it is where the tower's lifts are changed, k the lower of its two floors: not of tiles, but `c` */
+    ChangeFloor c;
+    uint32_t    hung[64];     /* the pieces of its doors that open among inst, */
+    int         nhung;
+    float       door[OFFICE_MAX_DOORS], to[OFFICE_MAX_DOORS];   /* and how far each stands open (0..1, before easing: gates.h), and is going to */
     float       room[4];      /* and the closed room it is tried in (test_room), on the plate */
 } Floor;
 
@@ -92,6 +99,7 @@ static void state_cuts(float hour, int day, uint32_t c[3]) {
 /* The floor's light state and how far its lights are on, as its impostor's (tiledFloorState, impostorLight, shadeFacade): a floor
  * whose lights are off has its screens. */
 static void floor_state(Floor *g, float hour, int day) {
+    if (g->change) { g->state = LIGHTS_AFTER_HOURS; g->dim = 1.0f; return; }   /* there are people changing lifts at any hour */
     const uint32_t h = hash3i(g->t.seed ^ 0xF100u, g->k, 64, g->t.section), sh = hash_u32(g->t.seed ^ 0x5f3759dfu);
     const float lit = minf((0.16f + 0.42f * hf(sh, 6u)) * hours(hf(sh, 8u) < 0.5f, hour, day), 0.9f);
     float chance = lit * (0.25f + 1.5f * hash_float(h));
@@ -112,7 +120,7 @@ static void floor_state(Floor *g, float hour, int day) {
 static void instances(Floor *g) {
     g->inst = (KitInst *)realloc(g->inst, sizeof(KitInst) * (size_t)(g->b.npart + 1));
     if (!g->inst) fatal("out of memory building an office floor");
-    g->nleaf = 0;
+    g->nleaf = g->nhung = 0;
     for (int i = 0; i < g->b.npart; ++i) {
         const OfficePart *p = &g->b.part[i];
         KitInst *k = &g->inst[i];
@@ -130,7 +138,10 @@ static void instances(Floor *g) {
         k->base = (float)g->slab;
         k->seed = hash_u32(p->id ^ g->t.seed);
         if (p->module == PMK_O_BOX && p->part == OFFICE_PLAIN_CORE) k->seed = hash_u32(g->t.seed);   /* one plaster over all its pieces */
-        if (p->leaf && g->nleaf < 2 * OFFICE_MAX_LIFTS) g->leaf[g->nleaf++] = (uint32_t)i;
+        if ((p->module == PMK_O_BOX || p->module == PMK_O_WEDGE) && (p->part == OFFICE_PLAIN_STONE || p->part == OFFICE_PLAIN_CLAD)) { k->seed = g->t.seed; k->grime = (int8_t)p->mark; }   /* its lobby's */
+        if (p->module == PMK_O_SIGN) k->flags |= (uint16_t)(p->mark << OFFICE_SIGN_BIT);
+        if (p->leaf & OFFICE_HUNG) { if (g->nhung < (int)(sizeof(g->hung) / sizeof(g->hung[0]))) g->hung[g->nhung++] = (uint32_t)i; }
+        else if (p->leaf && g->nleaf < 2 * OFFICE_MAX_LIFTS) g->leaf[g->nleaf++] = (uint32_t)i;
     }
     g->ninst = (uint32_t)g->b.npart;
 }
@@ -144,7 +155,7 @@ static void tell(void) {
     char line[400];
     if (office_floor_stats(line, sizeof(line))) printf("%s\n", line);
     printf("office floor: %.0f KB while it is open, its lights' table %.0f KB on the GPU, its models the kit's\n", (double)floor_bytes() / 1024.0, (double)g->nrecs * 16.0 / 1024.0);
-    if (!g->plate.round_)   /* the same floor on the baker's path tracer (tools/interior_bake/floor.c floor_still) */
+    if (!g->plate.round_ && !g->change)   /* the same floor on the baker's path tracer (tools/interior_bake/floor.c floor_still) */
         printf("office floor: interior_bake --floor %08x,%d,%d,%d,%d,%d,%d,%d,%.4f,%d,%d,%d,%d,%d,%.4f,%.4f,%.4f,%.6f,%.6f,%.6f,%.6f,%d\n", g->t.seed, g->t.section, g->plate.a16, g->plate.b16, g->plate.cut16, g->t.core, g->k, g->state,
                g->t.floorH, g->t.win == WIN_RIBBON, g->t.palette, g->t.fine != 0, g->shell.face0, g->t.n, g->ox, g->oz, g->slab, g->at.xx, g->at.xz, g->at.zx, g->at.zz, city_tower_hall(&g->t, g->k));
 }
@@ -158,6 +169,25 @@ static void place_leaves(void) {
         const float s = ((p->leaf - 1) & 1 ? 1.0f : -1.0f) * LIFT_TRAVEL * g->open_[l], x = p->xf[3] + L->ux * s, z = p->xf[11] + L->uz * s;
         g->inst[g->leaf[i]].xf[3] = g->at.x + g->at.xx * x + g->at.zx * z;
         g->inst[g->leaf[i]].xf[11] = g->at.z + g->at.xz * x + g->at.zz * z;
+    }
+}
+
+/* and the doors that open, turned about their hinges. */
+static void place_doors(void) {
+    for (int i = 0; i < g->nhung; ++i) {
+        const OfficePart *p = &g->b.part[g->hung[i]];
+        const int d = p->leaf & ~OFFICE_HUNG;
+        const OfficeHinge *H = &g->b.door[d];
+        const float turn = H->turn * gate_eased(g->door[d]);
+        float m[12], *xf = g->inst[g->hung[i]].xf;
+        for (int c = 0; c < 4; ++c) {
+            const float x = p->xf[c] - (c == 3 ? H->x : 0.0f), z = p->xf[8 + c] - (c == 3 ? H->z : 0.0f);
+            gate_turn(turn, x, z, &m[c], &m[8 + c]);
+            if (c == 3) { m[3] += H->x; m[11] += H->z; }
+            xf[c] = g->at.xx * m[c] + g->at.zx * m[8 + c];
+            xf[8 + c] = g->at.xz * m[c] + g->at.zz * m[8 + c];
+        }
+        xf[3] += g->at.x; xf[11] += g->at.z;
     }
 }
 
@@ -184,10 +214,11 @@ static void test_room(Floor *g) {
 
 static void build(Floor *g, int state) {
     const double t0 = glfwGetTime();
-    office_floor(&g->plate, g->k, state, &g->f);
+    if (!g->change) office_floor(&g->plate, g->k, state, &g->f);
     const uint32_t hash = hash3i(g->t.seed ^ 0xF100u, g->k, 64, g->t.section);   /* the floor's: as tiledFloorHash (shaders/city/impostor_pick.glsl) */
     g->finish = (OfficeFinish){ FINISH_TILES(hash), FINISH_CARPET(hash) };
-    office_build(&g->f, g->t.floorH, g->left, g->finish, &g->shell, &g->bounds, &g->b);
+    if (g->change) change_build(&g->c, &g->plate, g->t.floorH, g->left, &g->shell, &g->bounds, &g->f, &g->b);
+    else office_build(&g->f, g->t.floorH, g->left, g->finish, &g->shell, &g->bounds, &g->b);
     test_room(g);
     instances(g);
     if (!probe_floor(&g->f, g->b.top, &g->probes.grid, g->off)) { fprintf(stderr, "office floor: too large for its light probes\n"); g->probes.grid.count = 0; }
@@ -217,7 +248,18 @@ static bool stand(Floor *g, const CityTower *t, int k, char *why, size_t whySize
     if (!office_bounds_read(&g->bounds, model_get)) { snprintf(why, whySize, "the office furniture's models aren't loaded"); return false; }
     OfficePlace place;
     g->plate = office_plate(t->seed, t->section, t->x, t->z, t->n, t->core, city_tower_hall(t, k), &place);
-    if (g->plate.cls < 0) { snprintf(why, whySize, "tower %08x/%d's plate has no tiles", t->seed, t->section); return false; }
+    g->change = false;
+    const char *change = getenv("NEONCITY_CHANGE");   /* EI9c1: until the lifts stop there, only if it is asked for */
+    if (change && atoi(change)) {
+        ChangeSite site;
+        float bay;
+        if (city_tower_change(t, &site, &bay) && (k == site.floor || k == site.floor + 1)) {
+            if (!change_floor_plan(&site, bay, &g->c, why, (int)whySize)) return false;
+            g->change = true;
+            k = site.floor;
+        }
+    }
+    if (g->plate.cls < 0 && !g->change) { snprintf(why, whySize, "tower %08x/%d's plate has no tiles", t->seed, t->section); return false; }
     g->t = *t;
     g->k = k;
     g->shell = office_shell(t->seed, t->section, t->win == WIN_RIBBON, t->palette, t->fine != 0, k, place.face0, t->n);
@@ -231,6 +273,7 @@ static bool stand(Floor *g, const CityTower *t, int k, char *why, size_t whySize
     g->at.x = (float)(g->ox - g->cx * (double)CHUNK_SIZE); g->at.y = (float)g->slab; g->at.z = (float)(g->oz - g->cz * (double)CHUNK_SIZE);
     g->lit = g->hidden = false;
     memset(g->open_, 0, sizeof(g->open_));
+    memset(g->door, 0, sizeof(g->door)); memset(g->to, 0, sizeof(g->to));
     return true;
 }
 
@@ -326,7 +369,10 @@ uint32_t office_floor_hash(void) { return g->open ? g->hash : 0u; }
 int office_floor_open_now(void) { return g->open ? g->k : -1; }
 void office_floor_hide(bool hide) { g->hidden = hide; }
 
-int office_floor_lifts(FloorLift out[4]) {
+_Static_assert(FLOOR_LIFTS == OFFICE_MAX_LIFTS, "office_floor_lifts may give all a floor has");
+bool office_floor_change(void) { return g->open && g->change; }
+
+int office_floor_lifts(FloorLift out[FLOOR_LIFTS]) {
     if (!g->open) return 0;
     for (int i = 0; i < g->b.nlift; ++i) {
         const OfficeLift *l = &g->b.lift[i];
@@ -356,11 +402,44 @@ bool office_floor_at(double x, double z, double feet, double r, float *y) {
     return true;
 }
 
+/* How near door d's leaf, open by `open`, comes to (x, z) on the plate, and where. */
+static float door_near(int d, float open, float x, float z, float q[2]) {
+    const OfficeHinge *H = &g->b.door[d];
+    float ax, az;
+    gate_turn(H->turn * gate_eased(open), H->ax, H->az, &ax, &az);
+    const float t = clampf((x - H->x) * ax + (z - H->z) * az, 0.0f, H->len);
+    q[0] = H->x + ax * t; q[1] = H->z + az * t;
+    return hypotf(x - q[0], z - q[1]);
+}
+
+bool office_floor_doors(const double feet[3], float fx, float fz, bool use, float dt) {
+    if (!g->open || !g->b.ndoor || g->hidden || !office_floor_at(feet[0], feet[2], feet[1], 0.5, NULL)) return false;
+    float x, z, q[2], q2[2];
+    to_plate(feet[0], feet[2], &x, &z);
+    const float dx = fx * g->at.xx + fz * g->at.xz, dz = fx * g->at.zx + fz * g->at.zz, len = maxf(hypotf(dx, dz), 1e-4f), r = 0.3f + GATE_LEAF_HALF;
+    int best = -1;
+    float least = 1e9f;
+    for (int d = 0; d < g->b.ndoor; ++d) {
+        const float s = door_near(d, g->door[d], x, z, q), facing = s > 1e-4f ? (dx * (q[0] - x) + dz * (q[1] - z)) / (len * s) : 1.0f;
+        if (use && s < GATE_REACH && (facing > 0.3f || s < 0.7f) && s * (2.0f - facing) < least) { least = s * (2.0f - facing); best = d; }
+        if (g->door[d] == g->to[d]) continue;
+        const float next = g->door[d] + clampf(g->to[d] - g->door[d], -dt / GATE_OPEN_TIME, dt / GATE_OPEN_TIME), near = door_near(d, next, x, z, q2);
+        if (near >= r || near >= s) g->door[d] = next;   /* else it would strike whoever is in its way */
+    }
+    if (best >= 0) g->to[best] = g->to[best] > 0.5f ? 0.0f : 1.0f;
+    return best >= 0;
+}
+
 void office_floor_collide(double *x, double *z, float r) {
     float px, pz;
     to_plate(*x, *z, &px, &pz);
     const float wx = px, wz = pz;
     office_push(&g->f, &g->b, r, &px, &pz);
+    for (int d = 0; d < g->b.ndoor; ++d) {   /* its doors where they stand */
+        float q[2];
+        const float s = door_near(d, g->door[d], px, pz, q), half = r + GATE_LEAF_HALF;
+        if (s < half && s > 1e-5f) { px = q[0] + (px - q[0]) * half / s; pz = q[1] + (pz - q[1]) * half / s; }
+    }
     *x += (double)(g->at.xx * (px - wx) + g->at.zx * (pz - wz));
     *z += (double)(g->at.xz * (px - wx) + g->at.zz * (pz - wz));
 }
@@ -376,7 +455,9 @@ bool office_floor_stand(int corner, double feet[3], float *yaw, float *pitch) {
     }
     /* out of the lifts, towards the glass they face */
     static const float IN[4][2] = { { 0, 1 }, { -1, 0 }, { 0, -1 }, { 1, 0 } };   /* the plate's faces' ways in */
-    const float ix = IN[g->plate.hall & 3][0], iz = IN[g->plate.hall & 3][1], px = g->f.hallX, pz = g->f.hallZ;
+    float ix = IN[g->plate.hall & 3][0], iz = IN[g->plate.hall & 3][1];
+    for (int h = 0; h < g->c.site.nhall && g->change; ++h) if (g->c.site.hall[h].arrives) { ix = -g->c.site.hall[h].nx; iz = -g->c.site.hall[h].nz; }
+    const float px = g->f.hallX, pz = g->f.hallZ;
     feet[0] = g->ox + (double)(g->at.xx * px + g->at.zx * pz); feet[1] = g->slab; feet[2] = g->oz + (double)(g->at.xz * px + g->at.zz * pz);
     const float dx = -(g->at.xx * ix + g->at.zx * iz), dz = -(g->at.xz * ix + g->at.zz * iz);
     *yaw = atan2f(dx, -dz); *pitch = 0.0f;
@@ -404,9 +485,10 @@ void office_floor_frame(ChunkSystem *cs, const double eye[3], float hour, int we
     const bool inside = g->open && office_floor_at(eye[0], eye[2], eye[1] - 0.1, 0.3, NULL);
     if (!g->open || (!g->hidden && !open_view() && !inside)) { chunks_set_office(cs, NULL); return; }
     place_leaves();
+    place_doors();
     ChunksOffice o = { g->cx, g->cz, g->inst, g->ninst, g->recs, g->nrecs, g->version, { g->mn[0], g->mn[1], g->mn[2] }, { g->mx[0], g->mx[1], g->mx[2] },
                        !g->hidden && inside && office_floor_at(eye[0], eye[2], eye[1] - 0.1, -0.05, NULL), g->hidden, g->nportal, { { { 0 } } }, g->t.seed,
-                       g->probes.grid.count ? &g->probes : NULL, hash_words(0u, g->open_, sizeof(g->open_)), hash3i(g->t.seed ^ 0xF100u, g->k, 64, g->t.section), { g->room[0], g->room[1], g->room[2], g->room[3] } };
+                       g->probes.grid.count ? &g->probes : NULL, hash_words(hash_words(0u, g->open_, sizeof(g->open_)), g->door, sizeof(g->door)), hash3i(g->t.seed ^ 0xF100u, g->k, 64, g->t.section), { g->room[0], g->room[1], g->room[2], g->room[3] } };
     _Static_assert(sizeof(o.portal) == sizeof(g->portal), "ChunksOffice's portals are OFFICE_PORTALS");
     memcpy(o.portal, g->portal, sizeof(o.portal));
     chunks_set_office(cs, &o);

@@ -62,9 +62,9 @@ void main() {
     vLitter = vec3(vec2(float(inParams.z), float(inParams.w)) / 255.0, float(int(inInst.z) >> 24) / 127.0);   // grime: the instance's (kit_gpu.c)
     if ((inParams.y & 255u) == 72u)   // HMv, a vine's card (PMAT_HVINE): its width and height, the module's unit square stretched (house.glsl shadeVine)
         vLitter.yz = vec2(length(vec3(inRow0.x, inRow1.x, inRow2.x)), length(vec3(inRow0.y, inRow1.y, inRow2.y)));
-    if ((inParams.y & 255u) == 94u && (inAux == 23u || (inAux >= 42u && inAux <= 50u)))   // EI4b, an office pane (PMAT_OFFICE, OM_GLASS), or a lift's button or indicator (OM_LIFT, OM_NIXIE*): its width and height, the same way
+    if ((inParams.y & 255u) == 94u && (inAux == 23u || (inAux >= 42u && inAux <= 51u)))   // EI4b, an office pane (PMAT_OFFICE, OM_GLASS), or a lift's button or indicator (OM_LIFT, OM_NIXIE*), or a sign (OM_SIGN): its width and height, the same way
         vLitter.xy = vec2(length(vec3(inRow0.x, inRow1.x, inRow2.x)), length(vec3(inRow0.y, inRow1.y, inRow2.y)));
-    if ((inParams.y & 255u) == 94u && inAux >= 43u && inAux <= 50u) vLitter.z = atan(inRow0.z, inRow2.z);   // (an indicator: and the way it faces)
+    if ((inParams.y & 255u) == 94u && inAux >= 43u && inAux <= 51u) vLitter.z = atan(inRow0.z, inRow2.z);   // (an indicator or a sign: and the way it faces)
     if ((inParams.y & 255u) == 94u && inAux == 22u && (inInst.z >> 8 & 2u) != 0u)   // a plain box that moves (OM_PLAIN, OFFICE_LIT_MOVES): from its own middle, for its finish to go with it
         vLitter = rel - vec3(inRow0.w, inRow1.w, inRow2.w);
     vBase = uintBitsToFloat(inInst.w);

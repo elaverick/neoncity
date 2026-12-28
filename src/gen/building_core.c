@@ -1,4 +1,5 @@
 #include "building_internal.h"
+#include "change_floor.h"
 #include "floor_plate.h"
 
 /* Where an office tower's lifts, stairs and risers stand (explorable interiors, EI1c2a; docs/explorable-interiors-target.md,
@@ -326,4 +327,28 @@ int bgen_ground_cores(const BGraph *g, int si, int *out, int max) {
         out[n++] = best;
     }
     return n;
+}
+
+int bsec_change_site(const BGraph *g, const BLifts *L, ChangeSite *s) {
+    const CorePlate q = plate_of(g, &g->sec[L->main]), *p = &q;
+    Rect r;
+    memset(s, 0, sizeof(*s));
+    if (L->change == BL_NOWHERE || !p->ok || !core_rect(p, L->upper, &r, &s->wall)) return 0;
+    s->seed = g->seed; s->section = L->main; s->floor = L->change;
+    s->a = (float)p->a16 / 16.0f; s->b = (float)p->b16 / 16.0f; s->cut = (float)p->cut16 / 16.0f;
+    s->core[0] = r.x0; s->core[1] = r.z0; s->core[2] = r.x1; s->core[3] = r.z1;
+    for (int k = 0; k < L->nbank && s->nhall < CHANGE_HALLS; ++k) {
+        const BBank *b = &L->bank[k];
+        if (b->from != L->change && b->to != L->change) continue;
+        ChangeHall *h = &s->hall[s->nhall++];
+        h->bank = k; h->lifts = b->hall.lifts; h->lo = b->lo; h->hi = b->hi; h->arrives = b->to == L->change;
+        for (int i = 0; i < h->lifts; ++i) {   /* (TO_BUILDING, the other way) */
+            const float x = b->hall.x[i] - p->ox, z = b->hall.z[i] - p->oz;
+            h->x[i] = x * p->ex + z * p->ez;
+            h->z[i] = x * p->ez - z * p->ex;
+        }
+        h->nx = roundf(b->hall.nx * p->ex + b->hall.nz * p->ez);
+        h->nz = roundf(b->hall.nx * p->ez - b->hall.nz * p->ex);
+    }
+    return 1;
 }

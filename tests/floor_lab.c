@@ -246,9 +246,6 @@ static void svg_floor(const char *path, const OfficeFloor *f, const char *title)
 
 /* --------------------------------------------------------------- the parts --- */
 
-/* What the floors are made of for the game (src/office/floor_build.c), summed over those looked at. */
-typedef struct PartSum { int lifts, openLifts, shut; long floors, parts, use, mirrored, print, lights, solids, walked, plants, probes, probesOff; int most, mostLights, mostProbes; char probesAt[96]; float probeStep, probeUp; uint32_t mostRecs; double ms; } PartSum;
-
 static int by_id(const void *a, const void *b) { uint32_t x = ((const OfficePart *)a)->id, y = ((const OfficePart *)b)->id; return x < y ? -1 : x > y; }
 
 /* Can a walker (32 cm to a side) get from the lifts to every place the plans say must be reached, past what stands there itself
@@ -406,7 +403,7 @@ static bool probes_ok(const OfficeFloor *f, const OfficeBuild *o, PartSum *sum, 
         float p[3];
         probe_at(&g, i, p);
         bool bad = p[1] <= 0.0f || p[1] >= o->top || p[0] <= 0.0f || p[0] >= f->a || p[2] <= 0.0f || p[2] >= f->b;
-        for (int k = 0; k < f->nblock && !bad; ++k) bad = p[0] > f->block[k].x0 && p[0] < f->block[k].x1 && p[2] > f->block[k].z0 && p[2] < f->block[k].z1;
+        for (int k = 0; k < f->nblock && !bad; ++k) bad = (f->block[k].top <= 0.0f || p[1] < f->block[k].top) && p[0] > f->block[k].x0 && p[0] < f->block[k].x1 && p[2] > f->block[k].z0 && p[2] < f->block[k].z1;
         if (bad && !off[i]) { snprintf(why, (size_t)whySize, "a light probe stands in a wall at (%.2f, %.2f, %.2f)", p[0], p[1], p[2]); return false; }
     }
     for (float z = 0.02f; z < f->b; z += 0.25f)
@@ -429,12 +426,18 @@ static bool probes_ok(const OfficeFloor *f, const OfficeBuild *o, PartSum *sum, 
 }
 
 static bool parts_ok(const OfficeFloor *f, float floorH, const OfficeBounds *g, OfficeBuild *o, uint32_t *recs, bool walk, PartSum *sum, char *why, int whySize) {
-    enum { RECS = 32768 };   /* src/render/chunks.h OFFICE_LIGHT_RECS */
-#define BAD(...) do { snprintf(why, (size_t)whySize, __VA_ARGS__); return false; } while (0)
     const clock_t t0 = clock();
     const OfficeFinish finish = { sum->floors & 1, sum->floors >> 1 & 1 };   /* each way by turns */
     const OfficeShell shell = office_shell(0x9E3779B1u * (uint32_t)(sum->floors + 1), 0, sum->floors % 3 == 2, sum->floors % 8, sum->floors % 5 == 4, f->floorIdx, 0, f->cut > 0.0f ? 8 : 4);
     office_build(f, floorH, true, finish, &shell, g, o);
+    sum->ms += 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC;
+    return floor_built_ok(f, g, o, recs, walk, sum, why, whySize);
+}
+
+bool floor_built_ok(const OfficeFloor *f, const OfficeBounds *g, OfficeBuild *o, uint32_t *recs, bool walk, PartSum *sum, char *why, int whySize) {
+    enum { RECS = 32768 };   /* src/render/chunks.h OFFICE_LIGHT_RECS */
+#define BAD(...) do { snprintf(why, (size_t)whySize, __VA_ARGS__); return false; } while (0)
+    const clock_t t0 = clock();
     const OfficeStand at = { 3.0f, 170.0f, 90.0f, 1.0f, 0.0f, 0.0f, -1.0f };
     const uint32_t nrec = office_light_table(f, o, &at, 1.0f, 7u, 0, recs, RECS);
     sum->ms += 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC;
@@ -458,6 +461,15 @@ static bool parts_ok(const OfficeFloor *f, float floorH, const OfficeBounds *g, 
     }
     if (!shafts_ok(o, sum, why, whySize) || !probes_ok(f, o, sum, why, whySize)) return false;
     if (walk) { sum->walked++; if (!walk_ok(f, o, why, whySize) || !leaves_ok(f, o, g, &sum->plants, why, whySize)) return false; }
+    for (int i = 0; i < o->npart; ++i) {   /* the same for ever, but where a floor is meant to change */
+        const OfficePart *p = &o->part[i];
+        uint32_t w[15];
+        memcpy(w, p->xf, sizeof(p->xf));
+        w[12] = (uint32_t)p->module | (uint32_t)p->part << 16 | (uint32_t)p->lit << 24;
+        w[13] = (uint32_t)p->laid | (uint32_t)p->use << 8 | (uint32_t)p->film << 16 | (uint32_t)p->leaf << 24;
+        w[14] = p->id;
+        for (int k = 0; k < 15; ++k) sum->digest = (sum->digest ^ w[k]) * 16777619u;
+    }
     qsort(o->part, (size_t)o->npart, sizeof(OfficePart), by_id);
     for (int i = 1; i < o->npart; ++i) if (o->part[i].id == o->part[i - 1].id) BAD("two parts are both %08x (PMK_O_CHAIR + %d)", o->part[i].id, o->part[i].module - PMK_O_CHAIR);
     sum->floors++; sum->parts += o->npart; sum->lights += o->nlight; sum->solids += o->nsolid;
@@ -814,7 +826,7 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
                (double)sum.parts / sum.floors, sum.most, 100.0 * sum.use / sum.parts, 100.0 * sum.mirrored / sum.parts, 100.0 * sum.print / sum.parts, (double)sum.lights / sum.floors, sum.mostLights, sum.mostRecs,
                (double)sum.solids / sum.floors, sum.ms / sum.floors, sum.walked, sum.plants);
     if (sum.floors) printf("  their light probes: %.0f a floor and %.0f more off in the core (%d at most in all, on %s), at most %.2f m apart and %.2f m up\n", (double)sum.probes / sum.floors, (double)sum.probesOff / sum.floors, sum.mostProbes, sum.probesAt, sum.probeStep, sum.probeUp);
-    if (sum.floors) printf("  %d of their %d lifts open on a shaft; %d floors have none that do\n", sum.openLifts, sum.lifts, sum.shut);
+    if (sum.floors) printf("  %d of their %d lifts open on a shaft; %d floors have none that do; every part of them all, in one number: %08x\n", sum.openLifts, sum.lifts, sum.shut, sum.digest);
     printf("  ");
     sides_say(&gSee);
     if (seeBad) { printf("FAIL: %d floors aren't the same from every side\n", seeBad); failures++; }

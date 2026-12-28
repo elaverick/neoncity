@@ -2,6 +2,7 @@
  * interior impostors, found from the city's own plan, so the harness (city_test --tower) and the game (--interior)
  * stand on the same floors the facade shader draws. */
 #include "city_internal.h"
+#include "change_floor.h"
 #include "hash.h"
 #include <math.h>
 #include <stdlib.h>
@@ -270,6 +271,26 @@ static int visits(double ox, double oz, uint32_t seed, int section, float share,
     chunk_gen_free(&g);
     free(L);
     return n;
+}
+
+int city_tower_change(const CityTower *t, ChangeSite *site, float *bay) {
+    ChunkGen g;
+    int found = 0;
+    chunk_gen_init(&g, (int)floor(t->ox / CHUNK_SIZE), (int)floor(t->oz / CHUNK_SIZE), 25.0, 0.0, 0.0);
+    for (int i = 0; i < g.nb && !found; ++i) {
+        const Building *b = &g.bld[i];
+        if (b->ox != t->ox || b->oz != t->oz) continue;
+        const BGraph *bg = chunk_gen_graph(&g, i);
+        int sec[4], main_[IN_MAX_TOWER];
+        if (bg->seed != t->seed || !interior_sections(bg, sec, 4)) continue;
+        for (int m = 0, n = bgen_ground_cores(bg, sec[0], main_, IN_MAX_TOWER); m < n && !found; ++m) {
+            BLifts L;
+            found = main_[m] == t->section && bgen_lifts(bg, b, sec[0], t->section, 1, &L) && bsec_change_site(bg, &L, site);
+        }
+        if (bay) *bay = bgen_bay_width(bg->seed, bg->fine);
+    }
+    chunk_gen_free(&g);
+    return found;
 }
 
 int city_visit(const CityTower *t, float share, CityVisit *out) { return visits(t->ox, t->oz, t->seed, t->section, share, out, 1); }

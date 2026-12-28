@@ -818,8 +818,9 @@ static void run(GLFWwindow *win, VkCore *vk, ChunkSystem *chunks, Renderer *rend
         renderer_carry(renderer, carry);
         use = use && !usedLift;
         const bool usedCar = vehicles_update(player, use, dt);   /* the test car's doors first */
-        const uint32_t usedKey = house_gates_update(player, use && !usedCar, dt);   /* HM7b1c */
-        if (cap.path && use) printf("use: %s gate %08x%s\n", usedKey ? "turned" : "no", usedKey, usedCar ? " (a car door)" : "");
+        const bool usedDoor = office_floor_doors(player->feet, player->fwd.x, player->fwd.z, use && !usedCar, dt);   /* EI9c */
+        const uint32_t usedKey = house_gates_update(player, use && !usedCar && !usedDoor, dt);   /* HM7b1c */
+        if (cap.path && use) printf("use: %s gate %08x%s\n", usedKey ? "turned" : "no", usedKey, usedCar ? " (a car door)" : usedDoor ? " (a door on the office floor)" : "");
         g_usePressed = false;
         double t0 = glfwGetTime();
         if (frames_update(fr, player)) {   /* into another frame (renderer_set_frame says what stands) */
@@ -972,7 +973,7 @@ int main(int argc, char **argv) {
                t.section, opt.interiorFloor, city_tower_floor_y(&t, opt.interiorFloor),
                city_tower_impostor_floor(&t, opt.interiorFloor, opt.impostors) ? "an impostor floor" : "not an impostor floor",
                opt.impostors, feet[0], feet[2], yaw * 180.0f / PI_F, pitch * 180.0f / PI_F, feet[1] + 1.68);
-        lifts_on_floor(&t, opt.interiorFloor);
+        if (!office_floor_change()) lifts_on_floor(&t, opt.interiorFloor);   /* (EI9c2: its lifts too) */
         if (!opt.haveCam) {
             for (int i = 0; i < 3; ++i) player.feet[i] = feet[i];
             player.yaw = yaw;

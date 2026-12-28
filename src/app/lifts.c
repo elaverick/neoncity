@@ -175,7 +175,7 @@ static void stand_lobby(void) {
 }
 /* and on the open floor, the lobby's lifts matched to its by where they are. False if a car can't stand behind its doors. */
 static bool stand_floor(void) {
-    FloorLift f[4];
+    FloorLift f[FLOOR_LIFTS];
     const int n = office_floor_lifts(f);
     if (n < g.n) return false;
     for (int i = 0; i < n; ++i) if (!f[i].open) return false;
@@ -393,7 +393,7 @@ static bool ride_step(float dt, const char **why) {
     now[RIDE_FLOOR] = g_ride.to == LIFT_LOBBY;
     if (!now[RIDE_FLOOR]) {
         const int is = office_floor_asked(why);
-        FloorLift fl[4];
+        FloorLift fl[FLOOR_LIFTS];
         if (is == OF_NONE) return false;
         if (is == OF_READY && !g_ride.have[RIDE_FLOOR] && (office_floor_lifts(fl) < g.n || !fl[0].open)) { *why = "its core is too shallow for a car"; return false; }
         now[RIDE_FLOOR] = is == OF_READY;
@@ -830,7 +830,7 @@ static void light_cars(void) {
 void lifts_light(bool settled) { g_ride.lit = settled; }
 
 void lifts_frame(ChunkSystem *cs, const Player *p) {
-    for (int i = 0; i < 4; ++i) office_floor_leaves(i, 0.0f);
+    for (int i = 0; i < FLOOR_LIFTS; ++i) office_floor_leaves(i, 0.0f);
     g_ride.city = chunks_stats(cs);
     if (!g.on) { chunks_set_lift(cs, NULL); return; }
     const double t0 = glfwGetTime();

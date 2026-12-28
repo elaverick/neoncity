@@ -51,7 +51,7 @@ static bool finishes(FloorKit *F, const char *assets) {
     static char text[200000];
     text[fread(text, 1, sizeof(text) - 1, fp)] = 0;
     fclose(fp);
-    const char *p = strstr(text, "OFFICE_PLAIN[30] = "), *m = strstr(text, "OFFICE_METAL[30] = ");
+    const char *p = strstr(text, "vec4 OFFICE_PLAIN["), *m = strstr(text, "float OFFICE_METAL[");
     if (p) p = strchr(p, '(');
     if (m) m = strchr(m, '(');
     for (int i = 0; i < OFFICE_PLAIN_COUNT; ++i) {

@@ -402,7 +402,7 @@ void office_floor(const OtPlate *p, int floorIdx, int state, OfficeFloor *f) {
     }
     for (int i = 0; i < n; ++i) {
         OfficeBlock *b = &f->block[f->nblock++];
-        b->core = i == 0 ? core0 : !core0;
+        b->core = i == 0 ? core0 : !core0; b->top = b->ledge = 0.0f;
         b->x0 = p->longf ? x0 : lo[i]; b->x1 = p->longf ? x1 : hi[i];
         b->z0 = p->longf ? lo[i] : z0; b->z1 = p->longf ? hi[i] : z1;
     }

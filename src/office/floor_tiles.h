@@ -63,8 +63,8 @@ typedef struct OfficeTile {
 } OfficeTile;
 
 #define OFFICE_MAX_TILES  64
-#define OFFICE_MAX_BLOCKS 3
-typedef struct OfficeBlock { float x0, z0, x1, z1; bool core; } OfficeBlock;   /* solid to the slab; core: the lifts' */
+#define OFFICE_MAX_BLOCKS 24   /* (a tiled floor has 3 at most; one where lifts are changed all its walls: change_build.c) */
+typedef struct OfficeBlock { float x0, z0, x1, z1; bool core; float top, ledge; } OfficeBlock;   /* solid, to the slab or (EI9c) up to `top`; core: the lifts'; ledge: its walls stand this far in from there higher up */
 typedef struct OfficeFloor {
     OtPlate p;
     int     floorIdx, state;

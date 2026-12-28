@@ -12,6 +12,7 @@
  *   4   the corners' cut (m), the faces that are black glass (a bit each) | its glass's tint << 8, the floor's hash, the
  *       windows' sill over the slab (m)
  *   5   its screens' colour, the windows' head (m)
+ *   6   where it is two storeys high (EI9c), how far up the upper one begins (else 0), and the head of the lower one's windows (m): officeWindows
  *   then the cells' words, four to a record: first light << 12 | how many; a record a cell of what comes back off the
  *   floor's surfaces there (rgb) and how much of the window a level surface sees (w); and each cell's lights:
  *   xyz (chunk-local), w: OL_* | facing << 3 (4096ths of a turn from +x towards +z) | length << 15 (1/16 m) |
@@ -35,7 +36,7 @@ float olLumens(uint w) { return exp2(float(w >> 25) * 0.125); }
 bool  olLine(uint k)   { return k != OL_LAMP && k != OL_ORB && k != OL_SCREEN; }
 uint  olId(uvec4 r)    { uint h = r.x * 73856093u ^ r.y * 19349663u ^ r.z * 83492791u ^ r.w * 2654435761u; return clamp((h ^ (h >> 16)) & 0xFFFFu, 1u, CEIL_ID - 1u); }
 
-struct OfficeTable { vec4 at, axes, size, more; ivec4 cells; vec3 screens; uint hash, flags; float sill, head; };
+struct OfficeTable { vec4 at, axes, size, more; ivec4 cells; vec3 screens; uint hash, flags; float sill, head; vec2 storey; };
 OfficeTable officeTable(int base) {
     OfficeTable t;
     t.at = uintBitsToFloat(lightRec[base]);
@@ -48,6 +49,7 @@ OfficeTable officeTable(int base) {
     t.flags = lightRec[base + 4].y;
     t.sill = t.more.w;
     t.head = uintBitsToFloat(lightRec[base + 5].w);
+    t.storey = uintBitsToFloat(lightRec[base + 6].xy);
     return t;
 }
 // p (chunk-local) on the plate: metres along its x and z, and over its slab (y)
@@ -137,12 +139,17 @@ vec3 besideDisc(vec3 d, vec3 s) {
     return s * cos(R) + normalize(q) * sin(R);
 }
 vec3 besideSun(vec3 d) { return besideDisc(besideDisc(d, MOON_DIR), SUN_DIR); }
+// The foot and the head of the windows y m up, or of those in the storey that is in.
+vec2 officeWindows(OfficeTable t, float y) {
+    return t.storey.x <= 0.0 ? vec2(t.sill, t.head) : y > t.storey.x ? vec2(t.storey.x + t.sill, t.head) : vec2(t.sill, t.storey.y);
+}
 // Does the ray from the plate's point q along d leave by a window, and how far off (m)?
 bool officeWay(OfficeTable t, vec3 q, vec3 d, out float g) {
     bool black;
     g = officeToGlass(t, q, d, black);
     float y = q.y + d.y * g;
-    return !black && y > t.sill + 0.04 && y < t.head - 0.04;
+    vec2 w = officeWindows(t, y);
+    return !black && y > w.x + 0.04 && y < w.y - 0.04;
 }
 
 /* The light of a strip 2h long on a surface at the origin facing n: its middle at c, along U, each metre of it giving

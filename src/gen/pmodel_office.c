@@ -1,6 +1,7 @@
 #include "pmodel.h"
 #include "models.h"
 #include "plant.h"
+#include "pmodel_food.h"
 #include <math.h>
 
 /* ===========================================================================
@@ -91,6 +92,26 @@ void m_o_lift(Pm *pm) {   /* its face to +z says something; the rest is its body
     pm_mat(pm, PMAT_OFFICE);
     for (int f = 0; f < 6; ++f) { pm->part = f ? OM_METAL : OM_LIFT; face(pm, CUBE[f], WHOLE); }
 }
+/* EI9c: a sign's plate: what it says is on its +z, its edges are the steel it is cut from, its back is painted dark */
+void m_o_sign(Pm *pm) {
+    pm_mat(pm, PMAT_OFFICE);
+    for (int f = 0; f < 6; ++f) { pm->part = (uint8_t)(f == 0 ? OM_SIGN : OM_FINISH + (f == 1 ? OFFICE_PLAIN_MULLION : OFFICE_PLAIN_STEEL)); face(pm, CUBE[f], WHOLE); }
+}
+/* A module of the vendors' kit among an office's things: the same mesh, each of its materials an office's finish, so that it is lit as they are. */
+static void borrowed(Pm *pm, void (*module)(Pm *)) {
+    const uint32_t v0 = pm->out->nv;
+    module(pm);
+    for (uint32_t i = v0; i < pm->out->nv; ++i) {
+        PmVertex *v = &pm->out->v[i];
+        const int m = v->mat;
+        v->part = (uint8_t)(OM_FINISH + (m == PMAT_STAINLESS || m == PMAT_STEEL ? OFFICE_PLAIN_STEEL : m == PMAT_CERAMIC || m == PMAT_PAPER || m == PMAT_DIAL ? OFFICE_PLAIN_PALE : OFFICE_PLAIN_DARK));
+        v->mat = PMAT_OFFICE;
+    }
+}
+void m_o_espresso(Pm *pm) { borrowed(pm, m_espresso); }
+void m_o_cups(Pm *pm) { borrowed(pm, m_cup_stack); }
+void m_o_cafe_table(Pm *pm) { borrowed(pm, m_cafe_table); }
+void m_o_stool(Pm *pm) { borrowed(pm, m_low_stool); }
 /* a pane of glass: a square a metre each way about its middle, facing +z, seen from both sides (pm_module_glass) */
 void m_o_pane(Pm *pm) {
     pm_mat(pm, PMAT_OFFICE);

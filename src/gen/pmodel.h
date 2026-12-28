@@ -159,7 +159,9 @@ enum {
 enum { OM_SCREEN = 14, OM_SOFA, OM_PRINT, OM_RUG, OM_TROFFER, OM_GLOW, OM_METAL, OM_MUG, OM_PLAIN, OM_GLASS,
        OM_LEAF, OM_BARK = OM_LEAF + 6,
        OM_TABLE_LAMP = 40, OM_SHADE, OM_LIFT,
-       OM_NIXIE /* a lift's indicator: its plate, for 1 to 3 figures, */, OM_NIXIE_SCREW = OM_NIXIE + 3, OM_NIXIE_TUBE /* and its tubes' glasses: the units', the tens', the hundreds', the arrow's */, OM_NIXIE_END = OM_NIXIE_TUBE + 4 };   /* a plant's, by its leaf's shape (plant.h LS_*) and its stem's stuff (WM_*) */
+       OM_NIXIE /* a lift's indicator: its plate, for 1 to 3 figures, */, OM_NIXIE_SCREW = OM_NIXIE + 3, OM_NIXIE_TUBE /* and its tubes' glasses: the units', the tens', the hundreds', the arrow's */, OM_NIXIE_END = OM_NIXIE_TUBE + 4,
+       OM_SIGN = OM_NIXIE_END /* EI9c: a sign's face (PMK_O_SIGN) */,
+       OM_FINISH = 64 /* and + OFFICE_PLAIN_*: a piece of one of those finishes, whatever the instance's part */ };   /* a plant's, by its leaf's shape (plant.h LS_*) and its stem's stuff (WM_*) */
 /* An office instance's part: a model's look; what a card or a book shows (a cell of the office_print atlas, tools/office_pack.py);
  * what a screen shows (0..3); a plain box's colour; a light's temperature (0 2700 K, 1 3000, 2 4000, 3 6500). Its flags' bit 0: lit. */
 enum { OFFICE_PRINT_PAPER = 0, OFFICE_PRINT_CHART = 4, OFFICE_PRINT_BOOK = 10 };   /* 4 papers, 6 charts, 7 books */
@@ -168,7 +170,8 @@ enum { OFFICE_PLAIN_CARPET = 0, OFFICE_PLAIN_WALL, OFFICE_PLAIN_CEILING, OFFICE_
        OFFICE_PLAIN_FLOOR, OFFICE_PLAIN_SLAB, OFFICE_PLAIN_CORE, OFFICE_PLAIN_CONCRETE, OFFICE_PLAIN_DUCT, OFFICE_PLAIN_TRAY, OFFICE_PLAIN_PIPE,
        OFFICE_PLAIN_WIRE, OFFICE_PLAIN_MULLION, OFFICE_PLAIN_DOOR, OFFICE_PLAIN_STEEL, OFFICE_PLAIN_MARBLE, OFFICE_PLAIN_CANVAS, OFFICE_PLAIN_INK,
        OFFICE_PLAIN_POT = OFFICE_PLAIN_INK + 5, OFFICE_PLAIN_SOIL,
-       OFFICE_PLAIN_TRUNK, OFFICE_PLAIN_TILE, OFFICE_PLAIN_TEE, OFFICE_PLAIN_EDGE, OFFICE_PLAIN_COUNT };   /* the lights' trunking; a suspended ceiling's tiles, their grid, its edge */
+       OFFICE_PLAIN_TRUNK, OFFICE_PLAIN_TILE, OFFICE_PLAIN_TEE, OFFICE_PLAIN_EDGE,   /* the lights' trunking; a suspended ceiling's tiles, their grid, its edge */
+       OFFICE_PLAIN_STONE, OFFICE_PLAIN_CLAD, OFFICE_PLAIN_GLAZED, OFFICE_PLAIN_COUNT };   /* EI9c: the tower's lobby's own floor and its core's cladding (shaders/city/lobby.glsl; the instance's seed the tower's); a lavatory's tiles */
 #define OFFICE_PLANTS  6       /* PMK_O_PLANT + plant.h's PS_*, one of each */
 #define OFFICE_PLANT_H 1.55f   /* as tall as this over its soil: an instance is scaled to its own */
 /* shaders/city/house.glsl's numbers for them */
@@ -176,7 +179,7 @@ _Static_assert(PMAT_HAIRCON == 90 && PMAT_POD == 91 && PMAT_POD_GLASS == 93, "ho
 /* An instance's flags: bit 0 lit; and for a plain box (OM_PLAIN), its finish goes with it as it moves (a lift's leaves), laid from
  * its own middle and not the world's (kit.vert, office.glsl officeBox) */
 #define OFFICE_LIT_MOVES 2
-_Static_assert(PMAT_OFFICE == 94 && OM_PLAIN == 22 && OM_LEAF == 24 && OFFICE_PLAIN_COUNT == 30 && OM_TABLE_LAMP == 40 && OM_NIXIE == 43 && OM_NIXIE_END == 51, "office_tables.glsl's PMAT_OFFICE and OM_* are these");
+_Static_assert(PMAT_OFFICE == 94 && OM_PLAIN == 22 && OM_LEAF == 24 && OFFICE_PLAIN_COUNT == 33 && OM_TABLE_LAMP == 40 && OM_NIXIE == 43 && OM_NIXIE_END == 51 && OM_FINISH == 64, "office_tables.glsl's PMAT_OFFICE and OM_* are these");
 
 /* The authored material each PMAT_* is drawn with (its file's name in
  * assets/materials/, without .json), or NULL where the shader paints it.
@@ -524,7 +527,9 @@ enum {
     PMK_O_SCREEN, PMK_O_DIFFUSER,   /* a computer's lit screen and a lamp's lit panel, in their model's frame */
     PMK_O_SOFA, PMK_O_CARD, PMK_O_RUG, PMK_O_BOOK_FLAT, PMK_O_BOOK_UP, PMK_O_MUG, PMK_O_TROFFER, PMK_O_PENDANT, PMK_O_SHADE /* the table lamp's, in its frame */, PMK_O_BOX,
     /* EI4a: a lit strip's surface (a box that casts nothing), a pane of glass (a square, drawn blended), a cut corner's prism, the plants */
-    PMK_O_GLOW, PMK_O_PANE, PMK_O_WEDGE, PMK_O_PLANT, PMK_O_LIFT = PMK_O_PLANT + 6, PMK_O_NIXIE, PMK_COUNT = PMK_O_NIXIE + 3
+    PMK_O_GLOW, PMK_O_PANE, PMK_O_WEDGE, PMK_O_PLANT, PMK_O_LIFT = PMK_O_PLANT + 6, PMK_O_NIXIE,
+    /* EI9c: a sign's plate (a box stretched to its size, what it says on its +z); and of the vendors' kit, in an office's finishes: */
+    PMK_O_SIGN = PMK_O_NIXIE + 3, PMK_O_ESPRESSO, PMK_O_CUPS, PMK_O_CAFE_TABLE, PMK_O_STOOL, PMK_COUNT
 };
 typedef struct PmModuleDef {
     const char *name;
@@ -543,6 +548,13 @@ enum { LIFT_BUTTON = 0, LIFT_CALL = 2, LIFT_UP = 4, LIFT_DOWN = 8, LIFT_AIMED = 
  * NIXIE_FIGURES. As many figures as the building's top floor has: three only past 99. */
 /* What floor k is called on a lift's plates, buttons and signs. k is counted from 0, the first over the ground floor (building.h): people call that 1. */
 static inline int floor_number(int k) { return k + 1; }
+/* PMK_O_SIGN says (OfficePart.mark: SIGN_* | its arrow << SIGN_ARROW; in the kit's flags from OFFICE_SIGN_BIT on): floors, from its part to its film, as they are
+ * called; or a word, or a picture. */
+enum { SIGN_FLOORS = 0, SIGN_LOBBY, SIGN_WC, SIGN_STAIRS, SIGN_COFFEE };
+enum { SIGN_NO_ARROW = 0, SIGN_LEFT, SIGN_RIGHT };
+#define SIGN_ARROW      3
+#define SIGN_HANGS      32   /* it hangs clear of any wall: the panes mirror it without its letters (office_glass.glsl looks a thing up as the eye sees it, from its front) */
+#define OFFICE_SIGN_BIT 2
 #define NIXIE_FIGURES(figures) ((figures) << 5)
 #define NIXIE_WIDTH(figures) (0.87f + 0.88f + 0.645f * (float)((figures) - 1) + 0.83f)   /* in its heights; shaders/city/nixie.glsl */
 #define NIXIE_DEEP 0.085f

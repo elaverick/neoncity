@@ -404,6 +404,9 @@ int      city_tower_at(double x, double z, int floor, CityTower *out);
 float    city_tower_floor_y(const CityTower *t, int k);
 int      city_tower_impostor_floor(const CityTower *t, int k, float share);
 int      city_tower_hall(const CityTower *t, int k);   /* where floor k's lifts open (office_plate's hall) */
+/* EI9c: where the tower's lifts are changed (src/office/change_floor.h), from its plan again, and its bays' width. 0 if they aren't. */
+struct ChangeSite;
+int      city_tower_change(const CityTower *t, struct ChangeSite *site, float *bay);
 /* Views of floor k (--cam X Z YAW PITCH HEIGHT, HEIGHT the eye's, in fly mode) at its convex corner number corner
  * (city_tower_view 0 for none such). out 0: from inside, 3 m in from both glass faces looking out along the
  * corner's bisector (the worst view out). out > 0: from outside, out metres off the corner looking back at it, or

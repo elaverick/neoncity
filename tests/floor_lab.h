@@ -1,5 +1,7 @@
 #pragma once
+#include <stdbool.h>
 #include <stdint.h>
+#include "floor_build.h"
 
 /* Whole office floors assembled from tiles, checked and drawn (tests/floor_lab.c): over made-up plates by
  * interior_lab floors, over the city's own towers by city_test --floors. */
@@ -38,3 +40,10 @@ struct OtPlate;
 void floor_lab_draw(const struct OtPlate *p, int floorIdx, const char *path, const char *title);
 /* The tiles of a floor of a plate that is no rectangle (EI1c3), part by part. */
 void floor_lab_parts(const LabPlate *plate, const float *hx, const float *hz, int nh, int floorIdx);
+
+/* What the floors are made of for the game (src/office/floor_build.c), summed over those looked at. */
+typedef struct PartSum { int lifts, openLifts, shut; long floors, parts, use, mirrored, print, lights, solids, walked, plants, probes, probesOff; int most, mostLights, mostProbes; char probesAt[96]; float probeStep, probeUp; uint32_t mostRecs, digest; double ms; } PartSum;
+/* Is a floor sound, once it is built: every part a module of the kit's inside the glass, with an id of its own; its lights in their table, nothing in
+ * its lifts' way, its probes where they light it; and with `walk` whether a walker gets everywhere its tiles' plans say. Sorts its parts by id.
+ * recs: 4 * 32768 words. */
+bool floor_built_ok(const OfficeFloor *f, const OfficeBounds *g, OfficeBuild *o, uint32_t *recs, bool walk, PartSum *sum, char *why, int whySize);

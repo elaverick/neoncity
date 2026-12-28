@@ -20,7 +20,12 @@ void probe_at(const ProbeGrid *g, int i, float p[3]) {
 }
 
 int probe_floor(const struct OfficeFloor *f, float top, ProbeGrid *g, uint8_t *off) {
-    *g = probe_box(f->a, top, f->b, PROBE_STEP, PROBE_LAYERS);
+    int layers = PROBE_LAYERS;
+    if (top > PROBE_RISE * ((float)PROBE_LAYERS + 0.5f)) {
+        layers = (int)ceilf(top / PROBE_RISE - 1e-3f);
+        while (layers > PROBE_LAYERS && probe_box(f->a, top, f->b, PROBE_STEP, layers).count > PROBES_FLOOR) layers--;
+    }
+    *g = probe_box(f->a, top, f->b, PROBE_STEP, layers);
     if (g->count > PROBES_FLOOR) return 0;
     int on = 0;
     for (int i = 0; i < g->count; ++i) {
@@ -29,7 +34,7 @@ int probe_floor(const struct OfficeFloor *f, float top, ProbeGrid *g, uint8_t *o
         bool out = false;
         for (int k = 0; k < f->nblock && !out; ++k) {
             const OfficeBlock *b = &f->block[k];
-            out = p[0] > b->x0 - PROBE_WALL && p[0] < b->x1 + PROBE_WALL && p[2] > b->z0 - PROBE_WALL && p[2] < b->z1 + PROBE_WALL;
+            out = (b->top <= 0.0f || p[1] < b->top + PROBE_WALL) && p[0] > b->x0 - PROBE_WALL && p[0] < b->x1 + PROBE_WALL && p[2] > b->z0 - PROBE_WALL && p[2] < b->z1 + PROBE_WALL;
         }
         if (f->cut > 0.0f) out = out || fminf(p[0], f->a - p[0]) + fminf(p[2], f->b - p[2]) < f->cut + PROBE_WALL * 1.41421356f;
         if (off) off[i] = (uint8_t)out;

@@ -29,7 +29,8 @@ uint32_t office_floor_hash(void);
 /* EI5a: the floor's lifts, where src/app/lifts.c brings its cars: the middle of each one's doors on the core's wall (world), the
  * way into its shaft and the way along the wall its call plate is; open: a car can stand behind it (OfficeLift). */
 typedef struct FloorLift { double x, z; float in[2], along[2]; bool open; } FloorLift;
-int  office_floor_lifts(FloorLift out[4]);
+#define FLOOR_LIFTS 16
+int  office_floor_lifts(FloorLift out[FLOOR_LIFTS]);
 /* How far lift i's landing leaves stand open (0..1), from the next frame. */
 void office_floor_leaves(int i, float open);
 /* Whether the floor is out of sight, whatever the eye is over, while a car is on its way to it: only its lights go to the GPU. */
@@ -45,6 +46,12 @@ void office_floor_collide(double *x, double *z, float r);
 /* A place to stand: where the lifts let you out, looking out over the floor (corner < 0), or 3 m in from both faces of a corner
  * (city_tower_view's), looking out of it. False if there is no such corner. */
 bool office_floor_stand(int corner, double feet[3], float *yaw, float *pitch);
+
+/* EI9c: the doors on the floor that open (the lavatory's, where lifts are changed). use: E was pressed: the one the walker is at and faces goes the other
+ * way, and it returns true. A door on its way stops against the walker. Once a frame. */
+bool office_floor_doors(const double feet[3], float fx, float fz, bool use, float dt);
+/* Whether the open floor is where its tower's lifts are changed. */
+bool office_floor_change(void);
 
 /* This frame's, for the chunk streamer: the floor while the eye is on it, else none. Its lights are those its impostor
  * shows at this hour (the city's clock) when it is first drawn, and stay so while it is open. */

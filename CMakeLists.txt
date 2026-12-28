@@ -277,7 +277,7 @@ set(GEN_SOURCES src/city/city.c src/city/chunk_gen.c src/city/lots.c src/city/pl
 # interior baker and the game (docs/Neoncity-Explorable-Interiors-Roadmap.md, stage 1). A layout must come out of
 # the game as it did out of the bake, to the bit, so it is built once without /fp:fast (neoncity_office, below)
 # and both link those objects.
-set(OFFICE_SOURCES src/office/floor_gen.c src/office/services.c src/office/floor_tiles.c src/office/floor_plate.c src/office/kit.c src/office/floor_scene.c src/office/furniture.c src/office/office_scene.c src/office/floor_build.c src/office/floor_light.c src/office/floor_probes.c)
+set(OFFICE_SOURCES src/office/floor_gen.c src/office/services.c src/office/floor_tiles.c src/office/floor_plate.c src/office/kit.c src/office/floor_scene.c src/office/furniture.c src/office/office_scene.c src/office/floor_build.c src/office/floor_light.c src/office/floor_probes.c src/office/change_floor.c src/office/change_build.c)
 # Terrain (src/terrain): the ground everywhere, a pure function of position over the planet the world's
 # X/Z is a chart of (terrain_height.c, terrain_land.c, terrain_world.c, terrain_cube.c and terrain_earth.c, in GEN_SOURCES:
 # the city builds on them), the clipmap that samples it round the camera (drawn by src/render/terrain_gpu.c)
@@ -307,7 +307,7 @@ target_include_directories(building_lab PRIVATE ${SRC_DIRS})
 # office floors' generator (interior_lab office [layouts] [out_dir]: tests/office_lab.c), and whole floors tiled from its
 # modules (interior_lab floors [plates] [floors each] [out_dir] [svgs]: tests/floor_lab.c); the lobbies' cores against the
 # floors' above (interior_lab cores [towers] [verbose]: tests/core_lab.c).
-add_executable(interior_lab tests/interior_lab.c tests/office_lab.c tests/floor_lab.c tests/core_lab.c tests/bank_lab.c src/office/floor_gen.c src/office/services.c src/office/floor_tiles.c src/office/floor_build.c src/office/floor_light.c src/office/floor_probes.c src/core/json.c ${GEN_SOURCES})
+add_executable(interior_lab tests/interior_lab.c tests/office_lab.c tests/floor_lab.c tests/core_lab.c tests/bank_lab.c tests/change_lab.c src/office/change_floor.c src/office/change_build.c src/office/floor_gen.c src/office/services.c src/office/floor_tiles.c src/office/floor_build.c src/office/floor_light.c src/office/floor_probes.c src/core/json.c ${GEN_SOURCES})
 target_include_directories(interior_lab PRIVATE ${SRC_DIRS} ${stb_SOURCE_DIR})
 # Lobby plants (src/gen/plant.c): every archetype over seeds, tiers and gravities; optional contact sheets
 # (plant_lab [seeds] [out_dir]).
@@ -379,6 +379,7 @@ add_test(NAME office_rules COMMAND interior_lab office 400)
 # Whole floors assembled from those modules as tiles, over made-up plates.
 add_test(NAME office_tiles COMMAND interior_lab floors 1000)
 add_test(NAME lift_banks COMMAND interior_lab banks 500)   # EI9a: the towers' lifts planned as banks can be built
+add_test(NAME change_floors COMMAND interior_lab change 1500)   # EI9c: the floors tall towers change lifts on
 add_test(NAME lobby_cores COMMAND interior_lab cores 3000)   # EI2: the lobbies' cores are the towers' above them
 add_test(NAME plant_rules COMMAND plant_lab 12)
 add_test(NAME vendor_rules COMMAND vendor_lab 40)

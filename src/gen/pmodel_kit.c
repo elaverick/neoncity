@@ -307,7 +307,7 @@ static void m_stool(Pm *pm) {
 
 /* SF3: a cafe table (the deep shop unit's room): a 0.6 m square stainless top at 0.74 m on a steel frame, a 76 mm
  * pedestal, a cross foot of two flat bars on rubber pads. */
-static void m_cafe_table(Pm *pm) {
+void m_cafe_table(Pm *pm) {
     const float e = 0.3f, ty = 0.74f;
     pm_mat(pm, PMAT_STAINLESS);
     { float c[3] = { 0.0f, ty - 0.016f, 0.0f }, h[3] = { e, 0.016f, e }; pm_bbox(pm, c, h, L2 ? 0.0f : 0.008f, L0 ? 2 : 1); }
@@ -328,7 +328,7 @@ static void m_cafe_table(Pm *pm) {
 
 /* SF3: a low stool (at the deep shop unit's tables): a 0.32 m round seat at 0.45 m in the trim coat, four splayed
  * steel legs, a ring between them, rubber feet. */
-static void m_low_stool(Pm *pm) {
+void m_low_stool(Pm *pm) {
     pm_mat(pm, PMAT_PAINTED);
     PmProf s[6] = { { 0, 0.422f, 0 }, { 0.148f, 0.422f, 0 }, { 0.16f, 0.43f, 0 }, { 0.16f, 0.444f, 0 }, { 0.152f, 0.45f, 0 }, { 0, 0.45f, 0 } };
     lathe(pm, s, 6, 24);
@@ -2059,6 +2059,11 @@ static const PmModuleDef DEFS[PMK_COUNT] = {
     [PMK_O_NIXIE]      = { "o_nixie1",     m_o_nixie1,     { 2200, 900, 420 }, 0 },   /* and its indicators (pmodel_nixie.c) */
     [PMK_O_NIXIE + 1]  = { "o_nixie2",     m_o_nixie2,     { 2600, 1100, 520 }, 0 },
     [PMK_O_NIXIE + 2]  = { "o_nixie3",     m_o_nixie3,     { 3000, 1300, 620 }, 0 },
+    [PMK_O_SIGN]       = { "o_sign",       m_o_sign,       { 12, 12, 12 }, 0 },   /* EI9c: the change floors' */
+    [PMK_O_ESPRESSO]   = { "o_espresso",   m_o_espresso,   { 12500, 5200, 1200 }, 1 },
+    [PMK_O_CUPS]       = { "o_cups",       m_o_cups,       { 2900, 1100, 250 }, 1 },
+    [PMK_O_CAFE_TABLE] = { "o_cafe_table", m_o_cafe_table, { 2600, 800, 300 }, 1 },
+    [PMK_O_STOOL]      = { "o_stool",      m_o_stool,      { 2400, 900, 300 }, 1 },
 };
 
 int pm_module_is_icon(int id) { return (id >= PMK_ICON_BOWL && id <= PMK_ICON_CUP) || (id >= PMK_ICON_SKEWER && id <= PMK_ICON_FLAME); }

@@ -32,7 +32,10 @@ typedef struct OfficePart {
     uint8_t  part;           /* its look, print, finish or temperature (pmodel.h OFFICE_*) */
     uint8_t  lit, laid, use; /* 1 a light that is on; OK_*; OU_* */
     uint8_t  film;           /* a window's privacy film: how far up it, of 255 */
-    uint8_t  leaf;           /* EI5a: a lift's landing leaf: 1 + the lift << 1 | which side of its opening's middle it slides to (0 -u, 1 +u) */
+    uint8_t  leaf;           /* EI5a: a lift's landing leaf: 1 + the lift << 1 | which side of its opening's middle it slides to (0 -u, 1 +u). EI9c: or
+                              * OFFICE_HUNG | the door it is a piece of (OfficeHinge) */
+    uint8_t  mark;           /* a sign's (PMK_O_SIGN): what it says, SIGN_* | its arrow << 3; part and film: the floors, from and to. Stone cladding's
+                              * (OFFICE_PLAIN_CLAD): where its panels' joints fall along the plate's z, 256ths of a panel, and film: along x */
     uint32_t id;             /* the tile's key, the item and the piece of it: the same whenever the floor is built */
 } OfficePart;
 
@@ -65,7 +68,12 @@ bool office_bounds_read(OfficeBounds *b, const Model *(*get)(int pm));
  * shaft and the way its call plate is from it along the wall, on the plate. open: the wall is cut there, so that a car can stand
  * behind it; else (the core is too shallow) its doors are only drawn. */
 typedef struct OfficeLift { float x, z, vx, vz, ux, uz; int block; bool open; } OfficeLift;
-#define OFFICE_MAX_LIFTS 4
+#define OFFICE_MAX_LIFTS 16
+/* A door that opens (EI9c): its leaf hangs at (x, z) on the plate and runs len along (ax, az) when it is shut, which its parts are placed as; open, it has
+ * turned by `turn` (radians: gates.h gate_turn, in the plate's frame). */
+typedef struct OfficeHinge { float x, z, ax, az, len, turn; } OfficeHinge;
+#define OFFICE_HUNG 0x80
+#define OFFICE_MAX_DOORS 4
 /* The lifts of a laid out floor, in no order of their own: how many. */
 int office_lifts(const OfficeFloor *f, OfficeLift out[OFFICE_MAX_LIFTS]);
 
@@ -77,6 +85,8 @@ typedef struct OfficeBuild {
     float top;               /* what is seen overhead: that, or a suspended ceiling's tiles */
     OfficeLift lift[OFFICE_MAX_LIFTS]; int nlift;
     float sill, head;        /* the windows' foot and head over the slab (0 and ceil without a shell) */
+    float storey, lowHead;   /* EI9c: a floor two storeys high: where the upper one begins, and the lower one's windows' head. 0: it is one */
+    OfficeHinge door[OFFICE_MAX_DOORS]; int ndoor;
 } OfficeBuild;
 
 /* What the whole of a floor is finished with (src/core/office_finish.h): a suspended ceiling of tiles, or the slab and its services; carpet, or polished concrete. */
@@ -112,6 +122,10 @@ void office_build(const OfficeFloor *f, float floorH, bool leftHanded, OfficeFin
  * the floor supplies (the slabs, the core and the building's glass). For the check against it. */
 void office_build_module(const FloorPlan *P, int state, const OfficeBounds *b, OfficeBuild *out);
 void office_build_free(OfficeBuild *o);
+/* EI9c: the floor where lifts are changed (change_floor.h), built the same way from its plan: change_build.c. f is made of it too, with no tiles but the plate,
+ * what is solid on it and where the lifts let out. shell: of the lower of its two floors. */
+struct ChangeFloor;
+void change_build(const struct ChangeFloor *c, const OtPlate *plate, float floorH, bool leftHanded, const OfficeShell *shell, const OfficeBounds *b, OfficeFloor *f, OfficeBuild *out);
 /* EI7a: a closed room put into a built floor for its light to be tried in: walls to the slab all round, no window and no door, whatever
  * stood or hung there gone; lit by one ceiling light, or by nothing. room: x0, z0, x1, z1 of its inside on the plate; if x1 <= x0 a
  * place is found for one 4.2 by 3.2 m, clear of the core and the glass, and written there. False if there is none. */

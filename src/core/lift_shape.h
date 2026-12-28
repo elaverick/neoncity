@@ -10,6 +10,7 @@
 #define LIFT_CASE        0.14f   /* the casing round it, this wide, standing out of the wall this far */
 #define LIFT_CASE_OUT    0.07f
 #define LIFT_CASE_H      2.42f
+#define LIFT_CLEAR       0.003f  /* the wall is cut this much wider and higher than the opening: its cheeks are the casing's */
 #define LIFT_SKIN        0.14f   /* the wall's thickness there */
 #define LIFT_LEAF_V0     0.045f  /* the landing's two leaves, in the wall: they part into it, */
 #define LIFT_LEAF_V1     0.075f

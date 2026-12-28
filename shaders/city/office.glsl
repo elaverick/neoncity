@@ -130,6 +130,7 @@ vec3 officeSpec(vec3 n, vec3 V, vec3 l, float e, float len, float d, vec3 f0, fl
     return brdfSchlick(f0, max(dot(V, H), 0.0)) * (e * share * 3.14159265 * D * brdfSmithVis(ndl, max(dot(n, V), 1e-4), a2) * ndl);
 }
 
+const float OFFICE_CLAD_H = 3.2;  // src/office/change_floor.h CHANGE_LOW
 const float OFFICE_NEAR = 0.35;   // of the light round a surface, what is left of it where it is shut in all round
 /* The light round a surface here that faces n: the probes', less where something shuts it in closer by than they stand apart. What
  * is that near is lit too, so it is never all dark. */
@@ -190,7 +191,8 @@ vec3 officeLit(vec3 p, vec3 n, vec3 V, vec3 alb, vec3 f0, float rough, float coa
     // what it mirrors: the room about it, or the city where the ray gets to the glass
     bool black;
     float g = officeToGlass(gOff, gOffP, R, black), y = gOffP.y + R.y * g, blur = 0.05 + g * rough * rough * 1.5;   // as wide as the lobe is by then
-    float out_ = black ? 0.0 : smoothstep(gOff.sill - blur, gOff.sill + blur, y) * (1.0 - smoothstep(gOff.head - blur, gOff.head + blur, y));
+    vec2 win = officeWindows(gOff, y);
+    float out_ = black ? 0.0 : smoothstep(win.x - blur, win.x + blur, y) * (1.0 - smoothstep(win.y - blur, win.y + blur, y));
     vec3 env;
     if (gOffProbes) {
         diff += officeRound(n, V) * ao;
@@ -217,8 +219,35 @@ vec3 officeShade(vec3 p, vec3 n, vec3 V, vec3 alb, vec3 f0, float rough, float a
 
 /* -------------------------------------------------------------- finishes --- */
 
+/* EI9c: the stone of the building's lobby (city/lobby.glsl: IS_FLOOR, IS_CORE) where its lifts are changed: q the plate's metres on a floor, along it and up
+ * on a wall. The cladding's panels are 1.2 m by the whole height, their joints from the core's corner (change_build.c: the instance's film and grime),
+ * with the lobby's slots of light in some of them and its light along the foot. */
+vec3 officeStone(uint part, vec2 q, vec2 gx, vec2 gy, float aa, float h, bool level, uint seed, out float gloss, inout vec3 emit, inout vec3 wash) {
+    if (part == OF_STONE) {
+        float joint, polish;
+        vec3 c = lobbyStone(seed, q, gx, gy, aa, joint, polish);
+        joint *= min(0.008 / (0.004 + aa), 1.0);   // (far off it is thinner than a pixel)
+        gloss = polish * (1.0 - joint);
+        return c * (1.0 - 0.5 * joint);
+    }
+    uint sh = styleHash(seed);
+    float pick = hf(sh, 22u), pair, rough = 0.3;
+    int m = pick < 0.7 ? PBR_MARBLE_DARK : PBR_MARBLE_WHITE;
+    vec2 bq = bookMatch(q, 1.2, pair), off = slabOffset(sh, vec2(pair, 3.0));
+    vec3 c = pick < 0.7 ? vec3(0.04, 0.038, 0.036) : pick < 0.88 ? vec3(0.30, 0.295, 0.28) : vec3(0.08, 0.055, 0.035) * (0.85 + 0.3 * vnoise(vec2(q.x * 0.3, q.y * 6.0), (sh >> 4) & 0xFFFFu));
+    if (pick < 0.88 && pbrLoaded(m)) c = finish(m, bq, 1.2, off, false, gx, gy, rough) * (pick < 0.7 ? 1.0 : 1.2);
+    gloss = 0.55 * polishOf(rough);
+    if (level) return c;
+    float jx = fract(q.x / 1.2), top = OFFICE_CLAD_H;
+    c *= 1.0 - 0.6 * (1.0 - smoothstep(0.0, 0.004 + aa, min(jx, 1.0 - jx) * 1.2));
+    if (hf(sh, 70u) < 0.7) footCove(h, aa, emit, wash);
+    float every = 2.0 + floor(hf(sh, 67u) * 2.0), k = floor(q.x / 1.2 + 0.5);
+    if (hf(sh, 66u) < 0.8 && mod(k, every) < 0.5) lightSlot(abs(q.x - k * 1.2), h, 0.12, top - 0.12, aa, emit, wash);
+    return c;
+}
+
 // A plain box's surface: the bakes' colour, the grain it takes, and what the years have done to it.
-vec3 officeBox(vec3 p, vec3 V, vec3 n, uint part, uint seed, bool moves) {
+vec3 officeBox(vec3 p, vec3 V, vec3 n, uint part, uint seed, bool moves, uint film) {
     part = min(part, OF_COUNT - 1u);
     vec4 c = OFFICE_PLAIN[part];
     float metal = OFFICE_METAL[part], h = p.y - gBase, ao = 1.0;
@@ -237,12 +266,18 @@ vec3 officeBox(vec3 p, vec3 V, vec3 n, uint part, uint seed, bool moves) {
     if (upright) q = q.yx;                                     // the grain runs up it
     if (part == OF_CARPET && !gOffice) { vec2 t = floor(q * 2.0); q = (mod(t.x + t.y, 2.0) < 0.5 ? q : q.yx) + t * 0.37; }   // tiles half a metre square, turned by turns
     if (part == OF_CORE || part == OF_CONCRETE) q += float(seed & 7u) * 0.7;
+    if (part == OF_CLAD && gOffice && !level) {
+        bool alongZ = abs(dot(n.xz, gOff.axes.xy)) > 0.7;
+        q = vec2((alongZ ? gOffP.z : gOffP.x) - 1.2 * float(alongZ ? uint(int(round(vLitter.z * 127.0))) & 255u : film) / 256.0, h);
+        w = q;
+    }
     vec2 gx = dFdx(w), gy = dFdy(w);
     if (upright) { gx = gx.yx; gy = gy.yx; }
     float px = max(length(gx), length(gy));
     vec3 alb = c.rgb, nn = n;
     float rough = c.a, coat = 0.0, coatRough = 0.1;
     int m = OFFICE_GRAIN[part];
+    vec3 emit = vec3(0.0), wash = vec3(0.0);   // (the cladding's own lights)
     bool own = part == OF_CARPET && gOffice;   // the floor's own carpet, laid by the plate as its impostor has it
     if (own) m = carpetOf(gOff.hash);
     if (m >= 0 && pbrLoaded(m)) {
@@ -265,6 +300,11 @@ vec3 officeBox(vec3 p, vec3 V, vec3 n, uint part, uint seed, bool moves) {
             nn = normalize(mix(n, g.n, part == OF_FLOOR ? 0.25 : part == OF_STEEL ? 0.15 : part == OF_CORE || part == 1u ? 0.35 : 1.0));   // floated, rolled and trowelled: nearly flat
             rough = clamp(rough + 0.45 * (g.rough - 0.5), 0.12, 1.0);
         }
+    }
+    if (part == OF_STONE || part == OF_CLAD) {   // the tower's own lobby's floor, and its core's walls (seed: the tower's)
+        float gloss;
+        alb = officeStone(part, q, gx, gy, px, h, level, seed, gloss, emit, wash);
+        rough = mix(0.55, 0.22, gloss); coat = gloss; coatRough = mix(0.30, 0.10, gloss);
     }
     float broad = fbm(w * 0.35, 0x0FF1u), mid = fbm(w * 1.7, 0x0FF2u);
     if (part == OF_FLOOR) {
@@ -314,6 +354,13 @@ vec3 officeBox(vec3 p, vec3 V, vec3 n, uint part, uint seed, bool moves) {
             float gap = 1.0 - smoothstep(0.004, 0.006 + px, abs(fract(w.x / 0.62) - 0.5) * 0.62);
             alb *= 1.0 - 0.8 * gap;
         }
+    } else if (part == OF_STONE) {
+        // its polish gone dull along the ways people take
+        float worn = smoothstep(0.45, 0.75, mid * 0.6 + broad * 0.4);
+        coat *= 1.0 - 0.5 * worn; coatRough = mix(coatRough, 0.32, worn); alb *= mix(1.0, 1.12, worn);
+    } else if (part == OF_GLAZED) {
+        coat = 0.5 * (1.0 - smoothstep(0.35, 0.7, rough)); coatRough = 0.14;
+        alb *= mix(0.88, 1.03, broad) * (level ? 0.75 : 1.0);
     } else if (part == OF_STEEL) {
         // smooth sheet, kept clean, and fingered a little at a hand's height
         float greasy = smoothstep(0.45, 0.7, mid) * smoothstep(0.6, 1.0, h) * smoothstep(1.7, 1.3, h);
@@ -322,18 +369,20 @@ vec3 officeBox(vec3 p, vec3 V, vec3 n, uint part, uint seed, bool moves) {
     vec3 f0 = mix(vec3(0.04), alb, metal);
     if (!gOffice) return officeTestLight(p, nn, V, alb * (1.0 - metal), f0, rough, ao);
     vec3 col = officeLit(p, nn, V, alb * (1.0 - metal), f0, rough, coat, coatRough, ao, 0.0);
+    col += alb * wash + emit;
     if (coat > 0.0 || part == OF_MARBLE) {
         /* the polish mirrors the room on the screen (ssr.comp), and the city's glow off it where the ray gets to the glass */
         float F = 0.04 + 0.96 * pow(1.0 - max(dot(n, V), 0.0), 5.0), shine = min(F * 1.4, 0.8) * (part == OF_MARBLE ? 1.0 : coat);
         vec3 R = reflect(-V, n);
         bool black;
         float g = officeToGlass(gOff, gOffP, R, black), y = gOffP.y + R.y * g;
-        if (!black && y > gOff.sill && y < gOff.head) {
+        vec2 win = officeWindows(gOff, y);
+        if (!black && y > win.x && y < win.y) {
             float k = shine * clamp(gOffOpen * 3.0, 0.0, 1.0);
             k *= dot(officeWindow(gOff), vec3(1.0 / 3.0));
             col += outsideLook(vRel, normalize(mix(R, n, coatRough * coatRough))) * k;   // what the screen doesn't show (EI6)
-            gRefl = vec4(n.x, n.z, OUTSIDE_ROUGH - coatRough, k);
-        } else gRefl = vec4(n.x, n.z, INDOOR_ROUGH, shine);
+            if (part != OF_CLAD) gRefl = vec4(n.x, n.z, OUTSIDE_ROUGH - coatRough, k);   // (up a wall the screen has too little of what it mirrors: it breaks up)
+        } else if (part != OF_CLAD) gRefl = vec4(n.x, n.z, INDOOR_ROUGH, shine);
     }
     return col;
 }
@@ -401,6 +450,72 @@ vec3 officeLift(vec3 p, vec3 V, vec3 n, vec2 uv, vec2 size, uint part, bool lit,
     return col + (lit ? AMBER * 1.6 : aimed ? ICE * 1.1 : ICE * 0.10) * ring;
 }
 
+/* EI9c: a sign over a hall of lifts or on the way to one (PMK_O_SIGN): brushed steel with what it says cut out of it and lit from behind, in the amber of
+ * the lifts' own buttons. says: SIGN_* | its arrow << 3 | whether it hangs << 5 (src/gen/pmodel.h); size the plate's (m), uv from its top left, yaw the way it faces. The
+ * letters are the indicators' strokes (city/nixie.glsl nxFigure), with a few more. */
+const int SG_L = 20, SG_O = 21, SG_Y = 22, SG_W = 23, SG_C = 24, SG_STAIRS = 25, SG_CUP = 26, SG_LEFT = 27, SG_RIGHT = 28;
+float signGlyph(int k, vec2 p) {   // as nxFigure: p in figure heights from its middle, y up
+    if (k < 20) return nxFigure(k, p);
+    if (k == SG_O) return nxFigure(0, p);
+    if (k == SG_L) return min(nxSeg(p, vec2(-0.2, 0.5), vec2(-0.2, -0.5)), nxSeg(p, vec2(-0.2, -0.5), vec2(0.25, -0.5)));
+    if (k == SG_Y) return min(nxSeg(vec2(abs(p.x), p.y), vec2(0.28, 0.5), vec2(0.0, 0.0)), nxSeg(p, vec2(0.0, 0.0), vec2(0.0, -0.5)));
+    if (k == SG_W) return min(nxSeg(vec2(abs(p.x), p.y), vec2(0.36, 0.5), vec2(0.19, -0.5)), nxSeg(vec2(abs(p.x), p.y), vec2(0.19, -0.5), vec2(0.0, 0.2)));
+    if (k == SG_C) return min(min(nxArc(p, vec2(0.0, 0.24), 0.26, 1.789, 1.353), nxArc(p, vec2(0.0, -0.24), 0.26, -1.789, 1.353)), nxSeg(p, vec2(-0.26, 0.24), vec2(-0.26, -0.24)));
+    if (k == SG_LEFT) return nxFigure(NX_UP, vec2(p.y, -p.x));
+    if (k == SG_RIGHT) return nxFigure(NX_UP, vec2(-p.y, p.x));
+    if (k == SG_STAIRS) {   // four steps up to the right
+        float d = 9.0;
+        for (int i = 0; i < 4; ++i) {
+            vec2 a = vec2(-0.6 + 0.3 * float(i), -0.5 + 0.25 * float(i));
+            d = min(d, min(nxSeg(p, a, a + vec2(0.0, 0.25)), nxSeg(p, a + vec2(0.0, 0.25), a + vec2(0.3, 0.25))));
+        }
+        return d;
+    }
+    float cup = min(nxSeg(vec2(abs(p.x + 0.06), p.y), vec2(0.36, 0.12), vec2(0.27, -0.42)), min(nxSeg(p, vec2(-0.42, 0.12), vec2(0.30, 0.12)), nxSeg(p, vec2(-0.33, -0.42), vec2(0.21, -0.42))));   // a cup, its handle, two wisps
+    cup = min(cup, nxArc(p, vec2(0.30, -0.10), 0.15, 0.0, 1.45));
+    return min(cup, min(nxSeg(p, vec2(-0.18, 0.27), vec2(-0.12, 0.5)), nxSeg(p, vec2(0.03, 0.27), vec2(0.09, 0.5))));
+}
+float signText(vec2 q, float dh, float room, int kind, int lo, int hi, int arrow) {   // q metres from the plate's middle; how far from what is cut there, in metres
+    int g[9], n = 0;
+    float wide = 0.72;
+    if (kind == 0) {
+        for (int e = 0; e < 2; ++e) {
+            int v = e == 0 ? lo : hi;
+            if (e == 1) { if (hi <= lo) break; g[n++] = NX_DASH; }
+            if (v >= 100) g[n++] = v / 100;
+            if (v >= 10) g[n++] = v / 10 % 10;
+            g[n++] = v % 10;
+        }
+    } else if (kind == 1) { g[0] = SG_L; g[1] = SG_O; g[2] = NX_B; g[3] = NX_B; g[4] = SG_Y; n = 5; }
+    else if (kind == 2) { g[0] = SG_W; g[1] = SG_C; n = 2; wide = 0.84; }
+    else { g[0] = kind == 3 ? SG_STAIRS : SG_CUP; n = 1; wide = 1.5; }
+    float mid = arrow == 1 ? 0.5 * dh : arrow == 2 ? -0.5 * dh : 0.0, d = 9.0;
+    float x = (q.x - mid) / (dh * wide) + 0.5 * float(n);
+    int i = clamp(int(floor(x)), 0, n - 1);
+    d = signGlyph(g[i], vec2((x - float(i) - 0.5) * wide, q.y / dh)) * dh;
+    if (arrow != 0) d = min(d, signGlyph(arrow == 1 ? SG_LEFT : SG_RIGHT, vec2(q.x - (arrow == 1 ? -room : room), q.y) / dh) * dh);
+    return d;
+}
+vec3 officeSign(vec3 p, vec3 V, vec3 n, vec2 uv, vec2 size, float yaw, uint lo, uint hi, uint says) {
+    vec2 q = (vec2(uv.x, 1.0 - uv.y) - 0.5) * size;
+    float px = 0.7 * max(length(dFdx(q)), length(dFdy(q))), dh = 0.48 * size.y;
+    int kind = int(says & 7u), arrow = int(says >> 3 & 3u);
+    float d = signText(q, dh, 0.5 * size.x - 0.72 * dh, kind, int(lo), int(hi), arrow), half_ = 0.062 * dh;
+#ifdef CUBE_VIEW
+    if ((says & 32u) != 0u) d = 9.0;   // SIGN_HANGS
+#endif
+    float in_ = 1.0 - smoothstep(half_ - px, half_ + px, d), lip = (1.0 - smoothstep(half_, half_ + 0.004 + px, d)) * (1.0 - in_);
+    float rim = min(0.5 * size.x - abs(q.x), 0.5 * size.y - abs(q.y));   // its edge is rolled over
+    vec3 X = vec3(cos(yaw), 0.0, -sin(yaw));
+    vec2 b = nixieBrushed(q, px);
+    vec3 nn = normalize(n + vec3(0.0, 1.0, 0.0) * (b.x * 0.08) + (X * sign(q.x) * step(0.5 * size.x - abs(q.x), 0.5 * size.y - abs(q.y)) + vec3(0.0, sign(q.y), 0.0) * step(0.5 * size.y - abs(q.y), 0.5 * size.x - abs(q.x))) * 0.5 * (1.0 - smoothstep(0.002, 0.005 + px, rim)));
+    vec3 steel = vec3(0.40, 0.385, 0.36) * (1.0 + 0.25 * b.y);
+    float level = clamp(pow(EXPOSURE, 0.25), 0.45, 1.35) / EXPOSURE;   // as the indicators': near one brightness on the screen
+    const vec3 AMBER = vec3(1.0, 0.42, 0.08);
+    vec3 col = officeShade(p, nn, V, vec3(0.02), steel, 0.42, 1.0) * (1.0 - 0.7 * lip);
+    return mix(col, AMBER * 1.7 * level * mix(0.85, 1.1, smoothstep(half_, 0.0, d)), in_) + AMBER * 0.10 * level * exp(-max(d - half_, 0.0) / 0.012) * (1.0 - in_);
+}
+
 vec3 shadeOffice(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint what) {
     vec3 V = -normalize(rel);
     uint part = prm.z;
@@ -411,7 +526,9 @@ vec3 shadeOffice(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint w
         vec3 dead = officeShade(p, n, V, vec3(0.5), vec3(0.04), 0.4, 1.0);
         return lit ? kelvin(OFFICE_KELVIN[min(part, 3u)]) * 4.0 : dead;
     }
-    if (what == OM_PLAIN) return officeBox(p, V, n, part, seed, (prm.w & 2u) != 0u);   // OFFICE_LIT_MOVES
+    if (what == OM_PLAIN) return officeBox(p, V, n, part, seed, (prm.w & 2u) != 0u, (prm.w >> 8) & 255u);   // OFFICE_LIT_MOVES
+    if (what >= OM_FINISH) return officeBox(p, V, n, what - OM_FINISH, seed, false, 0u);
+    if (what == OM_SIGN) return officeSign(p, V, n, uv, vLitter.xy, vLitter.z, part, (prm.w >> 8) & 255u, (prm.w >> 2) & 63u);
     if (what == OM_LIFT) return officeLift(p, V, n, uv, vLitter.xy, part, lit, (prm.w >> 8) & 255u);
     if (what >= OM_NIXIE) {   // a lift's indicator
         NixieLook k = nixieLook(V, n, vLitter.z, uv, vLitter.y, what - OM_NIXIE, int(prm.w >> 13 & 3u), part, (prm.w & (4u << 8)) != 0u, (prm.w & (8u << 8)) != 0u);

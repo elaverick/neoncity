@@ -210,6 +210,10 @@ int         bsec_banks(const BGraph *g, int sec, const BBank **out, int max);
 /* What the facade and the floors have for where floor k of section sec has its lifts' hall (OFFICE_HALL_CODE; 0: the plate's own place). */
 int         bsec_hall_code(const BGraph *g, int sec, int k);
 int         bgen_lifts_sound(const BGraph *g, const BLifts *L, const char **why);
+/* EI9c: the floor a tower's lifts are changed on, for src/office/change_floor.c to plan, in its plate's frame (floor_tiles.h: office_plate). 0: they
+ * aren't. */
+struct ChangeSite;
+int         bsec_change_site(const BGraph *g, const BLifts *L, struct ChangeSite *s);
 int         bsec_floors(const BGraph *g, int i, int *lo, int *hi);   /* its floors, [lo, hi): how many */
 int         bsec_plant_floor(const BSection *s, int k);              /* the shader's plantCode */
 /* The sections whose lifts come down to ground section si, tallest first, one for each stack that stands on it (a twin's two
