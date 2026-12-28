@@ -465,24 +465,24 @@ static void emit_lift(Mesh *m, const BGraph *g, const ILayout *L, const IDoor *d
     emit_lift_leaves(m, g, L, o);
 }
 
-/* Over each bank of a tower's lifts, the floors it goes to (EI9b1): lit figures on a dark plate, across both its doors. */
+/* Over each bank of lifts, the floors it goes to (EI9b1): lit figures on a dark plate, across both its doors. */
 static void emit_bank_signs(Mesh *m, const BGraph *g, const ILayout *L) {
     const BBank *q[4];
     for (int d = 0; d < L->ndoor; ++d) {
         LobbyLiftAt o, p;
         if (!lobby_lift(L, d, &o) || o.k) continue;
-        const int nq = bsec_banks(g, L->core[o.core].section, q, 4);
+        const int nq = bsec_banks(g, o.sec, q, 4);
         if (o.bank >= nq) continue;
         float cx = o.c[0], cz = o.c[1];
         for (int e = d + 1; e < L->ndoor; ++e)
-            if (lobby_lift(L, e, &p) && p.core == o.core && p.bank == o.bank) { cx = 0.5f * (cx + p.c[0]); cz = 0.5f * (cz + p.c[1]); break; }
+            if (lobby_lift(L, e, &p) && p.core == o.core && p.sec == o.sec && p.bank == o.bank) { cx = 0.5f * (cx + p.c[0]); cz = 0.5f * (cz + p.c[1]); break; }
         const float hh = 0.15f, hw = 0.52f, out = 0.045f, mid = L->floorY + clampf(0.5f * (LIFT_CASE_H + L->ceilY - L->floorY), LIFT_CASE_H + hh + 0.05f, LIFT_CASE_H + 0.38f);
         if (mid + hh > L->ceilY - 0.02f) continue;
         Xf sv = xf_save(m);
         xf_enter(m, cx, cz, -o.n[1], o.n[0]);   /* x to the right as it is read, z out of the wall */
         emit_box(m, v3(-hw - 0.02f, mid - hh - 0.02f, -0.02f), v3(hw + 0.02f, mid + hh + 0.02f, out), F_SIDES | F_TOP | F_BOT, imat(g, L, IS_METAL, 0), UV_FACADE);
-        Mat s = imat(g, L, IS_BANK, q[o.bank]->lo);
-        s.aux = (uint32_t)(q[o.bank]->hi - 1);
+        Mat s = imat(g, L, IS_BANK, floor_number(q[o.bank]->lo));
+        s.aux = (uint32_t)floor_number(q[o.bank]->hi - 1);
         const float uv[4][2] = { { -hw, -hh }, { hw, -hh }, { hw, hh }, { -hw, hh } }, z = out + 0.004f;
         emit_quad(m, v3(-hw, mid - hh, z), v3(hw, mid - hh, z), v3(hw, mid + hh, z), v3(-hw, mid + hh, z), v3(0, 0, 1), uv, s);
         xf_restore(m, sv);
@@ -494,7 +494,7 @@ static void emit_bank_signs(Mesh *m, const BGraph *g, const ILayout *L) {
 static void emit_indicator(Mesh *m, const BGraph *g, const ILayout *L, float x, float y, float z, float nx, float nz, int num) {
     PmMesh pm;
     memset(&pm, 0, sizeof(pm));
-    const int figures = nixie_figures(bgen_top_floor(g, -1));
+    const int figures = nixie_figures(floor_number(bgen_top_floor(g, -1)));
     pm_module_mesh(PMK_O_NIXIE + figures - 1, PM_LOD1, &pm);
     const Xf sv = xf_save(m);
     xf_enter(m, x, z, nz, -nx);   /* x to the right as it is read, z out of the wall */
@@ -555,7 +555,7 @@ static void emit_solids(Mesh *m, const BGraph *g, const ILayout *L) {
             /* its indicator, on the wall over its frame: standing at some floor, as often as not this one */
             const float lm = (dr->axis == 0 ? L->gz0 : L->gx0) + dr->line * IN_CELL, on = lm + sg * 0.001f;
             const uint32_t at_ = hash_combine(L->seed, 0x41C1u + (uint32_t)d);
-            const int floors = bgen_top_floor(g, -1), top = floors < LIFT_SAYS_BASEMENT ? floors : LIFT_SAYS_BASEMENT - 1;
+            const int floors = floor_number(bgen_top_floor(g, -1)), top = floors < LIFT_SAYS_BASEMENT ? floors : LIFT_SAYS_BASEMENT - 1;
             float ix, iz, ox, oz;
             interior_to_local(L, dr->axis == 0 ? ac : on, dr->axis == 0 ? on : ac, &ix, &iz);
             interior_to_local(L, dr->axis == 0 ? ac : on + sg, dr->axis == 0 ? on + sg : ac, &ox, &oz);

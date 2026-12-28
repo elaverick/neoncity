@@ -506,14 +506,19 @@ int interior_plan(const Building *b, const BGraph *g, int si, int variant, ILayo
     blog_printf(log, "  info: %s grammar, %.0f m2, %d x %d cells, frame turned %d deg, %.0f floors served\n",
              G->grammar == IG_OFFICE ? "office" : "service", L->area, L->nx, L->nz, L->quarter * 90, L->floors);
     L->planned = 1;
-    /* round the towers' own cores with all their banks of lifts, or one bank each, or fewer of them, or none */
-    int banks = 0;
-    for (int k = 0; k < G->nfixed; ++k) banks = G->nfixedBank[k] > banks ? G->nfixedBank[k] : banks;
+    /* round the towers' own cores with every bank of lifts that goes up by them, or the towers' own, or one each, or fewer of them, or none */
+    int banks = 0, others = 0;
+    for (int k = 0; k < G->nfixed; ++k) {
+        int own = 0;
+        for (int i = 0; i < G->nfixedBank[k]; ++i) own += G->fixedBank[k][i].sec == G->fixedSec[k];
+        banks = own > banks ? own : banks;
+        others += G->nfixedBank[k] - own;
+    }
     for (int towers = G->nfixed; towers >= 0 && !L->ok; ) {
         if (towers < G->nfixed) {
             blog_printf(log, "  simplify: no layout with %d of the towers' own cores\n", G->nfixed);
             if (!prepare(G, towers)) fatal("an interior's grid no longer fits");   /* it did, with a cell more */
-        } else if (G->oneBank) blog_printf(log, "  simplify: no layout with every bank of the towers' lifts\n");
+        } else if (G->fewer) blog_printf(log, "  simplify: no layout with %s\n", G->fewer == FEW_OWN ? "the podium's or the setbacks' lifts" : "every bank of the towers' lifts");
         /* first with gates before its lifts, if it is one to have them, then without */
         const int gated = G->nfixed && G->grammar == IG_OFFICE && hash_float(hash_combine(L->seed, 0x47415445u)) < 0.92f ? GATE_ATTEMPTS : 0;
         for (int try_ = 0; try_ < gated + IN_ATTEMPTS; ++try_) {
@@ -532,7 +537,9 @@ int interior_plan(const Building *b, const BGraph *g, int si, int variant, ILayo
             }
             blog_printf(log, "  reject: attempt %d: %s\n", at + 1, G->why);
         }
-        if (banks > 1 && !G->oneBank) G->oneBank = 1; else towers--;
+        if (!G->fewer && others) G->fewer = FEW_OWN;
+        else if (G->fewer < FEW_FIRST && banks > 1) G->fewer = FEW_FIRST;
+        else towers--;
     }
     if (!L->ok) {
         /* an open floor plate */

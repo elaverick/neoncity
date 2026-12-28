@@ -61,8 +61,8 @@ int lobby_lift(const ILayout *L, int d, LobbyLiftAt *o) {
     interior_to_local(L, dr->axis ? line : at, dr->axis ? at : line, &o->c[0], &o->c[1]);
     interior_to_local(L, dr->axis ? 0.0f : 1.0f, dr->axis ? 1.0f : 0.0f, &o->a[0], &o->a[1]);
     interior_to_local(L, dr->axis ? in : 0.0f, dr->axis ? 0.0f : in, &o->n[0], &o->n[1]);
-    o->core = ci; o->bank = L->core[ci].bank[k]; o->k = 0;
-    for (int i = 0; i < k; ++i) o->k += L->core[ci].bank[i] == o->bank;
+    o->core = ci; o->sec = L->core[ci].sec[k]; o->bank = L->core[ci].bank[k]; o->k = 0;
+    for (int i = 0; i < k; ++i) o->k += L->core[ci].sec[i] == o->sec && L->core[ci].bank[i] == o->bank;
     o->key = hash_combine(L->seed, 0x11F70000u + (uint32_t)(ci * 16 + k));
     return 1;
 }

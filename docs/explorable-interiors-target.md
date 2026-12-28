@@ -246,7 +246,8 @@ take 2.17 GB on the GPU (236 modules; 1.71 before). The 86 tiers took 1 h 23 min
 ## The lobby's core
 
 EI2 (2026-12-24). A tower whose floors are laid out round a core has the same core in its lobby. The lifts its floors open on
-are the lobby's own, door over door, so EI5a's cars run straight up. EI9b1 (2026-12-27) brought all of its banks down, a hall before each wall they open in.
+are the lobby's own, door over door, so EI5a's cars run straight up. EI9b1 (2026-12-27) brought all of its banks down, a hall before each wall they open in; EI9b2 (2026-12-27) those of its podium,
+setbacks and crown too.
 
 **The lifts.** `office_hall` (`src/office/floor_plate.c`) says where a plate's hall tile has its one or two lifts, without the
 catalogue; `bsec_core` (`src/gen/building_core.c`) puts them, and the core's corners, in the building's frame; `bsec_banks` gives each bank's place and floors.
@@ -255,22 +256,26 @@ catalogue; `bsec_core` (`src/gen/building_core.c`) puts them, and the core's cor
 - The planning grid moves back up to half a metre, so that the wall the lifts open in and the middle of the pair fall on its lines. The
   doors are drawn where the floors have them, not in the middle of their cells.
 - The banks' lifts go first, then one or two stairs in what is left of the core, and risers fill the rest. There are no other lifts: every door in the lobby opens.
-- Each wall that lifts open in has a hall of its own. If no layout can be made with every bank, the lobby keeps the lowest alone, and the floors of the rest can't be visited.
+- Each wall that lifts open in has a hall of its own. Banks that open the same way within 2.5 m of each other share one.
+- **The banks of what stands on the tower and under it** (EI9b2) stand where their own floors have them, not in the core's wall. Those that come down inside the core
+  have their doors back in it, in an alcove of the hall; a podium's stand in the core, part out of it, or in a block beside it. Slits up to 1.5 m wide between such a
+  block and the core are walled up (`fill_slits`). One that has no place is left out and the rest laid out again (13 sections, 21 impostor floors, in 1 km). If no layout can be made
+  with every bank, the lobby keeps the tower's own, then its lowest alone, and the floors of the rest can't be visited.
 - Over each bank a lit sign has the floors it goes to (`emit_bank_signs`).
-- A core too small for a stair has it standing against its side, in the lobby only (one in six).
+- A core too small for a stair has it standing against its side, in the lobby only (one in four), or, if there is no room there either, against the outer wall nearest.
 - The hall lies before the lifts, 2.5 to 4 m deep. Gates, desk, rooms and furniture are planned round it as before.
 - Drums that would turn into the core give way to sliding doors, and the ceiling's lights take the grid that
   hangs the most of them in the ring round the core.
 - **The gates**: speed gates before every hall or before none, so in a lobby that has them no lift is reached without passing them (the user, 2026-12-27). They stand up to 3 m out
   from the hall, or on its own edge where there is no room, two lanes and a wide gate or more, one at the least. `interior_lab cores` checks it by walking the lobby with the gates shut.
-  Of 9,446 lobbies with working lifts 85% have them, from 27%: all sizes are tried now, not only the larger, and a lobby that is to have them is planned again until they fit
+  Of 9,570 lobbies with working lifts 82% have them (85% before the podiums' lifts came down, 27% before EI9b1): all sizes are tried now, not only the larger, and a lobby that is to have them is planned again until they fit
   (`GATE_ATTEMPTS`), then without. People can get about before them: every line of gates is reached from the entrance by a way 1.5 m wide that passes no others (`gates_leave_room`).
 - If no layout can be made round it, the lobby places a core of its own as it always did, and the tower can't be visited.
 
-**Which section.** Each stack's tallest section brings its lifts down (`bgen_ground_cores`; a twin's two towers both do). The podium
-and the setbacks have lifts of their own at another wall, which the lobby doesn't have: their floors wait for EI9.
+**Which section.** Each stack's tallest section brings its lifts down (`bgen_ground_cores`; a twin's two towers both do). The banks of
+the podium under it and the setbacks and crown on it come with it (`bsec_lifts`): `ICore.sec` has the section each lift goes to, `ICore.bank` which of that section's banks it is.
 
-**Which towers can be visited** (`city_visit`, `src/city/towers.c`): those with a lobby whose core is theirs. A `CityVisit` has
+**Which towers can be visited** (`city_visit`, `src/city/towers.c`; `city_visits` for every section of a building at once): those with a lobby that has their lifts. A `CityVisit` has
 everything a visit is made from: an identity (its seed, section and place, the same whenever it is met), the outline, section and core
 its floors are generated from, the lifts, and the floors they stop at: that section's impostor floors, less any a podium atrium
 opens through. `city_test --tower X Z visit [DIR]` prints it and draws the lobby and a floor in one frame; `city_test --visits`
@@ -278,18 +283,19 @@ counts them:
 
 | Sections with impostor floors, 1 km round the capture spot | Sections | Impostor floors |
 |---|---|---|
-| can be visited | 535 | 4,886 (9 a tower) |
+| can be visited | 755 | 5,324 (4,886 before EI9b2) |
 | no lobby: shops on the ground | 555 | 3,835 |
 | no core: a round, L, T, U or thin plate | 147 | 836 |
-| lifts of their own that don't come down: podiums and what lies under the tallest section | 251 | 463 |
-| the same, on top of it: setbacks and crowns | 52 | 118 |
-| the lobby could not be laid out round the core | 25 | 196 |
+| no lift could be brought to it: 20 setbacks and crowns, 36 podiums and what else lies under the tallest section, 4 others | 60 | 105 |
+| the lobby could not be laid out round the core | 33 | 211 |
+| the lobby has no room for its lifts | 13 | 21 |
+| a podium atrium takes its impostor floors | 2 | 2 |
 
-**Checked** over 10,043 towers (`interior_lab cores`; ctest `lobby_cores` runs 3,000): 9,479 lobbies have their tower's core
-(94%; 96% of those that stand square on their lobby), and in every one the lifts of the hall's tile, placed on the plate as the shader
+**Checked** over 10,043 towers (`interior_lab cores`; ctest `lobby_cores` runs 3,000): 9,603 lobbies have their tower's core
+(96%; 9,479 before EI9b2), and in every one the lifts of the hall's tile, placed on the plate as the shader
 places them, are the lobby's to the millimetre for the first bank, and the core's other sides to a quarter of a metre (half a cell). The other banks, and a twin's second tower, can be up to
 0.25 m off, as the grid fits only one: the car makes it up on arrival. 95% of the shafts run down inside the core of every section between;
-the rest pass through the ring of a podium's floor that can't be visited.
+the rest pass through the ring of a podium's floor. Since EI9b2 that is one shaft in sixteen.
 
 **What of the plate matches the building** (the doc's stage 2): its depth, length and cut corners exactly, and the core. The
 tiles' bays don't: a tile is baked 3.1 m a bay, and a facade's bays are 2.4 to 5 m, the building's own. A room's wall can meet the
@@ -329,8 +335,8 @@ Measured by `interior_lab banks` (ctest `lift_banks` runs 500 m) over the 617 to
 | Towers of 25 to 59 floors with two banks | 49 of 76 (the rest have no room for a second) |
 | Towers of 60 or more that change lifts | 70 of 76: the core stays in line in 63 and moves in 7. Moving it wherever that gave more room made it 68, for 133 banks above the change in place of 123 |
 | Impostor floors the lifts come to | 5,464, from 5,093; 75 make way for the change |
-| Podiums reached | 247 of 279, 132 by a lift beside the core |
-| Setbacks and crowns reached | 55 of 90: most of the rest are on stepped towers of many short sections, or cores with no room left |
+| Podiums reached | 263 of 279, 125 by a lift beside the core (247 until EI9b2 let a podium's core move, as a setback's can) |
+| Setbacks and crowns reached | 54 of 90: most of the rest are on stepped towers of many short sections, or cores with no room left |
 | Floors laid out with the hall moved | 2,658, one of them short of desks: EI9b picks another place for its hall |
 | A tower's plan | 0.25 ms, 28 at worst: work out once a tower, not once a frame |
 
@@ -339,6 +345,10 @@ three. The plan is worked out once, with the building (0.03 ms on average, 7 at 
 - **A floor's hall** stands at its own bank's place, in the game, the facade and the bakes' floor alike: each facade carries it for its floors as one number
   (`OFFICE_HALL_CODE`, in the vertex's `extra`), so a wall is cut where one bank's floors end and the next one's begin.
 - **The game works one bank at a time**, the nearest to you; another's button shuts the first one's doors and calls its own. The car's panel has the lobby and its own bank's floors.
+- **EI9b2: podiums, setbacks and crowns.** Every bank in the lobby works alike, whichever section it goes to. What each section's lifts stop at is worked out for the whole building
+  at once, off the main thread, with one lobby plan. The target tower's crown (100 and 101 on its sign) has a lift of its own.
+- **What floors are called** (EI9b2): the first over the ground floor is 1. In the code, the logs and the command lines floors are still counted from 0, so `--lift X Z 49` goes to the floor the
+  panel calls 50 (`floor_number`, `src/gen/pmodel.h`). Until then that floor was shown as 49, and the first floor of a podium as 00.
 - `NEONCITY_BANKS_NOW=1 interior_lab banks` lays out every impostor floor the lifts come to as built: of 5,545 two are a desk short of the lab's least (one was before). They stay.
 
 **Still out of reach** once EI9b is built, of about 10,300 impostor floors within 1 km:
@@ -347,8 +357,8 @@ three. The plan is worked out once, with the building (0.03 ms on average, 7 at 
 |---|---|---|
 | Towers with shops on the ground | 3,835 | EI9e: an office door between two shops, a small lift lobby behind it; made to suit homes later too |
 | Plates with no core: round, L, T, U, thin | 836 | EI11 |
-| Lobbies that can't be laid out round their tower's core | 208 | EI9b2 tries them again |
-| Podiums, setbacks and crowns no lift could be brought to | 74 | EI9b2 tries them again; else stairs from the next floor (EI10) |
+| Lobbies that can't be laid out round their tower's core | 211 | mostly cores turned against the lobby, or in the entrance's way |
+| Podiums, setbacks and crowns no lift could be brought to, or with no room in the lobby | 126 | stairs from the next floor (EI10) |
 
 The change floors and their plant take the place of 73 more. The three floors in five that aren't impostors have no layout to visit until EI11.
 
@@ -770,7 +780,7 @@ Measured at 22:00 in the rain, RTX 4080 SUPER, on 12 towers (four rides each: to
 One worker thread does it all, and never ends. A thread for each ride had the main one wait 0.17 s to join it, with its work long done:
 Windows tells every library in the process, the graphics driver's among them, that a thread is going.
 
-**Not there yet:** only the walker's tower's lifts run. Towers with shops on the ground have no lobby, so no lifts, and podiums' and setbacks' own lifts wait for EI9.
+**Not there yet:** only the walker's building's lifts run. Towers with shops on the ground have no lobby, so no lifts (EI9e).
 
 ## The bounced light
 

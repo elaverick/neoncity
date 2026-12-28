@@ -11,10 +11,11 @@
  *                        to wait, over a floor of plant. Those from the lobby stop there; the floors above have lifts that start there, in the same
  *                        core if both sets of doors have room on that floor, else in one elsewhere on the plate
  *   what stands on it    setbacks and crowns: a bank of their own, up through the tower's core
- *   what it stands on    podiums: a bank of their own from the lobby, inside the tower's core if it will go, else beside it
+ *   what it stands on    podiums: a bank of their own from the lobby, inside the tower's core if it will go, else beside it. The core of either
+ *                        moves if only that gives its lifts a place
  *
- * EI9b1 builds a tower's own banks (bgen_place_lifts: the facades', the floors' and the lobby's halls, src/app/lifts.c), all from the
- * lobby until there is a floor to change on (EI9c); what stands on it or under it waits for EI9b2. */
+ * EI9b builds them (bgen_place_lifts: the facades', the floors' and the lobby's halls, src/app/lifts.c), all from the lobby until there is a
+ * floor to change on (EI9c). */
 
 #define BANK_FLOORS  22      /* about what a bank serves */
 #define ONE_BANK     25      /* fewer floors than this have one */
@@ -87,6 +88,13 @@ static int holds(const Quad *core, const Quad *q, float eps) {
     }
     return 1;
 }
+/* Section s's core as the plan has it: a bank may have moved it (bank_above). */
+static int planned_core(const BGraph *g, const BLifts *L, int s, BCore *c) {
+    BHall h[1];
+    int core = g->sec[s].core;
+    for (int k = 0; k < L->nbank; ++k) if (s != L->main && L->bank[k].sec == s) core = L->bank[k].core;
+    return core_halls(g, s, core, c, h, 1);
+}
 static Quad core_quad(const BCore *c) { Quad q; memcpy(q.x, c->x, sizeof(q.x)); memcpy(q.z, c->z, sizeof(q.z)); return q; }
 
 static int foot_holds(const BFoot *f, const Quad *q) {
@@ -120,8 +128,9 @@ static int in_entrance(const BGraph *g, const Quad *q) {
 
 int bgen_top_floor(const BGraph *g, int sec) {
     int top = 0;
+    const BBank *q[1];
     for (int i = 0, lo, hi; i < g->nsec; ++i)
-        if ((sec < 0 ? bsec_facade(&g->sec[i]) && g->sec[i].type != SEC_CROWN : i == sec) && bsec_floors(g, i, &lo, &hi) > 0 && hi - 1 > top) top = hi - 1;
+        if ((sec < 0 ? bsec_facade(&g->sec[i]) && (g->sec[i].type != SEC_CROWN || bsec_banks(g, i, q, 1)) : i == sec) && bsec_floors(g, i, &lo, &hi) > 0 && hi - 1 > top) top = hi - 1;
     return top;
 }
 int bsec_floors(const BGraph *g, int i, int *lo, int *hi) {
@@ -340,7 +349,7 @@ static int bank_above(const BGraph *g, const Building *b, BLifts *L, int u) {
             int ok = 1;
             for (int s = 0; s < g->nsec && ok; ++s) {   /* and through what stands between them */
                 BCore m;
-                if (s == u || !core_stacked(g, u, s) || !core_stacked(g, s, L->main) || !bsec_core(g, s, &m)) continue;
+                if (s == u || !core_stacked(g, u, s) || !core_stacked(g, s, L->main) || !planned_core(g, L, s, &m)) continue;
                 const Quad q = core_quad(&m);
                 ok = holds(&q, &p.shaft, SNUG);
             }
@@ -364,50 +373,69 @@ static int bank_above(const BGraph *g, const Building *b, BLifts *L, int u) {
     return 1;
 }
 
-/* A bank for the floors of section d, which carries the tower: from the lobby, in the tower's core if its hall can be there. */
-static int bank_below(const BGraph *g, BLifts *L, int d, int lobby) {
+/* Does section d's core c hold every shaft that goes up through it from the lobby? */
+static int carries(const BGraph *g, const BLifts *L, int d, const BCore *c) {
+    const Quad q = core_quad(c);
+    for (int k = 0; k < L->nbank; ++k) {
+        if (L->bank[k].from != BL_LOBBY || !core_stacked(g, L->bank[k].sec, d)) continue;
+        const Place p = place_of(&L->bank[k].hall);
+        if (!holds(&q, &p.shaft, SNUG)) return 0;
+    }
+    return 1;
+}
+
+/* A bank for the floors of section d, which carries the tower: from the lobby, in the tower's core if its hall can be there. Its core stays where
+ * it is if that will do, else it moves to a place that still holds all that goes up through it. */
+static int bank_below(const BGraph *g, const Building *b, BLifts *L, int d, int lobby) {
     const Taken t = landing(L, BL_LOBBY);
     BCore c;
     BHall h[MAX_PLACE], own[1];
     int lo, hi;
     if (!core_halls(g, L->main, g->sec[L->main].core, &c, own, 1)) return 0;
     const Quad tower = core_quad(&c);
-    const int floors = bsec_floors(g, d, &lo, &hi), n = core_halls(g, d, g->sec[d].core, &c, h, MAX_PLACE);
-    float least = 1e9f;
-    int best = -1;
-    for (int i = 0; i < n; ++i) {
-        const Place p = place_of(&h[i]);
-        if (!fits(&p, &t) || !foot_holds(&g->sec[lobby].foot, &p.shaft) || !foot_holds(&g->sec[lobby].foot, &p.strip) || in_entrance(g, &p.shaft)) continue;
-        int ok = 1;
-        for (int s = 0; s < g->nsec && ok; ++s) {
-            BCore m;
-            if (s == d || s == lobby || !core_stacked(g, d, s) || !bsec_core(g, s, &m)) continue;
-            const Quad q = core_quad(&m);
-            ok = holds(&q, &p.shaft, SNUG);
+    const int floors = bsec_floors(g, d, &lo, &hi);
+    float least = 1e9f, leastAway = 0.0f;
+    int bestCore = -1;
+    Place best;
+    for (int k = -1; k < OFFICE_CORE_SCHEMES * 4 && !(k == 0 && bestCore >= 0); k += k == 0 ? 4 : 1) {   /* its own core's place, then any */
+        const int core = k < 0 ? g->sec[d].core : k;
+        const float suits = k < 0 ? 0.0f : core_suits(g, b, d, core);
+        if (suits < 0.0f) continue;
+        const int n = core_halls(g, d, core, &c, h, MAX_PLACE);
+        if (k >= 0 && n && !carries(g, L, d, &c)) continue;
+        for (int i = 0; i < n; ++i) {
+            const Place p = place_of(&h[i]);
+            if (!fits(&p, &t) || !foot_holds(&g->sec[lobby].foot, &p.shaft) || !foot_holds(&g->sec[lobby].foot, &p.strip) || in_entrance(g, &p.shaft)) continue;
+            int ok = 1;
+            for (int s = 0; s < g->nsec && ok; ++s) {
+                BCore m;
+                if (s == d || s == lobby || !core_stacked(g, d, s) || !planned_core(g, L, s, &m)) continue;
+                const Quad q = core_quad(&m);
+                ok = holds(&q, &p.shaft, SNUG);
+            }
+            int ground[IN_TOWERS];
+            for (int s = bgen_ground_cores(g, lobby, ground, IN_TOWERS) - 1; s >= 0 && ok; --s) {   /* a twin's other tower has its core there */
+                BCore m;
+                if (ground[s] == L->main || !bsec_core(g, ground[s], &m)) continue;
+                const Quad q = core_quad(&m);
+                ok = !meet(&q, &p.shaft, SNUG) && !meet(&q, &p.strip, SNUG);
+            }
+            if (!ok) continue;
+            float away = 0.0f;   /* how far past the tower's core it stands */
+            for (int e = 0; e < 4; ++e) {
+                float u, v, lu, lv;
+                in_frame(&tower, p.shaft.x[e], p.shaft.z[e], &u, &v, &lu, &lv);
+                away = maxf(away, maxf(maxf(-u, u - lu), maxf(-v, v - lv)));
+            }
+            const float cost = suits + away + (i ? 0.2f : 0.0f) + (h[i].lifts == 2 && floors <= 4 ? 0.5f : 0.0f);
+            if (cost < least) { least = cost; leastAway = away; best = p; bestCore = core; }
         }
-        int ground[IN_TOWERS];
-        for (int s = bgen_ground_cores(g, lobby, ground, IN_TOWERS) - 1; s >= 0 && ok; --s) {   /* a twin's other tower has its core there */
-            BCore m;
-            if (ground[s] == L->main || !bsec_core(g, ground[s], &m)) continue;
-            const Quad q = core_quad(&m);
-            ok = !meet(&q, &p.shaft, SNUG) && !meet(&q, &p.strip, SNUG);
-        }
-        if (!ok) continue;
-        float away = 0.0f;   /* how far past the tower's core it stands */
-        for (int k = 0; k < 4; ++k) {
-            float u, v, lu, lv;
-            in_frame(&tower, p.shaft.x[k], p.shaft.z[k], &u, &v, &lu, &lv);
-            away = maxf(away, maxf(maxf(-u, u - lu), maxf(-v, v - lv)));
-        }
-        const float cost = away + (i ? 0.2f : 0.0f) + (h[i].lifts == 2 && floors <= 4 ? 0.5f : 0.0f);
-        if (cost < least) { least = cost; best = i; }
     }
-    if (best < 0) return 0;
-    const Place p = place_of(&h[best]);
-    BBank *k = bank_add(L, d, g->sec[d].core, BL_LOBBY, &p);
+    if (bestCore < 0) return 0;
+    BBank *k = bank_add(L, d, bestCore, BL_LOBBY, &best);
     if (!k) return 0;
     k->lo = lo; k->hi = hi;
-    k->beside = least >= SNUG + 0.7f;
+    k->beside = leastAway >= SNUG + 0.7f;
     return 1;
 }
 
@@ -477,7 +505,7 @@ static int plan(const BGraph *g, const Building *b, int lobby, int tower, int ch
     }
     for (int d = g->nsec - 1; d >= 0 && first_; --d) {   /* a twin's podium has its bank by the first of them */
         BCore m;
-        if (d != tower && d != lobby && !bsec_grounded(&g->sec[d]) && core_stacked(g, tower, d) && bsec_core(g, d, &m) && !bank_below(g, L, d, lobby)) L->missed |= 1u << d;
+        if (d != tower && d != lobby && !bsec_grounded(&g->sec[d]) && core_stacked(g, tower, d) && bsec_core(g, d, &m) && !bank_below(g, b, L, d, lobby)) L->missed |= 1u << d;
     }
     return 1;
 }
@@ -528,6 +556,13 @@ void bgen_place_lifts(BGraph *g, const Building *b) {
     if (!interior_sections(g, sec, 4)) return;
     const int n = bgen_ground_cores(g, sec[0], tower, BL_TOWERS);
     for (int k = 0; k < n; ++k) if (bgen_lifts(g, b, sec[0], tower[k], 0, &g->lifts[g->nlifts])) g->nlifts++;
+    int of[BG_MAX_SECT] = { 0 };
+    for (int k = 0; k < g->nlifts; ++k)
+        for (int i = 0; i < g->lifts[k].nbank; ++i) {
+            BBank *q = &g->lifts[k].bank[i];
+            if (q->from == BL_LOBBY && q->hi > q->lo) q->nth = of[q->sec]++;
+            if (q->sec != g->lifts[k].main) g->sec[q->sec].core = (uint8_t)q->core;
+        }
 }
 
 const BLifts *bsec_lifts(const BGraph *g, int sec) {
@@ -536,17 +571,19 @@ const BLifts *bsec_lifts(const BGraph *g, int sec) {
 }
 
 int bsec_banks(const BGraph *g, int sec, const BBank **out, int max) {
-    const BLifts *L = bsec_lifts(g, sec);
     int n = 0;
-    for (int k = 0; L && k < L->nbank && n < max; ++k) if (L->bank[k].sec == sec && L->bank[k].from == BL_LOBBY && L->bank[k].hi > L->bank[k].lo) out[n++] = &L->bank[k];
+    for (int t = 0; t < g->nlifts; ++t) {
+        const BLifts *L = &g->lifts[t];
+        for (int k = 0; k < L->nbank && n < max; ++k) if (L->bank[k].sec == sec && L->bank[k].from == BL_LOBBY && L->bank[k].hi > L->bank[k].lo) out[n++] = &L->bank[k];
+    }
     return n;
 }
 
 int bsec_hall_code(const BGraph *g, int sec, int k) {
-    const BLifts *L = bsec_lifts(g, sec);
-    for (int i = 0; L && i < L->nbank; ++i) {
-        const BBank *q = &L->bank[i];
-        if (q->sec == sec && k >= q->lo && k < q->hi) return OFFICE_HALL_CODE(q->hall.face, q->hall.lifts, q->hall.at);
-    }
+    for (int t = 0; t < g->nlifts; ++t)
+        for (int i = 0; i < g->lifts[t].nbank; ++i) {
+            const BBank *q = &g->lifts[t].bank[i];
+            if (q->sec == sec && k >= q->lo && k < q->hi) return OFFICE_HALL_CODE(q->hall.face, q->hall.lifts, q->hall.at);
+        }
     return 0;
 }

@@ -24,6 +24,7 @@
  *
  * A tower whose office floors are laid out round a core (building_core.c) has
  * that core in its lobby, the lifts of every bank of its floors in the same shafts
+ * and of what stands on the tower or carries it, those last in a block beside it if they have to be
  * (ICore.section); only if no layout can be made round it does the lobby
  * place one of its own, and then the tower's floors can't be visited. */
 
@@ -33,9 +34,9 @@
 #define IN_MAX_DOOR   112
 #define IN_MAX_FIX    384
 #define IN_MAX_ZONE   4
-#define IN_MAX_CORE   8            /* lift halls: a tower's core has one on each wall its lifts open in */
+#define IN_MAX_CORE   12           /* lift halls: a tower's core has one on each wall its lifts open in, and one for those that stand clear of it */
 #define IN_MAX_TOWER  2            /* the towers a lobby has the cores of */
-#define IN_HALL_LIFTS 6
+#define IN_HALL_LIFTS 8
 #define IN_MAX_COL    96
 #define IN_ATTEMPTS   6
 #define GATE_ATTEMPTS 4     /* and before them, with gates before the lifts */
@@ -89,12 +90,12 @@ typedef struct ICore {
     uint8_t lifts, stairs, facing, gated, lanes, mouth;   /* mouth: the way the hall opens (0..3 as facing) */
     int16_t x0, z0, x1, z1;                               /* cells of the whole core, hall included */
     int16_t hall, secure;                                 /* regions (-1: none) */
-    /* A tower's own core (interior_core.c): the section it goes up through, whose floors open on the first `shown` of its
-     * lifts (all it has), their doors' middles here (frame metres), and which of the tower's banks each is of (bsec_banks). -1: a core the
-     * lobby placed for itself. A core with lifts in more walls than one is an ICore for each, its hall and its gates its own: `of` is the
+    /* A tower's own core (interior_core.c): the section it goes up through. The first `shown` of its lifts (all it has) work: their
+     * doors' middles here (frame metres), the section whose floors each opens on (the tower's own, or a podium's or a setback's) and
+     * which of that one's banks it is of (bsec_banks). -1: a core the lobby placed for itself. A core with lifts in more walls than one is an ICore for each, its hall and its gates its own: `of` is the
      * first of them, which has the stairs. */
     int16_t section, of;
-    uint8_t shown, bank[IN_HALL_LIFTS];
+    uint8_t shown, bank[IN_HALL_LIFTS], sec[IN_HALL_LIFTS];
     float   lx[IN_HALL_LIFTS], lz[IN_HALL_LIFTS];
 } ICore;
 

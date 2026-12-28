@@ -9,11 +9,11 @@
  *                                        from outside, 30 m off each corner (out_) and each face (face_): the
  *                                        before shots of EI1c. tools/interior_capture.py takes them
  *
- *   city_test --tower X Z visit [DIR]    can the tower at X Z be visited (EI2): its identity, its lifts, the floors they
- *                                        stop at, and where to stand before them in the lobby; plans of the lobby and of the
- *                                        first of those floors in DIR, one frame for both
+ *   city_test --tower X Z visit [DIR|- [F]]   can the tower at X Z be visited (EI2; its section with floor F, EI9b2, else the
+ *                                        tallest): its identity, its lifts, the floors they stop at, and where to stand before
+ *                                        them in the lobby; plans of the lobby and of the first of those floors in DIR, one frame for both
  *   city_test --visits [R [X Z [FLOORS]]]   every tower within R (default 1000 m) of X Z: how many can be, and why not;
- *                                        those of FLOORS floors or more listed
+ *                                        those of FLOORS floors or more listed; FLOORS -1: what stands on a tower or under it
  *   city_test --tower X Z plan DIR F...  the tiles of floors F of the tower at X Z (EI1b), face by face, and an SVG of each in DIR
  *   city_test --floors [N [DIR [SVGS [X Z]]]]   the N office towers nearest X Z (default 1000, round the capture spot):
  *                                        their impostor floors assembled from tiles and checked (EI1b: tests/floor_lab.c),
@@ -173,10 +173,10 @@ static void svg_lobby(const char *path, const CityVisit *v) {
     free(L);
 }
 
-static int tower_visit(double x, double z, const char *dir) {
+static int tower_visit(double x, double z, const char *dir, int floor_) {
     CityVisit v;
     double cam[5];
-    if (!city_visit_at(x, z, 0.4f, &v)) { printf("FAIL: no tower at (%.1f, %.1f)\n", x, z); return 1; }
+    if (!city_visit_at(x, z, floor_, 0.4f, &v)) { printf("FAIL: no tower at (%.1f, %.1f)\n", x, z); return 1; }
     tw_print(&v.t);
     printf("         visit: %s\n", CITY_VISIT_NAMES[v.why]);
     if (v.why) return 0;
@@ -221,12 +221,12 @@ static int tower_visits(int argc, char **argv) {
         if (!city_visit(&all[i], 0.4f, &v)) { printf("FAIL: tower %08x/%d is not where it was\n", all[i].seed, all[i].section); bad++; continue; }
         by[v.why]++;
         floors[v.why] += imp;
-        if (v.why == CV_OTHER_LIFTS) {   /* above the section whose lifts come down: only a change of lifts part way up would reach it */
-            int main_ = -1;
-            for (int k = 0; k < n; ++k)
-                if (all[k].seed == all[i].seed && all[k].ox == all[i].ox && all[k].oz == all[i].oz && (main_ < 0 || all[k].y1 - all[k].y0 > all[main_].y1 - all[main_].y0)) main_ = k;
-            if (all[i].y0 > all[main_].y0) { above++; aboveFloors += imp; }
-        }
+        int main_ = i;   /* (the section whose lifts come down through the rest) */
+        for (int k = 0; k < n; ++k)
+            if (all[k].seed == all[i].seed && all[k].ox == all[i].ox && all[k].oz == all[i].oz && all[k].y1 - all[k].y0 > all[main_].y1 - all[main_].y0) main_ = k;
+        if (main_ != i && all[i].y0 > all[main_].y0 && (v.why == CV_NO_LIFT || v.why == CV_NO_ROOM)) { above++; aboveFloors += imp; }
+        if (list < 0 && main_ != i && v.why != CV_NO_LOBBY && v.why != CV_NO_CORE)   /* what stands on it or under it */
+            printf("  %08x/%d at (%.1f, %.1f), floors %d-%d, %s section %d: %s%s\n", all[i].seed, all[i].section, all[i].ox, all[i].oz, all[i].floor0, all[i].floor1 - 1, all[i].y0 > all[main_].y0 ? "on" : "under", all[main_].section, CITY_VISIT_NAMES[v.why], v.gated ? ", gates" : "");
         if (v.why) continue;
         stops += v.nfloor; shut += v.shut; gates += v.gated; banks[v.nbank]++;
         if (i % 16 == 0) {
@@ -237,7 +237,7 @@ static int tower_visits(int argc, char **argv) {
         ids[nid++] = v.id;
         const double d = hypot(v.t.ox - x, v.t.oz - z);
         if (d < best) { best = d; near_ = v; }
-        if (list && v.t.floor1 - v.t.floor0 >= list) {   /* the tall ones, with each face's ring (0: the core against it) and the bays some floors open from glass to glass */
+        if (list > 0 && v.t.floor1 - v.t.floor0 >= list) {   /* the tall ones, with each face's ring (0: the core against it) and the bays some floors open from glass to glass */
             OfficePlace pl;
             const OtPlate p = office_plate(v.t.seed, v.t.section, v.t.x, v.t.z, v.t.n, v.t.core, city_tower_hall(&v.t, v.t.floor0), &pl);
             float ring[4];
@@ -248,7 +248,7 @@ static int tower_visits(int argc, char **argv) {
     }
     printf("tower sections with impostor floors within %.0f m of (%.1f, %.1f), and those floors:\n", r, x, z);
     for (int k = 0; k < CV_COUNT; ++k) printf("  %-32s %5d %6d\n", CITY_VISIT_NAMES[k], by[k], floors[k]);
-    printf("  (of those with other lifts, %d stand on the section whose lifts come down: %d floors)\n", above, aboveFloors);
+    printf("  (of those without lifts under a tower's own core, %d stand on it, not under it: %d floors)\n", above, aboveFloors);
     printf("  %d floors to stop at, %.1f a tower\n", stops, by[CV_OK] ? (double)stops / by[CV_OK] : 0.0);
     printf("  towers with 1, 2, 3, 4 banks in the lobby: %d %d %d %d; %d floors of banks it has no room for; %d with gates\n", banks[1], banks[2], banks[3], banks[4], shut, gates);
     if (best < 1e9) printf("nearest: %08x/%d at (%.1f, %.1f)\n", near_.t.seed, near_.t.section, near_.t.ox, near_.t.oz);
@@ -257,7 +257,7 @@ static int tower_visits(int argc, char **argv) {
 }
 
 static int tower_cams(int argc, char **argv) {
-    if (argc > 4 && strcmp(argv[4], "visit") == 0) { tw_load_modules(); return tower_visit(atof(argv[2]), atof(argv[3]), argc > 5 ? argv[5] : NULL); }
+    if (argc > 4 && strcmp(argv[4], "visit") == 0) { tw_load_modules(); return tower_visit(atof(argv[2]), atof(argv[3]), argc > 5 && strcmp(argv[5], "-") ? argv[5] : NULL, argc > 6 ? atoi(argv[6]) : -1); }
     if (argc > 4 && strcmp(argv[4], "plan") == 0) return tower_plan(argc, argv);
     tw_load_modules();
     printf("%d impostor modules drawn\n", g_twN);

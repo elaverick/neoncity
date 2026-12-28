@@ -34,13 +34,15 @@ static const char *const REG_NAMES[IR_COUNT] = {
     "toilets", "accessible WC", "cleaners' store", "security office", "mail room", "facilities office",
     "plant room", "meeting room", "showers", "cycle store", "bin store", "loading bay", "escape stair" };
 static const char *const ATRIUM_NAMES[] = { "single storey", "double height", "gallery", "podium atrium" };
+enum { FEW_NONE = 0, FEW_OWN /* the towers' own alone */, FEW_FIRST /* the first of each */, FEW_COUNT };
 enum { PREF_HALL = 0, PREF_ENTRANCE, PREF_REAR, PREF_SERVICE, PREF_FAR };
 typedef struct RoomSpec { uint8_t type; float minW, maxW, minArea, minDim; uint8_t pref, glazed; } RoomSpec;
 /* A door on the facade, in the frame: centre on the facade, width, outward
  * normal, the side it faces (0..3 = -z, +x, +z, -x) and its BDoor type. */
 typedef struct SDoor { float x, z, w, nx, nz; int side, type; } SDoor;
-/* A bank of a tower's lifts (building_lifts.c) in the frame, low to high along its wall; bank: which of the tower's. */
-typedef struct TowerBank { int bank, lifts; float x[2], z[2], nx, nz; } TowerBank;
+/* A bank of the lifts that go up by a tower (building_lifts.c) in the frame, low to high along its wall: the section it opens on, and which of
+ * that one's it is. */
+typedef struct TowerBank { int sec, bank, lifts; float x[2], z[2], nx, nz; } TowerBank;
 typedef struct Cand { float score; int x, z, o; } Cand;
 typedef struct Gen {
     const Building *b;
@@ -58,9 +60,9 @@ typedef struct Gen {
     int   nfixed;             /* the towers' own cores (interior_core.c), and the sections they are of */
     BCore fixed[IN_MAX_TOWER];
     int   fixedSec[IN_MAX_TOWER], nfixedBank[IN_MAX_TOWER];
-    TowerBank fixedBank[IN_MAX_TOWER][4];
+    TowerBank fixedBank[IN_MAX_TOWER][BL_MAX_BANK];   /* the tower's own first */
     int   gates;              /* no layout without gates will do (a lobby whose lifts work, if it is to have them: choose_params) */
-    int   oneBank;            /* only the first bank of each: the last thing tried before the lobby does without them */
+    int   fewer;              /* fewer of their banks: FEW_*, the last things tried before the lobby does without them */
     SDoor entry;
     int   nserv;
     SDoor serv[BG_MAX_DOOR];

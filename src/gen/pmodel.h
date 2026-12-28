@@ -541,6 +541,8 @@ enum { LIFT_BUTTON = 0, LIFT_CALL = 2, LIFT_UP = 4, LIFT_DOWN = 8, LIFT_AIMED = 
 /* PMK_O_NIXIE + figures - 1, a lift's floor indicator (pmodel_nixie.c): Nixie tubes behind a brushed plate, one for an arrow and one to three
  * for the floor. Scaled alike every way to the plate's height; its part and its film as the buttons' (LIFT_SAYS_*, LIFT_UP, LIFT_DOWN) with
  * NIXIE_FIGURES. As many figures as the building's top floor has: three only past 99. */
+/* What floor k is called on a lift's plates, buttons and signs. k is counted from 0, the first over the ground floor (building.h): people call that 1. */
+static inline int floor_number(int k) { return k + 1; }
 #define NIXIE_FIGURES(figures) ((figures) << 5)
 #define NIXIE_WIDTH(figures) (0.87f + 0.88f + 0.645f * (float)((figures) - 1) + 0.83f)   /* in its heights; shaders/city/nixie.glsl */
 #define NIXIE_DEEP 0.085f

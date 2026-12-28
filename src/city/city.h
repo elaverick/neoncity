@@ -33,7 +33,7 @@
 #define MAX_BARRIERS    256
 #define MAX_ROAD_DECKS  32
 #define MAX_LOBBY_DOORS 24
-#define MAX_LOBBY_LIFTS 48
+#define MAX_LOBBY_LIFTS 64
 #define MAX_HOUSE_GATES 384   /* HM7b1c: the gates and doors that open, of the houses (and lanes) in a chunk */
 #define CITY_OVERHANG   70.0f
 
@@ -135,7 +135,7 @@ typedef struct LobbyLift {
     double   c[2][2];
     uint32_t key[2];
     float    in[2], along[2], y;
-    int      top;            /* the top floor of their tower, for how many figures its indicators have (nixie_figures) */
+    int      top;            /* the top floor of their building, for how many figures its indicators have (nixie_figures) */
 } LobbyLift;
 
 /* HM7b1c: a gate or door the walker opens by hand (E): a house's front gate, its rear door to a lane, its passage gate, or
@@ -417,8 +417,9 @@ int      city_tower_view(const CityTower *t, int k, int corner, int face, float 
 enum { CV_OK = 0,
        CV_NO_LOBBY,           /* shops, or nothing you can enter, on the ground */
        CV_NO_CORE,            /* its floors have no tiles, so no core (tile_rules.h: OT_R_*) */
-       CV_OTHER_LIFTS,        /* the lobby's lifts go up another section of its stack */
+       CV_NO_LIFT,            /* a podium or a setback no lift could be brought to */
        CV_LOBBY_CORE,         /* the lobby could not be laid out round the tower's core */
+       CV_NO_ROOM,            /* it could, but with no room for this section's lifts */
        CV_NO_FLOOR,           /* none of its floors shows an impostor */
        CV_COUNT };
 extern const char *const CITY_VISIT_NAMES[CV_COUNT];
@@ -429,7 +430,7 @@ typedef struct CityVisit {
     int       lobby;          /* the ground section */
     float     lobbyY;         /* its floor, in the frame */
     float     inX, inZ;       /* where you come in: the open floor inside its doors (the frame) */
-    int       nbank;          /* its lifts, by bank (EI9b1), those the lobby has, lowest floors first */
+    int       nbank;          /* the lifts to its floors, by bank (EI9b1), those the lobby has, lowest floors first */
     struct CityBank {
         int   bank, lo, hi;   /* which of the tower's (building.h: bsec_banks); its floors, [lo, hi) */
         int   lifts;          /* the middles of their doors on the floors' halls, and the way out of them (the frame) */
@@ -440,11 +441,13 @@ typedef struct CityVisit {
     int       nfloor;         /* the floors the lifts stop at, lowest first (floor k as CityTower counts them) */
     int16_t   floor[CITY_VISIT_FLOORS];
 } CityVisit;
-/* The tower whose outline holds (x, z), its tallest section if there are several, with this share of eligible floors shown
- * as impostors; 0 for none (else see why). */
-int      city_visit_at(double x, double z, float share, CityVisit *out);
+/* The tower whose outline holds (x, z), with this share of eligible floors shown as impostors: the section that has `floor`, else (none has, or
+ * floor < 0) its tallest; 0 for none (else see why). */
+int      city_visit_at(double x, double z, int floor, float share, CityVisit *out);
 /* The same for a tower from city_towers. 0 if it isn't there. */
 int      city_visit(const CityTower *t, float share, CityVisit *out);
+/* Those of the building at (ox, oz) that lifts were planned for, the tallest first, whether they can be visited or not: how many (at most max). */
+int      city_visits(double ox, double oz, float share, CityVisit *out, int max);
 /* Where to stand (--cam X Z YAW PITCH HEIGHT, in fly mode: speed gates may be in the way) in the lobby looking at a bank's lifts: `back` metres out from them, or (0) where you come in. */
 void     city_visit_lifts_view(const CityVisit *v, const struct CityBank *k, float back, double cam[5]);
 const struct CityBank *city_visit_bank(const CityVisit *v, int floor);   /* the bank that opens on a floor, NULL for none */

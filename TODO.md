@@ -890,8 +890,8 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
     through the ring of a podium's floor.
   - Corner cores are rare (3% of tiled plates), because the rings stop at 8 m and a corner core then takes 25% of a plate or more.
 - **The lobbies have their towers' cores** (EI2). Left:
-  - Podiums and setbacks have lifts of their own that don't come down to the lobby (581 impostor floors in 1 km round the capture spot; EI9b2).
-  - 25 lobbies in 1 km can't be laid out round their tower's core (196 impostor floors; EI9b2 tries them again).
+  - 73 podiums, setbacks and crowns in 1 km have no lift, or no room for it in the lobby (126 impostor floors): nearly half are on five stepped towers of many short sections, whose cores are full. EI10's stairs reach them.
+  - 33 sections in 1 km have a lobby that can't be laid out round the tower's core (211 impostor floors): the core is turned against the lobby, stands in the entrance's way or past the lobby.
   - **Lift banks and sky lobbies** (the user asked, 2026-12-24): a real tower's lifts are in banks, each with doors only on its own
     stretch of floors, blind past the rest, and the tallest change lifts at a sky lobby, where the shafts can stand elsewhere above.
     The banks are in (EI9b1; "Banks and the change of lifts" in the target doc), all of them from the lobby until EI9c builds the change.
@@ -903,8 +903,8 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
 - **The lifts work** (EI5a: `src/app/lifts.c`; "The lifts" in the target doc). Left:
   - **The banks' signs** ("36-66" over the doors: `emit_bank_signs` in `src/city/mesh_lobby.c`, `bankText` in `shaders/city/lobby.glsl`) are to be reworked
     (the user, 2026-12-27, at EI9b1's sign-off): before EI9b2. The floor indicators are Nixie tubes since ("The indicators" in the target doc); these signs are still white figures on black: matching brushed plates lit from behind were offered, not yet answered.
-  - **The lobbies' security gates** are before every lift or none (EI9b1: `place_all_gates`; 85% of the lobbies with working lifts). EI9b2's lifts beside the core must hold to it
-    too. Later, perhaps: glass panels in the lanes that open as you walk up (now they stand open).
+  - **The lobbies' security gates** are before every lift or none (EI9b1: `place_all_gates`; 82% of the lobbies with working lifts, EI9b2's lifts beside the core
+    included). Later, perhaps: glass panels in the lanes that open as you walk up (now they stand open).
   - The car's light goes out of its doors, and the floor's in, by the probes alone: no patch of it lies on the carpet before them.
   - They make no sound (the game has none yet).
 - **The ride is the loading** (EI5b; "The lifts" in the target doc). Left:

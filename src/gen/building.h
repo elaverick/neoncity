@@ -123,7 +123,7 @@ typedef struct BHall { int face, at, lifts; float x[2], z[2], nx, nz; } BHall;
 #define BL_NOWHERE  (-2)
 #define BL_MAX_BANK 12
 #define BL_TOWERS   2           /* a lobby has the lifts of this many (a twin's two) */
-typedef struct BBank  { int sec, core, from, lo, hi, to, beside; BHall hall; } BBank;
+typedef struct BBank  { int sec, core, from, lo, hi, to, beside, nth; BHall hall; } BBank;   /* nth: its place among its section's in bsec_banks */
 typedef struct BLifts {
     int      main, change, upper;   /* the tower's section; the floor of the change (BL_NOWHERE: none); where its core stands above that */
     int      nochange;              /* tall enough for one, but no core leaves room for both sets of doors on a floor */
@@ -199,13 +199,13 @@ float       bsec_core_seat(const BGraph *g, int i, int j);
 typedef struct BCore { int lifts; float x[4], z[4], lx[2], lz[2], nx, nz; } BCore;
 int         bsec_core(const BGraph *g, int i, BCore *c);
 int         bgen_lifts(const BGraph *g, const Building *b, int lobby, int tower, int change, BLifts *L);   /* tower: one of bgen_ground_cores(lobby); change: whether a tall one's are changed part way up; 0 if it has no core */
-/* Every such tower's, into the graph: bgen_build's last step. EI9b1: none is changed part way up until the floor for it is built (EI9c), so a
+/* Every such tower's, into the graph, and the cores of what stands on them where their lifts need them: bgen_build's last step. EI9b1: none is changed part way up until the floor for it is built (EI9c), so a
  * tall tower's banks all start from the lobby. */
 void        bgen_place_lifts(BGraph *g, const Building *b);
-/* The lifts of the tower section sec is, NULL if they aren't planned; and its own banks from the lobby (not a podium's or a setback's, EI9b2),
- * lowest floors first: how many. */
+/* The lifts of the tower section sec is, NULL if they aren't planned; and any section's own banks from the lobby (a podium's and a setback's too:
+ * EI9b2), lowest floors first: how many. */
 const BLifts *bsec_lifts(const BGraph *g, int sec);
-int         bgen_top_floor(const BGraph *g, int sec);   /* the highest floor of a section, as they are numbered; -1: of them all, but for a crown */
+int         bgen_top_floor(const BGraph *g, int sec);   /* the highest floor of a section, as they are numbered; -1: of them all, but for a crown no lift goes to */
 int         bsec_banks(const BGraph *g, int sec, const BBank **out, int max);
 /* What the facade and the floors have for where floor k of section sec has its lifts' hall (OFFICE_HALL_CODE; 0: the plate's own place). */
 int         bsec_hall_code(const BGraph *g, int sec, int k);
