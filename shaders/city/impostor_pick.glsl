@@ -236,6 +236,15 @@ bool officeBand(uint seed, uvec4 prm, float vAbs) {
     return k >= 0.0 && k <= float(frame.office.z >> 16);
 }
 
+/* EI9d: is this tower's change of lifts drawn itself behind its windows (src/app/office_floor.c: change_views_frame)? */
+bool changeDrawn(uint seed, uint section) {
+    for (int i = 0; i < int(frame.changeInfo.x); ++i) {
+        uvec4 e = frame.changes[i >> 1];
+        if (((i & 1) != 0 ? e.zw : e.xy) == uvec2(seed, section)) return true;
+    }
+    return false;
+}
+
 /* Can a ray through this point of a facade leave its open-plan floor by the far glass or the building's
  * side before it meets a slab? If so the glass is a real window (docs/interior-impostors.md, section 21):
  * the prepass leaves it out, and the scene pass covers only some of its samples, so the city behind shows
@@ -247,11 +256,12 @@ bool impostorSeesOut(uint seed, uvec4 prm, uint aux, uint pack, vec3 rel, vec3 n
     uint code = pack >> 24, groundMode = (prm.z >> 1) & 3u;
     int type = int((prm.z >> 3) & 3u);
     float dist = length(rel);
-    if (code == 0u || dist >= interiors.windows.x || (type != 1 && type != 2)) return false;
+    bool change = aux >> 28 == BAND_CHANGE;   // (EI9d: its windows are all real ones, whatever stands behind them)
+    if (code == 0u || dist >= (change ? frame.changeInfo.y : interiors.windows.x) || (type != 1 && type != 2)) return false;
+    if (change && !changeDrawn(seed, prm.y)) return false;
     float floorH = facadeFloorH(seed), groundH = facadeGroundH(seed) * (groundMode == 2u ? 2.0 : 1.0);
     float relV = vAbs - SIDEWALK_HEIGHT - groundH, floorIdx = floor(relV / floorH), fv = relV / floorH - floorIdx;
-    if (!officesAt(aux, floorIdx)) return false;
-    if (!impostorFloor(seed, int(prm.y), int(floorIdx))) return false;
+    if (!change && (!officesAt(aux, floorIdx) || !impostorFloor(seed, int(prm.y), int(floorIdx)))) return false;
     // inside this bay's window (as shadeFacade lays them out)
     uint sh = styleHash(seed);
     bool fine = (prm.z & 64u) != 0u;
@@ -264,6 +274,7 @@ bool impostorSeesOut(uint seed, uvec4 prm, uint aux, uint pack, vec3 rel, vec3 n
     vec3 d = vec3(dot(w, T), w.y, max(-dot(w, n), 1e-3));
     OtFace pf = plateFace(pack, aux, prm.w, u);
     if (coreGlass(seed, int(prm.y), code, pf, u, fine)) return false;
+    if (change) return true;
     OtPlate op;
     bool planned = facadePlan(seed, int(prm.y), code, pf, op);
     if (planned && tilesDrawn(op)) {

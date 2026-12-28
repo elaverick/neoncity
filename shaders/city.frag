@@ -201,7 +201,7 @@ void shadePixel() {
     else if (mat == MAT_INDUSTRY)  col = shadeIndustry(vLocal, vRel, n, vUV, vSeed, vParams);
     else if (mat == MAT_PROP)      col = shadeProp(vLocal, vRel, n, vUV, vSeed, vParams);
     else if (mat == MAT_KIT)       col = (vParams.y & 255u) == PMAT_HVINE ? shadeVine(vLocal, vRel, n, vUV, vSeed, vParams, vLitter)   // HMv
-                                         : (vParams.y & 255u) == PMAT_OFFICE ? shadeOffice(vLocal, vRel, n, vUV, vSeed, vParams, vAux)   // EI3
+                                         : (vParams.y & 255u) == PMAT_OFFICE ? shadeOffice(vLocal, vRel, n, vUV, vSeed, vParams, vAux) * officeSeenBy(n)   // EI3
                                          : kitIsCar(vParams.y & 255u) ? shadeCar(vLocal, vRel, n, vUV, vSeed, vParams.y & 255u, vLitter.x)
                                          : kitIsHouse(vParams.y & 255u) ? shadeHouseKit(vLocal, vRel, n, vUV, vSeed, vParams, vLitter.x, vAux, vLitter.z)   // HM4
                                          : shadeKit(vLocal, vRel, n, vUV, vSeed, vParams, vLitter.x, vLitter.y, vLitter.z);

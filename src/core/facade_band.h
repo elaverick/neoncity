@@ -9,5 +9,7 @@
 #define BAND_CHANGE    14u
 #define BAND_PLANT     15u
 #define CHANGE_STOREYS 2
+/* EI9d: how many of the floors lifts are changed on are drawn at once behind the windows they are seen by from outside (src/app/office_floor.c). */
+#define CHANGE_VIEWS   64
 
 #endif

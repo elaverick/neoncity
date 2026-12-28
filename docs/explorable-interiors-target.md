@@ -36,6 +36,7 @@ If the city's plan moves it, `city_test --tower 826.4 727.7 visit` fails with "n
   - `NEONCITY_OFFICE_PORTALS=0`: the city isn't culled to the floor's windows, to compare (EI4b).
   - `NEONCITY_OFFICE_STATE=0` to `3`: its lights lit, in that state (after hours, late, cleaners, screens), and its
     impostor's with them.
+  - `NEONCITY_CHANGE_VIEWS=N`: at most N of the change floors drawn from outside, 0 for none; `NEONCITY_CHANGE_TELL=1`: how many are laid out, on the console (EI9d).
   - `NEONCITY_OFFICE_OPEN=1`: leaves out that floor's band of the tower's facade, to look at the floor from outside
     beside its impostor.
 - `NeonCity --lift X Z FLOOR [STAGE]`: walks in from the pavement by the tower's doors, goes by lift to FLOOR, on to another floor, to FLOOR again and down, and walks out
@@ -397,6 +398,21 @@ EI9c1 (signed off 2026-12-28): the floor where a tall tower's lifts are changed,
 
 `interior_lab change` (ctest `change_floors`) plans and builds every one within 1.5 km, 71 of them: all sound, nothing in a lift's way, every place reached from the lobby's lifts, no parts that would flicker,
 each rail lighting its wall. They have 12 to 66 seats, 32 on average; 659 parts on average, 996 at most; at most 52 lights and 1,750 probes. Planning takes 2.6 ms (11 at worst), building 0.3.
+
+**From outside** (EI9d, 2026-12-28) it is the floor itself that is drawn, behind the tower's own windows, with all its furniture: the user would not have it lose any. Every one within 600 m is, up to
+`CHANGE_VIEWS` (64; downtown has 47 at most).
+- **Laid out** by the side worker (`change_views_frame`, `src/app/office_floor.c`): it looks through the chunks near by for towers with a change (`city_change_towers`), nearest first, then plans and builds
+  each floor with the code that opens one to walk on. Its parts and lights are kept, less its glass and blinds. The floor that is open is left out: it is drawn as ever.
+- **Drawn** by the kit (`chunks_set_far`): a chunk record each with `origin.w` 2 and 32 KB of the light buffer. It casts nothing, no ray meets it, and it has no probes or traced shadows: its light is its table's
+  and the stand-in bounce. So it is a little brighter and less glossy than it is to walk on. What the tower's glass lets by tints it (`officeSeenBy`).
+- **Seen as the city is** (`office_portals_seen`): by the open floor's windows, and not at all from a lift's shut car. A car rides up through its own tower's: until the user saw it, its slab, shaft
+  walls and shut doors came through the car's. `--lift` counts any drawn then and fails (`ChunkStats.farInCar`), so the gate does too; `NEONCITY_OFFICE_PORTALS=0` shows it.
+- **The windows**: in a strip that says `BAND_CHANGE` each is a real one (`impostorSeesOut`, `changeDrawn`), at whatever angle, with no blinds or film, and never the black glass before the core.
+- **Far off**: it goes over to a glow of its mean colour (`CHANGE_GLOW`) from 510 m to 600. Until then nothing over 0.2 m in radius is dropped however few pixels it covers (`KIT_SEEN_RADIUS`); paper cups go
+  at about 120 m and mugs at 80 to 100, at 900 lines. The outside cube has the glow only.
+- **Cost** (RTX 4080 SUPER, 1600 x 900): with the most in the camera's view that were found, 26, 92 fps against 94 without (`--cam 1200 -250 232 -30 420`), and 102 against 105 to 110 level with the towers
+  (`--cam 1150 -325 216 0 200`); 0.26 ms of it is the main thread's.
+- **Not taken**: the furniture baked in pieces. The coffee counter with its wall, three sides in both sizes, came to 31 MB and 2.6 minutes; the set would have been some 0.4 to 0.7 GB, and changed to models as you arrived.
 
 ## Drawn from tiles
 

@@ -73,6 +73,21 @@ int city_towers(double x, double z, double r, CityTower *out, int max) {
     return n;
 }
 
+int city_change_towers(int cx, int cz, CityTower *out, int max) {
+    int n = 0;
+    ChunkGen g;
+    chunk_gen_init(&g, cx, cz, 25.0, 0.0, 0.0);
+    for (int i = 0; i < g.nb; ++i) {
+        const Building *b = &g.bld[i];
+        if (!chunk_gen_owns(&g, b->ox, b->oz)) continue;
+        const BGraph *bg = chunk_gen_graph(&g, i);
+        for (int si = 0; si < bg->nsec; ++si)
+            if (bg->sec[si].change && n < max && open_plan_section(bg, &bg->sec[si])) tower_fill(&out[n++], b, bg, si);
+    }
+    chunk_gen_free(&g);
+    return n;
+}
+
 /* (x, z) in t's frame */
 static void to_frame(const CityTower *t, double x, double z, float *lx, float *lz) {
     const double dx = x - t->ox, dz = z - t->oz;

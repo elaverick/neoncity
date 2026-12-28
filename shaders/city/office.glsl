@@ -81,6 +81,7 @@ void officeBegin(vec3 p) {
     gOffP = officePlate(gOff, p);
     gOffOpen = officeBounce(gOffBase, gOff, gOffP).w;
     gOffAo = 1.0;
+    if (gC.origin.w > 1.5) return;   // seen from outside (EI9d): by its table alone
 #ifdef PROBE_READ
     if (probeInfo.y != 0u) {
         gOffAt = probeFrom(p + gC.origin.xyz);
@@ -370,7 +371,7 @@ vec3 officeBox(vec3 p, vec3 V, vec3 n, uint part, uint seed, bool moves, uint fi
     if (!gOffice) return officeTestLight(p, nn, V, alb * (1.0 - metal), f0, rough, ao);
     vec3 col = officeLit(p, nn, V, alb * (1.0 - metal), f0, rough, coat, coatRough, ao, 0.0);
     col += alb * wash + emit;
-    if (coat > 0.0 || part == OF_MARBLE) {
+    if ((coat > 0.0 || part == OF_MARBLE) && gC.origin.w < 1.5) {
         /* the polish mirrors the room on the screen (ssr.comp), and the city's glow off it where the ray gets to the glass */
         float F = 0.04 + 0.96 * pow(1.0 - max(dot(n, V), 0.0), 5.0), shine = min(F * 1.4, 0.8) * (part == OF_MARBLE ? 1.0 : coat);
         vec3 R = reflect(-V, n);
@@ -515,6 +516,9 @@ vec3 officeSign(vec3 p, vec3 V, vec3 n, vec2 uv, vec2 size, float yaw, uint lo, 
     vec3 col = officeShade(p, nn, V, vec3(0.02), steel, 0.42, 1.0) * (1.0 - 0.7 * lip);
     return mix(col, AMBER * 1.7 * level * mix(0.85, 1.1, smoothstep(half_, 0.0, d)), in_) + AMBER * 0.10 * level * exp(-max(d - half_, 0.0) / 0.012) * (1.0 - in_);
 }
+
+// What the building's glass lets by of a floor seen from outside (EI9d): 1 of any other. The quarter of the pixel that the pane covers (windowCoverage) is made up for.
+vec3 officeSeenBy(vec3 n) { return gC.origin.w > 1.5 ? officeWindow(gOff) * ((1.0 - WINDOW_DIRT) * 1.2) : vec3(1.0); }
 
 vec3 shadeOffice(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm, uint what) {
     vec3 V = -normalize(rel);

@@ -400,6 +400,8 @@ typedef struct CityTower {
 } CityTower;
 /* The towers whose buildings' centres lie within r of (x, z), up to max (more are counted, not written). */
 int      city_towers(double x, double z, double r, CityTower *out, int max);
+/* EI9d: those of chunk (cx, cz)'s own buildings with a floor where their lifts are changed. */
+int      city_change_towers(int cx, int cz, CityTower *out, int max);
 /* The tower whose outline holds (x, z) and whose floors hold floor (else one holding (x, z)); 0 for none. */
 int      city_tower_at(double x, double z, int floor, CityTower *out);
 /* World Y of floor k's slab; whether floor k shows impostors with this share of eligible floors (the shader's own

@@ -59,5 +59,10 @@ void office_floor_frame(struct ChunkSystem *cs, const double eye[3], float hour,
 /* Which floor's band of its tower's facade the shaders leave out (FrameUBO.office; two floors where its lifts are changed): none, unless NEONCITY_OFFICE_OPEN is set, to
  * compare the floor with its impostor from outside. */
 void office_floor_band(uint32_t out[4]);
+/* EI9d: the floors where tall towers' lifts are changed, as they are seen from outside by their windows: the very floors that are walked on, with
+ * all their furniture, for the CHANGE_VIEWS nearest within CHANGE_VIEW_M (more than there are anywhere downtown). A worker finds and lays them out by the way. Once a frame, after
+ * office_floor_frame (the floor that is open is not among them); out, info: FrameUBO.changes, changeInfo. NEONCITY_CHANGE_VIEWS=N: N at most, 0 none. */
+#define CHANGE_VIEW_M 600.0f
+void change_views_frame(struct ChunkSystem *cs, const double eye[3], uint32_t out[][4], float info[4]);
 /* One line on the floor open: what it holds. False for none. */
 bool office_floor_stats(char *buf, size_t n);

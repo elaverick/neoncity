@@ -2,6 +2,7 @@
 #include "vkcore.h"
 #include "mathlib.h"
 #include "floor_probes.h"
+#include "facade_band.h"
 
 /* Frustum-filling chunk streamer.
  *
@@ -22,6 +23,8 @@ typedef struct ChunkStats {
     int relights;                  /* HM6a: base tables built again with their houses' lamps, since the start */
     int inViewMissing;             /* chunks in view within 700 m not resident yet: proxies stand in for them */
     int viewWaiting;               /* EI5b: parts of chunks in view within 700 m, whatever the layer, not resident yet though the pool has room for them; */
+    int farDrawn;                  /* EI9d: change floors drawn as the city sees them */
+    int farInCar;                  /* ...of them with the walker in a lift's shut car, since the start: none may be, it would stand in the car's way */
     bool viewAhead;                /* that view is a rider's to come (ChunksLift.ahead) */
     int castersWaiting;            /* and the chunks within the shadows' range, and the kit's modules, whose structures wait for the frame's build budget */
     float reach;                   /* m: chunks are built only this near, the pool being full (0: everywhere) */
@@ -94,6 +97,21 @@ typedef struct ChunksOffice {
     float                 room[4];  /* the closed room put on it to be tried (office_test_room), on its plate; all 0: none */
 } ChunksOffice;
 void         chunks_set_office(ChunkSystem *cs, const ChunksOffice *o);
+/* EI9d: the floors where tall towers' lifts are changed, as the city sees them by their windows (src/app/office_floor.c), set each frame like
+ * the floor: drawn if in view, by a record of their own each (origin.w 2: no shadow rays, no probes, seen through the building's glass),
+ * and in no ray's way. Each has a table's place in the light buffer (slot), written when its version changes: whoever gives a slot to another
+ * floor must have left it unused for CHUNKS_FAR_REST frames. */
+#define CHANGE_LIGHT_RECS 2048
+#define CHUNKS_FAR_REST 4
+typedef struct ChunksFar {
+    int                   cx, cz, slot;
+    const struct KitInst *inst;
+    uint32_t              ninst;
+    const uint32_t       *recs;
+    uint32_t              nrecs, version;   /* (never 0) */
+    float                 mn[3], mx[3];
+} ChunksFar;
+void         chunks_set_far(ChunkSystem *cs, const ChunksFar *v, int n);
 /* EI5a: the lifts' cars (src/app/lifts.c), set each frame like the floor, or NULL: a record and a light table of their own, the
  * same shading and the same rays, all of it `rise` metres over where inst has it. So a car on its way moves by that alone, and
  * neither its lights nor its grain are worked out again. shut: the eye is in one with its doors shut, and none of the city's

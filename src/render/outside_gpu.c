@@ -202,6 +202,7 @@ static void face_uniforms(Renderer *r, const FrameUBO *u, const double cam[3], i
     for (int k = 0; k < 6; ++k) f->officeCube[k][3] = 0.0f;
     f->office[0] = tower; f->office[1] = f->office[2] = UINT32_MAX; f->office[3] = 2u;
     f->outside[3] = 0.0f;
+    f->changeInfo[0] = 0.0f;                                       /* the floors behind the windows are not drawn in it */
 }
 
 void outside_gpu_update(Renderer *r, int slot, const double cam[3], const FrameUBO *u, FrameUBO *mapped) {

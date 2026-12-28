@@ -894,7 +894,7 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - 33 sections in 1 km have a lobby that can't be laid out round the tower's core (211 impostor floors): the core is turned against the lobby, stands in the entrance's way or past the lobby.
   - **Lift banks and sky lobbies** (the user asked, 2026-12-24): a real tower's lifts are in banks, each with doors only on its own
     stretch of floors, blind past the rest, and the tallest change lifts at a sky lobby, where the shafts can stand elsewhere above.
-    Both are in (EI9b, EI9c; "Banks and the change of lifts" in the target doc). Left: the change floor seen from the street (EI9d).
+    Both are in (EI9b, EI9c; "Banks and the change of lifts" in the target doc), and the change floor is seen from outside as it is (EI9d; "The change floor"). Left: the outside cube shows only its glow.
   - Towers with shops on the ground have no lobby, so can't be entered: half of those with impostor floors. EI9e: an office door between two shops, a small
     lift lobby behind it (the user, 2026-12-27), made so that homes can use it later.
   - **Plant floors** (the user, 2026-12-28): to be walked into from the stairs, never by lift, with the lifts' machinery over their shafts. After the rooms (RM1-RM4) and the stairs (EI10): EI10b.

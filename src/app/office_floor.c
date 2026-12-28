@@ -13,6 +13,7 @@
 #include "office_finish.h"
 #include "pmodel.h"
 #include "side_work.h"
+#include "terrain.h"
 #include "thread.h"
 
 /* The office floor being explored: see office_floor.h. */
@@ -296,11 +297,13 @@ static void release(Floor *g) {
     memset(g, 0, sizeof(*g));
 }
 
+static void views_settle(void);
 static Floor *other(void) { return g == &g_floor[0] ? &g_floor[1] : &g_floor[0]; }
 
 bool office_floor_open(const CityTower *t, int k, char *why, size_t whySize) {
     office_floor_close();
     if (g_ask.job.busy) { side_wait(&g_ask.job); release(other()); }
+    views_settle();
     if (!stand(g, t, k, why, whySize)) return false;
     lay(g, LIGHTS_SCREENS);   /* its solids, whatever the hour; its lights when it is first drawn (office_floor_frame) */
     if (g->bad[0]) { snprintf(why, whySize, "%s", g->bad); release(g); return false; }
@@ -475,6 +478,7 @@ void office_floor_frame(ChunkSystem *cs, const double eye[3], float hour, int we
         g->lit = true;
         g->hour = hour; g->day = weekday;
         floor_state(g, hour, weekday);
+        views_settle();
         build(g, g->state);
         new_version();
         tell();
@@ -494,6 +498,174 @@ void office_floor_frame(ChunkSystem *cs, const double eye[3], float hour, int we
 void office_floor_band(uint32_t out[4]) {
     const bool on = g->open && open_view();
     out[0] = on ? g->t.seed : 0u; out[1] = on ? (uint32_t)g->t.section : 0u; out[2] = on ? (uint32_t)g->k | (g->change ? CHANGE_STOREYS - 1u : 0u) << 16 : 0u; out[3] = on;
+}
+
+/* ------------------------------------------- the change floors, from outside --- */
+
+/* EI9d. Everything here is the main thread's but what `job` works on: chunks looked through for towers with a change floor (found), or one of them laid
+ * out (floor), nearest first. A view keeps the floor's parts and lights, its glass and blinds left out: the facade is its windows. */
+#define VIEW_TOWERS 256
+#define VIEW_CHUNKS 512
+#define VIEW_SCAN   4      /* chunks a job */
+typedef struct ChangeView { bool on; ChunksFar f; KitInst *inst; uint32_t *recs; uint32_t seed; int section; double x, z; } ChangeView;
+static struct {
+    const struct TerrainFrame *frame;
+    CityTower *tower;                       /* those found, [VIEW_TOWERS] */
+    int        ntower;
+    bool       bad[VIEW_TOWERS];            /* one that can't be laid out */
+    struct { int cx, cz; } seen[VIEW_CHUNKS], look[VIEW_SCAN];
+    int        nseen, nlook;                /* chunks looked through; those being */
+    CityTower *found;                       /* [VIEW_SCAN * 16] */
+    int        nfound;
+    ChangeView view[CHANGE_VIEWS];
+    uint64_t   tick, left[CHANGE_VIEWS];    /* the frame each slot was last drawn in */
+    SideJob    job;
+    bool       laying;                      /* it lays a floor out, for view `to` */
+    int        to, of;
+    Floor      floor;
+    double     ms, most;                    /* the main thread's own work, the worst frame's */
+    int        told, cap;                   /* cap: how many at once (NEONCITY_CHANGE_VIEWS, to compare) */
+} g_v;
+
+static double view_off(double x, double z, const double eye[3]) { return hypot(x - eye[0], z - eye[2]); }
+static void view_worker(void *arg) {
+    (void)arg;
+    terrain_frame_bind(g_v.frame);
+    if (g_v.laying) { floor_state(&g_v.floor, 12.0f, 0); lay(&g_v.floor, g_v.floor.state); return; }
+    g_v.nfound = 0;
+    for (int i = 0; i < g_v.nlook; ++i) g_v.nfound += city_change_towers(g_v.look[i].cx, g_v.look[i].cz, g_v.found + g_v.nfound, 16);
+}
+static void view_drop(int i) {
+    free(g_v.view[i].inst); free(g_v.view[i].recs);
+    memset(&g_v.view[i], 0, sizeof(g_v.view[i]));
+}
+/* What the job did, taken. */
+static void view_take(void) {
+    if (!g_v.laying) {
+        for (int i = 0; i < g_v.nfound && g_v.ntower < VIEW_TOWERS; ++i) { g_v.bad[g_v.ntower] = false; g_v.tower[g_v.ntower++] = g_v.found[i]; }
+        for (int i = 0; i < g_v.nlook && g_v.nseen < VIEW_CHUNKS; ++i) { g_v.seen[g_v.nseen].cx = g_v.look[i].cx; g_v.seen[g_v.nseen++].cz = g_v.look[i].cz; }
+        return;
+    }
+    Floor *f = &g_v.floor;
+    ChangeView *w = &g_v.view[g_v.to];
+    if (f->bad[0] || !f->nrecs || f->nrecs > CHANGE_LIGHT_RECS) {
+        fprintf(stderr, "change floor of %08x/%d not drawn from outside: %s\n", f->t.seed, f->t.section, f->bad[0] ? f->bad : "its lights overrun their table");
+        g_v.bad[g_v.of] = true;
+    } else {
+        w->inst = (KitInst *)malloc(sizeof(KitInst) * (size_t)(f->ninst + 1));
+        w->recs = (uint32_t *)malloc(16u * (size_t)f->nrecs);
+        if (!w->inst || !w->recs) fatal("out of memory for the floors seen from outside");
+        uint32_t n = 0;
+        for (uint32_t i = 0; i < f->ninst; ++i) if (f->inst[i].module != PMK_O_PANE) w->inst[n++] = f->inst[i];
+        memcpy(w->recs, f->recs, 16u * (size_t)f->nrecs);
+        static uint32_t version;
+        w->f = (ChunksFar){ f->cx, f->cz, g_v.to, w->inst, n, w->recs, f->nrecs, ++version, { f->mn[0], f->mn[1], f->mn[2] }, { f->mx[0], f->mx[1], f->mx[2] } };
+        w->seed = f->t.seed; w->section = f->t.section; w->x = f->t.ox; w->z = f->t.oz;
+        w->on = true;
+    }
+    release(f);
+}
+/* Nothing of it at work (floor_build.c is one thread's at a time): when a floor is laid out on the main thread, at start-up. */
+static void views_settle(void) { if (g_v.job.busy) { side_wait(&g_v.job); view_take(); } }
+
+static bool view_has(const CityTower *t) {
+    for (int i = 0; i < CHANGE_VIEWS; ++i) if (g_v.view[i].on && g_v.view[i].seed == t->seed && g_v.view[i].section == t->section && g_v.view[i].x == t->ox && g_v.view[i].z == t->oz) return true;
+    return false;
+}
+
+/* The next job: the nearest floor not laid out, or the nearest chunks not looked through, whichever is nearer. */
+static void view_next(const double eye[3]) {
+    const double R = CHANGE_VIEW_M + 60.0;
+    const int cx = (int)floor(eye[0] / CHUNK_SIZE), cz = (int)floor(eye[2] / CHUNK_SIZE), n = (int)ceil(R / CHUNK_SIZE);
+    int best = -1, k = 0;
+    double least = R, off[VIEW_SCAN];
+    for (int i = 0; i < g_v.ntower; ++i) {
+        const double d = view_off(g_v.tower[i].ox, g_v.tower[i].oz, eye);
+        if (d < least && !g_v.bad[i] && !view_has(&g_v.tower[i])) { least = d; best = i; }
+    }
+    /* what is far off is forgotten, to be found again */
+    for (int i = 0; i < g_v.nseen;) {
+        if (abs(g_v.seen[i].cx - cx) > n + 2 || abs(g_v.seen[i].cz - cz) > n + 2) {
+            for (int t = 0; t < g_v.ntower;) {
+                if ((int)floor(g_v.tower[t].ox / CHUNK_SIZE) == g_v.seen[i].cx && (int)floor(g_v.tower[t].oz / CHUNK_SIZE) == g_v.seen[i].cz) {
+                    g_v.tower[t] = g_v.tower[--g_v.ntower]; g_v.bad[t] = g_v.bad[g_v.ntower]; best = -1;
+                } else ++t;
+            }
+            g_v.seen[i] = g_v.seen[--g_v.nseen];
+        } else ++i;
+    }
+    for (int dz = -n; dz <= n; ++dz)
+        for (int dx = -n; dx <= n; ++dx) {
+            const double d = view_off((cx + dx + 0.5) * CHUNK_SIZE, (cz + dz + 0.5) * CHUNK_SIZE, eye);
+            if (d > R + 0.7 * CHUNK_SIZE || (k == VIEW_SCAN && d >= off[k - 1])) continue;
+            bool seen = false;
+            for (int i = 0; i < g_v.nseen && !seen; ++i) seen = g_v.seen[i].cx == cx + dx && g_v.seen[i].cz == cz + dz;
+            if (seen) continue;
+            int at = k < VIEW_SCAN ? k++ : k - 1;
+            for (; at > 0 && off[at - 1] > d; --at) { off[at] = off[at - 1]; g_v.look[at] = g_v.look[at - 1]; }
+            off[at] = d; g_v.look[at].cx = cx + dx; g_v.look[at].cz = cz + dz;
+        }
+    g_v.nlook = k;
+    if (best >= 0 && (!k || least <= off[0] + CHUNK_SIZE)) {
+        int to = -1;
+        double most = least + 20.0;   /* a place free, else the furthest one's, if it is further than this */
+        for (int i = 0; i < g_v.cap; ++i) {
+            const double d = g_v.view[i].on ? view_off(g_v.view[i].x, g_v.view[i].z, eye) : 1e9;
+            if (d > most && (g_v.view[i].on || g_v.tick - g_v.left[i] > CHUNKS_FAR_REST)) { most = d; to = i; }
+        }
+        if (to >= 0 && g_v.view[to].on) { view_drop(to); return; }   /* (and its slot rests) */
+        char why[160] = "";
+        if (to < 0) { if (!k) return; }
+        else if (!stand(&g_v.floor, &g_v.tower[best], g_v.tower[best].change, why, sizeof(why))) { fprintf(stderr, "change floor of %08x/%d: %s\n", g_v.tower[best].seed, g_v.tower[best].section, why); g_v.bad[best] = true; release(&g_v.floor); return; }
+        else { g_v.laying = true; g_v.to = to; g_v.of = best; side_start(&g_v.job, view_worker, NULL); return; }
+    }
+    if (k) { g_v.laying = false; side_start(&g_v.job, view_worker, NULL); }
+}
+
+void change_views_frame(ChunkSystem *cs, const double eye[3], uint32_t out[][4], float info[4]) {
+    static int most = -1;
+    if (most < 0) { const char *e = getenv("NEONCITY_CHANGE_VIEWS"); most = e ? atoi(e) : CHANGE_VIEWS; most = most < 0 ? 0 : most > CHANGE_VIEWS ? CHANGE_VIEWS : most; g_v.cap = most; }
+    memset(out, 0, sizeof(uint32_t) * 4 * (CHANGE_VIEWS / 2));
+    info[0] = info[2] = info[3] = 0.0f; info[1] = CHANGE_VIEW_M;
+    if (!most) return;
+    const double t0 = glfwGetTime();
+    if (!g_v.tower) {
+        g_v.tower = (CityTower *)malloc(sizeof(CityTower) * VIEW_TOWERS); g_v.found = (CityTower *)malloc(sizeof(CityTower) * VIEW_SCAN * 16);
+        if (!g_v.tower || !g_v.found) fatal("out of memory for the floors seen from outside");
+        g_v.tick = CHUNKS_FAR_REST + 1;
+    }
+    g_v.tick++;
+    const bool done = g_v.job.busy && side_finished(&g_v.job);
+    if (done) view_take();
+    if (!g_v.job.busy) {
+        if (g_v.frame != terrain_frame()) {   /* another frame of the world: all of it stands elsewhere */
+            for (int i = 0; i < CHANGE_VIEWS; ++i) view_drop(i);
+            g_v.ntower = g_v.nseen = 0;
+            g_v.frame = terrain_frame();
+        }
+        view_next(eye);
+    }
+    const ChunksOffice *open = chunks_office_set(cs);
+    ChunksFar f[CHANGE_VIEWS];
+    int n = 0;
+    for (int i = 0; i < CHANGE_VIEWS && g_v.frame == terrain_frame(); ++i) {
+        const ChangeView *w = &g_v.view[i];
+        if (!w->on || view_off(w->x, w->z, eye) > CHANGE_VIEW_M + 60.0) continue;
+        if (open && !open->coming && g->change && g->t.seed == w->seed && g->t.section == w->section) continue;
+        out[n >> 1][(n & 1) * 2] = w->seed; out[n >> 1][(n & 1) * 2 + 1] = (uint32_t)w->section;
+        f[n++] = w->f;
+        g_v.left[i] = g_v.tick;
+    }
+    info[0] = (float)n;
+    chunks_set_far(cs, f, n);
+    if (n > g_v.told && getenv("NEONCITY_CHANGE_TELL")) {
+        uint32_t parts = 0;
+        for (int i = 0; i < n; ++i) parts += f[i].ninst;
+        printf("change floors seen from outside: %d, %u parts, of %d towers in %d chunks; the main thread's worst %.2f ms\n", n, parts, g_v.ntower, g_v.nseen, g_v.most);
+        g_v.told = n;
+    }
+    g_v.ms = (glfwGetTime() - t0) * 1000.0;
+    g_v.most = maxf((float)g_v.most, (float)g_v.ms);
 }
 
 bool office_floor_stats(char *buf, size_t n) {

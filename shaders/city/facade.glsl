@@ -71,6 +71,9 @@ vec3 coreGlassShade(vec3 p, vec3 n, vec3 V, vec3 T, vec3 diff, vec3 spec, float 
     return mix(col, vec3(0.085, 0.082, 0.076) * diff + spec + sky * 0.05, cap);
 }
 
+// The floors where lifts are changed (EI9d), as one light: a room's (Room.light), for their windows too far off to see into.
+const vec3 CHANGE_GLOW = vec3(0.44, 0.30, 0.21);   // (as those near by come out on the whole)
+
 vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
     vec3 V = -normalize(rel);
     // Facade data (facade_mat in src/city/mesh_building.c):
@@ -358,7 +361,13 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
 
     // A real window (impostorSeesOut) is its glass over what stands behind it, which the prepass and so the
     // shadow rays saw instead. The lamps' light here only tints the floor: it goes unshadowed.
-    bool realWindow = imp.m >= 0 && impostorSeesOut(seed, prm, vAux, vFacePack, rel, n, u, vAbs, 0.01);
+    bool change = vAux >> 28 == BAND_CHANGE && plate != 0u;   // EI9d: where the lifts are changed: lit at every hour, no blinds; drawn itself behind the glass, near enough
+    bool realWindow = (imp.m >= 0 || change) && impostorSeesOut(seed, prm, vAux, vFacePack, rel, n, u, vAbs, 0.01);
+    float changeIn = change && realWindow ? smoothstep(1.0, 0.85, length(rel) / frame.changeInfo.y) : 0.0;
+    if (change) {
+        room.lit = true; room.tv = false; room.person = false; room.curtain = 0.0; room.blinds = 0.0;
+        room.light = CHANGE_GLOW * (1.0 - changeIn); room.bright = 1.0;
+    }
 #ifdef RT_SHADOWS
     if (realWindow) gShadowFade = 1.0;
 #endif
@@ -442,7 +451,7 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
     }
     vec3 refl = envReflection(R);
     // Privacy film across the bottom of some panes: dark, on the glass itself.
-    float film = hf(roomHash, 52u) < 0.3 ? mix(0.2, 0.38, hf(roomHash, 53u)) : 0.0;
+    float film = !change && hf(roomHash, 52u) < 0.3 ? mix(0.2, 0.38, hf(roomHash, 53u)) : 0.0;
     vec3 roomAvg = room.lit ? room.light * room.bright * 0.42 : gWinE * 0.08;
     if (room.blinds > 0.0 && room.lit) roomAvg *= 1.0 - 0.4 * room.blinds;
     if (!room.lit) roomAvg += gWinE * 0.2 * max(room.blinds, room.curtain * 0.5);
@@ -471,6 +480,8 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
                 inner = impostorTrace(imp, u, fv * floorH, d, -V, vAbs, length(rel), zSide, party, slabC, realWindow);
             }
             through = gImpOut;
+        } else if (changeIn > 0.0) {
+            inner = roomAvg; through = changeIn;
         } else {
             inner = cornerRoom ? cornerInterior(vec2(fu, fv), d, W, H, D, room, glassL, glassR, -V, vAbs,
                                                 vec2(x0, x1) * D, vec2(x0, x1) * D, vec2(y0, y1) * H)
@@ -525,6 +536,7 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
     if (farT > 0.0) {
         // average of many cells: expected lit fraction and window area
         vec3 avgLight = (tintSel < 0.5 ? kelvin(3050.0) : kelvin(3600.0)) * 1.15 * 0.42;
+        if (change) avgLight = CHANGE_GLOW * 0.42 / max(litFrac, 0.01);
         vec3 avgWin = (avgLight * litFrac * glassT + gWinE * 0.1 * (1.0 - litFrac)) * (1.0 - F) + refl * F;
         vec3 far_ = mix(wallLit, avgWin, winW * winH);
         col = mix(col, far_, farT);
@@ -538,7 +550,8 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
         through *= 1.0 - max(barCov, railCov);
     }
     // the window's own light goes on the samples it covers; the city behind is on the rest
-    through *= cov * (1.0 - lodT) * (1.0 - farT);
+    if (changeIn > 0.0) through = max(through, changeIn * lodT);   // (it is itself however small)
+    through *= cov * (change ? 1.0 : 1.0 - lodT) * (1.0 - farT);
     if (realWindow && through > 0.01) {
         float covered = windowCoverage(through, F);
         col /= covered;
@@ -556,6 +569,7 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
 // The mean light through the window in bay `bay` of floor floorIdx of this face: as shadeFacade picks its rooms.
 vec3 trimWindowLight(uint seed, int section, int faceDir, int nextFace, bool endShare, int bay, int nBays, int floorIdx, float bayW, float floorH, uint plate, OtFace face, bool fine) {
     if (plantFloorAt(vAux, float(floorIdx))) return vec3(0.0);   // louvres
+    if (vAux >> 28 == BAND_CHANGE && plate != 0u) return coreGlass(seed, section, plate, face, (float(bay) + 0.5) * bayW, fine) ? vec3(0.0) : CHANGE_GLOW * 0.42;
     uint sh = styleHash(seed);
     ivec2 rk = cornerKey(faceDir, nextFace, endShare, bay, nBays - 1);
     float litFrac = cityLitFrac(0.16 + 0.42 * hf(sh, 6u), hf(sh, 8u));   // by the hour (DN7)

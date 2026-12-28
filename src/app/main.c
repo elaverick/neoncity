@@ -516,6 +516,7 @@ static void capture_step(Capture *c, GLFWwindow *win, ChunkSystem *chunks, Rende
         const char *check = getenv("NEONCITY_PROBE_CHECK");   /* (the probes' check takes that long after they have settled) */
         if (c->liftStage == LSTAGE_RIDE || c->liftFrames > 150 + (check ? atoi(check) + 200 : 0)) {   /* (on the way it is shot as it goes; else once the view has stood) */
             if (c->path) renderer_request_screenshot(renderer, c->path);
+            if (s.farInCar) { ok = false; printf("lift: a change floor as the city sees it was drawn in a lift's shut car, %d times\n", s.farInCar); }
             printf("lift: %s; frame time %.2f ms (avg), drawn chunks %d, resident %d\n", ok ? "all right" : "FAILED", emaDt * 1000.0f, s.drawnChunks, s.resident);
             for (int i = 0; i < 2; ++i)
                 if (c->walkFrames[i]) printf("walker %s: %.3f ms a frame, %.2f at most, over %d\n", i ? "on the floors" : "below", c->walkMs[i] / (float)c->walkFrames[i], c->walkWorst[i], c->walkFrames[i]);
@@ -858,6 +859,7 @@ static void run(GLFWwindow *win, VkCore *vk, ChunkSystem *chunks, Renderer *rend
         lifts_frame(chunks, player);
         office_floor_frame(chunks, player->eye, ubo.clock[0], (int)lrintf(ubo.clock[1]));
         office_floor_band(ubo.office);
+        change_views_frame(chunks, player->eye, ubo.changes, ubo.changeInfo);
         bool resized = g_resized;
         g_resized = false;
         renderer_frame(renderer, &ubo, player->eye, resized);

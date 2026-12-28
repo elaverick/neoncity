@@ -134,6 +134,8 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 smog;       // the smog's top over the cities' cloud (hazeAmount), in the haze's heights: x over the eye, y the deck's cover over the eye (whatever its height), z the lowest over any city drawn (1e9: none) (src/app/weather.c)
     uvec4 office;    // EI4a: the band of a facade left out (officeBand): its building's seed, section and floor (and over 16 bits how many more); w 1, or 0 for none (src/app/office_floor.c), or 2 in the outside cube's faces: the explored floor's tower's relief is left out too (city.vert)
     vec4 officeCube[6];   // EI4b: the room cube's faces: where the eye was as each was drawn, camera-relative; w one over its pre-exposure, 0 for none (src/render/office_gpu.c)
+    uvec4 changes[CHANGE_VIEWS / 2];   // EI9d: the towers whose change of lifts is drawn itself behind its windows, two an entry: building's seed, section
+    vec4 changeInfo; // x how many, y how far off they are drawn (m) (src/app/office_floor.c)
     vec4 outside;    // EI6: the outside cube (outside.glsl): the explored floor's middle, camera-relative, where it is seen from; w 1 once it is filled, 0 for none, 2 to show it in the windows (src/render/outside_gpu.c)
 } frame;
 

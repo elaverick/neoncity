@@ -20,6 +20,7 @@
 #define KIT_L1_FAR    30.0f   /* L1 to here, L2 beyond (docs/noodle-bar-target.md) */
 #define KIT_TRI_PX    0.15f   /* triangles a pixel a module's level may put on the screen (its bounding disc) */
 #define KIT_PLANT_PX  12.0f   /* an office plant whose radius covers fewer pixels than this has its coarse level */
+#define KIT_SEEN_RADIUS 0.2f  /* but of a floor seen from outside (EI9d) nothing larger than this goes before the floor does: stools, lamps, the coffee machine */
 #define KIT_PX_GONE   0.6f    /* a module whose radius covers fewer pixels than this is not drawn */
 #define KIT_FADE_K    200.0f  /* a module fades out by KIT_FADE_K times its radius (KIT_FADE_MIN .. KIT_DISTANCE) */
 #define KIT_FADE_MIN  6.0f
@@ -334,7 +335,8 @@ void kit_add(KitGpu *k, int slot, const KitInst *inst, uint32_t n, const KitLeaf
             c[r] = row[r][0] * ce[0] + row[r][1] * ce[1] + row[r][2] * ce[2] + row[r][3];
         }
         float rad = k->radius[m] * sc, d = sqrtf(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
-        if (k->rt && k->blas[m] >= 0 && m == PMK_O_PANE) {   /* the building's own glass and its blinds; a meeting room's hinders no ray */
+        if (!mask) {   /* EI9d: no ray's (a floor seen from outside) */
+        } else if (k->rt && k->blas[m] >= 0 && m == PMK_O_PANE) {   /* the building's own glass and its blinds; a meeting room's hinders no ray */
             if (mask == RT_MASK_OFFICE && (ki->part & (OPANE_WINDOW | OPANE_BLIND)) && d < KIT_RT_RANGE + rad) {
                 rt_add_instance_xf(k->rt, slot, k->blas[m], (const float (*)[4])row, RT_MASK_PANE, RT_INST_CITY | (uint32_t)ki->part << 2 | kit_pane_look(ki) << 10, false);
                 k->st.rtInstances++;
@@ -344,10 +346,10 @@ void kit_add(KitGpu *k, int slot, const KitInst *inst, uint32_t n, const KitLeaf
             k->st.rtInstances++;
         }
         if (rec < 0) continue;
-        float fade = k->fade[m] * sc;
+        float fade = mask ? k->fade[m] * sc : 1e9f;
         if (d > fade) continue;
         float px = rad / maxf(d, 0.05f) * k->pixScale;
-        if (px < KIT_PX_GONE) continue;
+        if (px < KIT_PX_GONE && (mask || rad < KIT_SEEN_RADIUS)) continue;
         const float rc = k->radius[m] * sMax;
         if (!frustum_test_aabb(&k->fr, v3(c[0] - rc, c[1] - rc, c[2] - rc), v3(c[0] + rc, c[1] + rc, c[2] + rc))) continue;
         /* the finest level its distance allows, made coarser while it would put more than KIT_TRI_PX
@@ -366,6 +368,7 @@ void kit_add(KitGpu *k, int slot, const KitInst *inst, uint32_t n, const KitLeaf
         }
         const int pane = m == PMK_O_PANE;   /* one draw of them, in the order they were given (EI4b: the windows, then what stands before them) */
         if (pane) lod = PM_LOD0;
+        while (!mask && lod > PM_LOD0 && !k->group[m][lod].indexCount) lod--;   /* what has no coarse level keeps the last it has */
         if (k->group[m][lod].indexCount == 0) continue;
         if (k->ncand >= KIT_MAX_INST) continue;
         /* shrinking into its centre over the last quarter of its fade distance (a stand-in for the shell's part not) */
