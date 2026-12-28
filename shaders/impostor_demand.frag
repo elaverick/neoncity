@@ -31,7 +31,7 @@ void main() {
     if (vParams.x != MAT_FACADE || code == 0u || ((px.x | px.y) & 3) != 0 || length(vRel) > interiors.info.w * 2.5) return;
     float groundH = facadeGroundH(vSeed) * (((vParams.z >> 1) & 3u) == 2u ? 2.0 : 1.0);
     float floorIdx = floor((vLocal.y - vBase - SIDEWALK_HEIGHT - groundH) / facadeFloorH(vSeed));
-    if (floorIdx < 0.0 || !impostorFloor(vSeed, int(vParams.y), int(floorIdx))) return;
+    if (!officesAt(vAux, floorIdx) || !impostorFloor(vSeed, int(vParams.y), int(floorIdx))) return;
     OtFace f = plateFace(vFacePack, vAux, vParams.w, vUV.x);
     if (coreGlass(vSeed, int(vParams.y), code, f, vUV.x, (vParams.z & 64u) != 0u)) return;
     OtPlate p;

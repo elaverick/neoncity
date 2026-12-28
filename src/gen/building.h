@@ -1,5 +1,6 @@
 #pragma once
 #include "city.h"
+#include "facade_band.h"
 
 /* Rule-based building generation (see docs/procedural-building-generation.md).
  *
@@ -87,8 +88,14 @@ typedef struct BSection {
     uint8_t unit, head, paint, braceBy, posts;
     float   fill;                 /* a gasholder's lifts, raised 0..1 */
     uint8_t core;                 /* an office tower's: where its lifts stand on its plate (OT_CORE_* in src/office/tile_rules.h; 0
-                                   * the middle), the same on all its floors (building_core.c) */
+                                   * the middle), the same on all its floors (building_core.c) but for a tall tower's from `change` on */
+    uint8_t upper;                /* EI9c2: where it stands from there up (bsec_core_at) */
+    int16_t change;               /* the lower of the two floors a tall tower's lifts are changed on (building_lifts.c), over a floor of plant; 0: none */
 } BSection;
+
+/* Where the core stands on floor k of a section, and whether its lifts are changed there. */
+static inline int bsec_core_at(const BSection *s, int k) { return s->change && k >= s->change ? s->upper : s->core; }
+static inline int bsec_changes_at(const BSection *s, int k) { return s->change && k >= s->change && k < s->change + CHANGE_STOREYS; }
 
 /* The ground floor in a building's own frame, whose y = 0 is the street: the
  * sidewalk's height. The generators (buildings, lobbies, arcologies) build up
@@ -118,12 +125,13 @@ typedef struct BHole { int deck, unit; float x, z, r; } BHole;
 typedef struct BHall { int face, at, lifts; float x[2], z[2], nx, nz; } BHall;
 /* A tower's lifts (building_lifts.c; EI9). Floors are counted as CityTower's are, 0 the first over the ground
  * floor. A bank starts from the lobby or from the floor the lifts are changed on, opens on the floors [lo, hi) of a section, whose core stands where
- * `core` says (above the change perhaps not BSection.core), and may go on `to` the change, two storeys high (else BL_NOWHERE). beside: a podium's, which stands clear of the tower's core. */
+ * `core` says (from the change up BSection.upper), and may go on `to` the change, two storeys high (else BL_NOWHERE); one that only goes there has no
+ * floors of its own (lo and hi 0). beside: a podium's, which stands clear of the tower's core. */
 #define BL_LOBBY    (-1)
 #define BL_NOWHERE  (-2)
 #define BL_MAX_BANK 12
 #define BL_TOWERS   2           /* a lobby has the lifts of this many (a twin's two) */
-typedef struct BBank  { int sec, core, from, lo, hi, to, beside, nth; BHall hall; } BBank;   /* nth: its place among its section's in bsec_banks */
+typedef struct BBank  { int sec, core, from, lo, hi, to, beside, nth; BHall hall; } BBank;   /* nth: its place among its section's (bsec_banks) */
 typedef struct BLifts {
     int      main, change, upper;   /* the tower's section; the floor of the change (BL_NOWHERE: none); where its core stands above that */
     int      nochange;              /* tall enough for one, but no core leaves room for both sets of doors on a floor */
@@ -198,15 +206,19 @@ float       bsec_core_seat(const BGraph *g, int i, int j);
  * (src/office/floor_plate.h). 0 if the section's floors have no tiles, and so no core. */
 typedef struct BCore { int lifts; float x[4], z[4], lx[2], lz[2], nx, nz; } BCore;
 int         bsec_core(const BGraph *g, int i, BCore *c);
-int         bgen_lifts(const BGraph *g, const Building *b, int lobby, int tower, int change, BLifts *L);   /* tower: one of bgen_ground_cores(lobby); change: whether a tall one's are changed part way up; 0 if it has no core */
-/* Every such tower's, into the graph, and the cores of what stands on them where their lifts need them: bgen_build's last step. EI9b1: none is changed part way up until the floor for it is built (EI9c), so a
- * tall tower's banks all start from the lobby. */
+int         bgen_lifts(const BGraph *g, const Building *b, int lobby, int tower, BLifts *L);   /* tower: one of bgen_ground_cores(lobby); 0 if it has no core */
+/* Every such tower's, into the graph, with the floor its lifts are changed on and the cores of what stands on it where their lifts need them:
+ * bgen_build's last step. */
 void        bgen_place_lifts(BGraph *g, const Building *b);
-/* The lifts of the tower section sec is, NULL if they aren't planned; and any section's own banks from the lobby (a podium's and a setback's too:
- * EI9b2), lowest floors first: how many. */
+/* The lifts of the tower section sec is, NULL if they aren't planned; those that have a bank for section sec, whichever tower it stands on or
+ * under; and any section's own banks (a podium's and a setback's too: EI9b2), those from the lobby first, each lot's lowest floors first and one
+ * that only goes to the change after them: how many. */
 const BLifts *bsec_lifts(const BGraph *g, int sec);
-int         bgen_top_floor(const BGraph *g, int sec);   /* the highest floor of a section, as they are numbered; -1: of them all, but for a crown no lift goes to */
+const BLifts *bsec_lifts_to(const BGraph *g, int sec);
+int         bgen_lobby_top(const BGraph *g);   /* the highest floor a lift from the lobby goes to */
 int         bsec_banks(const BGraph *g, int sec, const BBank **out, int max);
+/* What a sign over a bank's doors on the floor it starts from says: the lowest floor it opens on and the highest, the change if it goes there. */
+void        bbank_floors(const BBank *q, int *lowest, int *highest);
 /* What the facade and the floors have for where floor k of section sec has its lifts' hall (OFFICE_HALL_CODE; 0: the plate's own place). */
 int         bsec_hall_code(const BGraph *g, int sec, int k);
 int         bgen_lifts_sound(const BGraph *g, const BLifts *L, const char **why);
@@ -215,7 +227,8 @@ int         bgen_lifts_sound(const BGraph *g, const BLifts *L, const char **why)
 struct ChangeSite;
 int         bsec_change_site(const BGraph *g, const BLifts *L, struct ChangeSite *s);
 int         bsec_floors(const BGraph *g, int i, int *lo, int *hi);   /* its floors, [lo, hi): how many */
-int         bsec_plant_floor(const BSection *s, int k);              /* the shader's plantCode */
+int         bsec_plant_floor(const BSection *s, int k);              /* a louvred one: by the section's plant code, or under the change */
+int         bsec_plant_coded(const BSection *s, int k);              /* by its code alone, which the shaders have (facade_band.h) */
 /* The sections whose lifts come down to ground section si, tallest first, one for each stack that stands on it (a twin's two
  * towers); a stack's other sections have lifts of their own that don't. Returns how many (at most max). */
 int         bgen_ground_cores(const BGraph *g, int si, int *out, int max);

@@ -161,10 +161,9 @@ static int glass_near(const BGraph *bg, int si, float faceW, float u, float y, f
     }
     if (!r.atGround || y1 > r.base) {
         if (r.cladding) return 1;
-        int every = 6 + 3 * (s->plant & 15);
         for (int k = (int)floorf((y0 - r.base) / r.fh); k <= (int)floorf((y1 - r.base) / r.fh); ++k) {
             if (r.atGround && k < 0) continue;
-            if ((s->plant & 15) && k > 0 && k % every == every - 1) continue;   /* louvred plant floor */
+            if (bsec_plant_floor(s, k)) continue;   /* louvred */
             float b0 = r.base + r.fh * ((float)k + r.sill), b1 = b0 + r.fh * r.winH;
             for (int j = (int)floorf(u0 / r.bw); j <= (int)floorf(u1 / r.bw); ++j) {
                 float a0 = r.bw * ((float)j + 0.5f - 0.5f * r.winW), a1 = r.bw * ((float)j + 0.5f + 0.5f * r.winW);
@@ -228,8 +227,7 @@ static int solid_spot(const BGraph *bg, int si, int li, int k, float faceW, floa
                 TRY((float)(j + 1) * bw, cy);
             }
         }
-        int every = 6 + 3 * (s->plant & 15);
-        if ((s->plant & 15) && kf > 0 && kf % every == every - 1)
+        if (bsec_plant_floor(s, kf))
             TRY(u, clampf(y, base + (float)kf * fh + maxf(mv, 0.3f), base + (float)(kf + 1) * fh - maxf(mv, 0.3f)));
     }
 #undef TRY

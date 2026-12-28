@@ -894,9 +894,10 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
   - 33 sections in 1 km have a lobby that can't be laid out round the tower's core (211 impostor floors): the core is turned against the lobby, stands in the entrance's way or past the lobby.
   - **Lift banks and sky lobbies** (the user asked, 2026-12-24): a real tower's lifts are in banks, each with doors only on its own
     stretch of floors, blind past the rest, and the tallest change lifts at a sky lobby, where the shafts can stand elsewhere above.
-    The banks are in (EI9b1; "Banks and the change of lifts" in the target doc), all of them from the lobby until EI9c builds the change.
+    Both are in (EI9b, EI9c; "Banks and the change of lifts" in the target doc). Left: the change floor seen from the street (EI9d).
   - Towers with shops on the ground have no lobby, so can't be entered: half of those with impostor floors. EI9e: an office door between two shops, a small
     lift lobby behind it (the user, 2026-12-27), made so that homes can use it later.
+  - **Plant floors** (the user, 2026-12-28): to be walked into from the stairs, never by lift, with the lifts' machinery over their shafts. After the rooms (RM1-RM4) and the stairs (EI10): EI10b.
   - **Lavatories** behind doors that open: on the change floors (in, EI9c1, empty), and in the lobbies (the user, 2026-12-27): the toilet models come from the user before RM1.
   - A big core's leftover is all risers, up to 9 x 15 m of blank stone in the lobby; its toilets and stores could go in there.
   - A core too small for a stair has it beside it in the lobby, and the office floors show none.
@@ -907,8 +908,9 @@ Office floors you can visit by lift, tiled from the impostors' modules so they a
     included). Later, perhaps: glass panels in the lanes that open as you walk up (now they stand open).
   - The car's light goes out of its doors, and the floor's in, by the probes alone: no patch of it lies on the carpet before them.
   - They make no sound (the game has none yet).
-- **A core wall beside its lit strip is too bright**: `tools/interior_light.py` view C, x1.72 of the traced one where the limit is 1.5, all of it at a shallow angle along the strip. Since the banks
-  moved floor 49's hall (EI9b1; found at EI9c1, the same in 8137e2f); at EI8 that view saw another part of the wall and passed.
+- **A core wall beside its lit strip is too bright**: `tools/interior_light.py` view C, x1.72 of the traced one where the limit is 1.5, all of it at a shallow angle along the strip. Seen from EI9b1 to
+  EI9c1, while the banks had floor 49's hall on another side (build 3a0a56a to see it). EI9c2 moved the hall again, so that view looks at a meeting room and passes, as at EI8: nothing was mended. The check
+  wants a view along a bare strip, on a floor picked for it.
 - **The change floor's shadow rays** take 0.41-0.76 ms of GPU time against the budget's 0.5 (EI9c1; an office floor's take 0.11-0.30): it has up to 52 lights, 41 on the target tower's. The whole frame is 6.2-7.5 ms of 13.5.
 - **The ride is the loading** (EI5b; "The lifts" in the target doc). Left:
   - Once in most runs, 20-30 s after the start, one frame takes 150-230 ms, with or without a lift: the wait is in `vkWaitForFences` while our own

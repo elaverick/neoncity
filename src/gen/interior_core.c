@@ -554,7 +554,7 @@ void find_tower_cores(Gen *G, int q) {
         for (int i = 0; i < 4; ++i) quarter_turn(4 - q, c.x[i], c.z[i], &f->x[i], &f->z[i]);
         for (int b = 0; b < T->nbank; ++b) {   /* (its own first: building_lifts.c) */
             const BHall *h = &T->bank[b].hall;
-            if (T->bank[b].from != BL_LOBBY || T->bank[b].hi <= T->bank[b].lo || minf(fabsf(h->nx), fabsf(h->nz)) > 0.01f) continue;
+            if (T->bank[b].from != BL_LOBBY || minf(fabsf(h->nx), fabsf(h->nz)) > 0.01f) continue;
             TowerBank *t = &G->fixedBank[G->nfixed][nb++];
             t->sec = T->bank[b].sec; t->bank = T->bank[b].nth; t->lifts = h->lifts;
             for (int i = 0; i < h->lifts; ++i) quarter_turn(4 - q, h->x[i], h->z[i], &t->x[i], &t->z[i]);

@@ -1062,6 +1062,10 @@ static int zfight_scan(double X, double Z, double R) {
             /* the pair's materials, in a fixed order, so a/b and b/a group together */
             const uint8_t *pa = a->prm, *pb = b->prm;
             if (memcmp(pa, pb, 4) > 0) { const uint8_t *t = pa; pa = pb; pb = t; }
+            if (getenv("ZF_ALL"))   /* every pair, by the middle of what the two's bounds share */
+                printf("    pair %u/%u/%u/%u vs %u/%u/%u/%u at (%.3f %.3f %.3f) n (%.2f %.2f %.2f)\n", pa[0], pa[1], pa[2], pa[3], pb[0], pb[1], pb[2], pb[3],
+                       X + 0.5f * (fmaxf(a->mn[0], b->mn[0]) + fminf(a->mx[0], b->mx[0])), 0.5f * (fmaxf(a->mn[1], b->mn[1]) + fminf(a->mx[1], b->mx[1])),
+                       Z + 0.5f * (fmaxf(a->mn[2], b->mn[2]) + fminf(a->mx[2], b->mx[2])), a->n[0], a->n[1], a->n[2]);
             int k = 0;
             while (k < ng && (memcmp(g[k].a, pa, 4) || memcmp(g[k].b, pb, 4))) ++k;
             if (k == ng) {

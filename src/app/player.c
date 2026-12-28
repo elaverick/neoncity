@@ -288,8 +288,9 @@ static void collide_street(double *x, double *z, double feet, bool doors) {
 bool player_stands(double x, double z, double feet, bool *in) {
     double px = x, pz = z;
     float y;
-    if (in) *in = floor_height(x, z, &y);
-    collide_street(&px, &pz, feet, false);
+    const bool up = office_floor_at(x, z, feet, 1.0, NULL);   /* (as collide) */
+    if (in) *in = up || floor_height(x, z, &y);
+    if (up) office_floor_collide(&px, &pz, RADIUS); else collide_street(&px, &pz, feet, false);
     return fabs(px - x) + fabs(pz - z) < 0.002;
 }
 

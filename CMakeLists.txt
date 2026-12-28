@@ -187,7 +187,7 @@ set(SHADER_VARIANTS city_rt.frag:city.frag:RT_SHADOWS city_pre.vert:city.vert:PR
                     proxy/proxy_house.vert:proxy/proxy.vert:HOUSE_PRISM)   # the house rows' far prisms
 # Shaders also include the #define-only headers they share with C.
 set(SHADER_SHARED_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/src/core/distances.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/clouds.h
-                          ${CMAKE_CURRENT_SOURCE_DIR}/src/core/light_units.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/city_hours.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/atmosphere.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/house_surf.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/probe_shape.h
+                          ${CMAKE_CURRENT_SOURCE_DIR}/src/core/light_units.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/city_hours.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/atmosphere.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/house_surf.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/facade_band.h ${CMAKE_CURRENT_SOURCE_DIR}/src/core/probe_shape.h
                           ${CMAKE_CURRENT_SOURCE_DIR}/src/terrain/terrain_clip.h
                           ${CMAKE_CURRENT_SOURCE_DIR}/src/terrain/terrain_planet.h
                           ${CMAKE_CURRENT_SOURCE_DIR}/src/grass/grass_rules.h

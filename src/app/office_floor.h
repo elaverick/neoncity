@@ -56,7 +56,7 @@ bool office_floor_change(void);
 /* This frame's, for the chunk streamer: the floor while the eye is on it, else none. Its lights are those its impostor
  * shows at this hour (the city's clock) when it is first drawn, and stay so while it is open. */
 void office_floor_frame(struct ChunkSystem *cs, const double eye[3], float hour, int weekday);
-/* Which floor's band of its tower's facade the shaders leave out (FrameUBO.office): none, unless NEONCITY_OFFICE_OPEN is set, to
+/* Which floor's band of its tower's facade the shaders leave out (FrameUBO.office; two floors where its lifts are changed): none, unless NEONCITY_OFFICE_OPEN is set, to
  * compare the floor with its impostor from outside. */
 void office_floor_band(uint32_t out[4]);
 /* One line on the floor open: what it holds. False for none. */

@@ -1,7 +1,7 @@
 """The explorable interiors' gate (roadmap EI8): one tower end to end, against docs/Neoncity-Explorable-Interiors-Roadmap.md's "Initial milestone" and
 stage 9, with the budgets of docs/explorable-interiors-target.md.
 
-    trip    in from the street by the lobby's doors, by lift to FLOOR, on to another, to FLOOR again, back and out (NeonCity --lift), in RUNS processes
+    trip    in from the street by the lobby's doors, by lift to FLOOR (changing lifts on the way if it is over where they are changed), on to another, to FLOOR again, back and out (NeonCity --lift), in RUNS processes
             of its own each: it gets everywhere, no ride stalls, and the floor is the same to the bit within a run and from one to the next; the rides'
             times, the main thread's share, what a walker costs, and the most memory the game held
     sides   the impostor and the floor itself (NEONCITY_OFFICE_OPEN=1) from before every face and off every corner: whether the upright edges of what is behind
@@ -100,11 +100,14 @@ def trip(at, runs):
         whole = "lift: all right" in text and "lift script: in from the street" in text and "lift script: out on the pavement again" in text
         h = re.findall(r"again: ([0-9a-f]{8}), the same", text)
         hashes += h or ["none"]
+        changes = text.count("out where lifts are changed")   # a ride more each time, there and back
         rides = [tuple(map(float, r)) for r in re.findall(r"in ([\d.]+) s: ready, .*?the longest frame ([\d.]+) ms, at most ([\d.]+) ms of one", text)]
         ready = [float(x) for s in re.findall(r"s: ready, (.*?); the longest", text) for x in re.findall(r"after ([\d.]+) s", s)]
-        ok = ok and whole and bool(h) and "STALLED" not in text and "NOT" not in text and len(rides) == 4
+        ok = ok and whole and bool(h) and "STALLED" not in text and "NOT" not in text and len(rides) == 4 + changes
         say(f"trip {i}: {'there and back' if whole else 'FAILED'}, floor {at[2]} is {h[0] if h else '?'}; the most memory held: {held[0]:.0f} MB on the GPU, {held[1]:.0f} MB of main")
         if rides:
+            if changes:
+                say(f"  {len(rides)} rides, the lifts changed {changes} times")
             say(f"  rides {min(r[0] for r in rides):.1f}-{max(r[0] for r in rides):.1f} s (at least 4), all ready within {max(ready):.2f} s (3), the main thread's share "
                 f"at most {max(r[2] for r in rides):.2f} ms a frame (1), the longest frame {max(r[1] for r in rides):.1f} ms")
             ok = ok and min(r[0] for r in rides) >= 4 and max(ready) <= 3 and max(r[2] for r in rides) <= 1

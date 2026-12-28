@@ -50,7 +50,8 @@ typedef struct Floor {
     float       open_[OFFICE_MAX_LIFTS];    /* and how far open each lift's stand */
     ProbeBox    probes;       /* EI7a: its light probes, */
     uint8_t     off[PROBES_FLOOR];          /* those in its core among them, */
-    bool        change;       /* EI9c: it is where the tower's lifts are changed, k the lower of its two floors: not of tiles, but `c` */
+    bool        change;       /* EI9c: it is where the tower's lifts are changed, k the lower of its two floors: not of tiles, but `c`, */
+    char        bad[120];     /* and why that can't be planned, if it can't */
     ChangeFloor c;
     uint32_t    hung[64];     /* the pieces of its doors that open among inst, */
     int         nhung;
@@ -156,7 +157,7 @@ static void tell(void) {
     if (office_floor_stats(line, sizeof(line))) printf("%s\n", line);
     printf("office floor: %.0f KB while it is open, its lights' table %.0f KB on the GPU, its models the kit's\n", (double)floor_bytes() / 1024.0, (double)g->nrecs * 16.0 / 1024.0);
     if (!g->plate.round_ && !g->change)   /* the same floor on the baker's path tracer (tools/interior_bake/floor.c floor_still) */
-        printf("office floor: interior_bake --floor %08x,%d,%d,%d,%d,%d,%d,%d,%.4f,%d,%d,%d,%d,%d,%.4f,%.4f,%.4f,%.6f,%.6f,%.6f,%.6f,%d\n", g->t.seed, g->t.section, g->plate.a16, g->plate.b16, g->plate.cut16, g->t.core, g->k, g->state,
+        printf("office floor: interior_bake --floor %08x,%d,%d,%d,%d,%d,%d,%d,%.4f,%d,%d,%d,%d,%d,%.4f,%.4f,%.4f,%.6f,%.6f,%.6f,%.6f,%d\n", g->t.seed, g->t.section, g->plate.a16, g->plate.b16, g->plate.cut16, city_tower_core(&g->t, g->k), g->k, g->state,
                g->t.floorH, g->t.win == WIN_RIBBON, g->t.palette, g->t.fine != 0, g->shell.face0, g->t.n, g->ox, g->oz, g->slab, g->at.xx, g->at.xz, g->at.zx, g->at.zz, city_tower_hall(&g->t, g->k));
 }
 
@@ -214,6 +215,7 @@ static void test_room(Floor *g) {
 
 static void build(Floor *g, int state) {
     const double t0 = glfwGetTime();
+    if (g->change && !change_floor_plan(&g->t.site, g->t.bay, &g->c, g->bad, (int)sizeof(g->bad))) return;
     if (!g->change) office_floor(&g->plate, g->k, state, &g->f);
     const uint32_t hash = hash3i(g->t.seed ^ 0xF100u, g->k, 64, g->t.section);   /* the floor's: as tiledFloorHash (shaders/city/impostor_pick.glsl) */
     g->finish = (OfficeFinish){ FINISH_TILES(hash), FINISH_CARPET(hash) };
@@ -247,18 +249,9 @@ static bool stand(Floor *g, const CityTower *t, int k, char *why, size_t whySize
     if (!tiles) { snprintf(why, whySize, "the floors' catalogue doesn't load"); return false; }
     if (!office_bounds_read(&g->bounds, model_get)) { snprintf(why, whySize, "the office furniture's models aren't loaded"); return false; }
     OfficePlace place;
-    g->plate = office_plate(t->seed, t->section, t->x, t->z, t->n, t->core, city_tower_hall(t, k), &place);
-    g->change = false;
-    const char *change = getenv("NEONCITY_CHANGE");   /* EI9c1: until the lifts stop there, only if it is asked for */
-    if (change && atoi(change)) {
-        ChangeSite site;
-        float bay;
-        if (city_tower_change(t, &site, &bay) && (k == site.floor || k == site.floor + 1)) {
-            if (!change_floor_plan(&site, bay, &g->c, why, (int)whySize)) return false;
-            g->change = true;
-            k = site.floor;
-        }
-    }
+    g->change = city_tower_changes_at(t, k) != 0;
+    if (g->change) k = t->change;
+    g->plate = office_plate(t->seed, t->section, t->x, t->z, t->n, city_tower_core(t, k), city_tower_hall(t, k), &place);
     if (g->plate.cls < 0 && !g->change) { snprintf(why, whySize, "tower %08x/%d's plate has no tiles", t->seed, t->section); return false; }
     g->t = *t;
     g->k = k;
@@ -280,6 +273,7 @@ static bool stand(Floor *g, const CityTower *t, int k, char *why, size_t whySize
 /* Lays it all out: parts, lights, solids, its box and its windows. Any thread's, one at a time (floor_build.c). */
 static void lay(Floor *g, int state) {
     build(g, state);
+    if (g->bad[0]) return;
     for (int i = 0; i < 4; ++i) {
         const float px = i & 1 ? g->f.a : 0.0f, pz = i & 2 ? g->f.b : 0.0f, wx = g->at.x + g->at.xx * px + g->at.zx * pz, wz = g->at.z + g->at.xz * px + g->at.zz * pz;
         g->mn[0] = i ? minf(g->mn[0], wx) : wx; g->mx[0] = i ? maxf(g->mx[0], wx) : wx;
@@ -309,6 +303,7 @@ bool office_floor_open(const CityTower *t, int k, char *why, size_t whySize) {
     if (g_ask.job.busy) { side_wait(&g_ask.job); release(other()); }
     if (!stand(g, t, k, why, whySize)) return false;
     lay(g, LIGHTS_SCREENS);   /* its solids, whatever the hour; its lights when it is first drawn (office_floor_frame) */
+    if (g->bad[0]) { snprintf(why, whySize, "%s", g->bad); release(g); return false; }
     new_version();
     g->open = true;
     return true;
@@ -332,7 +327,9 @@ static bool same_floor(const CityTower *a, int ka, const CityTower *b, int kb) {
 static void ask_step(void) {
     if (g_ask.job.busy) {
         if (!side_finished(&g_ask.job)) return;
-        if (g_ask.asked && !g_ask.ready && same_floor(&g_ask.t, g_ask.k, &g_ask.want, g_ask.wantK)) {
+        const bool wanted = g_ask.asked && !g_ask.ready && same_floor(&g_ask.t, g_ask.k, &g_ask.want, g_ask.wantK);
+        if (wanted && other()->bad[0]) snprintf(g_ask.why, sizeof(g_ask.why), "%s", other()->bad);
+        if (wanted && !other()->bad[0]) {
             release(g);
             g = other();
             new_version();
@@ -496,7 +493,7 @@ void office_floor_frame(ChunkSystem *cs, const double eye[3], float hour, int we
 
 void office_floor_band(uint32_t out[4]) {
     const bool on = g->open && open_view();
-    out[0] = on ? g->t.seed : 0u; out[1] = on ? (uint32_t)g->t.section : 0u; out[2] = on ? (uint32_t)g->k : 0u; out[3] = on;
+    out[0] = on ? g->t.seed : 0u; out[1] = on ? (uint32_t)g->t.section : 0u; out[2] = on ? (uint32_t)g->k | (g->change ? CHANGE_STOREYS - 1u : 0u) << 16 : 0u; out[3] = on;
 }
 
 bool office_floor_stats(char *buf, size_t n) {

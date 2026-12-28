@@ -44,7 +44,7 @@ static void why_add(const char *log) {   /* the last reason given before the tow
 static int tile_lifts(const BGraph *g, int si, int floorIdx, float out[4][2]) {
     const BLoop *l = &g->sec[si].foot.outer;
     OfficePlace pl;
-    OtPlate p = office_plate(g->seed, si, l->x, l->z, l->n, g->sec[si].core, bsec_hall_code(g, si, floorIdx), &pl);
+    OtPlate p = office_plate(g->seed, si, l->x, l->z, l->n, bsec_core_at(&g->sec[si], floorIdx), bsec_hall_code(g, si, floorIdx), &pl);
     static OfficeFloor f;
     if (p.cls < 0) return 0;
     office_floor(&p, floorIdx, 0, &f);
@@ -121,6 +121,7 @@ static int lobby_doors(const BGraph *g, const ILayout *L, int si, int bank, floa
 
 /* The floors' lifts are where their bank says, whichever floor. */
 static void floors_lifts(const BGraph *g, int si, const BBank *q) {
+    if (q->hi <= q->lo) return;   /* it only goes to the change: change_lab.c */
     for (int e = 0; e < 3; ++e) {
         const int f = e == 0 ? q->lo : e == 1 ? (q->lo + q->hi) / 2 : q->hi - 1;
         float at[4][2];
@@ -143,7 +144,7 @@ int cores_mode(int argc, char **argv) {
     BGraph *g = malloc(sizeof(BGraph));
     ILayout *L = calloc(1, sizeof(ILayout));
     char *buf = malloc(1 << 17);
-    int towers = 0, lobbies = 0, have = 0, kinds[4] = { 0 }, kindHave[4] = { 0 }, two = 0, turned = 0, lifts = 0, through = 0, past = 0, others = 0, otherFloors = 0, floors = 0, noStairIn = 0, misplaced = 0, gated = 0, dropped = 0, working = 0, leak = 0, bankN = 0, bankIn = 0, bankFloors = 0, noBank = 0, plans = 0, oBank = 0, oIn = 0, oFloors = 0, oInFloors = 0, oBeside = 0;
+    int towers = 0, lobbies = 0, have = 0, kinds[4] = { 0 }, kindHave[4] = { 0 }, two = 0, turned = 0, lifts = 0, through = 0, past = 0, others = 0, otherFloors = 0, floors = 0, noStairIn = 0, misplaced = 0, gated = 0, dropped = 0, working = 0, leak = 0, bankN = 0, bankIn = 0, bankFloors = 0, noBank = 0, plans = 0, oBank = 0, oIn = 0, oFloors = 0, oInFloors = 0, oBeside = 0, changes = 0, changeIn = 0, overFloors = 0, overIn = 0;
     double took = 0.0, slow = 0.0;
     float worst = 0.0f, worst2 = 0.0f, worst3 = 0.0f, worstRect = 0.0f;
     const double T = 300.0;
@@ -189,10 +190,24 @@ int cores_mode(int argc, char **argv) {
                             turned += minf(fabsf(C.nx), fabsf(C.nz)) > 0.01f;
                             const ICore *K = NULL;   /* the core's first hall */
                             for (int k = 0; k < L->ncore; ++k) if (L->ok && L->core[k].section == si && L->core[k].of == k) K = &L->core[k];
-                            const BBank *q[4];
-                            const int nq = bsec_banks(g, si, q, 4);
+                            const BBank *q[BL_MAX_BANK];
+                            const int nq = bsec_banks(g, si, q, BL_MAX_BANK), change = g->sec[si].change;
                             if (!nq) { noBank++; if (K) BAD("a core with no banks"); continue; }
-                            for (int u = 1; u < nq; ++u) if (q[u]->lo != q[u - 1]->hi) BAD("bank %d starts at %d, the one below ends at %d", u, q[u]->lo, q[u - 1]->hi);
+                            int lo, hi, goes = 0, sees = 0;
+                            bsec_floors(g, si, &lo, &hi);
+                            for (int u = 0, next = lo; u < nq; ++u) {   /* each from where the last ends, but for the change's own floors */
+                                if (q[u]->nth != u) BAD("bank %d says it is number %d", u, q[u]->nth);
+                                if (q[u]->to != BL_NOWHERE) { goes++; if (q[u]->to != change || q[u]->from != BL_LOBBY) BAD("bank %d goes on to floor %d, the change is %d", u, q[u]->to, change); }
+                                if (q[u]->from != BL_LOBBY && q[u]->from != change) BAD("bank %d starts at floor %d, the change is %d", u, q[u]->from, change);
+                                if (q[u]->hi <= q[u]->lo) { if (q[u]->to == BL_NOWHERE) BAD("bank %d goes nowhere", u); continue; }
+                                if (change && next == change - 1) next = change + CHANGE_STOREYS;
+                                if (q[u]->lo != next) BAD("bank %d starts at %d, not at %d", u, q[u]->lo, next);
+                                if ((q[u]->lo > change) != (q[u]->from != BL_LOBBY) && change) BAD("bank %d, floors %d-%d, starts from %d", u, q[u]->lo, q[u]->hi - 1, q[u]->from);
+                                next = q[u]->hi;
+                                if (u + 1 == nq && next != hi) BAD("its banks end at floor %d, not %d", next, hi);
+                            }
+                            if (goes != (change != 0)) BAD("%d banks go to its change", goes);
+                            changes += change != 0;
                             for (int u = 0; u < nq; ++u) floors_lifts(g, si, q[u]);
                             if (!K) continue;
                             got++;
@@ -201,11 +216,13 @@ int cores_mode(int argc, char **argv) {
                             floors += (int)((g->sec[si].y1 - g->sec[si].y0) / g->floorH + 0.5f);
                             for (int u = 0; u < nq; ++u) {
                                 const BHall *H = &q[u]->hall;
+                                if (q[u]->from != BL_LOBBY) { if (lobby_doors(g, L, si, u, (float[8][2]){ { 0 } }, &misplaced)) BAD("bank %d, from floor %d, has doors in the lobby", u, q[u]->from); continue; }
                                 float door[8][2];
                                 const int nd = lobby_doors(g, L, si, u, door, &misplaced);
                                 bankN++;
                                 if (!nd) { bankFloors += q[u]->hi - q[u]->lo; if (!u) BAD("the lobby hasn't its first bank"); continue; }
                                 bankIn++;
+                                if (q[u]->to != BL_NOWHERE) { sees = 1; changeIn++; }
                                 lifts += nd;
                                 if (nd != H->lifts) BAD("bank %d has %d lift doors in the lobby for %d lifts", u, nd, H->lifts);
                                 const int first = !u && !m;
@@ -235,8 +252,10 @@ int cores_mode(int argc, char **argv) {
                             }
                             /* what stands on it or under it: its lifts where its floors have them, in a lobby that has them */
                             const BLifts *T = bsec_lifts(g, si);
+                            for (int e = 0; e < T->nbank; ++e) if (T->bank[e].from != BL_LOBBY) { overFloors += T->bank[e].hi - T->bank[e].lo; overIn += sees ? T->bank[e].hi - T->bank[e].lo : 0; }
                             for (int e = 0; e < T->nbank; ++e) {
                                 const BBank *O = &T->bank[e];
+                                if (O->from != BL_LOBBY && O->sec != si) { floors_lifts(g, O->sec, O); continue; }
                                 if (O->sec == si) continue;
                                 const int si_ = si;
                                 {
@@ -296,6 +315,7 @@ int cores_mode(int argc, char **argv) {
     printf("  %d floors to visit; %d lifts in the lobbies, all the floors' (%d towers with more banks than one), at most %.3f m apart (past the first bank %.3f); the cores' sides to %.2f m\n", floors, lifts, two, worst, worst2, worstRect);
     printf("  %d of their %d banks are in the lobbies; %d floors of the rest shut out; %d towers have no plan of lifts\n", bankIn, bankN, bankFloors, noBank);
     printf("  %d of the %d banks of podiums, setbacks and crowns too (%d past the wall of the core): %d of their %d floors; at most %.3f m from the floors' lifts\n", oIn, oBank, oBeside, oInFloors, oFloors, worst3);
+    printf("  %d of the %d towers whose lifts are changed on the way up have those that go there in the lobby: %d of the %d floors over it\n", changeIn, changes, overIn, overFloors);
     printf("  %d lobbies with working lifts, %d of them with gates (%.1f%%; %d more had no room for them), %d where a lift is reached without passing them; planned in %.2f ms each, %.1f at worst\n", working, gated, working ? 100.0 * gated / working : 0.0, dropped, leak, 1e3 * took / (plans ? plans : 1), 1e3 * slow);
     printf("  their shafts: %d inside every core below, %d past one of them; %d lobbies' stairs stand beside the core\n", through, past, noStairIn);
     printf("  %d of their doors stand outside their own shafts\n", misplaced);

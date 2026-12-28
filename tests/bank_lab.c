@@ -14,14 +14,17 @@
  * src/gen/building_lifts.c; docs/explorable-interiors-target.md, "Banks and the change of lifts"), for every office tower with a lobby within
  * R of X Z (default 1500 m, the capture spot). How many have which, what the lifts would come to, and that they can be built: no two banks in one
  * shaft, one bank to a floor, its doors where the hall's tile has them, and floors sound with that tile moved to each bank's place, from the
- * tiles there are. NEONCITY_BANKS_NOW=1: as the game has them until the change floor is built (EI9c). DIR: the towers named (their seeds) written there as JSON, and as SVGs the floors at the foot, middle and top of each bank. */
+ * tiles there are, every impostor floor of them. DIR: the towers named (their seeds) written there as JSON, and as SVGs the floors at the foot, middle and top of each bank. */
 
 #define SHARE 0.4f
 #define CHANGE_LIST 55   /* the floors a tower is listed from */
 
-static int impostor(const BGraph *g, int sec, int k) {
-    return !bsec_plant_floor(&g->sec[sec], k) && hash_float(hash3i(g->seed ^ 0x1A7Eu, sec, k, 0)) < SHARE;   /* towers.c: city_tower_impostor_floor */
+/* towers.c: city_tower_impostor_floor; `was`: as if no lifts were changed. */
+static int impostor_(const BGraph *g, int sec, int k, int was) {
+    const BSection *s = &g->sec[sec];
+    return !(was ? bsec_plant_coded(s, k) : bsec_plant_floor(s, k) || bsec_changes_at(s, k)) && hash_float(hash3i(g->seed ^ 0x1A7Eu, sec, k, 0)) < SHARE;
 }
+static int impostor(const BGraph *g, int sec, int k) { return impostor_(g, sec, k, 0); }
 
 /* A bank's section's plate, the hall at the bank's place. */
 static OtPlate bank_plate(const BGraph *g, const BBank *b, OfficePlace *pl) {
@@ -98,8 +101,7 @@ static void dump(const char *dir, const Building *b, const BGraph *g, const BLif
 
 int banks_mode(int argc, char **argv) {
     const double R = argc > 2 ? atof(argv[2]) : 1500.0, cx = argc > 4 ? atof(argv[3]) : 1139.3, cz = argc > 4 ? atof(argv[4]) : 262.0;
-    const char *dir = argc > 5 ? argv[5] : NULL, *as = getenv("NEONCITY_BANKS_NOW");
-    const int asNow = as && atoi(as);   /* the lifts the game has so far (EI9b1: no change part way), every impostor floor of theirs laid out */
+    const char *dir = argc > 5 ? argv[5] : NULL;
     if (!floor_tiles_load(NEONCITY_ASSETS)) return 1;
     PlanArea *pa = malloc(sizeof(PlanArea));
     Building *bl = malloc(sizeof(Building) * 256);
@@ -109,7 +111,7 @@ int banks_mode(int argc, char **argv) {
     enum { BANDS = 5 };
     static const int BAND[BANDS + 1] = { 0, 25, 40, 60, 90, 999 };
     int fails = 0, towers = 0, inBand[BANDS] = { 0 }, own[BANDS][5] = { { 0 } }, change[BANDS] = { 0 }, shuttle = 0, moved = 0, kindUp[2] = { 0 }, noroom = 0, up = 0, upHave = 0, dn = 0, dnHave = 0, beside = 0;
-    int now = 0, then = 0, lost = 0, upF = 0, upG = 0, dnF = 0, dnG = 0, checked = 0, unsound = 0, before = 0, pairs = 0, banks = 0, most = 0;
+    int now = 0, lost = 0, upF = 0, upG = 0, dnF = 0, dnG = 0, checked = 0, unsound = 0, before = 0, pairs = 0, banks = 0, most = 0;
     double worst = 0.0, spent = 0.0;
     char list[1 << 16];
     int nl = 0;
@@ -133,12 +135,14 @@ int banks_mode(int argc, char **argv) {
                         int has = 0;
                         for (int k = 0; k < I->ncore; ++k) has |= I->ok && I->core[k].section == main_[m];
                         if (!has) continue;   /* the lobby has a core of its own: no way up as it is */
-                        BLifts L;
+                        static BLifts L;
                         const clock_t t0 = clock();
-                        const int ok = bgen_lifts(g, b, sec[0], main_[m], !asNow, &L);
+                        int ok = bgen_lifts(g, b, sec[0], main_[m], &L);   /* (for the time) */
                         const double ms = 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC;
                         worst = ms > worst ? ms : worst; spent += ms;
                         const char *why = "it has none";
+                        const BLifts *has_ = bsec_lifts(g, main_[m]);   /* the graph's */
+                        if (!has_) ok = 0; else L = *has_;
                         if (!ok || !bgen_lifts_sound(g, &L, &why)) { if (fails++ < 20) printf("FAIL: tower %08x/%d's lifts: %s\n", g->seed, main_[m], why); if (!ok) continue; }
                         towers++;
                         int lo, hi, band = 0, direct = 0, first = -1;
@@ -157,7 +161,7 @@ int banks_mode(int argc, char **argv) {
                         if (direct > most) most = direct;
                         change[band] += L.change != BL_NOWHERE;
                         noroom += L.nochange;
-                        if (L.change != BL_NOWHERE) { kindUp[L.upper == g->sec[L.main].core || (L.upper < 4 && g->sec[L.main].core < 4)]++; for (int k = -1; k < 2; ++k) lost += impostor(g, L.main, L.change + k); }
+                        if (L.change != BL_NOWHERE) { kindUp[L.upper == g->sec[L.main].core || (L.upper < 4 && g->sec[L.main].core < 4)]++; for (int k = -1; k < 2; ++k) lost += impostor_(g, L.main, L.change + k, 1); }
                         {   /* does the lowest bank stand where the tower's lifts are now? */
                             BCore c;
                             bsec_core(g, L.main, &c);
@@ -175,17 +179,15 @@ int banks_mode(int argc, char **argv) {
                             up += over; upHave += over && have; upF += over ? imp : 0; upG += over && have ? imp : 0;
                             dn += under; dnHave += under && have; dnF += under ? imp : 0; dnG += under && have ? imp : 0;
                         }
-                        for (int k = lo; k < hi; ++k) before += impostor(g, L.main, k);
+                        for (int k = lo; k < hi; ++k) before += impostor_(g, L.main, k, 1);
                         /* the floors as each bank would have them, from the tiles there are */
                         for (int k = 0; k < L.nbank; ++k) {
                             const BBank *q = &L.bank[k];
                             OfficePlace pl;
                             const OtPlate p = bank_plate(g, q, &pl);
-                            int seen = 0;
                             for (int fl = q->lo; fl < q->hi; ++fl) {
                                 if (!impostor(g, q->sec, fl)) continue;
                                 now++;
-                                if (seen++ >= 3 && !asNow) continue;
                                 int tag, tagWas;
                                 char msg[200] = "", msgWas[200] = "";
                                 office_floor(&p, fl, 0, f);
@@ -195,10 +197,10 @@ int banks_mode(int argc, char **argv) {
                                 checked++;
                                 if (!office_validate(f, &tag, msg, sizeof(msg), NULL)) {
                                     const BLoop *l = &g->sec[q->sec].foot.outer;
-                                    OtPlate w = office_plate(g->seed, q->sec, l->x, l->z, l->n, g->sec[q->sec].core, 0, &pl);
+                                    OtPlate w = office_plate(g->seed, q->sec, l->x, l->z, l->n, q->core, 0, &pl);
                                     office_floor(&w, fl, 0, f);
                                     const int was = office_validate(f, &tagWas, msgWas, sizeof(msgWas), NULL);
-                                    if (unsound++ < 8) printf("unsound: tower %08x/%d floor %d, bank %d: %s (as it is now: %s)\n", g->seed, q->sec, fl, k, msg, was ? "sound" : msgWas);
+                                    if (unsound++ < 8) printf("unsound: tower %08x/%d floor %d, bank %d: %s (its hall in the plate's own place: %s)\n", g->seed, q->sec, fl, k, msg, was ? "sound" : msgWas);
                                 }
                             }
                         }
@@ -215,7 +217,6 @@ int banks_mode(int argc, char **argv) {
                 }
             }
         }
-    then = now;
     printf("%s", list);
     printf("%d towers with their lobby within %.0f m of (%.1f, %.1f); planned in %.2f ms on average, %.1f at worst\n", towers, R, cx, cz, towers ? spent / towers : 0.0, worst);
     printf("  floors          towers  banks from the lobby: 1, 2, 3, 4   change lifts\n");
@@ -223,7 +224,7 @@ int banks_mode(int argc, char **argv) {
     printf("  %d banks, %d of two lifts; %d go only to the change; %d towers' lowest bank isn't where their lifts are now\n", banks, pairs, shuttle, moved);
     printf("  above the change the core stands elsewhere in %d, in the same place in %d; %d had no room to change\n", kindUp[0], kindUp[1], noroom);
     printf("  sections on top: %d of %d given a bank, %d of their %d impostor floors; underneath: %d of %d (%d beside the core), %d of %d\n", upHave, up, upG, upF, dnHave, dn, beside, dnG, dnF);
-    printf("  impostor floors the lifts come to: %d now, %d then; %d make way for the change\n", before, then, lost);
+    printf("  impostor floors the lifts come to: %d; the towers had %d, of which %d make way for the change\n", now, before, lost);
     printf("  %d floors laid out with the hall at its bank's place: %d unsound\n", checked, unsound);
     free(pa); free(bl); free(g); free(I); free(f);
     if (fails) { printf("%d failure(s)\n", fails); return 1; }

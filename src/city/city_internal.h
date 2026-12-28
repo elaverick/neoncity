@@ -291,6 +291,14 @@ int open_plan_section(const BGraph *g, const BSection *s);
 /* What face k of such a section carries of the floor plate behind it: its depth in half metres, or, negative, a plate
  * whose floors are tiled, its size in the widths fk then holds (mesh_building.c). */
 int plate_code(const BSection *s, const BLoop *l, int k, FaceKey *fk);
+/* The stretches of a section's height whose floors are alike for its facades (EI9): their lifts' hall in one place, its banks' (hall:
+ * OFFICE_HALL_CODE, 0 the plate's own), the core in one, and what they are (kind: facade_band.h). Each from y up to the next's, in the
+ * building's frame; how many, 1 at least. */
+#define FLOOR_BANDS 10
+typedef struct FloorBand { float y; int hall, core; uint32_t kind; } FloorBand;
+int floor_bands(const BGraph *g, int si, FloorBand out[FLOOR_BANDS]);
+/* A plate code (plate_code) with the core in another place: a band's. */
+static inline int plate_with_core(int plate, int core) { return plate < 0 ? -1 - (((-1 - plate) & 64) | core) : plate; }
 /* Is (x, z) on the open roof of section si (not under anything standing on it)? */
 int roof_free(const BGraph *g, int si, float x, float z, float clear);
 

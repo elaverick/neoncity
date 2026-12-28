@@ -17,11 +17,13 @@
  * the vertices down. Finer things are the shader's: the rail across each pane,
  * and the mullions' far stand-ins (they shrink away in city.vert). Only one
  * building in six splits its bays into lights with mullions and rails; the
- * rest show each bay as one pane between its piers.
+ * rest show each bay as one pane between its piers. A tower whose lifts are
+ * changed part way up has its piers in pieces, for the light from its rooms:
+ * what is behind the glass there is not what is over and under it (floor_bands).
  *
  * MAT_TRIM vertices (shadeTrim in shaders/city/facade.glsl):
  *   params y section, z kind | ground mode << 2 | fine bays << 4 | a tiled plate << 5 | a cut corner's face << 6,
- *          w palette | which way the face looks << 3 (TF_*); a tiled plate's core's place (BSection.core) in what
+ *          w palette | which way the face looks << 3 (TF_*); a tiled plate's core's place (bsec_core_at) in what
  *          is left of them: its low three bits in y's top, the next two in w's, the last in z's
  *   piers, beams and copings:
  *     uv     as a facade's: metres along the face, the faces' widths (facade_mat)
@@ -179,6 +181,19 @@ static void emit_mullion(Mesh *m, float u, float hw, float d, float y0, float y1
     }
 }
 
+/* What the relief's light knows of the floors behind it: from y up to the next's, a pier's and a beam's materials there. */
+typedef struct ReliefBand { float y; Mat pier, beam; } ReliefBand;
+
+/* A cross-section of a pier run from y0 up to y1, and its back, from u0 to u1. */
+static void pier_run(Mesh *m, const float (*s)[2], int n, float u0, float u1, float y0, float y1, float pw, const ReliefBand *band, int nband) {
+    for (int h = 0; h < nband; ++h) {
+        const float a = h ? maxf(y0, band[h].y) : y0, c = h + 1 < nband ? minf(y1, band[h + 1].y) : y1;
+        if (c - a < 1e-3f) continue;
+        extrude_up(m, s, n, a, c, pw, band[h].pier);
+        pier_back(m, u0, u1, a, c, pw, band[h].pier);
+    }
+}
+
 static void emit_face_relief(Mesh *m, const BGraph *g, int si, const BLoop *l, int li, int k, int base) {
     const BSection *s = &g->sec[si];
     FaceKey fk = face_key(l, k, base);
@@ -194,15 +209,24 @@ static void emit_face_relief(Mesh *m, const BGraph *g, int si, const BLoop *l, i
     if (plate < 0 && ((-1 - plate) & 63) > OFFICE_CODE_RECT) plate = (int)clampf(bfoot_depth_across(&s->foot, l, k) * 2.0f + 0.5f, 0.0f, 127.0f);   /* no room for what more those carry */
     uint32_t behind = plate >= 0 ? (uint32_t)plate : (uint32_t)clampf(fk.prevLen * 16.0f + 0.5f, 0.0f, 4095.0f);
     uint32_t aux = behind | (uint32_t)fk.face << 12 | (uint32_t)fk.next << 18 |
-                   (uint32_t)(fk.startConvex | fk.endConvex << 1 | fk.start90 << 2 | fk.end90 << 3) << 24 |
-                   (uint32_t)(s->plant & 15) << 28;
+                   (uint32_t)(fk.startConvex | fk.endConvex << 1 | fk.start90 << 2 | fk.end90 << 3) << 24;
     float pw = (float)(((uint32_t)clampf(fk.len * 16.0f + 0.5f, 0.0f, 4095.0f)) | ((uint32_t)clampf(fk.nextLen * 16.0f + 0.5f, 0.0f, 4095.0f)) << 12);
-    const int core = plate < 0 ? (-1 - plate) & 63 : 0;
-    const uint8_t sec = (uint8_t)(si | (core & 7) << 5), pal = (uint8_t)(s->palette | (core >> 3 & 3) << 6);
-    uint8_t gm = (uint8_t)(g->groundMode << 2 | (g->fine ? 16 : 0) | (plate < 0 ? 32 : 0) | (plate < -64 ? 64 : 0) | (core >> 5) << 7);
-    Mat pier = mat(MAT_TRIM, g->seed, sec, TRIM_PIER | gm, pal), beam = mat(MAT_TRIM, g->seed, sec, TRIM_BEAM | gm, pal);
-    Mat coping = mat(MAT_TRIM, g->seed, sec, TRIM_COPING | gm, pal), mull = mat(MAT_TRIM, g->seed, sec, TRIM_MULLION | gm, pal);
-    pier.aux = beam.aux = coping.aux = aux;
+    FloorBand fb[FLOOR_BANDS];
+    ReliefBand band[FLOOR_BANDS];
+    int nband = 0;
+    const int nfb = floor_bands(g, si, fb);
+    Mat coping, mull;
+    for (int h = 0; h < nfb; ++h) {
+        if (h && fb[h].core == fb[h - 1].core && fb[h].kind == fb[h - 1].kind) continue;   /* it doesn't know its hall */
+        const int at = nfb > 1 ? plate_with_core(plate, fb[h].core) : plate, core = at < 0 ? (-1 - at) & 63 : 0;
+        const uint8_t sec = (uint8_t)(si | (core & 7) << 5), pal = (uint8_t)(s->palette | (core >> 3 & 3) << 6);
+        const uint8_t gm = (uint8_t)(g->groundMode << 2 | (g->fine ? 16 : 0) | (at < 0 ? 32 : 0) | (at < -64 ? 64 : 0) | (core >> 5) << 7);
+        ReliefBand *r = &band[nband++];
+        r->y = fb[h].y;
+        r->pier = mat(MAT_TRIM, g->seed, sec, TRIM_PIER | gm, pal); r->beam = mat(MAT_TRIM, g->seed, sec, TRIM_BEAM | gm, pal);
+        coping = mat(MAT_TRIM, g->seed, sec, TRIM_COPING | gm, pal); mull = mat(MAT_TRIM, g->seed, sec, TRIM_MULLION | gm, pal);
+        r->pier.aux = r->beam.aux = coping.aux = aux | fb[h].kind << 28;
+    }
     Xf sv = xf_save(m);
     enter_face(m, l, k);
 
@@ -216,9 +240,8 @@ static void emit_face_relief(Mesh *m, const BGraph *g, int si, const BLoop *l, i
         int lands = li == 0 && pier_lands(g, s, si, k, 0.0f, w);
         float y0 = lands ? s->y0 : raised;
         if (top > y0 + 0.1f) {
-            extrude_up(m, c, 5, y0, top, pw, pier);
-            pier_back(m, 0.0f, w, y0, top, pw, pier);
-            if (!lands) pier_foot(m, &r, 0.0f, w, y0, pw, pier);
+            pier_run(m, c, 5, 0.0f, w, y0, top, pw, band, nband);
+            if (!lands) pier_foot(m, &r, 0.0f, w, y0, pw, band[0].pier);
         }
     }
     if (fk.endConvex) {
@@ -226,9 +249,8 @@ static void emit_face_relief(Mesh *m, const BGraph *g, int si, const BLoop *l, i
         int lands = li == 0 && pier_lands(g, s, si, k, len - w, len);
         float y0 = lands ? s->y0 : raised;
         if (top > y0 + 0.1f) {
-            extrude_up(m, c, 5, y0, top, pw, pier);
-            pier_back(m, len - w, len, y0, top, pw, pier);
-            if (!lands) pier_foot(m, &r, len - w, len, y0, pw, pier);
+            pier_run(m, c, 5, len - w, len, y0, top, pw, band, nband);
+            if (!lands) pier_foot(m, &r, len - w, len, y0, pw, band[0].pier);
         }
     }
 
@@ -244,9 +266,8 @@ static void emit_face_relief(Mesh *m, const BGraph *g, int si, const BLoop *l, i
             if (top > y0 + 0.1f) {
                 float hw = r.pierHW, hs = r.shoulderHW, sd = r.shoulderD, d = r.pierD;
                 const float c[8][2] = { { u - hw, 0.0f }, { u - hw, sd }, { u - hs, sd }, { u - hs, d }, { u + hs, d }, { u + hs, sd }, { u + hw, sd }, { u + hw, 0.0f } };
-                extrude_up(m, c, 8, y0, top, pw, pier);
-                pier_back(m, u - hw, u + hw, y0, top, pw, pier);
-                if (!lands) pier_foot(m, &r, u - hw, u + hw, y0, pw, pier);
+                pier_run(m, c, 8, u - hw, u + hw, y0, top, pw, band, nband);
+                if (!lands) pier_foot(m, &r, u - hw, u + hw, y0, pw, band[0].pier);
             }
         } else if (top > mullFrom + 1.0f) {
             emit_mullion(m, u, r.mullHW * 1.8f, r.mullD * 1.2f, mullFrom, top, dirAngle, mull);
@@ -260,7 +281,8 @@ static void emit_face_relief(Mesh *m, const BGraph *g, int si, const BLoop *l, i
     /* The beam over each spandrel, behind the piers: a weathered sill sloping out from the glass above, a
      * fascia, and a soffit raked back to the head of the window below (the window's sill and head as in
      * shadeFacade). Three faces, because there is one of these per floor per face: most of a tall building's
-     * relief. The first floor's stands out further, and carries down over the ground floor's top. */
+     * relief. The first floor's stands out further, and carries down over the ground floor's top. Its sill is
+     * lit from the floor over it, its soffit from the one below. */
     int openTop = roof_free(g, si, e.ax + e.ex * len * 0.5f + e.ez * 0.6f, e.az + e.ez * len * 0.5f - e.ex * 0.6f, 0.0f);
     for (int f = (int)maxf(0.0f, ceilf((s->y0 - firstFloor - 0.1f) / floorH)); f < 400; ++f) {
         float y = firstFloor + (float)f * floorH;
@@ -273,7 +295,11 @@ static void emit_face_relief(Mesh *m, const BGraph *g, int si, const BLoop *l, i
         float h = b1 - b0;
         if (h < 0.05f) continue;
         const float c[4][2] = { { 0.0f, b1 }, { d, b1 - 0.24f * h }, { d, b1 - 0.68f * h }, { 0.0f, b0 } };
-        extrude_along(m, c, 4, 0.0f, len, ta, tc, pw, beam);
+        int over = 0, under = 0;
+        while (over + 1 < nband && y + 0.1f > band[over + 1].y) ++over;
+        while (under + 1 < nband && y - 0.1f > band[under + 1].y) ++under;
+        extrude_along(m, c, 2, 0.0f, len, ta, tc, pw, band[over].beam);
+        extrude_along(m, c + 1, 3, 0.0f, len, ta, tc, pw, band[under].beam);
     }
 
     /* the coping along an open roof edge, over the piers' heads */

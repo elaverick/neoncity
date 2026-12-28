@@ -4,8 +4,8 @@
 
 /* A tower's lifts as legs (explorable interiors EI5a; docs/explorable-interiors-target.md, "The lifts"): each leg a shaft, the
  * floors it has doors on and, between them, those it passes blind. A trip is one ride or more, changing where two legs stop at
- * the same floor. Every tower has one leg for now, lobby to impostor floors; lifts banked by height that change at sky lobbies
- * (EI9) are more of them, and nothing that rides them knows the difference.
+ * the same floor. The lifts are worked a bank at a time (src/app/lifts.c), so the leg there is that bank's: from the lobby, or in a tall tower
+ * from the floor its lifts are changed on (EI9), to its impostor floors; the walker makes the change themselves.
  *
  * Floors are CityTower's, the lobby LIFT_LOBBY under all of them. It knows nothing of the city: city_test --legs tests it. */
 #define LIFT_LOBBY     (-1)

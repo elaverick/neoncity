@@ -443,22 +443,21 @@ static void collide_lifts(BlockLayout *BL, const Building *b, const BGraph *g, c
     const int n0 = BL->nlift;
     for (int d = 0; d < L->ndoor; ++d) {
         LobbyLiftAt at;
-        if (!lobby_lift(L, d, &at) || at.k >= 2 || at.bank >= 4) continue;
+        if (!lobby_lift(L, d, &at) || at.k >= 2) continue;
         LobbyLift *o = NULL;
         for (int k = n0; k < BL->nlift && !o; ++k) if (BL->lift[k].section == at.sec && BL->lift[k].bank == at.bank) o = &BL->lift[k];
         if (!o) {
             if (BL->nlift >= MAX_LOBBY_LIFTS) continue;
-            const BBank *q[4];
-            const int nq = bsec_banks(g, at.sec, q, 4);
+            const BBank *q[BL_MAX_BANK];
+            const int nq = bsec_banks(g, at.sec, q, BL_MAX_BANK);
             if (at.bank >= nq) continue;
             o = &BL->lift[BL->nlift++];
             memset(o, 0, sizeof(*o));
             o->ox = b->ox; o->oz = b->oz; o->section = at.sec;
-            o->bank = at.bank; o->lo = q[at.bank]->lo; o->hi = q[at.bank]->hi;
+            o->bank = at.bank; o->lo = q[at.bank]->lo; o->hi = q[at.bank]->hi; o->to = q[at.bank]->to;
             o->in[0] = (float)(b->c * at.n[0] - b->s * at.n[1]); o->in[1] = (float)(b->s * at.n[0] + b->c * at.n[1]);
             o->along[0] = (float)(b->c * at.a[0] - b->s * at.a[1]); o->along[1] = (float)(b->s * at.a[0] + b->c * at.a[1]);
             o->y = building_base(b) + L->floorY;
-            o->top = bgen_top_floor(g, -1);
         }
         const DVec2 c = to_world(b, at.c[0], at.c[1]);
         o->c[at.k][0] = c.x; o->c[at.k][1] = c.z; o->key[at.k] = at.key;

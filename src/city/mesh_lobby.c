@@ -335,10 +335,52 @@ static void trim_run(const ILayout *L, IWall *r) {
     for (int s = 0; s < 40 && !inside_by(L, r->x1, r->z1, 0.055f); ++s) { r->x1 -= ux * 0.005f; r->z1 -= uz * 0.005f; }
 }
 
+/* A glass partition's or a barrier's end e (0 the low one, 1 the high) at the run's own end p along it, on line l: how far its rails go. They tile a corner
+ * where runs meet, those along x its middle, for rails lying in each other would fight over their faces; and beside a gate's cabinet they stop where it begins.
+ * *post: false where a cabinet stands in its place. *pane: where its glass ends, inside the post. */
+#define RAIL_HALF 0.03f
+#define POST_HALF 0.026f   /* a little slimmer than the rails it passes through */
+static float rail_end(const ILayout *L, const IWall *w, int n, int alongX, int e, float p, float l, int *post, float *pane) {
+    const float in = e ? -1.0f : 1.0f;   /* the way into the run */
+    *post = 1;
+    *pane = p;
+    for (int f = 0; f < L->nfix; ++f) {
+        const IFixture *q = &L->fix[f];
+        if (q->type != IX_TURNSTILE) continue;
+        const float a0 = alongX ? q->x0 : q->z0, a1 = alongX ? q->x1 : q->z1, b0 = alongX ? q->z0 : q->x0, b1 = alongX ? q->z1 : q->x1;
+        if (l < b0 - RAIL_HALF || l > b1 + RAIL_HALF || p < a0 - 0.01f || p > a1 + 0.01f) continue;
+        if (a1 - a0 > b1 - b0) return *pane = e ? a0 : a1;   /* it lies along the run, which starts past it */
+        *post = 0;                                           /* it stands across it, at its end */
+        return p;
+    }
+    int ends = 0, passes = 0, on = 0;
+    for (int k = 0; k < n; ++k) {
+        const IWall *q = &w[k];
+        if ((q->type != IB_GLASS && q->type != IB_BARRIER) || q->door) continue;
+        const int qx = fabsf(q->z1 - q->z0) < 1e-4f;
+        const float q0 = qx ? q->x0 : q->z0, q1 = qx ? q->x1 : q->z1, ql = qx ? q->z0 : q->x0;
+        if (qx == alongX) { on |= fabsf(ql - l) < 1e-3f && fabsf((e ? q0 : q1) - p) < 1e-3f; continue; }
+        if (fabsf(ql - p) > 1e-3f) continue;
+        if (fabsf(q0 - l) < 1e-3f || fabsf(q1 - l) < 1e-3f) ends = 1;
+        else if (q0 < l && q1 > l) passes = 1;
+    }
+    if (passes || (ends && !alongX)) return p + in * RAIL_HALF;
+    return ends && !on ? p - in * RAIL_HALF : p;
+}
+
+/* The partitions' posts, one where several runs would each have theirs, as high as the highest. */
+typedef struct Post { float x, z, h; } Post;
+static void add_post(Post *p, int *n, int max, float x, float z, float h) {
+    for (int i = 0; i < *n; ++i)
+        if (fabsf(p[i].x - x) < 2.0f * POST_HALF && fabsf(p[i].z - z) < 2.0f * POST_HALF) { p[i].h = maxf(p[i].h, h); return; }
+    if (*n < max) p[(*n)++] = (Post){ x, z, h };
+}
+
 static void emit_partitions(Mesh *m, const BGraph *g, const ILayout *L) {
-    int max = 4096;
+    int max = 4096, npost = 0;
+    Post *post = (Post *)malloc(sizeof(Post) * (size_t)max);
     IWall *w = (IWall *)malloc(sizeof(IWall) * (size_t)max);
-    if (!w) fatal("out of memory realising an interior");
+    if (!w || !post) fatal("out of memory realising an interior");
     int n = interior_walls(L, w, max);
     float y0 = L->floorY, top = wall_top(L);
     Mat wall = imat(g, L, IS_WALL, 0), glass = imat(g, L, IS_GLASS, 0), metal = imat(g, L, IS_METAL, 0), door = imat(g, L, IS_DOOR, 0);
@@ -374,19 +416,28 @@ static void emit_partitions(Mesh *m, const BGraph *g, const ILayout *L) {
             ibox(m, L, x0, z0, x1, z1, y0, top, F_NOBOT, wall);
             continue;
         }
-        float h = r->type == IB_BARRIER ? 1.0f : top - y0;
-        run_strip(r, 0.015f, &x0, &z0, &x1, &z1);
+        const float h = r->type == IB_BARRIER ? 1.0f : top - y0, line = alongX ? r->z0 : r->x0;
+        IWall rail = rw, pane = rw;
+        float *re[2] = { alongX ? &rail.x0 : &rail.z0, alongX ? &rail.x1 : &rail.z1 }, *pe[2] = { alongX ? &pane.x0 : &pane.z0, alongX ? &pane.x1 : &pane.z1 };
+        int posts[2];
+        for (int e = 0; e < 2; ++e) *re[e] = rail_end(L, w, n, alongX, e, *re[e], line, &posts[e], pe[e]);
+        len = *pe[1] - *pe[0];
+        if (len < 0.02f || *re[1] - *re[0] < 0.02f) continue;                    /* (a cabinet stands along all of it) */
+        run_strip(&pane, 0.015f, &x0, &z0, &x1, &z1);
         ibox(m, L, x0, z0, x1, z1, y0 + 0.06f, y0 + h - 0.06f, F_NOBOT, glass);
-        run_strip(r, 0.03f, &x0, &z0, &x1, &z1);
+        run_strip(&rail, RAIL_HALF, &x0, &z0, &x1, &z1);
         ibox(m, L, x0, z0, x1, z1, y0 + h - 0.06f, y0 + h, F_NOBOT | F_BOT, metal);
         ibox(m, L, x0, z0, x1, z1, y0, y0 + 0.06f, F_SIDES | F_TOP, metal);
-        int np = (int)floorf(len / 1.5f);
+        const int np = len < 1.5f ? 1 : (int)floorf(len / 1.5f);
         for (int p = 0; p <= np; ++p) {        /* posts every 1.5 m or so */
-            float a = (alongX ? r->x0 : r->z0) + (np ? len * (float)p / (float)np : 0.0f);
-            if (alongX) ibox(m, L, a - 0.03f, r->z0 - 0.03f, a + 0.03f, r->z0 + 0.03f, y0, y0 + h, F_SIDES, metal);
-            else        ibox(m, L, r->x0 - 0.03f, a - 0.03f, r->x0 + 0.03f, a + 0.03f, y0, y0 + h, F_SIDES, metal);
+            const float a = *pe[0] + len * (float)p / (float)np;
+            if ((p == 0 && !posts[0]) || (p == np && !posts[1])) continue;
+            add_post(post, &npost, max, alongX ? a : line, alongX ? line : a, h);
         }
     }
+    for (int p = 0; p < npost; ++p)
+        ibox(m, L, post[p].x - POST_HALF, post[p].z - POST_HALF, post[p].x + POST_HALF, post[p].z + POST_HALF, y0, y0 + post[p].h, F_SIDES, metal);
+    free(post);
     free(w);
 }
 
@@ -465,14 +516,16 @@ static void emit_lift(Mesh *m, const BGraph *g, const ILayout *L, const IDoor *d
     emit_lift_leaves(m, g, L, o);
 }
 
-/* Over each bank of lifts, the floors it goes to (EI9b1): lit figures on a dark plate, across both its doors. */
+/* Over each bank of lifts, the floors it goes to (EI9b1), up to that where lifts are changed if it goes there (EI9c2): lit figures on a dark plate, across both its doors. */
 static void emit_bank_signs(Mesh *m, const BGraph *g, const ILayout *L) {
-    const BBank *q[4];
+    const BBank *q[BL_MAX_BANK];
     for (int d = 0; d < L->ndoor; ++d) {
         LobbyLiftAt o, p;
         if (!lobby_lift(L, d, &o) || o.k) continue;
-        const int nq = bsec_banks(g, o.sec, q, 4);
+        const int nq = bsec_banks(g, o.sec, q, BL_MAX_BANK);
         if (o.bank >= nq) continue;
+        int lowest, highest;
+        bbank_floors(q[o.bank], &lowest, &highest);
         float cx = o.c[0], cz = o.c[1];
         for (int e = d + 1; e < L->ndoor; ++e)
             if (lobby_lift(L, e, &p) && p.core == o.core && p.sec == o.sec && p.bank == o.bank) { cx = 0.5f * (cx + p.c[0]); cz = 0.5f * (cz + p.c[1]); break; }
@@ -481,20 +534,20 @@ static void emit_bank_signs(Mesh *m, const BGraph *g, const ILayout *L) {
         Xf sv = xf_save(m);
         xf_enter(m, cx, cz, -o.n[1], o.n[0]);   /* x to the right as it is read, z out of the wall */
         emit_box(m, v3(-hw - 0.02f, mid - hh - 0.02f, -0.02f), v3(hw + 0.02f, mid + hh + 0.02f, out), F_SIDES | F_TOP | F_BOT, imat(g, L, IS_METAL, 0), UV_FACADE);
-        Mat s = imat(g, L, IS_BANK, floor_number(q[o.bank]->lo));
-        s.aux = (uint32_t)floor_number(q[o.bank]->hi - 1);
+        Mat s = imat(g, L, IS_BANK, floor_number(lowest));
+        s.aux = (uint32_t)floor_number(highest);
         const float uv[4][2] = { { -hw, -hh }, { hw, -hh }, { hw, hh }, { -hw, hh } }, z = out + 0.004f;
         emit_quad(m, v3(-hw, mid - hh, z), v3(hw, mid - hh, z), v3(hw, mid + hh, z), v3(-hw, mid + hh, z), v3(0, 0, 1), uv, s);
         xf_restore(m, sv);
     }
 }
 
-/* The floor indicator over a lift that doesn't run, saying `num`: its middle at height y, its back on the wall at (x, z) (the building's frame),
+/* The floor indicator over a lift that doesn't run and would go up to floor `top`, saying `num`: its middle at height y, its back on the wall at (x, z) (the building's frame),
  * whose way out is (nx, nz). The lifts that do run have theirs from src/app/lifts.c. */
-static void emit_indicator(Mesh *m, const BGraph *g, const ILayout *L, float x, float y, float z, float nx, float nz, int num) {
+static void emit_indicator(Mesh *m, const BGraph *g, const ILayout *L, float x, float y, float z, float nx, float nz, int num, int top) {
     PmMesh pm;
     memset(&pm, 0, sizeof(pm));
-    const int figures = nixie_figures(floor_number(bgen_top_floor(g, -1)));
+    const int figures = nixie_figures(0, top);
     pm_module_mesh(PMK_O_NIXIE + figures - 1, PM_LOD1, &pm);
     const Xf sv = xf_save(m);
     xf_enter(m, x, z, nz, -nx);   /* x to the right as it is read, z out of the wall */
@@ -555,11 +608,11 @@ static void emit_solids(Mesh *m, const BGraph *g, const ILayout *L) {
             /* its indicator, on the wall over its frame: standing at some floor, as often as not this one */
             const float lm = (dr->axis == 0 ? L->gz0 : L->gx0) + dr->line * IN_CELL, on = lm + sg * 0.001f;
             const uint32_t at_ = hash_combine(L->seed, 0x41C1u + (uint32_t)d);
-            const int floors = floor_number(bgen_top_floor(g, -1)), top = floors < LIFT_SAYS_BASEMENT ? floors : LIFT_SAYS_BASEMENT - 1;
+            const int floors = floor_number(bgen_lobby_top(g)), top = floors < LIFT_SAYS_BASEMENT ? floors : LIFT_SAYS_BASEMENT - 1;
             float ix, iz, ox, oz;
             interior_to_local(L, dr->axis == 0 ? ac : on, dr->axis == 0 ? on : ac, &ix, &iz);
             interior_to_local(L, dr->axis == 0 ? ac : on + sg, dr->axis == 0 ? on + sg : ac, &ox, &oz);
-            emit_indicator(m, g, L, ix, y0 + h + 0.21f, iz, ox - ix, oz - iz, top < 1 || (at_ & 1u) ? LIFT_SAYS_LOBBY : 1 + (int)((at_ >> 1) % (uint32_t)top));
+            emit_indicator(m, g, L, ix, y0 + h + 0.21f, iz, ox - ix, oz - iz, top < 1 || (at_ & 1u) ? LIFT_SAYS_LOBBY : 1 + (int)((at_ >> 1) % (uint32_t)top), top);
             door_panel(m, L, dr, sg, ac + hw + 0.25f, ac + hw + 0.35f, 0.0f, 0.03f, y0 + 1.0f, y0 + 1.2f, white);  /* call button */
         } else {
             door_panel(m, L, dr, sg, ac - 0.18f, ac + 0.18f, 0.0f, 0.04f, y0 + h + 0.2f, y0 + h + 0.36f, sign);    /* exit sign */
@@ -685,8 +738,20 @@ static void emit_fixture(Mesh *m, const BGraph *g, const ILayout *L, const IFixt
         ibox(m, L, f->x0, f->z0, f->x1, f->z1, y0, y1, F_NOBOT | F_BOT, imat(g, L, IS_SCREEN, var));
         break;
     case IX_TURNSTILE:
-        ibox(m, L, f->x0, f->z0, f->x1, f->z1, y0, y1 - 0.03f, F_NOBOT, imat(g, L, IS_METAL, 2));
-        ibox(m, L, f->x0 + 0.02f, f->z0 + 0.02f, f->x1 - 0.02f, f->z1 - 0.02f, y1 - 0.03f, y1, F_NOBOT, imat(g, L, IS_LIGHT, 0));
+        bx0 = f->x0; bz0 = f->z0; bx1 = f->x1; bz1 = f->z1;
+        for (int d = 0; d < L->ndoor; ++d) {   /* along the wall its lifts are in: short of their casing, which stands out of it */
+            const IDoor *dr = &L->door[d];
+            const int x = bx1 - bx0 > bz1 - bz0;
+            if (dr->kind != ID_LIFT || (dr->axis == 0) != x) continue;
+            const float line = (x ? L->gz0 : L->gx0) + dr->line * IN_CELL, ac = (x ? L->gx0 : L->gz0) + dr->at * IN_CELL + dr->len * IN_CELL * 0.5f + dr->shift;
+            const float half = LIFT_DOOR_HALF + LIFT_CASE + 0.02f, mid = 0.5f * (x ? bx0 + bx1 : bz0 + bz1);
+            if ((x ? bz0 : bx0) > line + LIFT_CASE_OUT + 0.01f || (x ? bz1 : bx1) < line - LIFT_CASE_OUT - 0.01f) continue;
+            if (mid < ac) { if (x) bx1 = minf(bx1, ac - half); else bz1 = minf(bz1, ac - half); }
+            else          { if (x) bx0 = maxf(bx0, ac + half); else bz0 = maxf(bz0, ac + half); }
+        }
+        if (bx1 - bx0 < 0.1f || bz1 - bz0 < 0.1f) break;
+        ibox(m, L, bx0, bz0, bx1, bz1, y0, y1 - 0.03f, F_NOBOT, imat(g, L, IS_METAL, 2));
+        ibox(m, L, bx0 + 0.02f, bz0 + 0.02f, bx1 - 0.02f, bz1 - 0.02f, y1 - 0.03f, y1, F_NOBOT, imat(g, L, IS_LIGHT, 0));
         break;
     case IX_PALLET:
         ibox(m, L, f->x0, f->z0, f->x1, f->z1, y0, y0 + 0.15f, F_NOBOT, imat(g, L, IS_WOOD, 1));

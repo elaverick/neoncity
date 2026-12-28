@@ -545,7 +545,7 @@ enum { LIFT_BUTTON = 0, LIFT_CALL = 2, LIFT_UP = 4, LIFT_DOWN = 8, LIFT_AIMED = 
 #define LIFT_SAYS_BASEMENT 253   /* and floors below it are said as numbers */
 /* PMK_O_NIXIE + figures - 1, a lift's floor indicator (pmodel_nixie.c): Nixie tubes behind a brushed plate, one for an arrow and one to three
  * for the floor. Scaled alike every way to the plate's height; its part and its film as the buttons' (LIFT_SAYS_*, LIFT_UP, LIFT_DOWN) with
- * NIXIE_FIGURES. As many figures as the building's top floor has: three only past 99. */
+ * NIXIE_FIGURES. As many figures as the floors that lift itself goes to need (nixie_figures), however high the tower. */
 /* What floor k is called on a lift's plates, buttons and signs. k is counted from 0, the first over the ground floor (building.h): people call that 1. */
 static inline int floor_number(int k) { return k + 1; }
 /* PMK_O_SIGN says (OfficePart.mark: SIGN_* | its arrow << SIGN_ARROW; in the kit's flags from OFFICE_SIGN_BIT on): floors, from its part to its film, as they are
@@ -559,7 +559,8 @@ enum { SIGN_NO_ARROW = 0, SIGN_LEFT, SIGN_RIGHT };
 #define NIXIE_WIDTH(figures) (0.87f + 0.88f + 0.645f * (float)((figures) - 1) + 0.83f)   /* in its heights; shaders/city/nixie.glsl */
 #define NIXIE_DEEP 0.085f
 #define NIXIE_LANDING_H 0.18f   /* m, over a landing's doors (nixie.glsl has it too) */
-static inline int nixie_figures(int top) { return top > 99 ? 3 : top > 9 ? 2 : 1; }
+/* How many figures a lift that goes from floor `lowest` to `highest` has, both as they are called (floor_number): three only past 99, or under -9. */
+static inline int nixie_figures(int lowest, int highest) { return highest > 99 || lowest < -9 ? 3 : highest > 9 || lowest < 0 ? 2 : 1; }
 int                pm_module_count(void);
 const PmModuleDef *pm_module(int id);
 /* Places module `id` with the builder's current transform: an instance, or built in. */

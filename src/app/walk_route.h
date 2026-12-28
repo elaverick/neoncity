@@ -16,3 +16,5 @@ typedef struct WalkRoute {
  * other way, from the pavement in. `drum`: it is known to need a
  * revolving door (the search for a way without one covers everything within reach: seconds). False if there is no way out. */
 bool walk_route_out(double x, double z, double y, float out, bool in, bool drum, WalkRoute *r);
+/* From (x, z) to (tx, tz) on one floor at height y (the open office floor's too: EI9c2). False if there is no way within 45 m. */
+bool walk_route_to(double x, double z, double y, double tx, double tz, WalkRoute *r);

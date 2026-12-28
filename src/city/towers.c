@@ -2,7 +2,6 @@
  * interior impostors, found from the city's own plan, so the harness (city_test --tower) and the game (--interior)
  * stand on the same floors the facade shader draws. */
 #include "city_internal.h"
-#include "change_floor.h"
 #include "hash.h"
 #include <math.h>
 #include <stdlib.h>
@@ -17,10 +16,14 @@ static void tower_fill(CityTower *t, const Building *b, const BGraph *g, int si)
     t->archetype = g->archetype;
     t->section = si;
     t->plant = s->plant & 15;
-    t->core = s->core;
-    const BBank *q[CITY_TOWER_BANKS];
-    t->nbank = bsec_banks(g, si, q, CITY_TOWER_BANKS);
-    for (int k = 0; k < t->nbank; ++k) { t->bankLo[k] = (int16_t)q[k]->lo; t->hall[k] = (uint8_t)bsec_hall_code(g, si, q[k]->lo); }
+    t->core = s->core; t->upper = s->upper; t->change = s->change;
+    if (s->change) { bsec_change_site(g, bsec_lifts(g, si), &t->site); t->bay = bgen_bay_width(g->seed, g->fine); }
+    const BBank *q[BL_MAX_BANK];
+    for (int k = 0, n = bsec_banks(g, si, q, BL_MAX_BANK); k < n && t->nbank < CITY_TOWER_BANKS; ++k) {
+        if (q[k]->hi <= q[k]->lo) continue;
+        t->bankLo[t->nbank] = (int16_t)q[k]->lo;
+        t->hall[t->nbank++] = (uint8_t)bsec_hall_code(g, si, q[k]->lo);
+    }
     t->win = s->win; t->palette = s->palette; t->fine = g->fine;
     t->ox = b->ox; t->oz = b->oz; t->c = b->c; t->s = b->s;
     t->base = building_base(b);
@@ -107,8 +110,8 @@ float city_tower_floor_y(const CityTower *t, int k) {
 
 int city_tower_impostor_floor(const CityTower *t, int k, float share) {
     if (k < t->floor0 || k >= t->floor1) return 0;
-    const int every = 6 + 3 * t->plant;   /* a plant floor (the shader's plantCode) is no office */
-    if (t->plant > 0 && k > 0 && k % every == every - 1) return 0;
+    const int every = 6 + 3 * t->plant;   /* a plant floor (bsec_plant_floor) is no office, nor is the change */
+    if ((t->plant > 0 && k > 0 && k % every == every - 1) || (t->change && k == t->change - 1) || city_tower_changes_at(t, k)) return 0;
     return hash_float(hash3i(t->seed ^ 0x1A7Eu, t->section, k, 0)) < share;
 }
 
@@ -178,6 +181,8 @@ int city_tower_hall(const CityTower *t, int k) {
     while (i + 1 < t->nbank && k >= t->bankLo[i + 1]) i++;
     return t->nbank ? t->hall[i] : 0;
 }
+int city_tower_core(const CityTower *t, int k) { return t->change && k >= t->change ? t->upper : t->core; }
+int city_tower_changes_at(const CityTower *t, int k) { return t->change && k >= t->change && k < t->change + CHANGE_STOREYS; }
 
 /* ------------------------------------------------------------- visits (EI2) --- */
 
@@ -189,11 +194,19 @@ static int section_stands_on(const BGraph *g, int i, int j) {
     return 0;
 }
 
+static struct CityBank city_bank(const BBank *q) {
+    struct CityBank o;
+    memset(&o, 0, sizeof(o));
+    o.bank = q->nth; o.lo = q->lo; o.hi = q->hi; o.from = q->from; o.to = q->to; o.lifts = q->hall.lifts; o.nx = q->hall.nx; o.nz = q->hall.nz;
+    for (int l = 0; l < o.lifts; ++l) { o.lx[l] = q->hall.x[l]; o.lz[l] = q->hall.z[l]; }
+    return o;
+}
+
 /* Section si's visit, L its building's lobby (planned here the first time it is wanted: L->nx 0 until then). */
 static void visit_fill(CityVisit *v, const Building *b, const BGraph *g, int si, float share, ILayout *L) {
     int sec[4];
     BCore C;
-    const BBank *q[CITY_TOWER_BANKS];
+    const BBank *q[BL_MAX_BANK], *up = NULL;
     memset(v, 0, sizeof(*v));
     tower_fill(&v->t, b, g, si);
     const uint32_t place = hash2i((uint32_t)si, (int32_t)floor(b->ox * 4.0), (int32_t)floor(b->oz * 4.0));
@@ -204,8 +217,12 @@ static void visit_fill(CityVisit *v, const Building *b, const BGraph *g, int si,
     v->why = CV_NO_CORE;
     if (!bsec_core(g, si, &C)) return;
     v->why = CV_NO_LIFT;
-    const int nq = bsec_banks(g, si, q, CITY_TOWER_BANKS);
+    const int nq = bsec_banks(g, si, q, BL_MAX_BANK);
     if (!nq) return;
+    const BLifts *T = bsec_lifts_to(g, si);
+    for (int i = 0; i < nq && T->change != BL_NOWHERE; ++i) if (q[i]->from == T->change || q[i]->to == T->change) v->change = T->change;
+    for (int k = 0; k < T->nbank && v->change; ++k) if (T->bank[k].to == v->change) up = &T->bank[k];
+    if (v->change) tower_fill(&v->via, b, g, T->main);
     if (!L->nx) interior_plan(b, g, sec[0], 0, L, NULL);
     v->why = CV_LOBBY_CORE;
     if (!L->planned || !L->ok) return;
@@ -214,17 +231,14 @@ static void visit_fill(CityVisit *v, const Building *b, const BGraph *g, int si,
     for (int k = 0; k < L->ncore; ++k)
         for (int l = 0; L->core[k].section >= 0 && l < L->core[k].shown; ++l) {
             core = 1;
-            if (L->core[k].sec[l] != si) continue;
-            in |= 1u << L->core[k].bank[l];
+            const int first = up && L->core[k].sec[l] == up->sec && L->core[k].bank[l] == up->nth;
+            if (first) v->up = city_bank(up);
+            if (L->core[k].sec[l] == si) in |= 1u << L->core[k].bank[l]; else if (!first) continue;
             v->gated = v->gated || L->core[k].gated;
         }
     if (core) v->why = CV_NO_ROOM;
-    for (int i = 0; i < nq; ++i) {
-        if (!(in >> i & 1u)) continue;
-        struct CityBank *o = &v->bank[v->nbank++];
-        o->bank = i; o->lo = q[i]->lo; o->hi = q[i]->hi; o->lifts = q[i]->hall.lifts; o->nx = q[i]->hall.nx; o->nz = q[i]->hall.nz;
-        for (int l = 0; l < o->lifts; ++l) { o->lx[l] = q[i]->hall.x[l]; o->lz[l] = q[i]->hall.z[l]; }
-    }
+    for (int i = 0; i < nq && v->nbank < CITY_TOWER_BANKS; ++i)
+        if (q[i]->from == BL_LOBBY ? in >> i & 1u : v->up.lifts > 0) v->bank[v->nbank++] = city_bank(q[i]);
     if (!v->nbank) return;
     v->lobbyY = L->floorY;
     interior_to_local(L, L->gx0 + ((float)(L->routeStart % L->nx) + 0.5f) * IN_CELL, L->gz0 + ((float)(L->routeStart / L->nx) + 0.5f) * IN_CELL, &v->inX, &v->inZ);
@@ -240,6 +254,11 @@ static void visit_fill(CityVisit *v, const Building *b, const BGraph *g, int si,
 const struct CityBank *city_visit_bank(const CityVisit *v, int f) {
     for (int k = 0; k < v->nbank; ++k) if (f >= v->bank[k].lo && f < v->bank[k].hi) return &v->bank[k];
     return NULL;
+}
+
+const struct CityBank *city_visit_first(const CityVisit *v, int f) {
+    const struct CityBank *b = city_visit_bank(v, f);
+    return b && b->from == BL_LOBBY ? b : (b || (v->change && f == v->change)) && v->up.lifts ? &v->up : NULL;
 }
 
 /* The building at (ox, oz): of section `section` of seed `seed`, or (section < 0) of all its sections with lifts. */
@@ -271,26 +290,6 @@ static int visits(double ox, double oz, uint32_t seed, int section, float share,
     chunk_gen_free(&g);
     free(L);
     return n;
-}
-
-int city_tower_change(const CityTower *t, ChangeSite *site, float *bay) {
-    ChunkGen g;
-    int found = 0;
-    chunk_gen_init(&g, (int)floor(t->ox / CHUNK_SIZE), (int)floor(t->oz / CHUNK_SIZE), 25.0, 0.0, 0.0);
-    for (int i = 0; i < g.nb && !found; ++i) {
-        const Building *b = &g.bld[i];
-        if (b->ox != t->ox || b->oz != t->oz) continue;
-        const BGraph *bg = chunk_gen_graph(&g, i);
-        int sec[4], main_[IN_MAX_TOWER];
-        if (bg->seed != t->seed || !interior_sections(bg, sec, 4)) continue;
-        for (int m = 0, n = bgen_ground_cores(bg, sec[0], main_, IN_MAX_TOWER); m < n && !found; ++m) {
-            BLifts L;
-            found = main_[m] == t->section && bgen_lifts(bg, b, sec[0], t->section, 1, &L) && bsec_change_site(bg, &L, site);
-        }
-        if (bay) *bay = bgen_bay_width(bg->seed, bg->fine);
-    }
-    chunk_gen_free(&g);
-    return found;
 }
 
 int city_visit(const CityTower *t, float share, CityVisit *out) { return visits(t->ox, t->oz, t->seed, t->section, share, out, 1); }

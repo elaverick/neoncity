@@ -58,7 +58,8 @@ static bool clear_line(const double a[2], const double b[2], double y, Drums dru
     return true;
 }
 
-static bool search(double x, double z, double y, float out, Drums drums, WalkRoute *r) {
+/* to: the point it is bound for, else (NULL) out through the doors. */
+static bool search(double x, double z, double y, float out, const double *to_, Drums drums, WalkRoute *r) {
     Node *N = (Node *)calloc((size_t)SIDE * SIDE, sizeof(Node));
     Heap *H = (Heap *)malloc(sizeof(Heap) * (size_t)SIDE * SIDE * 8);
     int *back = (int *)malloc(sizeof(int) * (size_t)SIDE * SIDE);
@@ -66,13 +67,16 @@ static bool search(double x, double z, double y, float out, Drums drums, WalkRou
     bool found = false;
     if (N && H && back) {
         const int start = (SIDE / 2) * SIDE + SIDE / 2;
+        const int tu = to_ ? (int)lround((to_[0] - x) / CELL) + SIDE / 2 : 0, tv = to_ ? (int)lround((to_[1] - z) / CELL) + SIDE / 2 : 0;
+#define LEFT(U, V) (to_ ? (float)CELL * hypotf((float)((U) - tu), (float)((V) - tv)) : 0.0f)   /* straight there, at least */
         N[start].state = 1; N[start].in = 1; N[start].from = -1;
-        heap_push(H, &nh, 0.0f, start);
+        heap_push(H, &nh, LEFT(SIDE / 2, SIDE / 2), start);
         while (nh > 0) {
             const int at = heap_pop(H, &nh), i = at % SIDE, j = at / SIDE;
             if (N[at].state == 2) continue;
             N[at].state = 2;
-            if (!N[at].in && (best < 0 || N[at].past > N[best].past)) best = at;
+            if (to_ && i == tu && j == tv) { best = at; break; }
+            if (!to_ && !N[at].in && (best < 0 || N[at].past > N[best].past)) best = at;
             if (best >= 0 && N[best].past >= out) break;
             for (int dj = -1; dj <= 1; ++dj)
                 for (int di = -1; di <= 1; ++di) {
@@ -83,14 +87,15 @@ static bool search(double x, double z, double y, float out, Drums drums, WalkRou
                     if (!N[to].state) {
                         bool in = false;
                         if (!clear_at(x + (u - SIDE / 2) * CELL, z + (v - SIDE / 2) * CELL, y, drums, &in)) { N[to].state = 2; continue; }
-                        N[to].in = in;
+                        N[to].in = in || to_;
                     }
                     N[to].state = 1; N[to].cost = cost; N[to].from = at;
                     N[to].past = N[to].in ? 0.0f : N[at].past + step;
-                    heap_push(H, &nh, cost, to);
+                    heap_push(H, &nh, cost + LEFT(u, v), to);
                 }
         }
-        if (best >= 0 && N[best].past >= 2.0f) {
+#undef LEFT
+        if (best >= 0 && (to_ || N[best].past >= 2.0f)) {
             int n = 0;
             for (int at = best; at >= 0; at = N[at].from) back[n++] = at;
             /* pulled tight: from each point on to the farthest it can go straight to on the same side of the doors */
@@ -119,5 +124,11 @@ static bool search(double x, double z, double y, float out, Drums drums, WalkRou
 
 bool walk_route_out(double x, double z, double y, float out, bool in, bool drum, WalkRoute *r) {
     memset(r, 0, sizeof(*r));
-    return (!drum && search(x, z, y, out, DRUMS_NONE, r)) || search(x, z, y, out, in ? DRUMS_IN : DRUMS_OUT, r);
+    return (!drum && search(x, z, y, out, NULL, DRUMS_NONE, r)) || search(x, z, y, out, NULL, in ? DRUMS_IN : DRUMS_OUT, r);
+}
+
+bool walk_route_to(double x, double z, double y, double tx, double tz, WalkRoute *r) {
+    const double to[2] = { tx, tz };
+    memset(r, 0, sizeof(*r));
+    return search(x, z, y, 0.0f, to, DRUMS_NONE, r);
 }

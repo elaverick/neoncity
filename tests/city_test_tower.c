@@ -82,6 +82,7 @@ static void tw_print(const CityTower *t) {
            tw_faces_drawn(t), city_tower_corners(t), t->floor0, t->floor1 - 1, t->floorH, t->y1, imp);
     if (imp) printf(" (%d .. %d)", first, last);
     printf("; core at %d", t->core);
+    if (t->change) printf(", lifts changed on floor %d, core at %d from there", t->change, t->upper);
     printf("\n         outline (frame):");
     for (int k = 0; k < t->n; ++k) printf(" (%.2f, %.2f)", t->x[k], t->z[k]);
     printf(" c %.3f s %.3f", t->c, t->s);
@@ -106,7 +107,7 @@ static void lab_plate(const CityTower *t, LabPlate *p) {
     memset(p, 0, sizeof(*p));
     p->seed = t->seed; p->section = t->section; p->n = t->n <= 16 ? t->n : 0;
     for (int k = 0; k < p->n; ++k) { p->x[k] = t->x[k]; p->z[k] = t->z[k]; }
-    p->core = t->core; p->nbank = t->nbank;
+    p->core = t->core; p->nbank = t->nbank; p->change = t->change; p->upper = t->upper;
     for (int k = 0; k < t->nbank; ++k) { p->bankLo[k] = t->bankLo[k]; p->hall[k] = t->hall[k]; }
     p->ox = t->ox; p->oz = t->oz;
     p->floor0 = t->floor0; p->floor1 = t->floor1; p->floorH = t->floorH; p->plant = t->plant;
@@ -184,10 +185,15 @@ static int tower_visit(double x, double z, const char *dir, int floor_) {
     for (int i = 0; i < v.nfloor; ++i) printf(" %d", v.floor[i]);
     printf("\n");
     for (int k = 0; k < v.nbank; ++k) {
-        city_visit_lifts_view(&v, &v.bank[k], 4.0f, cam);
-        printf("view lifts --cam %.2f %.2f %.1f %.1f %.2f (bank %d: %d lifts to %d-%d)\n", cam[0], cam[1], cam[2], cam[3], cam[4], v.bank[k].bank, v.bank[k].lifts, v.bank[k].lo, v.bank[k].hi - 1);
+        const struct CityBank *q = &v.bank[k];
+        char say[80];
+        snprintf(say, sizeof(say), "bank %d: %d lifts to %d-%d%s", q->bank, q->lifts, q->lo, q->hi - 1, q->from != BL_LOBBY ? ", from the change" : q->to != BL_NOWHERE ? " and the change" : "");
+        if (q->from != BL_LOBBY) { printf("     %s\n", say); continue; }
+        city_visit_lifts_view(&v, q, 4.0f, cam);
+        printf("view lifts --cam %.2f %.2f %.1f %.1f %.2f (%s)\n", cam[0], cam[1], cam[2], cam[3], cam[4], say);
     }
-    city_visit_lifts_view(&v, &v.bank[0], 0.0f, cam);
+    if (v.change) printf("         the lifts are changed on floor %d (section %d's), which its bank %d goes to\n", v.change, v.via.section, v.up.lifts ? v.up.bank : -1);
+    city_visit_lifts_view(&v, v.bank[0].from == BL_LOBBY ? &v.bank[0] : &v.up, 0.0f, cam);
     if (dir) {
         char path[700];
         LabPlate P;
@@ -207,7 +213,7 @@ static int tower_visits(int argc, char **argv) {
     CityTower *all = (CityTower *)malloc(sizeof(CityTower) * MAX);
     const int list = argc > 5 ? atoi(argv[5]) : 0;
     if (!floor_tiles_load(NEONCITY_ASSETS)) return 1;
-    int n = city_towers(x, z, r, all, MAX), by[CV_COUNT] = { 0 }, floors[CV_COUNT] = { 0 }, stops = 0, shut = 0, gates = 0, banks[CITY_TOWER_BANKS + 1] = { 0 }, bad = 0, above = 0, aboveFloors = 0;
+    int n = city_towers(x, z, r, all, MAX), by[CV_COUNT] = { 0 }, floors[CV_COUNT] = { 0 }, stops = 0, shut = 0, gates = 0, banks[CITY_TOWER_BANKS + 1] = { 0 }, bad = 0, above = 0, aboveFloors = 0, changes = 0, over = 0;
     if (n > MAX) n = MAX;
     uint64_t *ids = (uint64_t *)malloc(sizeof(uint64_t) * MAX);
     int nid = 0;
@@ -228,7 +234,15 @@ static int tower_visits(int argc, char **argv) {
         if (list < 0 && main_ != i && v.why != CV_NO_LOBBY && v.why != CV_NO_CORE)   /* what stands on it or under it */
             printf("  %08x/%d at (%.1f, %.1f), floors %d-%d, %s section %d: %s%s\n", all[i].seed, all[i].section, all[i].ox, all[i].oz, all[i].floor0, all[i].floor1 - 1, all[i].y0 > all[main_].y0 ? "on" : "under", all[main_].section, CITY_VISIT_NAMES[v.why], v.gated ? ", gates" : "");
         if (v.why) continue;
-        stops += v.nfloor; shut += v.shut; gates += v.gated; banks[v.nbank]++;
+        int own = 0;
+        for (int k = 0; k < v.nbank; ++k) own += v.bank[k].from == BL_LOBBY;
+        for (int k = 0; k < v.nfloor; ++k) {
+            const struct CityBank *q = city_visit_bank(&v, v.floor[k]), *first = city_visit_first(&v, v.floor[k]);
+            if (!q || !first || first->from != BL_LOBBY || (q->from != BL_LOBBY && (q->from != v.change || first->to != v.change))) { printf("FAIL: tower %08x/%d: no way to floor %d\n", all[i].seed, all[i].section, v.floor[k]); bad++; }
+            else over += q->from != BL_LOBBY;
+        }
+        changes += v.change != 0;
+        stops += v.nfloor; shut += v.shut; gates += v.gated; banks[own]++;
         if (i % 16 == 0) {
             memset(&w, 0, sizeof(w));
             if (!city_visit(&all[i], 0.4f, &w) || memcmp(&v, &w, sizeof(v))) { printf("FAIL: tower %08x/%d differs when met again\n", all[i].seed, all[i].section); bad++; }
@@ -250,7 +264,8 @@ static int tower_visits(int argc, char **argv) {
     for (int k = 0; k < CV_COUNT; ++k) printf("  %-32s %5d %6d\n", CITY_VISIT_NAMES[k], by[k], floors[k]);
     printf("  (of those without lifts under a tower's own core, %d stand on it, not under it: %d floors)\n", above, aboveFloors);
     printf("  %d floors to stop at, %.1f a tower\n", stops, by[CV_OK] ? (double)stops / by[CV_OK] : 0.0);
-    printf("  towers with 1, 2, 3, 4 banks in the lobby: %d %d %d %d; %d floors of banks it has no room for; %d with gates\n", banks[1], banks[2], banks[3], banks[4], shut, gates);
+    printf("  with 0, 1, 2, 3, 4 banks of their own in the lobby: %d %d %d %d %d; %d floors of banks it has no room for; %d with gates\n", banks[0], banks[1], banks[2], banks[3], banks[4], shut, gates);
+    printf("  in %d the lifts are changed on the way to some: %d of the floors\n", changes, over);
     if (best < 1e9) printf("nearest: %08x/%d at (%.1f, %.1f)\n", near_.t.seed, near_.t.section, near_.t.ox, near_.t.oz);
     free(all); free(ids);
     return bad != 0;
@@ -329,15 +344,16 @@ static void test_plates(double x, double z, double r) {
     int n = city_towers(x, z, r, all, MAX), tiled = 0, cut = 0, other = 0;
     if (n > MAX) n = MAX;
     uint32_t *faces = (uint32_t *)calloc((size_t)n + 1, sizeof(uint32_t));
-    typedef struct Parts { int n; OfficeSection s[OFFICE_MAX_PARTS]; } Parts;
+    typedef struct Parts { int n; OfficeSection s[OFFICE_MAX_PARTS], up[OFFICE_MAX_PARTS]; } Parts;   /* up: from the change on */
     Parts *parts = (Parts *)calloc((size_t)n + 1, sizeof(Parts));
     if (!parts || !faces) { CHECK(0, "plates: out of memory"); free(all); free(parts); free(faces); return; }
     for (int t = 0; t < n; ++t) {
         float apart;
         parts[t].n = office_parts(all[t].seed, all[t].section, all[t].x, all[t].z, all[t].n, all[t].hx, all[t].hz, all[t].nhole, all[t].core, parts[t].s, OFFICE_MAX_PARTS, &apart);
         CHECK(parts[t].n >= 0 && apart < 0.2f, "tower %08x/%d: its facades disagree on its parts (%.2f m)", all[t].seed, all[t].section, apart);
+        if (all[t].change) CHECK(office_parts(all[t].seed, all[t].section, all[t].x, all[t].z, all[t].n, all[t].hx, all[t].hz, all[t].nhole, all[t].upper, parts[t].up, OFFICE_MAX_PARTS, &apart) == parts[t].n && apart < 0.2f, "tower %08x/%d: other parts above its change", all[t].seed, all[t].section);
     }
-    uint64_t seen = 0, relief = 0;
+    uint64_t seen = 0, relief = 0, kinds = 0;
     const int c0 = (int)floor((x - r - 60.0) / CHUNK_SIZE), c1 = (int)floor((x + r + 60.0) / CHUNK_SIZE);
     const int d0 = (int)floor((z - r - 60.0) / CHUNK_SIZE), d1 = (int)floor((z + r + 60.0) / CHUNK_SIZE);
     for (int cz = d0; cz <= d1; ++cz)
@@ -360,13 +376,25 @@ static void test_plates(double x, double z, double r) {
                 int uq = (int)(v->uv[0] * 256.0f);   /* a corner's vertex: the point of the glass beside it */
                 uq = uq < 8 ? 8 : uq > own * 16 - 8 ? own * 16 - 8 : uq;
                 const OtFace f = office_site_face(code, extra, own, (int)(pack >> 12 & 4095u), (int)(v->aux & 4095u), (corners & 12u) == 12u, k, uq);
+                /* the floors this triangle is on (a beam is between two): where their core stands, and whether they have offices */
+                const uint32_t tr = i - i % 3;
+                const float y0 = minf(minf(m.v[tr].pos[1], m.v[tr + 1].pos[1]), m.v[tr + 2].pos[1]), y1 = maxf(maxf(m.v[tr].pos[1], m.v[tr + 1].pos[1]), m.v[tr + 2].pos[1]), slab0 = city_tower_floor_y(t, 0);
+                const int kLo = (int)floorf((y0 + 0.05f - slab0) / t->floorH), kHi = (int)floorf((y1 - 0.05f - slab0) / t->floorH), beam = trim && (v->params[2] & 3) != 0;
+                const int upper = t->change && (beam ? (code & 63) != t->core : kLo >= t->change);
+                for (int fl = kLo > t->floor0 ? kLo : t->floor0; !beam && fl <= kHi && fl < t->floor1; ++fl) {   /* (impostor_pick.glsl: officesAt) */
+                    const uint32_t kind = v->aux >> 28;
+                    const int plant = kind >= BAND_CHANGE ? kind == BAND_PLANT : kind > 0 && fl > 0 && fl % (6 + 3 * (int)kind) == 5 + 3 * (int)kind;
+                    CHECK((kind != BAND_CHANGE && !plant) == city_tower_impostor_floor(t, fl, 1.0f), "tower %08x/%d floor %d: its facade says %u of its floors", t->seed, t->section, fl, kind);
+                    CHECK((t->change && fl >= t->change) == upper, "tower %08x/%d: one stretch of facade on both sides of its change", t->seed, t->section);
+                    kinds++;
+                }
                 const OfficeSection *q = NULL;
-                for (int i2 = 0; i2 < parts[ti].n && !q; ++i2) if (parts[ti].s[i2].f.sub == f.sub) q = &parts[ti].s[i2];
+                for (int i2 = 0; i2 < parts[ti].n && !q; ++i2) if (parts[ti].s[i2].f.sub == f.sub) q = upper ? &parts[ti].up[i2] : &parts[ti].s[i2];
                 CHECK(q, "tower %08x/%d face %d is on a part %d its outline doesn't have", t->seed, t->section, k, f.sub);
                 if (!q) continue;
                 CHECK(f.a16 == q->f.a16 && f.b16 == q->f.b16 && f.cut16 == q->f.cut16 && f.core == q->f.core && f.round_ == q->f.round_ && f.party == q->f.party && f.pf == q->f.pf && f.p0 == q->f.p0 && f.p1 == q->f.p1,
                       "tower %08x/%d face %d carries a plate %d x %d cut %d core %d, not %d x %d cut %d core %d", t->seed, t->section, k, f.a16, f.b16, f.cut16, f.core, q->f.a16, q->f.b16, q->f.cut16, q->f.core);
-                CHECK(code >= OFFICE_CODE_RECT || (code & 63) == OFFICE_CODE_RECT || (code & 63) == t->core, "tower %08x/%d face %d says its core stands at %d, not %d", t->seed, t->section, k, code & 63, t->core);
+                CHECK(code >= OFFICE_CODE_RECT || (code & 63) == OFFICE_CODE_RECT || (code & 63) == (upper ? t->upper : t->core), "tower %08x/%d face %d says its core stands at %d, not %d", t->seed, t->section, k, code & 63, upper ? t->upper : t->core);
                 if (trim) { relief++; continue; }
                 /* u along the facade, as plateRay places it on the plate, against where the vertex stands */
                 static const float E[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
@@ -397,7 +425,7 @@ static void test_plates(double x, double z, double r) {
         other += parts[t].n > 1 || parts[t].s[0].f.round_;
         CHECK(faces[t] == (1u << (all[t].n + all[t].nhole)) - 1u, "tower %08x/%d: only faces %x carry its plate", all[t].seed, all[t].section, faces[t]);
     }
-    printf("tiled plates: %d tower sections (%d with cut corners, %d round or of several parts), %llu facade and %llu relief vertices agree\n", tiled, cut, other, (unsigned long long)seen, (unsigned long long)relief);
+    printf("tiled plates: %d tower sections (%d with cut corners, %d round or of several parts), %llu facade and %llu relief vertices agree, and on the offices of %llu floors behind them\n", tiled, cut, other, (unsigned long long)seen, (unsigned long long)relief, (unsigned long long)kinds);
     CHECK(tiled > 0, "no tiled plate within %.0f m of (%.0f, %.0f)", r, x, z);
     free(parts); free(faces); free(all);
 }
@@ -414,7 +442,7 @@ static void plates_at(FILE *fp, const char *name, int region, double x, double z
         for (int k = t->floor0; k < t->floor1; ++k) if (city_tower_impostor_floor(t, k, 0.4f)) { shows++; if (first < 0) first = k; }
         if (!shows) continue;
         OfficePlace place;
-        const OtPlate p = office_plate(t->seed, t->section, t->x, t->z, t->n, t->core, city_tower_hall(t, first), &place);
+        const OtPlate p = office_plate(t->seed, t->section, t->x, t->z, t->n, city_tower_core(t, first), city_tower_hall(t, first), &place);
         fprintf(fp, "%s,%d,%.1f,%.1f,%08x,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.3f,", name, region, t->ox, t->oz, t->seed, t->section, t->archetype, t->n, t->nhole, shows, first,
                 p.cls, p.reject, p.core, p.a16, p.b16, p.cut16, tw_faces_drawn(t), t->win, t->floorH);
         for (int k = 0; k < t->n; ++k) fprintf(fp, "%s%.3f %.3f", k ? ";" : "", t->x[k], t->z[k]);
@@ -424,7 +452,7 @@ static void plates_at(FILE *fp, const char *name, int region, double x, double z
         char why[256] = "";
         if (p.cls < 0 || t->nhole) {   /* one EI1c3 has to lay out: as the shader now does */
             const int each = shows < 3 ? shows : 3;
-            done = floor_lab_section(t->seed, t->section, t->x, t->z, t->n, t->hx, t->hz, t->nhole, t->core, first, each, &parts, &floors, &bad, why, sizeof(why));
+            done = floor_lab_section(t->seed, t->section, t->x, t->z, t->n, t->hx, t->hz, t->nhole, city_tower_core(t, first), first, each, &parts, &floors, &bad, why, sizeof(why));
             for (char *c = why; *c; ++c) if (*c == ',') *c = ';';
         }
         fprintf(fp, ",%d,%d,%d,%d,%s\n", parts, done, floors, bad, why);

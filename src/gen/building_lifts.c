@@ -14,13 +14,12 @@
  *   what it stands on    podiums: a bank of their own from the lobby, inside the tower's core if it will go, else beside it. The core of either
  *                        moves if only that gives its lifts a place
  *
- * EI9b builds them (bgen_place_lifts: the facades', the floors' and the lobby's halls, src/app/lifts.c), all from the lobby until there is a
- * floor to change on (EI9c). */
+ * bgen_place_lifts puts them into the graph, for the facades', the floors' and the lobby's halls (EI9b), the floor they are changed on (EI9c:
+ * src/office/change_floor.h) and the lifts themselves (src/app/lifts.c). */
 
 #define BANK_FLOORS  22      /* about what a bank serves */
 #define ONE_BANK     25      /* fewer floors than this have one */
 #define CHANGE_FROM  60      /* a tower whose top office floor is this one or higher changes lifts part way up */
-#define CHANGE_STOREYS 2
 #define SHAFT        2.5f    /* = OFFICE_LIFT: a shaft, square */
 #define SNUG         0.1f    /* two shafts may share this much: the walls between them */
 #define STRIP        2.5f    /* the least floor before a bank's doors */
@@ -126,12 +125,18 @@ static int in_entrance(const BGraph *g, const Quad *q) {
 
 /* ------------------------------------------------------------- the floors --- */
 
-int bgen_top_floor(const BGraph *g, int sec) {
-    int top = 0;
-    const BBank *q[1];
-    for (int i = 0, lo, hi; i < g->nsec; ++i)
-        if ((sec < 0 ? bsec_facade(&g->sec[i]) && (g->sec[i].type != SEC_CROWN || bsec_banks(g, i, q, 1)) : i == sec) && bsec_floors(g, i, &lo, &hi) > 0 && hi - 1 > top) top = hi - 1;
-    return top;
+int bgen_lobby_top(const BGraph *g) {
+    int top = -1;
+    for (int t = 0; t < g->nlifts; ++t)
+        for (int k = 0, lowest, highest; k < g->lifts[t].nbank; ++k) {
+            if (g->lifts[t].bank[k].from != BL_LOBBY) continue;
+            bbank_floors(&g->lifts[t].bank[k], &lowest, &highest);
+            if (highest > top) top = highest;
+        }
+    if (top >= 0) return top;
+    for (int i = 0, lo, hi; i < g->nsec; ++i)   /* no plan of its lifts: all its floors, but for a crown */
+        if (bsec_facade(&g->sec[i]) && g->sec[i].type != SEC_CROWN && bsec_floors(g, i, &lo, &hi) > 0 && hi - 1 > top) top = hi - 1;
+    return top > 0 ? top : 0;
 }
 int bsec_floors(const BGraph *g, int i, int *lo, int *hi) {
     const float first = G0 + g->groundH;
@@ -142,10 +147,11 @@ int bsec_floors(const BGraph *g, int i, int *lo, int *hi) {
     return *hi - *lo;
 }
 
-int bsec_plant_floor(const BSection *s, int k) {
+int bsec_plant_coded(const BSection *s, int k) {
     const int every = 6 + 3 * (s->plant & 15);
     return (s->plant & 15) > 0 && k > 0 && k % every == every - 1;
 }
+int bsec_plant_floor(const BSection *s, int k) { return bsec_plant_coded(s, k) || (s->change && k == s->change - 1); }
 
 /* The floor the lifts are changed on, near the middle: over a floor of plant if there is one near, for the machine rooms of the lifts
  * below and the pits of those above go in there, and the stairs cross from core to core; a tower without one is given it. No lift opens on it. */
@@ -153,7 +159,7 @@ static int change_floor(const BGraph *g, int i, int lo, int hi) {
     const int mid = (lo + hi) / 2;
     for (int d = 0; d <= 9; ++d)
         for (int e = -1; e <= 1; e += 2)
-            if (bsec_plant_floor(&g->sec[i], mid + e * d - 1) && !bsec_plant_floor(&g->sec[i], mid + e * d + 1)) return mid + e * d;
+            if (bsec_plant_coded(&g->sec[i], mid + e * d - 1) && !bsec_plant_coded(&g->sec[i], mid + e * d + 1)) return mid + e * d;
     return mid;
 }
 
@@ -447,7 +453,7 @@ static int faults(const BGraph *g, const BLifts *L) {
     return n;
 }
 
-static int plan(const BGraph *g, const Building *b, int lobby, int tower, int changes, int first_, int shun, BLifts *L) {
+static int plan(const BGraph *g, const Building *b, int lobby, int tower, int first_, int shun, BLifts *L) {
     memset(L, 0, sizeof(*L));
     L->main = tower; L->change = BL_NOWHERE; L->upper = g->sec[tower].core;
     int lo, hi, top;
@@ -461,7 +467,7 @@ static int plan(const BGraph *g, const Building *b, int lobby, int tower, int ch
     }
     Place p[MAX_WANT], q[MAX_WANT];
     BBank *of[MAX_WANT];
-    int change = changes && top >= CHANGE_FROM && hi - lo >= ONE_BANK + CHANGE_STOREYS ? change_floor(g, tower, lo, hi) : BL_NOWHERE;
+    int change = top >= CHANGE_FROM && hi - lo >= ONE_BANK + CHANGE_STOREYS ? change_floor(g, tower, lo, hi) : BL_NOWHERE;
     for (;;) {
         const int more = change != BL_NOWHERE, end = more ? change - 1 : hi, all = banks_wanted(end - lo), want = more && all > 2 ? 2 : all;
         const int n = choose_halls(g, tower, g->sec[tower].core, want + more, NULL, lobby, shun, p);
@@ -510,16 +516,16 @@ static int plan(const BGraph *g, const Building *b, int lobby, int tower, int ch
     return 1;
 }
 
-int bgen_lifts(const BGraph *g, const Building *b, int lobby, int tower, int change, BLifts *L) {
+int bgen_lifts(const BGraph *g, const Building *b, int lobby, int tower, BLifts *L) {
     BCore c;
     int ground[IN_TOWERS];
     if (!bsec_core(g, tower, &c)) return 0;
     const int nt = bgen_ground_cores(g, lobby, ground, IN_TOWERS), first = nt < 1 || ground[0] == tower;
-    if (!plan(g, b, lobby, tower, change, first, 0, L)) return 0;
+    if (!plan(g, b, lobby, tower, first, 0, L)) return 0;
     int left = faults(g, L);
     for (int v = 1; v < 10 && left > 0; ++v) {   /* its own halls elsewhere, if that puts any of it right */
         BLifts M;
-        if (!plan(g, b, lobby, tower, change, first, (v % 5 ? 1 << (v % 5 - 1) : 0) | (v >= 5 ? 16 : 0), &M)) continue;
+        if (!plan(g, b, lobby, tower, first, (v % 5 ? 1 << (v % 5 - 1) : 0) | (v >= 5 ? 16 : 0), &M)) continue;
         const int m = faults(g, &M);
         if (m < left) { left = m; *L = M; }
     }
@@ -555,14 +561,17 @@ void bgen_place_lifts(BGraph *g, const Building *b) {
     g->nlifts = 0;
     if (!interior_sections(g, sec, 4)) return;
     const int n = bgen_ground_cores(g, sec[0], tower, BL_TOWERS);
-    for (int k = 0; k < n; ++k) if (bgen_lifts(g, b, sec[0], tower[k], 0, &g->lifts[g->nlifts])) g->nlifts++;
+    for (int k = 0; k < n; ++k) if (bgen_lifts(g, b, sec[0], tower[k], &g->lifts[g->nlifts])) g->nlifts++;
     int of[BG_MAX_SECT] = { 0 };
-    for (int k = 0; k < g->nlifts; ++k)
-        for (int i = 0; i < g->lifts[k].nbank; ++i) {
-            BBank *q = &g->lifts[k].bank[i];
-            if (q->from == BL_LOBBY && q->hi > q->lo) q->nth = of[q->sec]++;
-            if (q->sec != g->lifts[k].main) g->sec[q->sec].core = (uint8_t)q->core;
+    for (int k = 0; k < g->nlifts; ++k) {
+        BLifts *L = &g->lifts[k];
+        for (int i = 0; i < L->nbank; ++i) {
+            BBank *q = &L->bank[i];
+            q->nth = of[q->sec]++;
+            if (q->sec != L->main) g->sec[q->sec].core = (uint8_t)q->core;
         }
+        if (L->change != BL_NOWHERE) { g->sec[L->main].change = (int16_t)L->change; g->sec[L->main].upper = (uint8_t)L->upper; }
+    }
 }
 
 const BLifts *bsec_lifts(const BGraph *g, int sec) {
@@ -570,13 +579,22 @@ const BLifts *bsec_lifts(const BGraph *g, int sec) {
     return NULL;
 }
 
+const BLifts *bsec_lifts_to(const BGraph *g, int sec) {
+    for (int t = 0; t < g->nlifts; ++t)
+        for (int k = 0; k < g->lifts[t].nbank; ++k) if (g->lifts[t].bank[k].sec == sec) return &g->lifts[t];
+    return NULL;
+}
+
 int bsec_banks(const BGraph *g, int sec, const BBank **out, int max) {
     int n = 0;
-    for (int t = 0; t < g->nlifts; ++t) {
-        const BLifts *L = &g->lifts[t];
-        for (int k = 0; k < L->nbank && n < max; ++k) if (L->bank[k].sec == sec && L->bank[k].from == BL_LOBBY && L->bank[k].hi > L->bank[k].lo) out[n++] = &L->bank[k];
-    }
+    for (int t = 0; t < g->nlifts; ++t)   /* (as they are numbered: BBank.nth) */
+        for (int k = 0; k < g->lifts[t].nbank && n < max; ++k) if (g->lifts[t].bank[k].sec == sec) out[n++] = &g->lifts[t].bank[k];
     return n;
+}
+
+void bbank_floors(const BBank *q, int *lowest, int *highest) {
+    *lowest = q->hi > q->lo ? q->lo : q->to;
+    *highest = q->to != BL_NOWHERE ? q->to : q->hi - 1;
 }
 
 int bsec_hall_code(const BGraph *g, int sec, int k) {

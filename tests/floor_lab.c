@@ -490,7 +490,7 @@ static int by_float(const void *a, const void *b) { float x = *(const float *)a,
 /* Does this floor show impostors, by the share the shader draws? (city_tower_impostor_floor) */
 static int shows(const LabPlate *L, int k) {
     const int every = 6 + 3 * L->plant;
-    if (L->plant > 0 && k > 0 && k % every == every - 1) return 0;
+    if ((L->plant > 0 && k > 0 && k % every == every - 1) || (L->change && k >= L->change - 1 && k < L->change + CHANGE_STOREYS)) return 0;
     return hash_float(hash3i(L->seed ^ 0x1A7Eu, L->section, k, 0)) < 0.4f;
 }
 
@@ -662,6 +662,8 @@ static int lab_hall(const LabPlate *L, int k) {
     return L->nbank ? L->hall[i] : 0;
 }
 
+static int lab_core(const LabPlate *L, int k) { return L->change && k >= L->change ? L->upper : L->core; }
+
 int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, int svg) {
     enum { SHOWN = 4096, PPM = 7, CELLW = 58, PER = 10 };
     clock_t load0 = clock();
@@ -707,7 +709,7 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
         int nshown[4] = { 0 }, done = 0, first = -1;
         for (int k = L->floor0; k < L->floor1 && (each <= 0 || done < each); ++k) {
             if (!shows(L, k)) continue;
-            p = office_plate(L->seed, L->section, L->x, L->z, L->n, L->core, lab_hall(L, k), &place);
+            p = office_plate(L->seed, L->section, L->x, L->z, L->n, lab_core(L, k), lab_hall(L, k), &place);
             char why[200] = "";
             int tag;
             clock_t t0 = clock();
@@ -734,9 +736,9 @@ int floor_lab_run(const LabPlate *plate, int n, int each, const char *outDir, in
             if (ok && done == 1) {   /* and the first of each plate's looked into from all round */
                 OfficeSection S[OFFICE_MAX_PARTS];
                 float apart;
-                const int parts = office_parts(L->seed, L->section, L->x, L->z, L->n, NULL, NULL, 0, L->core, S, OFFICE_MAX_PARTS, &apart);
+                const int parts = office_parts(L->seed, L->section, L->x, L->z, L->n, NULL, NULL, 0, lab_core(L, k), S, OFFICE_MAX_PARTS, &apart);
                 if (parts < 1) snprintf(why, sizeof(why), "its facades disagree");
-                if ((parts < 1 || (parts == 1 && !sides_ok(L->seed, L->section, L->x, L->z, L->n, NULL, NULL, 0, L->core, S, f, &gSee, why, sizeof(why)))) && seeBad++ < 12)
+                if ((parts < 1 || (parts == 1 && !sides_ok(L->seed, L->section, L->x, L->z, L->n, NULL, NULL, 0, lab_core(L, k), S, f, &gSee, why, sizeof(why)))) && seeBad++ < 12)
                     printf("FAIL: %s floor %d: %s\n", L->name, k, why);
             }
             office_floor(&p, k, f->state, g);
@@ -1010,7 +1012,7 @@ void floor_lab_parts(const LabPlate *L, const float *hx, const float *hz, int nh
     int npc;
     if (!floor_tiles_load(NEONCITY_ASSETS)) return;
     const OtPiece *pc = floor_tiles_pieces(&npc);
-    const int np = office_parts(L->seed, L->section, L->x, L->z, L->n, hx, hz, nh, L->core, S, OFFICE_MAX_PARTS, &apart);
+    const int np = office_parts(L->seed, L->section, L->x, L->z, L->n, hx, hz, nh, lab_core(L, k), S, OFFICE_MAX_PARTS, &apart);
     printf("floor %d: %d parts\n", k, np);
     for (int i = 0; i < np; ++i) {
         const OtPlate *p = &S[i].p;
@@ -1034,7 +1036,7 @@ int floor_lab_plan(const LabPlate *L, int k, const char *path) {
     static const char *const SEEN[3] = { "", ", from its other side", ", from its far side" };
     if (!floor_tiles_load(NEONCITY_ASSETS)) return 0;
     OfficePlace place;
-    OtPlate p = office_plate(L->seed, L->section, L->x, L->z, L->n, L->core, lab_hall(L, k), &place);
+    OtPlate p = office_plate(L->seed, L->section, L->x, L->z, L->n, lab_core(L, k), lab_hall(L, k), &place);
     if (p.cls < 0) { printf("no tiles: %s\n", REJECT_NAMES[p.reject]); return 0; }
     OfficeFloor *f = malloc(sizeof(OfficeFloor));
     if (!f) return 0;

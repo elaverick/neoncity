@@ -547,12 +547,14 @@ static int gate_line(Gen *G, int ci, int r, int least) {
     if (add_door(G, ID_GATE, axis, line, at, gl, 0, r < 0 ? K->hall : r) < 0) return 0;
     K->gated = 1; K->lanes = (uint8_t)lanes; K->secure = (int16_t)r;
     G->gateAt[ci] = k;
-    /* speed-gate cabinets: one each side of every lane and of the wide gate */
+    /* speed-gate cabinets: one each side of every lane and of the wide gate, the outer two flush with the ends of the opening, where the
+     * barrier begins; the wide gate has what the lanes leave, 0.9 m clear or more */
     float s0 = (float)at * CELL, lineM = (float)line * CELL;
+    const float open = (float)gl * CELL, pitch = minf(0.9f, (open - 1.3f) / (float)lanes);
     float pos[8];
     int np = 0;
-    for (int l = 0; l <= lanes; ++l) pos[np++] = s0 + 0.1f + (float)l * 0.9f;
-    pos[np++] = s0 + 0.1f + (float)lanes * 0.9f + 1.2f;
+    for (int l = 0; l <= lanes; ++l) pos[np++] = s0 + 0.1f + (float)l * pitch;
+    pos[np++] = s0 + open - 0.1f;
     for (int p = 0; p < np && L->nfix < IN_MAX_FIX; ++p) {
         IFixture *f = &L->fix[L->nfix++];
         memset(f, 0, sizeof(*f));

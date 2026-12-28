@@ -128,7 +128,14 @@ bool coreGlass(uint seed, int section, uint code, OtFace f, float u, bool fine) 
     return b + w > float(r.from) / 256.0 + 0.3 && b < float(r.to) / 256.0 - 0.3;
 }
 
-/* Is this floor one of the share drawn with impostors? The same on every face. */
+/* What the stretch of facade floor floorIdx is seen through is (aux: src/core/facade_band.h): is the floor a louvred plant floor; has it offices? */
+bool plantFloorAt(uint aux, float floorIdx) {
+    uint code = aux >> 28;
+    return code >= BAND_CHANGE ? code == BAND_PLANT : code > 0u && floorIdx > 0.0 && int(floorIdx) % (6 + 3 * int(code)) == 5 + 3 * int(code);
+}
+bool officesAt(uint aux, float floorIdx) { return aux >> 28 != BAND_CHANGE && floorIdx >= 0.0 && !plantFloorAt(aux, floorIdx); }
+
+/* Is this floor one of the share drawn with impostors, if it has offices? The same on every face. */
 bool impostorFloor(uint seed, int section, int floorIdx) {
     return int(interiors.info.x) > 0 && hfloat(hash3i(seed ^ 0x1A7Eu, section, floorIdx, 0)) < interiors.info.y;
 }
@@ -220,12 +227,13 @@ int impostorModule(uint seed, int section, int floorIdx, uint plate) {
     return findLSB(mask);
 }
 
-/* Is this point of a facade in the band left out (frame.office), the floor behind it being drawn itself? vAbs: height over the
- * building's base. */
+/* Is this point of a facade in the band left out (frame.office: its floor, and over 16 bits how many storeys more), what is behind it being
+ * drawn itself? vAbs: height over the building's base. */
 bool officeBand(uint seed, uvec4 prm, float vAbs) {
     if (frame.office.w == 0u || seed != frame.office.x || prm.y != frame.office.y) return false;
     float groundH = facadeGroundH(seed) * (((prm.z >> 1) & 3u) == 2u ? 2.0 : 1.0);
-    return floor((vAbs - SIDEWALK_HEIGHT - groundH) / facadeFloorH(seed)) == float(frame.office.z);
+    float k = floor((vAbs - SIDEWALK_HEIGHT - groundH) / facadeFloorH(seed)) - float(frame.office.z & 0xFFFFu);
+    return k >= 0.0 && k <= float(frame.office.z >> 16);
 }
 
 /* Can a ray through this point of a facade leave its open-plan floor by the far glass or the building's
@@ -242,9 +250,7 @@ bool impostorSeesOut(uint seed, uvec4 prm, uint aux, uint pack, vec3 rel, vec3 n
     if (code == 0u || dist >= interiors.windows.x || (type != 1 && type != 2)) return false;
     float floorH = facadeFloorH(seed), groundH = facadeGroundH(seed) * (groundMode == 2u ? 2.0 : 1.0);
     float relV = vAbs - SIDEWALK_HEIGHT - groundH, floorIdx = floor(relV / floorH), fv = relV / floorH - floorIdx;
-    if (floorIdx < 0.0) return false;
-    uint plantCode = aux >> 28;
-    if (plantCode > 0u && floorIdx > 0.0 && int(floorIdx) % (6 + 3 * int(plantCode)) == 5 + 3 * int(plantCode)) return false;
+    if (!officesAt(aux, floorIdx)) return false;
     if (!impostorFloor(seed, int(prm.y), int(floorIdx))) return false;
     // inside this bay's window (as shadeFacade lays them out)
     uint sh = styleHash(seed);

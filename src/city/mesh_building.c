@@ -132,7 +132,7 @@ int envelope_spans(const BGraph *g, const Behind *bh, const BLoop *l, int li, in
 /* Facade vertex data (decoded by shadeFacade in shaders/city.frag):
  *   uv.y   this face's width | the next face's width << 12, in 1/16 m (an exact integer)
  *   aux    the previous face's width | face << 12 | next face << 18 |
- *          corner flags << 24 (start/end convex, start/end square) | plant-floor code << 28
+ *          corner flags << 24 (start/end convex, start/end square) | what floors these are << 28 (facade_band.h)
  *   params y section, z at-ground | ground mode << 1 | window << 3 | bands << 5 | fine bays << 6 |
  *          a real interior behind the ground floor << 7, w palette | shop level << 3 |
  *          a room or core behind this stretch of the ground floor << 6, an arcology's
@@ -140,7 +140,7 @@ int envelope_spans(const BGraph *g, const Behind *bh, const BLoop *l, int li, in
  *   nrm.w  where its upper floors may be open plan (interior impostors: office towers behind full-height
  *          glass), the floor plate's depth behind this face, half metres; else 0. On a rectangular plate, its
  *          corners square or cut alike, whose floors are assembled from tiles, instead -1 - (the core's place,
- *          0..62: BSection.core | 64 on a cut corner's face): the three widths then give the
+ *          0..62: bsec_core_at | 64 on a cut corner's face): the three widths then give the
  *          whole plate, the same from every face (plate_code; tile_rules.h: otFace). Of any other shape of tower
  *          the code says which it is, and one number more, 0..2039, gives the rest of it (otSite)
  *   nrm.y  that number's remainder by 255, wrapped to -127..127, and params y's top 3 bits the times 255 goes in it */
@@ -184,17 +184,26 @@ static Mat facade_mat(const Building *b, const BGraph *g, int si, const FaceKey 
     return mt;
 }
 
-/* The stretches of a section's height whose floors have their lifts' hall in one place, its banks' (building_lifts.c), and that place, which
- * the facade carries (nrm.y: otSite's extra): from[k] up to the next. How many, 1 at least. */
-static int hall_bands(const BGraph *g, int si, float from[4], int code[4]) {
-    const BBank *q[4];
-    const int n = open_plan_section(g, &g->sec[si]) ? bsec_banks(g, si, q, 4) : 0;
-    from[0] = g->sec[si].y0; code[0] = 0;
-    for (int k = 0; k < n; ++k) {
-        if (k) from[k] = G0 + g->groundH + (float)q[k]->lo * g->floorH;
-        code[k] = bsec_hall_code(g, si, q[k]->lo);
+int floor_bands(const BGraph *g, int si, FloorBand out[FLOOR_BANDS]) {
+    const BSection *s = &g->sec[si];
+    const BBank *q[BL_MAX_BANK];
+    const int nq = open_plan_section(g, s) ? bsec_banks(g, si, q, BL_MAX_BANK) : 0;
+    const uint32_t code = s->plant & 15u;
+    int n = 0, above = !s->change;
+#define ADD(FLOOR, HALL, CORE, KIND) do { \
+        if (n >= FLOOR_BANDS) fatal("too many banks of lifts for a facade"); \
+        out[n] = (FloorBand){ n ? G0 + g->groundH + (float)(FLOOR) * g->floorH : s->y0, (HALL), (CORE), (KIND) }; ++n; } while (0)
+    for (int k = 0; k <= nq; ++k) {
+        if (!above && (k == nq || q[k]->lo > s->change)) {   /* the change, below the first bank over it */
+            if (!bsec_plant_coded(s, s->change - 1)) ADD(s->change - 1, 0, s->core, BAND_PLANT);
+            ADD(s->change, 0, s->upper, BAND_CHANGE);
+            above = 1;
+        }
+        if (k < nq && q[k]->hi > q[k]->lo) ADD(q[k]->lo, bsec_hall_code(g, si, q[k]->lo), bsec_core_at(s, q[k]->lo), code);
     }
-    return n ? n : 1;
+    if (!n) ADD(0, 0, s->core, code);
+#undef ADD
+    return n;
 }
 
 /* With a real interior behind it (bh), each face is cut round its openings
@@ -203,9 +212,9 @@ static int hall_bands(const BGraph *g, int si, float from[4], int code[4]) {
 static void emit_walls(Mesh *m, const Building *b, const BGraph *g, int si, const Behind *bh, const VendorSpot *stalls, int nstalls) {
     const BSection *s = &g->sec[si];
     const BLoop *loops[2] = { &s->foot.outer, &s->foot.hole };
-    float bandY[4];
-    int base = 0, bandHall[4];
-    const int nband = hall_bands(g, si, bandY, bandHall);
+    FloorBand band[FLOOR_BANDS];
+    int base = 0;
+    const int nband = floor_bands(g, si, band);
     for (int li = 0; li < 2; ++li) {
         const BLoop *l = loops[li];
         for (int k = 0; k < l->n; ++k) {
@@ -261,9 +270,13 @@ static void emit_walls(Mesh *m, const Building *b, const BGraph *g, int si, cons
                         Mat mp = mq;
                         if (p == 1 && shut[o]) mp.p[3] |= 64;
                         for (int h = 0; h < nband; ++h) {
-                            const float a0 = h ? maxf(y0, bandY[h]) : y0, a1 = h + 1 < nband ? minf(y1, bandY[h + 1]) : y1;
+                            const float a0 = h ? maxf(y0, band[h].y) : y0, a1 = h + 1 < nband ? minf(y1, band[h + 1].y) : y1;
                             if (a1 - a0 < 1e-3f) continue;
-                            if (bandHall[h]) mp.up = (int8_t)(bandHall[h] > 127 ? bandHall[h] - 255 : bandHall[h]);
+                            if (nband > 1 || band[h].hall) {   /* (a rect's plate, or a cut one's: the rest of its extra is 0) */
+                                mp.up = (int8_t)(band[h].hall > 127 ? band[h].hall - 255 : band[h].hall);
+                                mp.w = (int8_t)plate_with_core(mt.w, band[h].core);
+                                mp.aux = (mt.aux & 0x0FFFFFFFu) | band[h].kind << 28;
+                            }
                             emit_quad(m, v3(pa, a0, 0), v3(pc, a0, 0), v3(pc, a1, 0), v3(pa, a1, 0), v3(0, 0, 1), uv, mp);
                         }
                     }

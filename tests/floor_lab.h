@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "floor_build.h"
+#include "facade_band.h"
 
 /* Whole office floors assembled from tiles, checked and drawn (tests/floor_lab.c): over made-up plates by
  * interior_lab floors, over the city's own towers by city_test --floors. */
@@ -16,7 +17,8 @@ typedef struct LabPlate {
     char     name[48];
     int      core;           /* where its core stands (BSection.core), */
     int      nbank;          /* and its lifts: from floor bankLo[k] on at hall[k] (CityTower's) */
-    int      bankLo[4], hall[4];
+    int      bankLo[8], hall[8];
+    int      change, upper;  /* where they are changed on the way up (0: they aren't), and where the core stands from there on */
     double   ox, oz;         /* where the building is, if it is the city's */
 } LabPlate;
 

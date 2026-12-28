@@ -11,6 +11,9 @@
  * The ride is the loading (EI5b): by the way the floor is laid out on a worker and the city streamed in for where the doors will open, and
  * they stay shut until both are there, and the floor's bounced light has settled (EI7c). A ride has its own length by its height; what isn't ready by then is waited for at the landing.
  *
+ * A tall tower's lifts are changed part way up (EI9c2): those from the lobby go no higher than a floor of their own for it, across which the walker goes on
+ * foot to the hall of those that start there, and calls and rides them the same way. Nothing takes them across.
+ *
  * One bank of lifts is worked at a time: the one near the walker, or that whose floor they are on. The cars are kit
  * instances of their own (chunks_set_lift), drawn where the walker is: at the landing they stand at, or the one they ride. Both the
  * landings' leaves and the car's are moved here. */
@@ -37,9 +40,10 @@ bool lifts_collide(double *x, double *z, double feet, float r);
 void lifts_frame(struct ChunkSystem *cs, const Player *p);
 int  lifts_doors_frame(uint32_t *keys, float (*state)[4], int n);
 
-/* --lift X Z FLOOR [STAGE]: the walker, by script, from the pavement before the tower at (x, z) in by its doors (EI8), to a floor of it, on to another, to the
+/* --lift X Z FLOOR [STAGE]: the walker, by script, from the pavement before the tower at (x, z) in by its doors (EI8), to a floor of it (changing lifts on the way if it is above where they are changed), on to another, to the
  * first again (which must be the same to the bit), back and out again, by the same keys and steps as anyone. It stops at a stage for a capture (LSTAGE_*; 0: none, and the game ends once it is back). */
-enum { LSTAGE_NONE = 0, LSTAGE_LOBBY, LSTAGE_OPEN, LSTAGE_IN, LSTAGE_PANEL, LSTAGE_RIDE, LSTAGE_ARRIVE, LSTAGE_OUT, LSTAGE_LANDING, LSTAGE_BACK, LSTAGE_STREET, LSTAGE_DOORS };
+enum { LSTAGE_NONE = 0, LSTAGE_LOBBY, LSTAGE_OPEN, LSTAGE_IN, LSTAGE_PANEL, LSTAGE_RIDE, LSTAGE_ARRIVE, LSTAGE_OUT, LSTAGE_LANDING, LSTAGE_BACK, LSTAGE_STREET, LSTAGE_DOORS,
+       LSTAGE_CHANGE, LSTAGE_NEXT, LSTAGE_GOES_ON };   /* out on the floor where lifts are changed, for a floor above it (EI9c2); before those that go on; their panel */
 bool lifts_script_start(double x, double z, int floor, int stage, Player *p, char *why, size_t whySize);
 /* Before player_update: the script's keys and where it looks. ready: the city has streamed in. */
 void lifts_script(Player *p, PlayerInput *in, bool *use, bool ready, float dt);

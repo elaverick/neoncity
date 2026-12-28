@@ -39,9 +39,9 @@ If the city's plan moves it, `city_test --tower 826.4 727.7 visit` fails with "n
   - `NEONCITY_OFFICE_OPEN=1`: leaves out that floor's band of the tower's facade, to look at the floor from outside
     beside its impostor.
 - `NeonCity --lift X Z FLOOR [STAGE]`: walks in from the pavement by the tower's doors, goes by lift to FLOOR, on to another floor, to FLOOR again and down, and walks out
-  again, by script but by the same keys and steps as anyone (EI5a, EI8), and says whether it got there, whether FLOOR was the same to the bit the second time, and what each ride
-  waited for (EI5b); with `--shot`, STAGE 1-11 is where it stops for the picture (`src/app/lifts.h`; 10 on the pavement, 11 in the
-  doorway). The way in is found on a 0.1 m grid of where the walker can stand (`src/app/walk_route.c`).
+  again, changing lifts on the way if the tower's are changed under FLOOR (EI9c2), by script but by the same keys and steps as anyone (EI5a, EI8), and says whether it got there, whether FLOOR was the same to the bit the second time, and what each ride
+  waited for (EI5b); with `--shot`, STAGE 1-14 is where it stops for the picture (`src/app/lifts.h`; 10 on the pavement, 11 in the
+  doorway, 12 out on the change floor, 13 before the lifts that go on, 14 their panel). The way in is found on a 0.1 m grid of where the walker can stand (`src/app/walk_route.c`).
   - `NEONCITY_OFFICE_SLOW=S`: holds each floor's laying out up S seconds, to see a ride wait for it.
 - `NEONCITY_OUTSIDE=0`: no outside cube, the shaders' stand-in for the city in its place; `=2`: the cube shown in the windows, to hold against the city (EI6).
 - `--probedebug [balls]` or F10: the light probes' views ("The bounced light", EI7a). To try them:
@@ -51,7 +51,8 @@ If the city's plan moves it, `city_test --tower 826.4 727.7 visit` fails with "n
   - `NEONCITY_DECK_DOWN=M`: every city's cloud deck hung M metres lower (2500 puts all of Los Angeles's towers over it), for the sun and the moon on a floor.
 - `interior_lab banks [R [X Z [DIR ID...]]]`: every tower's lifts planned as banks and a change of lifts, checked and counted; DIR: the
   towers named written there as JSON, and floors of each bank as SVGs ("Banks and the change of lifts", EI9a).
-- `city_test --legs`: the lifts' legs, with banks and sky lobbies no tower has yet (EI5a).
+- `city_test --legs`: the lifts' legs, and the way over several of them (EI5a).
+- `city_test --tower-facades X Z R`: every facade of the towers there says the same of the floors behind it as the city does: plate, core, hall, plant and change (EI1c, EI9c2).
 - `interior_bake --parts [--only NAME]`: the floor the game builds against the scenes the baker does (EI4a).
 - `interior_bake --match [--only NAME] [--out DIR] [--quick]`: the baked pictures against whole floors ("The bakes against the floor", EI1d).
 - `interior_bake --floor SPEC --beauty X,Z,YAW,PITCH,Y --image PNG`: a path-traced still in a whole floor, the reference for its light (EI1d).
@@ -270,6 +271,8 @@ catalogue; `bsec_core` (`src/gen/building_core.c`) puts them, and the core's cor
   from the hall, or on its own edge where there is no room, two lanes and a wide gate or more, one at the least. `interior_lab cores` checks it by walking the lobby with the gates shut.
   Of 9,570 lobbies with working lifts 82% have them (85% before the podiums' lifts came down, 27% before EI9b1): all sizes are tried now, not only the larger, and a lobby that is to have them is planned again until they fit
   (`GATE_ATTEMPTS`), then without. People can get about before them: every line of gates is reached from the entrance by a way 1.5 m wide that passes no others (`gates_leave_room`).
+- **Their cabinets** all stand within the opening of the barrier, the outer two flush with its ends (`gate_line`), and one beside a lift stops short of its casing. The barrier's rails tile their corners,
+  stop where a cabinet begins, and share one post where runs meet (`rail_end`), so none lies in another's faces. `ZF_ALL=1 city_test --zfight X Z R` lists every pair of faces that do.
 - If no layout can be made round it, the lobby places a core of its own as it always did, and the tower can't be visited.
 
 **Which section.** Each stack's tallest section brings its lifts down (`bgen_ground_cores`; a twin's two towers both do). The banks of
@@ -303,7 +306,7 @@ glass between two mullions, as it does from the street now; EI4b's shell closes 
 
 ## Banks and the change of lifts
 
-EI9a (2026-12-27, signed off) is the plan: `bgen_lifts` (`src/gen/building_lifts.c`). EI9b1 built the banks from the lobby, "As built" below.
+EI9a (2026-12-27, signed off) is the plan: `bgen_lifts` (`src/gen/building_lifts.c`). EI9b built the banks from the lobby and EI9c the change, "As built" below.
 
 **A bank** is one or two lifts with a hall of their own on the plate, wherever a hall's tile can stand (`office_halls`), and a stretch of floors. A
 floor shows the doors of its own bank and no other. Moving the hall needs no new bakes. Banks are chosen together: as many as are wanted, pairs over
@@ -328,20 +331,20 @@ lobby, where the podium's own hall is: in the tower's core if it fits, else in a
 missed, the tower's own halls are tried elsewhere to make room. Interchange floors at setbacks, as the doc has them, aren't needed: 84 of the 90 setbacks
 within 1.5 km are on towers of under 20 floors.
 
-Measured by `interior_lab banks` (ctest `lift_banks` runs 500 m) over the 617 towers with their lobby within 1.5 km of the capture spot:
+Measured by `interior_lab banks` (ctest `lift_banks` runs 500 m) over the 621 towers with their lobby within 1.5 km of the capture spot:
 
 | | |
 |---|---|
 | Towers of 25 to 59 floors with two banks | 49 of 76 (the rest have no room for a second) |
 | Towers of 60 or more that change lifts | 70 of 76: the core stays in line in 63 and moves in 7. Moving it wherever that gave more room made it 68, for 133 banks above the change in place of 123 |
-| Impostor floors the lifts come to | 5,464, from 5,093; 75 make way for the change |
+| Impostor floors the lifts come to | 5,501; 75 more made way for the change |
 | Podiums reached | 263 of 279, 125 by a lift beside the core (247 until EI9b2 let a podium's core move, as a setback's can) |
 | Setbacks and crowns reached | 54 of 90: most of the rest are on stepped towers of many short sections, or cores with no room left |
-| Floors laid out with the hall moved | 2,658, one of them short of desks: EI9b picks another place for its hall |
+| Those floors laid out with the hall at its bank's place | all of them, one a desk short of the lab's least; it stays |
 | A tower's plan | 0.25 ms, 28 at worst: work out once a tower, not once a frame |
 
-**As built** (EI9b1). Until EI9c makes the change floor every bank runs from the lobby, up to three to a tower (`bgen_place_lifts`): within 1 km 423 towers have one, 75 two and 37
-three. The plan is worked out once, with the building (0.03 ms on average, 7 at most), and kept in its graph.
+**As built** (EI9b, and EI9c2 for the change). `bgen_place_lifts` works the plan out once, with the building, and keeps it in its graph. A tower's lobby has up to three banks of its own, one of them the lift to
+the change if it has one. Within 1 km 5,256 impostor floors can be visited, 970 of them past a change of lifts.
 - **A floor's hall** stands at its own bank's place, in the game, the facade and the bakes' floor alike: each facade carries it for its floors as one number
   (`OFFICE_HALL_CODE`, in the vertex's `extra`), so a wall is cut where one bank's floors end and the next one's begin.
 - **The game works one bank at a time**, the nearest to you; another's button shuts the first one's doors and calls its own. The car's panel has the lobby and its own bank's floors.
@@ -349,7 +352,9 @@ three. The plan is worked out once, with the building (0.03 ms on average, 7 at 
   at once, off the main thread, with one lobby plan. The target tower's crown (100 and 101 on its sign) has a lift of its own.
 - **What floors are called** (EI9b2): the first over the ground floor is 1. In the code, the logs and the command lines floors are still counted from 0, so `--lift X Z 49` goes to the floor the
   panel calls 50 (`floor_number`, `src/gen/pmodel.h`). Until then that floor was shown as 49, and the first floor of a podium as 00.
-- `NEONCITY_BANKS_NOW=1 interior_lab banks` lays out every impostor floor the lifts come to as built: of 5,545 two are a desk short of the lab's least (one was before). They stay.
+- **What a stretch of facade has behind it** (EI9c2) is in its vertices' `aux`: its section's plant floors by their interval, or that these are plant whatever that says, or the change
+  (`src/core/facade_band.h`, shared by C and the shaders). So the walls are cut there as they are at a bank's floors, and the glass, the relief's light, the demand for bakes and the game agree on which floors are
+  offices. Where the core stands elsewhere from the change up, the facade carries that place from there. `city_test --tower-facades X Z R` holds every stretch against the city's own answer, floor by floor.
 
 **Still out of reach** once EI9b is built, of about 10,300 impostor floors within 1 km:
 
@@ -360,15 +365,22 @@ three. The plan is worked out once, with the building (0.03 ms on average, 7 at 
 | Lobbies that can't be laid out round their tower's core | 211 | mostly cores turned against the lobby, or in the entrance's way |
 | Podiums, setbacks and crowns no lift could be brought to, or with no room in the lobby | 126 | stairs from the next floor (EI10) |
 
-The change floors and their plant take the place of 73 more. The three floors in five that aren't impostors have no layout to visit until EI11.
+The change floors and their plant take the place of 62 more. The three floors in five that aren't impostors have no layout to visit until EI11.
 
 ## The change floor
 
-EI9c1 (signed off 2026-12-28): the floor where a tall tower's lifts are changed, planned, built, lit and walked on. You change by hand: out of one lift, across the floor, into another,
-whose panel has its own floors. EI9c2 makes the lifts stop there; until then the city's lifts run as in EI9b,
-and `NEONCITY_CHANGE=1 NeonCity --interior 826.4 727.7 45` opens the target tower's.
+EI9c1 (signed off 2026-12-28): the floor where a tall tower's lifts are changed, planned, built, lit and walked on. `NeonCity --interior 826.4 727.7 45` opens the target tower's, which its panel calls 46.
 
-- **The site** is the tower's own (`bsec_change_site`): the plate, the core that goes on up, and each bank that stops there by where its lifts' doors are. `city_tower_change` finds it again from the city's plan.
+**The lifts stop there** (EI9c2). You change by hand: out of one lift, across the floor, call another and pick a floor from its own panel. Nothing carries you across.
+- A bank from the lobby that goes on up has the change on its panel, over its own floors if it has any. One that starts there has the change at the foot of its panel and its own floors over it, and
+  no other way down: from a high floor you ride to the change and walk back to the lobby's lift.
+- Every hall on the change floor works as every hall in the lobby does: the nearest is the one worked, the others' indicators show where their cars stand and their buttons call them. What stands on the tower
+  and starts from its change (the target tower's crown) is called there too.
+- Two halls can meet at a corner, both in reach from one spot (tower 8a0206c3 at 1619.0, 164.0). E then calls the lift you look at, not the one a few centimetres nearer (`call_meant`).
+- `NeonCity --lift X Z FLOOR` with a floor over the change makes the trip that way, six rides in place of four, finding its own way from one hall to the next (`walk_route_to`).
+- A tower whose lobby has no room for the lift to the change has nothing over it to visit, as a bank with no room in the lobby has none.
+
+- **The site** is the tower's own (`bsec_change_site`): the plate, the core that goes on up, and each bank that stops there by where its lifts' doors are. `CityTower` carries it to the game.
 - **The plan** (`src/office/change_floor.c`, pure C): what is solid is rects filled and rects cut out of them, so a hall can be an alcove in the core and no two walls share a face. The stairs and the lavatory
   go in the core where there is room, else in a block against it. Then the desk in view of the lobby's lifts, the coffee counter with stools by it, a lounge, sofas, benches along the
   glass and columns, each with its floor clear before it. The same tower always gets the same floor; nothing is kept.
@@ -751,7 +763,7 @@ nothing of a floor stands where the car does or in its doorway: every lift opens
 
 **The indicators** (2026-12-27; the user's reference is `docs/reference/lifts/nixie_indicator.jpg`). What floor a car is at is told by Nixie tubes behind a brushed steel
 masking plate: over the doors of every landing, over the doors in the car, and small over its buttons. One tube is the arrow's, lit while the car moves or is called; one to three are
-the figures', as many as the top floor of the tower has (`nixie_figures`): three only past floor 99. Floors have noughts before them (02, 002), so that a dark figure is a broken one. The ground floor is G, GF or GND by the figures
+the figures', as many as the floors that lift itself goes to need (`nixie_figures`): three only if it goes past floor 99, or below -9, however high the tower (the user, 2026-12-28). Floors have noughts before them (02, 002), so that a dark figure is a broken one. The ground floor is G, GF or GND by the figures
 there are, a basement B, BF or BMT, and a lift that isn't working shows dashes. A tube shows only characters drawn for it in `nxFigure`: 0-9, B, D, F, G, M, N, T, the dash and the arrows. A lobby's lifts that don't run have the
 same plate, standing at a floor (`emit_indicator`). The plate, its rounded lips and bores and its screws are geometry (`src/gen/pmodel_nixie.c`, PMK_O_NIXIE). What is in a tube is
 `shaders/city/nixie.glsl`, layer behind layer along the ray, so it has depth from any side: the anode's honeycomb, ten cathodes of thin wire of which one glows, the back mesh and the can. The
@@ -764,8 +776,8 @@ the square root of the height. The city isn't drawn while the doors are shut,
 nor are the plain boxes that stand in for what isn't (`chunks_drawn`): until EI9b1 they were, the tower's own among them, and the flat roof of each of its sections passed down through the car.
 In the car and its doorway only its own walls and leaves stop you (`lifts_collide`). The doors wait for anyone standing in them.
 
-**Legs.** What a lift stops at is a leg (`src/city/lift_legs.h`): its floors with doors, and those between that it passes blind. A trip is one ride or more, with
-a change where two legs share a floor. The car's panel offers only its own bank's floors: changing lifts will need EI9c's change floor to walk across.
+**Legs.** What a lift stops at is a leg (`src/city/lift_legs.h`): its floors with doors, and those between that it passes blind. The car's panel offers only its own bank's. A tall tower's lifts
+are changed half way up, on foot ("The change floor").
 
 **Its light.** The car has a light table of its own, like a floor's, with a fixed value for the light its walls send back (`CAR_BOUNCE`), brighter than a
 floor's estimate because it is a small room of steel. Its light doesn't reach the landing, nor the landing's the car: EI7's probes.

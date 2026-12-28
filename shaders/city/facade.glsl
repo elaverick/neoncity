@@ -78,7 +78,8 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
     //   prm.w palette | shop level << 3 | room or core behind the lobby glass << 6;
     //   vFacePack face width | next face width << 12 (1/16 m) | the plate where it may be open plan << 24:
     //   its depth (1/2 m), or a plate whose floors are tiled (plateFace, city/impostor_pick.glsl);
-    //   vAux previous face width | face << 12 | next face << 18 | corners << 24 | plant floors << 28.
+    //   vAux previous face width | face << 12 | next face << 18 | corners << 24 | what floors it has << 28
+    //   (src/core/facade_band.h).
     int section = int(prm.y);
     bool atGround = (prm.z & 1u) == 1u;
     uint groundMode = (prm.z >> 1) & 3u;          // 0 shops, 1 lobby, 2 double-height lobby, 3 void deck
@@ -89,7 +90,6 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
     int faceDir = int((vAux >> 12) & 63u), nextFace = int((vAux >> 18) & 63u);
     uint corners = (vAux >> 24) & 15u;
     bool endShare = (corners & 2u) != 0u, start90 = (corners & 4u) != 0u, end90 = (corners & 8u) != 0u;
-    uint plantCode = vAux >> 28;
     vec3 T = vec3(n.z, 0.0, -n.x);
 
     uint sh = styleHash(seed);
@@ -325,11 +325,8 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
     bool glassL = start90 && int(bayIdx) <= 0, glassR = end90 && int(bayIdx) >= int(nBays) - 1;
     bool cornerRoom = glassL || glassR;
     // Louvred plant floors at intervals up tall towers.
-    if (plantCode > 0u) {
-        int every = 6 + 3 * int(plantCode);
-        if (floorIdx > 0.0 && int(floorIdx) % every == every - 1) cov = 0.0;
-    }
-    bool plantFloor = plantCode > 0u && floorIdx > 0.0 && int(floorIdx) % (6 + 3 * int(plantCode)) == 5 + 3 * int(plantCode);
+    bool plantFloor = plantFloorAt(vAux, floorIdx);
+    if (plantFloor) cov = 0.0;
     // per-floor correlation: some floors are whole lit offices, some are dark
     uint floorH_ = hash3i(seed ^ 0xF100u, int(floorIdx), rk.x, section);
     float litChance = litFrac * (0.25 + 1.5 * hfloat(floorH_));
@@ -346,7 +343,7 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
     if (plate != 0u && !plantFloor && floorIdx >= 0.0) {
         OtFace pf = plateFace(vFacePack, vAux, prm.w, u);
         blank = coreGlass(seed, section, plate, pf, u, fine);
-        if (!blank && impostorFloor(seed, section, int(floorIdx))) {   // two floors in five: the others need no plan
+        if (!blank && officesAt(vAux, floorIdx) && impostorFloor(seed, section, int(floorIdx))) {   // two floors in five: the others need no plan
             impPlate = impostorPlate(seed, section, plate, pf, fine);
             imp = impostorPick(seed, section, int(floorIdx), faceDir, int(bayIdx), bayW, floorH, impPlate, max(fwU, fwV) >= 0.45);
         }
@@ -558,6 +555,7 @@ vec3 shadeFacade(vec3 p, vec3 rel, vec3 n, vec2 uv, uint seed, uvec4 prm) {
 
 // The mean light through the window in bay `bay` of floor floorIdx of this face: as shadeFacade picks its rooms.
 vec3 trimWindowLight(uint seed, int section, int faceDir, int nextFace, bool endShare, int bay, int nBays, int floorIdx, float bayW, float floorH, uint plate, OtFace face, bool fine) {
+    if (plantFloorAt(vAux, float(floorIdx))) return vec3(0.0);   // louvres
     uint sh = styleHash(seed);
     ivec2 rk = cornerKey(faceDir, nextFace, endShare, bay, nBays - 1);
     float litFrac = cityLitFrac(0.16 + 0.42 * hf(sh, 6u), hf(sh, 8u));   // by the hour (DN7)
@@ -568,7 +566,7 @@ vec3 trimWindowLight(uint seed, int section, int faceDir, int nextFace, bool end
         if (coreGlass(seed, section, plate, face, (float(bay) + 0.5) * bayW, fine)) return vec3(0.0);
         ImpPick imp;
         imp.m = -1;
-        if (impostorFloor(seed, section, floorIdx)) imp = impostorPick(seed, section, floorIdx, faceDir, bay, bayW, floorH, impostorPlate(seed, section, plate, face, fine), false);
+        if (officesAt(vAux, float(floorIdx)) && impostorFloor(seed, section, floorIdx)) imp = impostorPick(seed, section, floorIdx, faceDir, bay, bayW, floorH, impostorPlate(seed, section, plate, face, fine), false);
         if (imp.m >= 0) {
             if (imp.tiled) {
                 floorHash = tiledFloorHash(seed, section, floorIdx);

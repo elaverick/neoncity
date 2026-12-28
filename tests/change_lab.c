@@ -188,9 +188,9 @@ int change_mode(int argc, char **argv) {
                     if (!interior_sections(g, sec, 4)) continue;
                     const int nm = bgen_ground_cores(g, sec[0], main_, IN_MAX_TOWER);
                     for (int m = 0; m < nm; ++m) {
-                        BLifts L;
+                        const BLifts *L = bsec_lifts(g, main_[m]);
                         ChangeSite site;
-                        if (!bgen_lifts(g, b, sec[0], main_[m], 1, &L) || !bsec_change_site(g, &L, &site)) continue;
+                        if (!L || !bsec_change_site(g, L, &site)) continue;
                         const char *what = NULL;
                         char why[160] = "";
                         const clock_t t0 = clock();

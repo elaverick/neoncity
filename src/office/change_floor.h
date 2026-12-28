@@ -1,6 +1,7 @@
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
+#include "facade_band.h"         /* CHANGE_STOREYS: how many floors high it is */
 
 /* The floor where a tall tower's lifts are changed (explorable interiors EI9c; docs/explorable-interiors-target.md, "The change floor"):
  * two storeys high, glass all round, nothing on it but the lifts' halls and a place to wait. What stands where on it, from the
@@ -13,7 +14,6 @@
  * be cut out of them, so that a hall may be an alcove, a shaft stand half in the core, and still no two walls share a face. */
 
 #define CHANGE_HALLS   8
-#define CHANGE_STOREYS 2         /* it is this many floors high */
 #define CHANGE_LOW     3.2f      /* m: as high as the panelled part of the walls, and the lavatory: a ledge with lights on it runs round over that */
 #define CHANGE_LEDGE   0.08f     /* how far the wall above stands back */
 #define CHANGE_ALCOVE  2.9f      /* the ceiling of a hall inside the core */

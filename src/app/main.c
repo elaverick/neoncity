@@ -127,8 +127,9 @@ static void usage(void) {
            "  --furniture the office floors' furniture set out in a test room (or ROOMS of them) before the camera, or at\n"
            "              --furniture-at's place, the middle of its near side (explorable interiors, EI3)\n"
            "  --lift      walk by script from the street into the office tower at X Z, go by lift to floor FLOOR, on to another, to FLOOR again, back and out, and say how it went;\n"
-           "              with --shot, STAGE 1-11 is where it stops for it: the lobby, the doors open, in the car, its panel, on the way,\n"
-           "              come there, out on the floor, before the lifts again, back in the lobby, before the building, inside its doors\n"
+           "              with --shot, STAGE 1-14 is where it stops for it: the lobby, the doors open, in the car, its panel, on the way,\n"
+           "              come there, out on the floor, before the lifts again, back in the lobby, before the building, inside its doors;\n"
+           "              and where lifts are changed for a floor over that, out of the first ones, before the next, their panel\n"
            "  --interior  build floor FLOOR of the office tower at X Z and stand on it, where its lifts let you out or at a\n"
            "              corner's window (city_test --tower's), to walk round (explorable interiors, EI4a); --cam looks at it from\n"
            "              elsewhere. Its glass and the city's own are still to come (EI4b)\n"
@@ -971,9 +972,9 @@ int main(int argc, char **argv) {
         }
         printf("interior: tower %08x/%d floor %d (slab at %.2f m, %s at share %.2f): --cam %.2f %.2f %.1f %.1f %.2f\n", t.seed,
                t.section, opt.interiorFloor, city_tower_floor_y(&t, opt.interiorFloor),
-               city_tower_impostor_floor(&t, opt.interiorFloor, opt.impostors) ? "an impostor floor" : "not an impostor floor",
+               city_tower_impostor_floor(&t, opt.interiorFloor, opt.impostors) ? "an impostor floor" : office_floor_change() ? "where its lifts are changed" : "not an impostor floor",
                opt.impostors, feet[0], feet[2], yaw * 180.0f / PI_F, pitch * 180.0f / PI_F, feet[1] + 1.68);
-        if (!office_floor_change()) lifts_on_floor(&t, opt.interiorFloor);   /* (EI9c2: its lifts too) */
+        lifts_on_floor(&t, office_floor_open_now());   /* (the lower of the two where its lifts are changed) */
         if (!opt.haveCam) {
             for (int i = 0; i < 3; ++i) player.feet[i] = feet[i];
             player.yaw = yaw;
